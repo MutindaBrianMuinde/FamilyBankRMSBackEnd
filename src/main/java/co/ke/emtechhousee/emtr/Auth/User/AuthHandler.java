@@ -35,7 +35,6 @@ public class AuthHandler {
     private final OtpService otpService;
     private final AuditTrailProvider audit;
     private final ExceptionLogger exceptionLogger;
-    private final JwtUtils jwtUtils;
     private final Pattern passwordPattern = Pattern.compile("^(?=.*\\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[a-zA-Z]).{12,60}$");
 
     @PostMapping("/login")

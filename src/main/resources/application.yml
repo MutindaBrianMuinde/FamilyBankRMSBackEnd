@@ -46,7 +46,7 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:mysql://localhost:3306/eqt_recon_db?allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false
     username: root
     password: admin
     driverClassName: com.mysql.cj.jdbc.Driver
@@ -73,7 +73,7 @@ logging:
   level:
     org:
       hibernate:
-        SQL: DEBUG
+        SQL: error
         type:
           descriptor:
             sql:
@@ -130,7 +130,6 @@ app:
       - "http://192.168.250.137:4200"
       - "http://localhost:4200"
 
-
 #Cron Jobs
 files:
   cron:
@@ -156,4 +155,3 @@ mm:
     body5: "\">Reset Password"
     body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
     subject1: "PASSWORD RESET."
-
