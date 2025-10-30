@@ -1,0 +1,426 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
+
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.PreviewTransactionsNotFoundException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.PreviewCacheService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.GFRFileReconTypeResponse;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.PreviewPageDTO;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFileColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRProductConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRReconTypeConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconTypeConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.TransactionUtils;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.util.Pair;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.ObjectUtils;
+import org.springframework.util.StringUtils;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GFRService {
+
+    private final GFRFileColumnConfigRepo columnConfigRepo;
+    private final GFRReconTypeConfigRepo reconTypeConfigRepo;
+    private final GFRProductConfigRepo productConfigRepo;
+    private final GFRFiletypeConfigRepo filetypeConfigRepo;
+    private final ReconMgtRepo reconMgtRepo;
+    private final TransactionFilePreview transactionFilePreview;
+    private final TransactionUtils transactionUtils;
+    private final PreviewCacheService previewCacheService;
+
+    @Transactional(rollbackFor = Exception.class)
+    public void addGFRConfiguration(GFRProductConfigRequest req) {
+        if (productConfigRepo.existsByConfigName(req.getConfigName())) {
+            throw new DuplicateResourceException("Product config already exists");
+        }
+
+        // Create and save column configs
+        List<GFRFileColumnConfig> columnConfigs = new ArrayList<>();
+        for (GFRColumnConfigRequest configRequest : req.getColumns()) {
+            GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
+            columnConfig.setColName(configRequest.getColName());
+            columnConfig.setColIndex(configRequest.getColIndex());
+            columnConfig.setFormat(configRequest.getFormat());
+            columnConfig.setMandatory(configRequest.getMandatory());
+            columnConfigs.add(columnConfig);
+        }
+
+        // Create and save file type config
+        GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
+        filetypeConfig.setFileType(req.getFileType());
+        filetypeConfig.setDelimiter(req.getDelimiter());
+        filetypeConfig.setSkipLines(req.getSkipLines());
+        filetypeConfig.setSheetIndex(req.getSheetIndex());
+        filetypeConfig.setTotalColumns(req.getTotalColumns());
+        filetypeConfig.setAmountFormat(req.getAmountFormat());
+        filetypeConfig.setColumns(columnConfigs);
+
+
+        // Create and save recon type config
+        GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
+        reconTypeConfig.setConfigName(req.getConfigName());
+        reconTypeConfig.setReconType(req.getReconType());
+        reconTypeConfig.setMgtType(req.getMgtType());
+        reconTypeConfig.setFileTypes(List.of(filetypeConfig));
+
+        // Create and save product config
+        GFRProductConfig productConfig = new GFRProductConfig();
+        productConfig.setConfigName(req.getConfigName());
+        productConfig.setCreatedAt(new Date());
+        productConfig.setCreatedBy(getCurrentUser());
+        productConfig.setReconTypes(List.of(reconTypeConfig));
+
+        productConfigRepo.save(productConfig);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateGFRConfiguration(GFRProductConfigRequest req) {
+        // Check if product config exists
+        GFRProductConfig existingProductConfig = productConfigRepo.findById(req.getId())
+                .orElseThrow(() -> new ProductConfigNotFoundException("Product config not found with id: " + req.getId()));
+
+
+        // Update product config
+        existingProductConfig.setConfigName(req.getConfigName());
+        existingProductConfig.setUpdatedAt(new Date());
+        existingProductConfig.setUpdatedBy(getCurrentUser());
+
+
+        if (!existingProductConfig.getReconTypes().isEmpty()) {
+            GFRReconTypeConfig existingReconType = existingProductConfig.getReconTypes().get(0);
+            existingReconType.setConfigName(req.getConfigName());
+            existingReconType.setReconType(req.getReconType());
+            existingReconType.setMgtType(req.getMgtType());
+
+            if (!existingReconType.getFileTypes().isEmpty()) {
+                GFRFiletypeConfig existingFiletype = existingReconType.getFileTypes().get(0);
+                updateFileTypeConfig(existingFiletype, req);
+                updateColumnConfigs(existingFiletype, req.getColumns());
+            } else {
+                GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
+                existingReconType.setFileTypes(List.of(newFiletype));
+            }
+        } else {
+            GFRReconTypeConfig newReconType = createReconTypeConfig(req);
+            existingProductConfig.setReconTypes(List.of(newReconType));
+        }
+
+        productConfigRepo.save(existingProductConfig);
+    }
+
+    private void updateFileTypeConfig(GFRFiletypeConfig existingFiletype, GFRProductConfigRequest req) {
+        existingFiletype.setFileType(req.getFileType());
+        existingFiletype.setDelimiter(req.getDelimiter());
+        existingFiletype.setSkipLines(req.getSkipLines());
+        existingFiletype.setSheetIndex(req.getSheetIndex());
+        existingFiletype.setTotalColumns(req.getTotalColumns());
+        existingFiletype.setAmountFormat(req.getAmountFormat());
+    }
+
+    private void updateColumnConfigs(GFRFiletypeConfig filetypeConfig, List<GFRColumnConfigRequest> columnRequests) {
+        Map<Long, GFRFileColumnConfig> existingColumnsMap = filetypeConfig.getColumns().stream()
+                .collect(Collectors.toMap(GFRFileColumnConfig::getId, Function.identity()));
+
+        List<GFRFileColumnConfig> updatedColumns = new ArrayList<>();
+
+        for (GFRColumnConfigRequest columnReq : columnRequests) {
+            GFRFileColumnConfig columnConfig;
+
+            if (columnReq.getId() != null && existingColumnsMap.containsKey(columnReq.getId())) {
+                columnConfig = existingColumnsMap.get(columnReq.getId());
+                columnConfig.setColName(columnReq.getColName());
+                columnConfig.setColIndex(columnReq.getColIndex());
+                columnConfig.setFormat(columnReq.getFormat());
+                columnConfig.setMandatory(columnReq.getMandatory());
+                existingColumnsMap.remove(columnReq.getId());
+            } else {
+                columnConfig = new GFRFileColumnConfig();
+                columnConfig.setColName(columnReq.getColName());
+                columnConfig.setColIndex(columnReq.getColIndex());
+                columnConfig.setFormat(columnReq.getFormat());
+                columnConfig.setMandatory(columnReq.getMandatory());
+            }
+            updatedColumns.add(columnConfig);
+        }
+
+        filetypeConfig.getColumns().clear();
+        filetypeConfig.getColumns().addAll(updatedColumns);
+    }
+
+    private GFRReconTypeConfig createReconTypeConfig(GFRProductConfigRequest req) {
+        GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
+        reconTypeConfig.setConfigName(req.getConfigName());
+        reconTypeConfig.setReconType(req.getReconType());
+        reconTypeConfig.setMgtType(req.getMgtType());
+
+        GFRFiletypeConfig filetypeConfig = createFileTypeConfig(req);
+        reconTypeConfig.setFileTypes(List.of(filetypeConfig));
+
+        return reconTypeConfig;
+    }
+
+    private GFRFiletypeConfig createFileTypeConfig(GFRProductConfigRequest req) {
+        GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
+        filetypeConfig.setFileType(req.getFileType());
+        filetypeConfig.setDelimiter(req.getDelimiter());
+        filetypeConfig.setSkipLines(req.getSkipLines());
+        filetypeConfig.setSheetIndex(req.getSheetIndex());
+        filetypeConfig.setTotalColumns(req.getTotalColumns());
+        filetypeConfig.setAmountFormat(req.getAmountFormat());
+
+        List<GFRFileColumnConfig> columnConfigs = req.getColumns().stream()
+                .map(columnReq -> {
+                    GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
+                    columnConfig.setColName(columnReq.getColName());
+                    columnConfig.setColIndex(columnReq.getColIndex());
+                    columnConfig.setFormat(columnReq.getFormat());
+                    columnConfig.setMandatory(columnReq.getMandatory());
+                    return columnConfig;
+                })
+                .collect(Collectors.toList());
+
+        filetypeConfig.setColumns(columnConfigs);
+        return filetypeConfig;
+    }
+
+    public List<String> getGFRFileTypes() {
+        try {
+            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
+            for (GFRFileReconType reconType : reconTypeList) {
+                GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
+                response.setFileType(reconType.getFileType());
+                response.setReconType(reconType.getReconType());
+
+                fileTypes.add(response);
+            }
+            return fileTypes.stream()
+                    .map(GFRFileReconTypeResponse::getFileType)
+                    .distinct()
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.error(e.getMessage());
+            throw new RuntimeException("Error while getting GFR file types");
+        }
+    }
+
+    public List<String> getGFRReconTypes() {
+        try {
+            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
+            for (GFRFileReconType reconType : reconTypeList) {
+                GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
+                response.setFileType(reconType.getFileType());
+                response.setReconType(reconType.getReconType());
+
+                fileTypes.add(response);
+            }
+
+            return fileTypes.stream()
+                    .map(GFRFileReconTypeResponse::getReconType)
+                    .distinct()
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.error(e.getMessage());
+            throw new RuntimeException("Error while getting GFR file types");
+        }
+    }
+
+    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort) {
+        try {
+
+            Pageable pageable = (sort == null || sort.isBlank()) ? PageRequest.of(page, size) : PageRequest.of(page, size, Sort.by(sort));
+            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(pageable);
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("data", gfrConfigs.getContent());
+            response.put("currentPage", gfrConfigs.getNumber());
+            response.put("totalItems", gfrConfigs.getTotalElements());
+            response.put("totalPages", gfrConfigs.getTotalPages());
+
+            return response;
+        } catch (Exception e) {
+            log.error(e.getMessage());
+            e.printStackTrace();
+            throw new RuntimeException("Error while getting GFR configs");
+        }
+    }
+
+    public GFRProductConfig getGFRConfigByProductConfig(Long id) {
+        try {
+            return productConfigRepo.findById(id)
+                    .orElseThrow(() -> new RuntimeException("Configuration not found. Please refresh and try again"));
+        } catch (Exception e) {
+            log.error(e.getMessage());
+            throw new RuntimeException("Error while getting GFR product config");
+        }
+    }
+
+
+    public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
+                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws IOException {
+
+        final int safePage = (page == null || page < 0) ? 0 : page;
+        final int safeSize = (size == null || size <= 0) ? 25 : size;
+
+        List<Object> headers;
+        List<List<Object>> dataRows;
+
+        if (!StringUtils.hasText(previewId)) {
+            Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
+                    transactionFilePreview.checkReconciliationFile(reconDate, previewRequest);
+
+            if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
+                throw new PreviewTransactionsNotFoundException("Transactions not found");
+            }
+
+            List<TransactionRecord> fileTransactions = transactions.getSecond();
+
+            List<List<Object>> table = transactionUtils.filterTransactions(fileTransactions);
+            if (table == null || table.isEmpty()) {
+                headers = Collections.emptyList();
+                dataRows = Collections.emptyList();
+            } else {
+                headers = new ArrayList<>(table.get(0));
+                dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
+            }
+
+            String newPreviewId = previewCacheService.put(headers, dataRows);
+            PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            dto.setPreviewId(newPreviewId);
+            return dto;
+
+        } else {
+            Optional<CachedPreview> maybe = previewCacheService.get(previewId);
+            if (maybe.isEmpty()) {
+                throw new FileReaderException("Preview not found or expired. Recreate preview.");
+            }
+            CachedPreview cached = maybe.get();
+            headers = cached.getHeaders();
+            dataRows = cached.getRows();
+            PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            dto.setPreviewId(previewId);
+            return dto;
+        }
+    }
+
+    private PreviewPageDTO applySearchSortAndPage(String previewId, List<Object> headers, List<List<Object>> allRows,
+                                                  int page, int size, String sort, String searchValue) {
+
+        List<List<Object>> rows = new ArrayList<>(allRows);
+
+        if (searchValue != null && !searchValue.trim().isEmpty()) {
+            final String q = searchValue.trim().toLowerCase();
+            rows = rows.stream()
+                    .filter(row -> row.stream().anyMatch(cell -> cell != null && cell.toString().toLowerCase().contains(q)))
+                    .collect(Collectors.toList());
+        }
+
+        if (sort != null && !sort.trim().isEmpty()) {
+            String[] parsed = parseSortParam(sort);
+            String sortColumn = parsed[0];
+            boolean descending = Boolean.parseBoolean(parsed[1]);
+
+            int idx = headers.indexOf(sortColumn);
+            if (idx >= 0) {
+                Comparator<List<Object>> comparator = Comparator.comparing(
+                        r -> r.get(idx),
+                        this::compareCells
+                );
+                if (descending) comparator = comparator.reversed();
+                rows.sort(comparator);
+            }
+        }
+
+        long total = rows.size();
+        int start = page * size;
+        List<List<Object>> pageRows;
+        if (start >= rows.size()) {
+            pageRows = Collections.emptyList();
+        } else {
+            int end = Math.min(start + size, rows.size());
+            pageRows = rows.subList(start, end);
+        }
+        int totalPages = (int) Math.ceil((double) total / size);
+
+        PreviewPageDTO dto = new PreviewPageDTO();
+        dto.setHeaders(headers);
+        dto.setRows(pageRows);
+        dto.setPage(page);
+        dto.setSize(size);
+        dto.setTotalElements(total);
+        dto.setTotalPages(totalPages);
+        dto.setPreviewId(previewId);
+        return dto;
+    }
+
+    private String[] parseSortParam(String sort) {
+        String s = sort.trim();
+        boolean desc = false;
+        if (s.startsWith("-")) {
+            desc = true;
+            s = s.substring(1);
+        } else if (s.contains(",") || s.contains(":")) {
+            String[] parts = s.split("[,:]", 2);
+            s = parts[0].trim();
+            if (parts.length > 1) {
+                String dir = parts[1].trim().toLowerCase();
+                desc = dir.equals("desc") || dir.equals("d");
+            }
+        }
+        return new String[]{s, Boolean.toString(desc)};
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private int compareCells(Object a, Object b) {
+        if (a == b) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+
+        if (a instanceof Number && b instanceof Number) {
+            BigDecimal ba = new BigDecimal(a.toString());
+            BigDecimal bb = new BigDecimal(b.toString());
+            return ba.compareTo(bb);
+        }
+
+        if (a instanceof Comparable && a.getClass().isInstance(b)) {
+            try {
+                return ((Comparable) a).compareTo(b);
+            } catch (ClassCastException ignored) {
+            }
+        }
+        return a.toString().compareToIgnoreCase(b.toString());
+    }
+}

@@ -1,0 +1,24 @@
+package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
+import lombok.NonNull;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
+    Optional<ReconMgt> findByReconDateAndType(@NonNull Date date, @NonNull String type);
+
+    @Query(nativeQuery = true, value = "SELECT * FROM recon_mgt WHERE type = :type ORDER BY id DESC")
+    List<ReconMgt> findAllByType(@NonNull String type);
+
+    List<ReconMgt> findAllByReconDate(Date reconDate);
+
+    @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")
+    List<GFRFileReconType> getFileTypeAndReconTypes();
+}

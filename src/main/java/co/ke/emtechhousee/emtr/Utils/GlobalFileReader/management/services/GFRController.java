@@ -1,0 +1,67 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
+
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.PreviewRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+
+@CrossOrigin
+@RestController
+@RequestMapping("api/v1/gfr")
+public class GFRController {
+    private final GFRService gfrService;
+    private final GFRProductConfigRepo repo;
+
+    public GFRController(GFRService gfrService, GFRProductConfigRepo repo) {
+        this.gfrService = gfrService;
+        this.repo = repo;
+    }
+
+    @PostMapping("add")
+    public ResponseEntity<?> addGFRConfig(@RequestBody GFRProductConfigRequest request) {
+        gfrService.addGFRConfiguration(request);
+        return ResponseEntity.ok().build();
+    }
+
+    @PutMapping("update")
+    public ResponseEntity<?> updateGFRConfig(@RequestBody GFRProductConfigRequest request) {
+        gfrService.updateGFRConfiguration(request);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("fileTypes")
+    public ResponseEntity<?> getGFRFileTypes() {
+        return ResponseEntity.ok(gfrService.getGFRFileTypes());
+    }
+
+    @GetMapping("reconTypes")
+    public ResponseEntity<?> getGFRReconTypes() {
+        return ResponseEntity.ok(gfrService.getGFRReconTypes());
+    }
+
+    @GetMapping()
+    public ResponseEntity<?> getAllGFRConfigs(@RequestParam int page, @RequestParam int size, @RequestParam(required = false) String sort) {
+        return ResponseEntity.ok(gfrService.getAllGFRConfigs(page, size, sort));
+    }
+
+    @GetMapping("{id}")
+    public ResponseEntity<?> getGFRConfigByProductConfig(@PathVariable Long id) {
+        return ResponseEntity.ok(gfrService.getGFRConfigByProductConfig(id));
+    }
+
+    @PostMapping("/preview")
+    public ResponseEntity<?> previewGFRConfig(
+            @RequestBody GFRProductConfigRequest previewRequest,
+             @Parameter(description = "YYYY-MM-dd") @RequestParam String reconDate,
+            @RequestParam int page, @RequestParam int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String searchValue,
+            @RequestParam(required = false) String previewId ) throws IOException {
+        return ResponseEntity.ok(gfrService.previewGFRConfig(previewRequest, reconDate, page, size, sort, searchValue, previewId));
+    }
+
+}

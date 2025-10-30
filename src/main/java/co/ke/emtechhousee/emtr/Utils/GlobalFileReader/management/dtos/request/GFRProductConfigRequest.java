@@ -1,0 +1,26 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class GFRProductConfigRequest {
+    private Long id;
+    private String reconType;
+    private String fileType;
+    private String mgtType;
+    private int skipLines;
+    private String delimiter;
+    private String configName;
+    private int sheetIndex;
+    private int totalColumns;
+    private String amountFormat;
+    private List<GFRColumnConfigRequest> columns;
+}
