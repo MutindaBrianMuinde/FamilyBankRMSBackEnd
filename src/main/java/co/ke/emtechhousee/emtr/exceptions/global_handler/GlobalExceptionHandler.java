@@ -14,7 +14,6 @@ import java.time.OffsetDateTime;
 import java.util.stream.Collectors;
 
 @Slf4j
-//@Hidden
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
