@@ -1,7 +1,7 @@
 # EMT_Reconciliaion Installation Guide
 
 ## Requirements
-1. Java 17
+1. Java 21
 2. Python 3+
 
 ## Installation
@@ -22,8 +22,4 @@
    nohup java -jar emt-recon-server.jar &
     ```
    to start the application.
-
-# Points to note
-1. Remember to copy the file **src/main/resources/interswitch/pdfreader.py** to resources/interswitch/
-2. Remember to copy the file **src/main/resources/atm/atm-branches.txt** to resources/atm/
-2. Remember to copy the file **src/main/resources/atm/atm_config.csv** to resources/atm/
+ 
