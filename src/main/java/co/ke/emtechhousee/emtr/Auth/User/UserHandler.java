@@ -8,14 +8,12 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
-import co.ke.emtechhousee.emtr.CustomerExceptions.MailServiceException;
-import co.ke.emtechhousee.emtr.CustomerExceptions.MakerCheckerFailException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.stereotype.Repository;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j

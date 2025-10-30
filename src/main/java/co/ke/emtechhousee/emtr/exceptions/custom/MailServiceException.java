@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.CustomerExceptions;
+package co.ke.emtechhousee.emtr.exceptions.custom;
 
 import org.springframework.mail.MailException;
 

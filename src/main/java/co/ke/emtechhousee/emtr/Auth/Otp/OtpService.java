@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Otp;
 
-import co.ke.emtechhousee.emtr.CustomerExceptions.MaximumRetriesException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.crossstore.ChangeSetPersister;
@@ -68,6 +68,8 @@ public class OtpService {
             }
 
             boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+
+            if (status) throw new MaximumRetriesException();
 
             if (status){
                 invalidateAllOtps(email);

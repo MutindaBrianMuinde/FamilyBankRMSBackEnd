@@ -1,0 +1,52 @@
+package co.ke.emtechhousee.emtr.exceptions.global_handler;
+
+import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import co.ke.emtechhousee.emtr.exceptions.dto.ErrorResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.OffsetDateTime;
+import java.util.stream.Collectors;
+
+@Slf4j
+//@Hidden
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
+        return buildResponse(ex.getStatus(), ex.getMessage(), ex.getErrorCode());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(f -> f.getField() + ": " + f.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+        return buildResponse(HttpStatus.BAD_REQUEST, message,"VALIDATION_ERROR");
+    }
+
+    @ExceptionHandler(MailServiceException.class)
+    public ResponseEntity<ErrorResponse> handleMailServiceException(MailServiceException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(),"MAIL_SERVICE_ERROR");
+    }
+
+    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(OffsetDateTime.now().toString())
+                .status(status.value())
+                .message(message)
+                .errorCode(errorCode)
+                .build();
+
+        return ResponseEntity.status(status).body(error);
+    }
+
+}
