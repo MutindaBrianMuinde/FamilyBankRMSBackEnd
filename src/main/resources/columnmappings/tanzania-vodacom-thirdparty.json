@@ -1,0 +1,48 @@
+{
+  "reconType": "TANZANIA_AIRTIME_VODACOM",
+  "fileType": "THIRDPARTY",
+  "key": "tanzania-airtime-thirdparty",
+  "source_type": "xlsx",
+  "file_date_format": "yyyy_MM_dd",
+  "source_table": "EQUITY_ATM_REPORT_yyyy_MM_dd.xlsx",
+  "target_table": "general_airtime_third_party",
+  "delimiter": ",",
+  "insertAllMapping": true,
+  "maintable": [
+    "country", "telcom", "recon_date"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+    {
+      "source_column": "RECH_DATE_TIME",
+      "target_column": "trans_date",
+      "informat": "yyyyMMdd HH:mm:ss",
+      "type": "date"
+    },
+    {
+      "source_column": "VENDOR_NAME",
+      "target_column": "account"
+    },
+    {
+      "source_column": "RECHARGED_NO",
+      "target_column": "receiver_phone"
+    },
+    {
+      "source_column": "AMOUNT",
+      "target_column": "amount"
+    },
+    {
+      "source_column": "TransferStatus",
+      "target_column": "status"
+    },
+    {
+      "source_column": "VODACOM_TID",
+      "target_column": "reference_id"
+    },
+    {
+      "source_column": "VENDOR_TID",
+      "target_column": "rrn"
+    }
+  ]
+}

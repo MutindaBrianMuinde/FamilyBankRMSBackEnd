@@ -1,0 +1,45 @@
+{
+  "reconType": "RWANDA_AIRTIME_AIRTEL",
+  "fileType": "THIRDPARTY",
+  "key": "rwanda-airtime-airtel-thirdparty",
+  "source_type": "xls",
+  "file_date_format": "dd-MM-yyyy",
+  "source_table": "AIRTEL-EXTERNAL-dd-MM-yyyy.xls",
+  "target_table": "general_airtime_third_party",
+  "delimiter": "\\|",
+  "insertAllMapping": true,
+  "maintable": [
+    "telcom",
+    "country", "recon_date"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+    {
+      "source_column": "Transfer date & time",
+      "target_column": "trans_date",
+      "informat": "dd/MM/yy HH:mm:ss",
+      "type": "date"
+    },
+    {
+      "source_column": "Sender Mobile Number",
+      "target_column": "sender_phone"
+    },
+    {
+      "source_column": "Receiver Mobile Number",
+      "target_column": "receiver_phone"
+    },
+    {
+      "source_column": "Transfer value",
+      "target_column": "amount"
+    },
+    {
+      "source_column": "Txn status",
+      "target_column": "status"
+    },
+    {
+      "source_column": "Transfer Number",
+      "target_column": "reference_id"
+    }
+  ]
+}

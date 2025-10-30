@@ -1,0 +1,70 @@
+{
+  "reconType": "MERCHANT_PAYABLE_RECON",
+  "fileType": "APPEX",
+  "source_type": "csv",
+  "file_date_format": "",
+  "source_table": "merchant_report_dd-MMM-yyyy.csv",
+  "target_table": "merchant_appex_ke",
+  "delimiter": "\",\"",
+  "insertAllMapping": true,
+  "maintable": [
+    "country", "telcom","recon_date", "select_currency"
+  ],
+  "map_defaults": {
+
+  },
+  "column_mapping": [
+    {
+      "source_column":"Merchant name",
+      "target_column": "merchant_name",
+      "type": "string"
+    },
+    {
+      "source_column":"Account number",
+      "target_column": "account_number",
+      "type": "text"
+    },
+    {
+      "source_column":"Card number",
+      "target_column": "card_number",
+      "type": "text"
+    },
+    {
+      "source_column":"Channel",
+      "target_column": "channel",
+      "type": "string"
+    },
+    {
+      "source_column":"Trans amount",
+      "target_column": "trans_amount"
+    },
+    {
+      "source_column":"Currency",
+      "target_column": "currency",
+      "type": "string"
+    },
+    {
+      "source_column":"Rrn",
+      "target_column": "rrn",
+      "type": "text"
+    },
+    {
+      "source_column":"Authcode",
+      "target_column": "auth_code",
+      "type": "text"
+    },
+
+    {
+      "source_column":"Trans date",
+      "target_column": "trans_date",
+      "informat": "dd-MMM-yy HH:mm:ss",
+      "type": "date"
+    },
+    {
+      "source_column":"Posting date",
+      "target_column": "posting_date",
+      "informat": "dd-MMM-yy",
+      "type": "date"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+
+  "executionPlanList": [
+
+    {
+      "configFileName": "columnmappings/merchant-ssusd-fin.json",
+      "executeBefore": [
+      ],
+      "executeJustAfter": [
+        "UPDATE merchant_fin_sudan_usd \nSET currency_code = STR_TO_DATE(SUBSTRING(tran_particular, 6, 6), '%d%m%y')\nWHERE tran_particular LIKE 'EQSET%'\n OR tran_remarks LIKE 'EQSET%'\nAND part_tran_type LIKE 'D';"
+
+
+      ]
+    }
+  ,
+
+    {
+      "configFileName": "columnmappings/merchant-ssusd-appex.json",
+      "executeBefore": [
+
+        "UPDATE merchant_appex_sudan_usd \n SET recon_status = 'Exception', \n appex_status = 'success' \n WHERE (channel LIKE '%Our VISA Cards%' or channel LIKE '%Our EC Cards%') \n AND currency LIKE '%USD%';"
+
+
+
+      ],
+      "executeJustAfter": [
+        "DELETE FROM merchant_appex_sudan_usd \n  WHERE NOT ((channel LIKE '%Our VISA Cards%' or channel LIKE '%Our EC Cards%') AND currency LIKE '%USD%');"
+
+
+      ]
+    }
+
+  ]
+
+}

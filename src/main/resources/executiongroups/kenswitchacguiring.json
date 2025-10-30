@@ -1,0 +1,19 @@
+{
+  "executionPlanList": [
+
+    {
+      "configFileName": "columnmappings/kenswitchacguiring-finacle.json",
+      "executeBefore": [
+      ],
+      "executeJustAfter": [
+        "update kenswitch_acquiring set  credit_amount = amount where part_tran_type = 'C' AND country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update kenswitch_acquiring set  debit_amount = amount where part_tran_type = 'D' AND country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update kenswitch_acquiring set  amount = IF(part_tran_type = 'D', amount*-1, amount) where country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update kenswitch_acquiring set  amount = if(credit_amount > 0, credit_amount, debit_amount*-1) where amount is null AND  country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' "
+      ],
+      "hasMustEqual": true,
+      "mustEquals": {
+      }
+    }
+  ]
+}

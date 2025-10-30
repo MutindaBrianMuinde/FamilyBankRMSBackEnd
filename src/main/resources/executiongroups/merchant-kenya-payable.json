@@ -1,0 +1,34 @@
+{
+
+  "executionPlanList": [
+
+    {
+      "configFileName": "columnmappings/merchant-finacle.json",
+      "executeBefore": [
+
+      ],
+      "executeJustAfter": [
+        "UPDATE merchant_finacle_ke \nSET currency_code = STR_TO_DATE(SUBSTRING(tran_particular, 6, 6), '%d%m%y')\nWHERE tran_particular LIKE 'EQSET%'\nAND part_tran_type LIKE 'D' OR tran_remarks LIKE 'EQSET%';"
+
+
+      ]
+    }
+    ,
+
+    {
+      "configFileName": "columnmappings/merchant-appex.json",
+      "executeBefore": [
+        "UPDATE merchant_appex_ke \n SET recon_status = 'Exception' \n WHERE (channel LIKE '%Our EC Cards%' OR channel LIKE '%Our VISA Cards%' OR channel LIKE '%Internal%' OR  channel LIKE '%Our AMEX Cards%') \n AND currency LIKE '%KES%';"
+
+      ],
+      "executeJustAfter": [
+
+        "DELETE FROM merchant_appex_ke \n  WHERE NOT (( channel LIKE '%Our EC Cards%' OR channel LIKE '%Our VISA Cards%' OR channel LIKE '%Internal%' OR channel LIKE '%Our AMEX Cards%' ) AND currency LIKE '%KES%');"
+
+
+      ]
+    }
+
+  ]
+
+}

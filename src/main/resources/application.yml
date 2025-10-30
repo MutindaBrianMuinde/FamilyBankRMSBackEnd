@@ -1,0 +1,159 @@
+project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
+
+production: false
+
+server:
+  port: 3324
+  #  ssl:
+  #    enabled: true
+  #    key-store-type: PKCS12
+  #    key-store: ${project-dir}src/main/resources/certs/keystore.p12
+  #    key-store-password: Emtech@2023/home/shivachi/Documents/Programs/Backend/Java/Projects/Emtech
+  #    key-alias: alias
+  tomcat:
+    access-log-enabled: true
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 200MB
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+
+  application:
+    journals:
+      password: ""
+    resources-directory: ${project-dir}src/main/resources
+    files:
+      logs:
+        exceptions: ${project-dir}src/main/resources/logs/exceptions/
+        user: ${project-dir}src/main/resources/logs/user/
+        event-log: ${project-dir}src/main/resources/logs/event-logs/event-log
+      certs:
+        certificate: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.pem
+        key: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.key
+      airtime: ${project-dir}resources/airtime/
+      atm: ${project-dir}resources/atm/
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: org.hibernate.dialect.MySQLDialect
+    show-sql: false
+  sql:
+    init:
+      mode: always
+      platform: all
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/eqt_recon_db?allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: admin
+    driverClassName: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 60000
+
+  #mail configs
+  mail:
+    host: mail.emtechhouse.co.ke
+    port: 587
+    sender: no-reply@emtechhouse.co.ke
+    password: '{Pass123$$}'
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            trust: '*'
+          starttls:
+            enable: true
+
+logging:
+  level:
+    org:
+      hibernate:
+        SQL: DEBUG
+        type:
+          descriptor:
+            sql:
+              BasicBinder: TRACE
+
+#jwt configs
+jwt:
+  jwtExpirationMs: 86400000
+  password:
+    encoder:
+      secret: mysecret
+      iteration: 33
+      keylength: 256
+
+users:
+  app:
+    jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
+    jwtExpirationMs: 43200000
+
+organisation:
+  enableMaker: "true"
+  superUserEmail: no-reply@emtechhouse.co.ke
+  superUserFirstName: Superuser
+  superUserLastName: Admin
+
+recon-files-management:
+  atm:
+    file-date: "20230502"
+  equitel-airtime:
+    file-date: "02-MAY-2023"
+
+sftp:
+  host: 127.0.0.1
+  port: 22
+  username: shivachi
+  password: Fifaworldcup@2022
+  remote-file-path-atm: /app/CoronaTargetFiles/Journals_ATM/
+  remote-file-path-atm-uganda: /app/CoronaTargetFiles/Journals_ATM/UG/
+  remote-file-path-atm-tz: /app/CoronaTargetFiles/Journals_ATM/TZ/
+  remote-file-path-atm-ss: /app/CoronaTargetFiles/Journals_ATM/SS/
+  remote-file-path-atm-rw: /app/CoronaTargetFiles/Journals_ATM/RW/
+  remote-file-path-atm-drc: /app/CoronaTargetFiles/Journals_ATM/DRC/
+  remote-file-path-equitel: /app/CoronaTargetFiles/Equitel_Airtime/
+
+sftp1:
+  host: 127.0.0.1
+  port: 22
+  username: shivachi------
+  password: Fifaworldcup@2022
+
+app:
+  cors:
+    allowed-origins:
+      - "http://192.168.250.137:4200"
+      - "http://localhost:4200"
+
+
+#Cron Jobs
+files:
+  cron:
+    first: "0 30 16 * * *"
+    second: "0 7 7 * * *"
+    third: "0 50 10 * * *"
+    fourth: "0 0 14 * * *"
+    fifth: "0 0 15 * * *"
+
+#Email configs
+mm:
+  email:
+    sender: no-reply@emtechhouse.co.ke
+    port: 587
+    password: Pass123$$
+    subject: "YOUR LOGIN CREDENTIALS"
+    greetings: "<b>Dear User,</b><br/>"
+    signoff: "<br/><br/><b>Kindly change the credentials especially password after your first sign in.</b>"
+    body1: "Your login credentials are : <br/> <b>Username   :   <b>"
+    body2: "<br/><b>Password   :   </b>"
+    body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
+    body4: "<br/><p><a href=\""
+    body5: "\">Reset Password"
+    body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
+    subject1: "PASSWORD RESET."
+

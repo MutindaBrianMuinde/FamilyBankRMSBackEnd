@@ -1,0 +1,19 @@
+{
+  "executionPlanList": [
+
+    {
+      "configFileName": "columnmappings/visaoutgoingsuspense-finacle.json",
+      "executeBefore": [
+      ],
+      "executeJustAfter": [
+        "update visa_outgoing_suspense_finacle set  credit_amount = amount where part_tran_type = 'C' AND country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update visa_outgoing_suspense_finacle set  debit_amount = amount where part_tran_type = 'D' AND country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update visa_outgoing_suspense_finacle set  amount = IF(part_tran_type = 'D', amount*-1, amount) where country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' ",
+        "update visa_outgoing_suspense_finacle set  amount = if(credit_amount > 0, credit_amount, debit_amount*-1) where amount is null AND  country = '{country}' AND  telcom = '{telcom}' AND  recon_date = '{recon_date}' "
+      ],
+      "hasMustEqual": true,
+      "mustEquals": {
+      }
+    }
+  ]
+}

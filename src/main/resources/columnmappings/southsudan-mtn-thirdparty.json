@@ -1,0 +1,59 @@
+{
+  "key": "southsudan-airtime-mtn",
+  "source_type": "xlsx",
+  "file_date_format": "dd.MM.yyyy",
+  "source_table": "MTNAirtimePurchasedd.MM.yyyy.xlsx",
+  "target_table": "general_airtime_third_party",
+  "delimiter": "\\|",
+  "insertAllMapping": true,
+  "maintable": [
+    "country"
+  ],
+  "map_defaults": {
+  },
+
+
+  "column_mapping": [
+    {
+      "source_column": "STARTTIME",
+      "target_column": "trans_date",
+      "informat": "MM/dd/yy HH:mm",
+      "type": "date"
+    },
+    {
+      "source_column": "INITIATORMSISDN",
+      "target_column": "sender_phone"
+    },
+    {
+      "source_column": "TRANSACTIONTYPE",
+      "target_column": "tran_type"
+    },
+    {
+      "source_column": "RECEIVERMSISDN",
+      "target_column": "receiver_phone"
+    },
+    {
+      "source_column": "RECEIVERAMOUNTVALUE",
+      "type": "double",
+      "target_column": "amount"
+    },
+    {
+      "source_column": "SENDERBALANCEVALUEBEFORE",
+      "type": "double",
+      "target_column": "sender_balance_before"
+    },
+    {
+      "source_column": "SENDERBALANCEVALUEAFTER",
+      "type": "double",
+      "target_column": "sender_balance_after"
+    },
+    {
+      "source_column": "RESULTSTATUS",
+      "target_column": "status"
+    },
+    {
+      "source_column": "TRANSACTIONREFID",
+      "target_column": "reference_id"
+    }
+  ]
+}

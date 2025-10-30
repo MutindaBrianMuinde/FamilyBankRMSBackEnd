@@ -1,0 +1,125 @@
+{
+  "reconType": "SUPERAGENCY_KENYA",
+  "fileType": "THIRDPARTY",
+  "key": "superagency-thirdparty",
+  "source_type": "csv",
+  "file_date_format": "ddMMyyyy",
+  "source_table": "Mpesa_2003800_yyyyMMdd.csv",
+
+  "target_table": "supper_agency_kenya_thirdparty",
+  "delimiter": "\\|",
+  "insertAllMapping": true,
+  "maintable": [
+    "telcom",
+    "country", "recon_date"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+
+    {
+      "source_column": "#CODE",
+      "target_column": "code"
+
+    },
+    {
+      "source_column": "HO_SHORT_CODE",
+      "target_column": "ho_short_code"
+
+    },
+
+    {
+      "source_column": "END_TIMESTAMP",
+      "target_column": "end_timestamp"
+
+    },
+
+
+    {
+      "source_column": "HEAD_OFFICE_NAME",
+      "target_column": "head_office_name"
+    },
+
+    {
+      "source_column": "STORE_SHORT_CODE",
+      "target_column": "store_short_code"
+    },
+    {
+      "source_column": "STORE_NAME",
+      "target_column": "store_name"
+    },
+    {
+      "source_column": "ACCOUNT_TYPE_NAME",
+      "target_column": "account_type_name"
+    },
+
+    {
+      "source_column": "RECEIPT_NUMBER",
+      "target_column": "receipt_number"
+    },
+
+    {
+      "source_column": "TRANSACTION_TYPE",
+      "target_column": "transaction_type"
+    },
+
+
+    {
+      "source_column": "TRANSACTION_PARTY_DETAILS",
+      "target_column": "transacion_party_details"
+    },
+
+    {
+      "source_column": "TRANSACTION_STATUS",
+      "target_column": "transaction_status"
+    },
+
+    {
+      "source_column": "CREDIT_AMOUNT",
+      "target_column": "credit_amount"
+    },
+
+    {
+      "source_column": "DEBIT_AMOUNT",
+      "target_column": "debit_amount"
+    },
+
+
+    {
+      "source_column": "BALANCE",
+      "target_column": "balance"
+    },
+
+
+    {
+      "source_column": "ACCOUNT_INFORMATION_PAYBILL",
+      "target_column": "account_information_paybill"
+    },
+    {
+      "source_column": "LINKED_TRANSACTION_ID",
+      "target_column": "linked_transaction_id"
+    },
+
+    {
+      "source_column": "REFERENCE_VALUE",
+      "target_column": "reference_value"
+    },
+
+    {
+      "source_column": "PRIMARY_PARTY_IDENTIFIER",
+      "target_column": "primary_party_identifier"
+    },
+
+    {
+      "source_column": "RECEIVER_PARTY_IDENTIFIER",
+      "target_column": "receiver_party_identifier"
+    },
+    {
+      "source_column": "ORIGINATOR_CONVERSATIONID",
+      "target_column": "rrn"
+    }
+
+
+
+  ]
+}

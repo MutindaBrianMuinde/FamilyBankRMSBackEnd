@@ -1,0 +1,74 @@
+{
+  "key": "rwanda_eucl_finacle",
+  "source_type": "csv",
+  "file_date_format": "yyyyMMdd",
+  "source_table": "EUCLyyyyMMdd.csv",
+  "target_table": "eucl_fin",
+  "delimiter": ",",
+  "insertAllMapping": true,
+  "maintable": [
+    "recon_date"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+    {
+      "source_column": "TRAN_DATE",
+      "target_column": "trans_date",
+      "informat": "dd-MMM-yy",
+      "type": "date"
+    },
+    {
+      "source_column": "TRAN_ID",
+      "target_column": "tran_id"
+    },
+    {
+      "source_column": "VALUE_DATE",
+      "target_column": "value_date",
+      "informat": "dd-MMM-yy",
+      "type": "date"
+    },
+    {
+      "source_column": "REF_NUM",
+      "target_column": "ref_num"
+    },
+    {
+      "source_column": "ACCOUNT_NUMBER",
+      "target_column": "account_number"
+    },
+    {
+      "source_column": "ACCT_NAME",
+      "target_column": "account_name"
+    },
+    {
+      "source_column": "BRANCH_DESC",
+      "target_column": "branch_desc"
+    },
+    {
+      "source_column": "SOL_ID",
+      "target_column": "sol_id"
+    },
+    {
+      "source_column": "TRAN_PARTICULAR",
+      "target_column": "tran_particular"
+    },
+    {
+      "source_column": "TRAN_PARTICULAR_2",
+      "target_column": "tran_particular_2"
+    },
+    {
+      "source_column": "TRAN_RMKS",
+      "target_column": "tran_remarks"
+    },
+    {
+      "source_column": "CREDITS",
+      "target_column": "credits",
+      "type": "double"
+    },
+    {
+      "source_column": "DEBITS",
+      "target_column": "debits",
+      "type": "double"
+    }
+  ]
+}

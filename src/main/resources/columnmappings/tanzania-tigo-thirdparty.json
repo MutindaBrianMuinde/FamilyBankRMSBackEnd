@@ -1,0 +1,66 @@
+{
+  "reconType": "TANZANIA_AIRTIME_TIGO",
+  "fileType": "THIRDPARTY",
+  "key": "tanzania-airtime-tigo-thirdparty",
+  "source_type": "csv",
+  "file_date_format": "dd.MM.yyyy",
+  "source_table": "Equity_AIRTIMETIGOFROMTELECOMdd.MM.yyyy.csv",
+  "target_table": "general_airtime_third_party",
+  "delimiter": ",",
+  "insertAllMapping": true,
+  "maintable": [
+    "country", "telcom", "recon_date"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+    {
+      "source_column": "TransDate",
+      "target_column": "trans_date",
+      "informat": "yyyy-MM-dd HH:mm:ss",
+      "type": "date"
+    },
+    {
+      "source_column": "VENDOR_NAME",
+      "target_column": "account"
+    },
+    {
+      "source_column": "RECHARGED_NO",
+      "target_column": "receiver_phone"
+    },
+    {
+      "source_column": "Account",
+      "target_column": "office_account"
+    },
+    {
+      "source_column": "Amount",
+      "target_column": "amount"
+    },
+    {
+      "source_column": "MoneyPayer/Receiver",
+      "target_column": "sender_phone"
+    },
+    {
+      "source_column": "TransferStatus",
+      "target_column": "status"
+    },
+    {
+      "source_column": "TransferID",
+      "target_column": "reference_id"
+    },
+    {
+      "source_column": "PrevBal",
+      "type": "double",
+      "target_column": "sender_balance_before"
+    },
+    {
+      "source_column": "PostBal",
+      "type": "double",
+      "target_column": "sender_balance_after"
+    },
+    {
+      "source_column": "ReferNumber",
+      "target_column": "rrn"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "reconType": "VISA_OUTGOING_TANZANIA_TZS",
+  "fileType": "FINACLE",
+  "key": "visa-finacle-tz",
+  "source_type": "textcsv",
+  "file_date_format": "yyyyMMdd",
+  "source_table": "3000300151221_55_yyyyMMdd.txt",
+  "target_table": "general_visa_class",
+  "delimiter": "~",
+  "insertAllMapping": true,
+  "maintable": [
+    "country", "telcom","recon_date","currency"
+  ],
+  "map_defaults": {
+  },
+  "column_mapping": [
+    {
+      "source_column": "TRAN_DATE",
+      "target_column": "trans_date",
+      "informat": "dd-MMM-yy",
+      "type": "date"
+    },
+    {
+      "source_column": "TRAN_ID",
+      "target_column": "tran_id"
+    },
+    {
+      "source_column": "PART_TRAN_SRL_NUM",
+      "target_column": "part_tran_srl_num"
+    },
+    {
+      "source_column": "PART_TRAN_TYPE",
+      "target_column": "part_tran_type"
+    },
+
+    {
+      "source_column": "VALUE_DATE",
+      "target_column": "value_date",
+      "informat": "dd-MMM-yy",
+      "type": "date"
+    },
+    {
+      "source_column": "REF_NUM",
+      "target_column": "ref_num"
+    },
+    {
+      "source_column": "BANK_ID",
+      "target_column": "bank_id"
+    },
+
+    {
+      "source_column": "SOURCE_ACCT",
+      "target_column": "foracid"
+    },
+    {
+      "source_column": "TRAN_SUB_TYPE",
+      "target_column": "tran_sub_type"
+    },
+
+    {
+      "source_column": "SOL_ID",
+      "target_column": "sol_id"
+    },
+    {
+      "source_column": "TRAN_PARTICULAR",
+      "target_column": "tran_particular"
+    },
+    {
+      "source_column": "TRAN_PARTICULAR_2",
+      "target_column": "tran_particular_2"
+    },
+    {
+      "source_column": "TRAN_RMKS",
+      "target_column": "tran_remarks"
+    },
+    {
+      "source_column": "TRAN_AMT",
+      "target_column": "amount",
+      "type": "double"
+    }
+  ]
+}
