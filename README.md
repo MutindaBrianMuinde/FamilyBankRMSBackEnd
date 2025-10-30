@@ -23,3 +23,14 @@
     ```
    to start the application.
  
+---
+8. Testing APIs
+
+Use Swagger UI or `curl` to test the APIs.
+You can access the endpoints at
+
+ ```swagger 
+ http://localhost:3324/swagger-ui/index.html
+ ```
+
+---
