@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.ExceptionHandler;
 
-import co.ke.emtechhousee.emtr.CustomerExceptions.GenericException;
+import co.ke.emtechhousee.emtr.exceptions.custom.GenericException;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Controller.SubsidiaryConfigController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
