@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.CustomerExceptions.GenericException;
+import co.ke.emtechhousee.emtr.exceptions.custom.GenericException;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;

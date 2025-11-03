@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service;
 
-import co.ke.emtechhousee.emtr.CustomerExceptions.GenericException;
+import co.ke.emtechhousee.emtr.exceptions.custom.GenericException;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
 
