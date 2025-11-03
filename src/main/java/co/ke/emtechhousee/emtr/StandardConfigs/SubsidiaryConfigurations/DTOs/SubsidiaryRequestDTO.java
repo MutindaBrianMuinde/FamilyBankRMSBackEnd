@@ -12,7 +12,6 @@ public class SubsidiaryRequestDTO {
     @NotBlank(message = "Subsidiary name is required")
     private String subsidiaryName;
     @NotBlank(message = "Code is required")
-    @NotBlank(message = "Code is required")
     @Pattern(regexp = "^[a-zA-Z0-9]+$",
             message = "Error")
     private String subsidiaryCode;
