@@ -42,7 +42,12 @@ public enum AccessRight {
     // -------------------------------------------------------------------------------------------------------------
     //                                              AUDIT
     // -------------------------------------------------------------------------------------------------------------
-    VIEW_AUDITTRAIL("View audit trail", RoleCategories.AUDIT.getCategory(), "audit trail");
+    VIEW_AUDITTRAIL("View audit trail", RoleCategories.AUDIT.getCategory(), "audit trail"),
+
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              SUBSIDIARIES
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_SUBSIDIARY("Create Subsidiary", RoleCategories.ACCESS_CONTROL.getCategory(), "users");
 
 
     private final String name;
