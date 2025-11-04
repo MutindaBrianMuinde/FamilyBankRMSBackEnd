@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs;
 
+import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -9,6 +10,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 public class SubsidiaryRequestDTO {
+    @Sanitize
     @NotBlank(message = "Subsidiary name is required")
     private String subsidiaryName;
     @NotBlank(message = "Code is required")

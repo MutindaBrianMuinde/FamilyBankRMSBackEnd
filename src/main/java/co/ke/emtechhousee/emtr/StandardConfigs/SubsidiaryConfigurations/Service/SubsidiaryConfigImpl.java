@@ -1,10 +1,11 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.exceptions.custom.GenericException;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
+import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -33,9 +35,11 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     }
 
     @Override
-    public void create(SubsidiaryRequestDTO dto) throws GenericException {
+    public void create(SubsidiaryRequestDTO dto) throws DuplicateKeyException {
         if (subsidiaryConfigRepo.findBySubsidiaryCode(dto.getSubsidiaryCode()).isPresent()) {
-            throw new GenericException("Code " + dto.getSubsidiaryCode() + " already exists");
+            throw new DuplicateKeyException(
+                    "Subsidiary Code '" + dto.getSubsidiaryCode() + "' already exists"
+            );
         }
         SubsidiaryConfig subsidiaryConfig = new SubsidiaryConfig();
         BeanUtils.copyProperties(dto, subsidiaryConfig);
@@ -45,9 +49,9 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
 
 
     @Override
-    public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws GenericException {
+    public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws ApiException {
         SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
-                .orElseThrow(() -> new GenericException("Not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
         BeanUtils.copyProperties(dto, e, "id", "createdBy", "createdAt", "updatedAt");
         e.setUpdatedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(e);
@@ -55,9 +59,9 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     }
 
     @Override
-    public Map<String, String> softDelete(Long id) throws GenericException {
+    public Map<String, String> softDelete(Long id) throws ApiException {
         SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
-                .orElseThrow(() -> new GenericException("Not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
 
         e.setStatus(false);
         e.setUpdatedBy(getFullNameOrEmail());
@@ -66,20 +70,20 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     }
 
     @Override
-    public SubsidiaryConfig findById(Long id) throws GenericException {
+    public SubsidiaryConfig findById(Long id) throws ApiException {
         return subsidiaryConfigRepo.findById(id)
-                .orElseThrow(() -> new GenericException("Subsidiary not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
     }
 
 
     @Override
-    public Page<SubsidiaryConfig> findAll(int page, int size, String sortField, String sortDirection) throws GenericException {
+    public Page<SubsidiaryConfig> findAll(int page, int size, String sortField, String sortDirection) throws ApiException {
         Pageable pageable = PageRequest.of(page, size);
 
         Page<SubsidiaryConfig> pagedData = subsidiaryConfigRepo.findByStatus(true, pageable);
 
         if (pagedData.isEmpty()) {
-            throw new GenericException("No Subsidiaries found");
+            new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries found", "RESOURCE_NOT_FOUND");
         }
 
         List<SubsidiaryConfig> sortedPageContent = pagedData.getContent().stream()
@@ -92,7 +96,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
                         Object val2 = field.get(b);
 
                         if (!(val1 instanceof Comparable) || !(val2 instanceof Comparable)) {
-                            throw new GenericException("Sorting not supported for field: " + sortField);
+                            throw new IllegalArgumentException("Sorting not supported for field: " + sortField);
                         }
 
                         Comparable c1 = (Comparable) val1;
@@ -103,9 +107,9 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
                                 : c1.compareTo(c2);
 
                     } catch (NoSuchFieldException ex) {
-                        throw new RuntimeException(new GenericException("Invalid sort field: " + sortField));
+                        throw new RuntimeException(new IllegalArgumentException("Invalid sort field: " + sortField));
                     } catch (Exception ex) {
-                        throw new RuntimeException(new GenericException("Sorting failed, check data field types"));
+                        throw new RuntimeException(new IllegalArgumentException("Sorting failed, check data field types"));
                     }
                 })
                 .toList();

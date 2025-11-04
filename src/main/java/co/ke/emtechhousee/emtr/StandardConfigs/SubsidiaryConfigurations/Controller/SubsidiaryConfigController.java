@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Controller;
 
-import co.ke.emtechhousee.emtr.exceptions.custom.GenericException;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigService;
@@ -20,7 +19,7 @@ public class SubsidiaryConfigController {
     private final SubsidiaryConfigService subsidiaryConfigService;
 
     @PostMapping("/create")
-    public ResponseEntity<?> create(@Valid @RequestBody SubsidiaryRequestDTO subsidiaryRequestDTO) throws GenericException {
+    public ResponseEntity<?> create(@Valid @RequestBody SubsidiaryRequestDTO subsidiaryRequestDTO) {
         subsidiaryConfigService.create(subsidiaryRequestDTO);
         return ResponseEntity
                 .status(200)
@@ -29,13 +28,13 @@ public class SubsidiaryConfigController {
 
     @PutMapping("/update/{id}")
     public ResponseEntity<?> update(@PathVariable Long id,
-                                    @Valid @RequestBody SubsidiaryRequestDTO dto) throws GenericException {
+                                    @Valid @RequestBody SubsidiaryRequestDTO dto) {
         Map<String, String> response = subsidiaryConfigService.update(id, dto);
         return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/soft-delete/{id}")
-    public ResponseEntity<?> softDelete(@PathVariable Long id) throws GenericException {
+    public ResponseEntity<?> softDelete(@PathVariable Long id) {
         Map<String, String> response = subsidiaryConfigService.softDelete(id);
         return ResponseEntity.ok(response);
     }
@@ -46,13 +45,13 @@ public class SubsidiaryConfigController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortField,
             @RequestParam(defaultValue = "asc") String sortDirection
-    ) throws GenericException {
+    ) {
         Page<SubsidiaryConfig> result = subsidiaryConfigService.findAll(page, size, sortField, sortDirection);
         return ResponseEntity.ok(result);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getById(@PathVariable Long id) throws GenericException {
+    public ResponseEntity<?> getById(@PathVariable Long id) {
         return ResponseEntity.ok(subsidiaryConfigService.findById(id));
     }
 
