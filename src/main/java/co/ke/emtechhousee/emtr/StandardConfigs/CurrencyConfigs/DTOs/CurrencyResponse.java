@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.DTOs;
 
+import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,10 +15,13 @@ import java.time.LocalDateTime;
 public class CurrencyResponse {
 
     private Long id;
+    @Sanitize
     private String currencyName;
     private Boolean status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    @Sanitize
     private String createdBy;
+    @Sanitize
     private String updatedBy;
 }
