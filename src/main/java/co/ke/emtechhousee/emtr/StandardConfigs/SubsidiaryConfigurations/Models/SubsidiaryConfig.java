@@ -18,7 +18,7 @@ public class SubsidiaryConfig {
     private String subsidiaryName;
     private String subsidiaryCode;
     private String shortName;
-    private boolean status = false;
+    private boolean status = true;
     @CreationTimestamp
     private LocalDateTime createdAt;
     @UpdateTimestamp

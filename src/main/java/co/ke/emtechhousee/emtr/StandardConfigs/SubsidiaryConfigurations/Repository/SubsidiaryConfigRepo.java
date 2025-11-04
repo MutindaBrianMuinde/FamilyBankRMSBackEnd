@@ -13,5 +13,5 @@ import java.util.Optional;
 public interface SubsidiaryConfigRepo extends JpaRepository<SubsidiaryConfig, Long> {
     Optional<SubsidiaryConfig> findBySubsidiaryCode(String code);
     Page<SubsidiaryConfig> findByStatus(boolean status, Pageable pageable);
-    Page<SubsidiaryConfig> findAll(Pageable pageable);
+
 }

@@ -8,10 +8,15 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Reposito
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -40,22 +45,72 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
 
 
     @Override
-    public SubsidiaryConfig update(Long id, SubsidiaryRequestDTO dto) throws GenericException {
-        return null;
+    public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws GenericException {
+        SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
+                .orElseThrow(() -> new GenericException("Not found"));
+        BeanUtils.copyProperties(dto, e, "id", "createdBy", "createdAt", "updatedAt");
+        e.setUpdatedBy(getFullNameOrEmail());
+        subsidiaryConfigRepo.save(e);
+        return Map.of("message", "Subsidiary updated");
     }
 
     @Override
-    public void softDelete(Long id) throws GenericException {
+    public Map<String, String> softDelete(Long id) throws GenericException {
+        SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
+                .orElseThrow(() -> new GenericException("Not found"));
 
+        e.setStatus(false);
+        e.setUpdatedBy(getFullNameOrEmail());
+        subsidiaryConfigRepo.save(e);
+        return Map.of("message", "Subsidiary deactivated");
     }
 
     @Override
     public SubsidiaryConfig findById(Long id) throws GenericException {
-        return null;
+        return subsidiaryConfigRepo.findById(id)
+                .orElseThrow(() -> new GenericException("Subsidiary not found"));
     }
 
+
     @Override
-    public List<SubsidiaryConfig> findAll() {
-        return List.of();
+    public Page<SubsidiaryConfig> findAll(int page, int size, String sortField, String sortDirection) throws GenericException {
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<SubsidiaryConfig> pagedData = subsidiaryConfigRepo.findByStatus(true, pageable);
+
+        if (pagedData.isEmpty()) {
+            throw new GenericException("No Subsidiaries found");
+        }
+
+        List<SubsidiaryConfig> sortedPageContent = pagedData.getContent().stream()
+                .sorted((a, b) -> {
+                    try {
+                        var field = a.getClass().getDeclaredField(sortField);
+                        field.setAccessible(true);
+
+                        Object val1 = field.get(a);
+                        Object val2 = field.get(b);
+
+                        if (!(val1 instanceof Comparable) || !(val2 instanceof Comparable)) {
+                            throw new GenericException("Sorting not supported for field: " + sortField);
+                        }
+
+                        Comparable c1 = (Comparable) val1;
+                        Comparable c2 = (Comparable) val2;
+
+                        return sortDirection.equalsIgnoreCase("desc")
+                                ? c2.compareTo(c1)
+                                : c1.compareTo(c2);
+
+                    } catch (NoSuchFieldException ex) {
+                        throw new RuntimeException(new GenericException("Invalid sort field: " + sortField));
+                    } catch (Exception ex) {
+                        throw new RuntimeException(new GenericException("Sorting failed, check data field types"));
+                    }
+                })
+                .toList();
+
+        return new PageImpl<>(sortedPageContent, pageable, pagedData.getTotalElements());
     }
+
 }
