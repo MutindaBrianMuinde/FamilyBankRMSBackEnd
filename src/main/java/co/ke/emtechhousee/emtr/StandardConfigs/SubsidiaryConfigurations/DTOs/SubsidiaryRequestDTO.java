@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 public class SubsidiaryRequestDTO {
-    @Sanitize
     @NotBlank(message = "Subsidiary name is required")
     private String subsidiaryName;
     @NotBlank(message = "Code is required")

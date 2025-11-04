@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
@@ -41,7 +41,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
                     "Subsidiary Code '" + dto.getSubsidiaryCode() + "' already exists"
             );
         }
-        SubsidiaryConfig subsidiaryConfig = new SubsidiaryConfig();
+        Subsidiary subsidiaryConfig = new Subsidiary();
         BeanUtils.copyProperties(dto, subsidiaryConfig);
         subsidiaryConfig.setCreatedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(subsidiaryConfig);
@@ -50,7 +50,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
 
     @Override
     public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws ApiException {
-        SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
+        Subsidiary e = subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
         BeanUtils.copyProperties(dto, e, "id", "createdBy", "createdAt", "updatedAt");
         e.setUpdatedBy(getFullNameOrEmail());
@@ -60,33 +60,34 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
 
     @Override
     public Map<String, String> softDelete(Long id) throws ApiException {
-        SubsidiaryConfig e = subsidiaryConfigRepo.findById(id)
+        Subsidiary e = subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
 
         e.setStatus(false);
         e.setUpdatedBy(getFullNameOrEmail());
+        e.setDeletedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(e);
         return Map.of("message", "Subsidiary deactivated");
     }
 
     @Override
-    public SubsidiaryConfig findById(Long id) throws ApiException {
+    public Subsidiary findById(Long id) throws ApiException {
         return subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
     }
 
 
     @Override
-    public Page<SubsidiaryConfig> findAll(int page, int size, String sortField, String sortDirection) throws ApiException {
+    public Page<Subsidiary> findAll(int page, int size, String sortField, String sortDirection) throws ApiException {
         Pageable pageable = PageRequest.of(page, size);
 
-        Page<SubsidiaryConfig> pagedData = subsidiaryConfigRepo.findByStatus(true, pageable);
+        Page<Subsidiary> pagedData = subsidiaryConfigRepo.findByStatus(true, pageable);
 
         if (pagedData.isEmpty()) {
             new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries found", "RESOURCE_NOT_FOUND");
         }
 
-        List<SubsidiaryConfig> sortedPageContent = pagedData.getContent().stream()
+        List<Subsidiary> sortedPageContent = pagedData.getContent().stream()
                 .sorted((a, b) -> {
                     try {
                         var field = a.getClass().getDeclaredField(sortField);

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
+package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models;
 
 import jakarta.persistence.*;
 import lombok.Data;
@@ -9,8 +9,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name = "module_config")
-public class ModuleConfig {
+@Table(name = "subsidiary")
+public class Subsidiary {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

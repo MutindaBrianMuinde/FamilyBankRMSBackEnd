@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.SubsidiaryConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -40,13 +40,13 @@ public class SubsidiaryConfigController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<Page<SubsidiaryConfig>> findAll(
+    public ResponseEntity<Page<Subsidiary>> findAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortField,
             @RequestParam(defaultValue = "asc") String sortDirection
     ) {
-        Page<SubsidiaryConfig> result = subsidiaryConfigService.findAll(page, size, sortField, sortDirection);
+        Page<Subsidiary> result = subsidiaryConfigService.findAll(page, size, sortField, sortDirection);
         return ResponseEntity.ok(result);
     }
 
