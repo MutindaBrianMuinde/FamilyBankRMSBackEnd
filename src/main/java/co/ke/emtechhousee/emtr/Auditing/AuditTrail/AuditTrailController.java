@@ -9,7 +9,7 @@ import java.util.List;
 
 @CrossOrigin
 @RestController
-@RequestMapping("audit")
+@RequestMapping("api/v1/audit")
 public class AuditTrailController {
 
     private final AuditTrailRepo auditTrailRepo;

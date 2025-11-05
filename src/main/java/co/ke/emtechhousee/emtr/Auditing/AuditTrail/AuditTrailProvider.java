@@ -1,15 +1,15 @@
 package co.ke.emtechhousee.emtr.Auditing.AuditTrail;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
@@ -33,17 +33,20 @@ public class AuditTrailProvider {
      * @param val:   A list of the message you want to be stored as the audit.
      *               e.g verifying transaction with rrn 44545567
      */
-    @Async
-    public void log(String module, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String... activity) {
-        AuditTrail a = buildBase(module, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
+    public void log(String module, String serviceType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String... activity) {
+        AuditTrail a = buildBase(module, serviceType, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
         auditTrailRepo.save(a);
     }
 
-    //TODO implement a Map of Metadata Key value lists with title info
-    private AuditTrail buildBase(String moduleType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String activity) {
+    public void log(String module, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String... activity) {
+        AuditTrail a = buildBase(module, null, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
+        auditTrailRepo.save(a);
+    }
+
+    private AuditTrail buildBase(String moduleType, String serviceType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String activity) {
         AuditTrail a = new AuditTrail();
-        a.setTimestamp(LocalDateTime.now());
         a.setModuleType(moduleType);
+        a.setServiceType(serviceType);
         a.setActivity(activity);
         a.setMetadata(metadata);
         a.setAuditEventType(auditEventType);

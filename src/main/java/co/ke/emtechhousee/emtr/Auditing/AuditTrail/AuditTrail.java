@@ -1,10 +1,13 @@
 package co.ke.emtechhousee.emtr.Auditing.AuditTrail;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Utils.MapToJsonConverter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -30,14 +33,14 @@ public class AuditTrail {
     private UUID id;
 
     @Column(nullable = false, updatable = false)
-    private LocalDateTime timestamp = LocalDateTime.now();
+    private Timestamp timestamp  = new Timestamp(System.currentTimeMillis());
     private Long userId;
     @Column(nullable = false)
     private String userEmail;
 
     @Column(nullable = false)
     private String moduleType;
-    @Column(nullable = false)
+
     private String serviceType;
 
     @Enumerated(EnumType.STRING)

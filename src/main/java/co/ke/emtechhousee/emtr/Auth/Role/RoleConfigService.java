@@ -1,8 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.Role;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditEventType;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
@@ -94,7 +94,12 @@ public class RoleConfigService {
                 Integer initialStatus = roleConfig.get().getStatus();
                 roleConfig.get().setStatus(1);
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
-                audit.log("ROLES", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, Map.of("initialStatus", initialStatus, "updatedStatus", roleConfig.get().getStatus()), "Activating an inactive role: ", roleConfig.get().getName());
+
+                Map<String, Object> changes = Map.of(
+                        "status", Map.of("from", initialStatus, "to", roleConfig.get().getStatus())
+                );
+
+                audit.log("ROLES", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, changes, "Activating an inactive role: ", roleConfig.get().getName());
                 log.log(Level.INFO, "Role activated successfully");
 
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role activated successfully").build());

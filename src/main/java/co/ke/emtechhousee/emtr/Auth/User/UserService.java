@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditEventType;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
