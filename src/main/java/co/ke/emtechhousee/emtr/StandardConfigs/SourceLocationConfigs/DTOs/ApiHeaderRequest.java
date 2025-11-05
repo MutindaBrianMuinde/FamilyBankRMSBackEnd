@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs;
 
+import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,9 +14,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ApiHeaderRequest {
 
+    @Sanitize
     @NotBlank(message = "Header name is required")
     private String headerName;
 
+    @Sanitize
     @NotBlank(message = "Header value is required")
     private String headerValue;
 }
