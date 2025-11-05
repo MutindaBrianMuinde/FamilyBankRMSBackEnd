@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs;
 
+import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AttributeType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,9 +16,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ApiAttributeRequest {
 
+    @Sanitize
     @NotBlank(message = "Attribute name is required")
     private String attributeName;
 
+    @Sanitize
     @NotBlank(message = "Attribute value is required")
     private String attributeValue;
 
