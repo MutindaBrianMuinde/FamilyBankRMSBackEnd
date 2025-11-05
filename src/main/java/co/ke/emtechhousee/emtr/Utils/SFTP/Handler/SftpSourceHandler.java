@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.SFTP.Handler;
 
-import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SoureHandler;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SourceHandler;
 import com.jcraft.jsch.ChannelSftp;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.Session;
@@ -20,7 +21,7 @@ public class SftpSourceHandler implements SourceHandler {
         try {
             JSch jsch = new JSch();
 
-            Session session = jsch.getSession(location.getUsername(), location.getHostName(), location.getPort());
+            Session session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
             session.setPassword(location.getPassword());
 
             java.util.Properties config = new java.util.Properties();
@@ -35,7 +36,7 @@ public class SftpSourceHandler implements SourceHandler {
             Files.createDirectories(localDir);
             String localFilePath = localDir.resolve(fileName).toString();
 
-            String remoteFilePath = location.getRemotePath + File.separator + fileName;
+            String remoteFilePath = location.getRemotePath()+ File.separator + fileName;
 
             try (FileOutputStream fos = new FileOutputStream(localFilePath)) {
                 channelSftp.get(remoteFilePath, fos);
@@ -46,4 +47,5 @@ public class SftpSourceHandler implements SourceHandler {
             throw new RuntimeException("SFTP Download Failed! " + e.getMessage(), e);
         }
     }
+
 }
