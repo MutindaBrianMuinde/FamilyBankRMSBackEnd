@@ -519,7 +519,6 @@ public class UserService {
 
                 });
                 data.setRoles(roles);
-                audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Account data retrieved successfully for user ", email);
             }
 
             response.set(UserResponse.builder().status(HttpStatus.OK.value()).message("User Details Found").user(data).build());

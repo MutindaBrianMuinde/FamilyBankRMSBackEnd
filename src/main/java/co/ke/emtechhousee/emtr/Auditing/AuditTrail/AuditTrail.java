@@ -34,7 +34,6 @@ public class AuditTrail {
 
     @Column(nullable = false, updatable = false)
     private Timestamp timestamp  = new Timestamp(System.currentTimeMillis());
-    private Long userId;
     @Column(nullable = false)
     private String userEmail;
 

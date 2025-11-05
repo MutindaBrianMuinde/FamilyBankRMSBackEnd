@@ -64,18 +64,13 @@ public class AuditTrailProvider {
             } else {
                 a.setUserEmail(String.valueOf(auth.getPrincipal()));
             }
-            a.setUserId(getUserIdFromAuthentication(auth));
         });
 
         // request info
-        if (request != null) {
-            log.info(request.toString());
-            a.setIpAddress(getClientIpAddress());
-//            a.setDeviceId(request.getHeader("User-Agent"));
-            a.setDeviceId("User-Agent");
-            a.setHttpMethod(getHttpMethod());
-            a.setEndpoint(getEndpoint());
-        }
+        a.setIpAddress(getClientIpAddress());
+        a.setDeviceId(getDeviceId());
+        a.setHttpMethod(getHttpMethod());
+        a.setEndpoint(getEndpoint());
 
         return a;
     }
@@ -109,6 +104,11 @@ public class AuditTrailProvider {
     private String getEndpoint() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         return attributes != null ? attributes.getRequest().getRequestURI() : "N/A";
+    }
+
+    private String getDeviceId() {
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        return attributes != null ? attributes.getRequest().getHeader("User-Agent") : "N/A";
     }
 
     private Long getUserIdFromAuthentication(Authentication authentication) {
