@@ -81,7 +81,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     public Page<Subsidiary> findAll(int page, int size, String sortField, String sortDirection) throws ApiException {
         Pageable pageable = PageRequest.of(page, size);
 
-        Page<Subsidiary> pagedData = subsidiaryConfigRepo.findByStatus(true, pageable);
+        Page<Subsidiary> pagedData = subsidiaryConfigRepo.findAll(pageable);
 
         if (pagedData.isEmpty()) {
             new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries found", "RESOURCE_NOT_FOUND");

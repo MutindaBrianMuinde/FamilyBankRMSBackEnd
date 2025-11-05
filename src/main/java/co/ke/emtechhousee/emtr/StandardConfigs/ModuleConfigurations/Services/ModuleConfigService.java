@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 
