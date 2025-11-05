@@ -54,8 +54,8 @@ public class AuditTrailProvider {
         a.setActivity(activity);
         a.setUserEmail(getCurrentUser());
         a.setMetadata(metadata);
-        a.setAuditEventType(auditEventType);
-        a.setAuditEventStatus(auditEventStatus);
+        a.setEventType(auditEventType);
+        a.setStatus(auditEventStatus);
 
         // user info
         Optional.ofNullable(SecurityContextHolder.getContext().getAuthentication()).ifPresent(auth -> {

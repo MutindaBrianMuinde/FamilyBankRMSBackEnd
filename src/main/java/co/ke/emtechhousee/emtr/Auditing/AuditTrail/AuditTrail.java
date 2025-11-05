@@ -44,11 +44,11 @@ public class AuditTrail {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AuditEventType auditEventType;
+    private AuditEventType eventType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AuditEventStatus auditEventStatus;
+    private AuditEventStatus status;
 
     @Lob
     private String activity; // e.g initiate Recon
