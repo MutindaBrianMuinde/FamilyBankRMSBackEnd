@@ -32,17 +32,21 @@ public class AuditTrail {
     @Column(nullable = false, updatable = false)
     private LocalDateTime timestamp = LocalDateTime.now();
     private Long userId;
+    @Column(nullable = false)
     private String userEmail;
-
-    private String status;
 
     @Column(nullable = false)
     private String moduleType;
+    @Column(nullable = false)
     private String serviceType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AuditEventType eventType;
+    private AuditEventType auditEventType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AuditEventStatus auditEventStatus;
 
     @Lob
     private String activity; // e.g initiate Recon
@@ -50,8 +54,12 @@ public class AuditTrail {
     @Column(columnDefinition = "TEXT")
     private Map<String, Object> metadata; //e.g { "fromAccount": "12345678", "toAccount": "87654321" } or {"createdBy":"example@gmail.com"},
 
+    @Column(nullable = false)
     private String ipAddress;
+    @Column(nullable = false)
     private String deviceId;
+    @Column(nullable = false)
     private String httpMethod;
+    @Column(nullable = false)
     private String endpoint;
 }
