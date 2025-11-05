@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+
+@Slf4j
 @Service
 public class AuditTrailProvider {
 
@@ -48,6 +52,7 @@ public class AuditTrailProvider {
         a.setModuleType(moduleType);
         a.setServiceType(serviceType);
         a.setActivity(activity);
+        a.setUserEmail(getCurrentUser());
         a.setMetadata(metadata);
         a.setAuditEventType(auditEventType);
         a.setAuditEventStatus(auditEventStatus);
@@ -64,8 +69,10 @@ public class AuditTrailProvider {
 
         // request info
         if (request != null) {
+            log.info(request.toString());
             a.setIpAddress(getClientIpAddress());
-            a.setDeviceId(request.getHeader("User-Agent"));
+//            a.setDeviceId(request.getHeader("User-Agent"));
+            a.setDeviceId("User-Agent");
             a.setHttpMethod(getHttpMethod());
             a.setEndpoint(getEndpoint());
         }
