@@ -1,10 +1,13 @@
 package co.ke.emtechhousee.emtr.Auditing.AuditTrail;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Utils.MapToJsonConverter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -26,23 +29,25 @@ import java.util.UUID;
 public class AuditTrail {
     @Id
     @GeneratedValue
-    @JsonIgnore
     private UUID id;
 
     @Column(nullable = false, updatable = false)
-    private LocalDateTime timestamp = LocalDateTime.now();
-    private Long userId;
+    private Timestamp timestamp  = new Timestamp(System.currentTimeMillis());
+    @Column(nullable = false)
     private String userEmail;
-
-    private String status;
 
     @Column(nullable = false)
     private String moduleType;
+
     private String serviceType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AuditEventType eventType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AuditEventStatus status;
 
     @Lob
     private String activity; // e.g initiate Recon
@@ -50,8 +55,12 @@ public class AuditTrail {
     @Column(columnDefinition = "TEXT")
     private Map<String, Object> metadata; //e.g { "fromAccount": "12345678", "toAccount": "87654321" } or {"createdBy":"example@gmail.com"},
 
+    @Column(nullable = false)
     private String ipAddress;
+    @Column(nullable = false)
     private String deviceId;
+    @Column(nullable = false)
     private String httpMethod;
+    @Column(nullable = false)
     private String endpoint;
 }

@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
@@ -20,12 +22,16 @@ import co.ke.emtechhousee.emtr.Auth.UserRole.UserRole;
 import co.ke.emtechhousee.emtr.Auth.UserRole.UserRoleRepository;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
+import co.ke.emtechhousee.emtr.Auth.exceptions.ForbiddenOperationException;
+import co.ke.emtechhousee.emtr.Auth.exceptions.TermsNotAcceptedException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
+import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.AuthenticationModule.Security.JwtUtils;
+import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
-import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.annotation.PostConstruct;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -89,70 +95,71 @@ public class UserService {
     }
 
     public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password) {
-        try {
-            AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
+        AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
 
-            userRepository.findByEmail(email.trim()).ifPresentOrElse(user -> {
-                if (Objects.equals(user.getStatus(), "Active")) {
-                    if (!otpService.validateLoginRetries(email)) {
-                        updateUserStatus(email, "Locked");
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
-                                                                                                                 "retries have been reached. Your account has been locked. Contact your system admin").build());
+        userRepository.findByEmail(email.trim()).ifPresentOrElse(user -> {
+            if (Objects.equals(user.getStatus(), "Active")) {
+                if (!otpService.validateLoginRetries(email)) {
+                    updateUserStatus(email, "Locked");
+                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
+                                                                                                             "retries have been reached. Your account has been locked. Contact your system admin").build());
+                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
+                    return;
+                }
+
+                Calendar lastLogin = Calendar.getInstance();
+                lastLogin.setTime(user.getLastLogin());
+                Calendar now = Calendar.getInstance();
+                now.setTime(new Date());
+
+                lastLogin.add(Calendar.MINUTE, 10);
+
+                if (user.getIsLoggedIn() == 1 && lastLogin.after(now)) {
+                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
+                                                                                                             "login to have more than one session").build());
+                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
+                    return;
+                }
+
+                if (passwordUtil.matches(password.trim(),
+                        user.getPasswords().get(user.getPasswords().size() - 1).getPassword())) {
+
+                    UserData userData = getUserDetails(user.getEmail()).getUser();
+
+                    if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
+                        response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
+                                                                                                                    " Is Deactivated").build());
                         return;
                     }
 
-                    Calendar lastLogin = Calendar.getInstance();
-                    lastLogin.setTime(user.getLastLogin());
-                    Calendar now = Calendar.getInstance();
-                    now.setTime(new Date());
-
-                    lastLogin.add(Calendar.MINUTE, 10);
-
-                    if (user.getIsLoggedIn() == 1 && lastLogin.after(now)) {
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
-                                                                                                                 "login to have more than one session").build());
-                        audit.log("AUTHENTICATION", "Attempted multiple session login for user: ", email);
-                        return;
-                    }
-
-                    if (passwordUtil.matches(password.trim(),
-                            user.getPasswords().get(user.getPasswords().size() - 1).getPassword())) {
-
-                        UserData userData = getUserDetails(user.getEmail()).getUser();
-
-                        if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
-                            response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
-                                                                                                                        " Is Deactivated").build());
-                            return;
-                        }
-
-                        String token = jwtUtils.generateJwtAccessToken(userData, false);
-                        String otp = this.otpService.generateOTP(userData.getEmail(), token);
-                        log.info("Otp is: {}", otp);
-                        try {
-                            if (production) mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP");
-                            response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
-                        } catch (MailServiceException e) {
-                            e.printStackTrace();
-                            response.set(InitialLoginResponse.builder().status(HttpStatus.SERVICE_UNAVAILABLE.value()).message(e.getMessage()).build());
-                        }
-                    } else {
-                        //to-do lock user if password is invalid 5 times
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
+                    String token = jwtUtils.generateJwtAccessToken(userData, false);
+                    String otp = this.otpService.generateOTP(userData.getEmail(), token);
+                    log.info("Otp is: {}", otp);
+                    try {
+                        if (production) mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP");
+                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
+                        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
+                    } catch (MailServiceException e) {
+                        log.error("Login mail service error {}", e.getMessage());
+                        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process interrupted; mail service error while sending OTP to: " + email);
+                        throw new MailServiceException("We couldn’t complete your login at this time. Please try again later. If the issue persists, contact your system administrator.");
                     }
                 } else {
-                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
-                                                                                                               "inactive. Please contact your system admin.").build());
+                    //to-do lock user if password is invalid 5 times
+                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
+                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
                 }
-            }, () -> {
-                response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
-            });
+            } else {
+                response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
+                                                                                                           "inactive. Please contact your system admin.").build());
+                audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
+            }
+        }, () -> {
+            response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
+        });
 
-            return response.get();
-        }catch (Exception e){
-            e.printStackTrace();
-            throw new MailServiceException(e.getMessage());
-        }
+        return response.get();
     }
 
     public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
@@ -197,19 +204,19 @@ public class UserService {
                     usr.setUpdate_date(new Timestamp(new Date().getTime()));
 
                     userRoleRepository.save(usr);
-                    audit.log("USER ACCOUNTS", "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+                    audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
                     res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
                 } catch (MailServiceException e) {
-                    e.printStackTrace();
-                    res.set(AuthEntityResponse.builder().message(e.getMessage()).statusCode(HttpStatus.BAD_REQUEST.value()).build());
+                    audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
+                    throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
                 }
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
                                                                                                         "role is not active").build());
+                audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
             }
         }, () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
                                                                                                          "role is not found").build())));
-
         return res.get();
     }
 
@@ -251,8 +258,6 @@ public class UserService {
                 res.set(false);
             }
         }, () -> {
-
-
             res.set(false);
         });
 
@@ -263,16 +268,25 @@ public class UserService {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 
         userRepository.findById(id).ifPresentOrElse(myUser -> {
+            String oldFirst = myUser.getFirstName();
+            String oldLast = myUser.getLastName();
+
             AtomicReference<User> user = new AtomicReference<>(myUser);
             user.get().setFirstName(firstName.trim());
             user.get().setLastName(lastName.trim());
 
             user.set(this.userRepository.save(user.get()));
 
-            audit.log("USER ACCOUNTS", "Updating user details for user", user.get().getEmail());
+            Map<String, Object> changes = Map.of(
+                    "firstName", Map.of("from", oldFirst, "to", firstName),
+                    "lastName", Map.of("from", oldLast, "to", lastName)
+            );
+
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user details for user", user.get().getEmail());
             res.set(AuthEntityResponse.builder().message("User details updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            res.set(AuthEntityResponse.builder().message("User not found !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for user with invalid id:", String.valueOf(id));
+            throw new UserNotFoundException("User not found!");
         });
 
         return res.get();
@@ -289,17 +303,19 @@ public class UserService {
 
             switch (status) {
                 case "Active" -> {
-                    audit.log("USER ACCOUNTS", "Activating user:", user.get().getEmail());
+                    audit.log("USER ACCOUNTS", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, null, "Activating user:", user.get().getEmail());
                     otpService.resetAllRetries(email);
                 }
-                case "Locked" -> audit.log("USER ACCOUNTS", "Locking user:", user.get().getEmail());
-                case "Deleted" -> audit.log("USER ACCOUNTS", "Deleting user:", user.get().getEmail());
+                case "Locked" ->
+                        audit.log("USER ACCOUNTS", AuditEventType.LOCK, AuditEventStatus.SUCCESS, null,"Locking user:", user.get().getEmail());
+                case "Deleted" ->
+                        audit.log("USER ACCOUNTS", AuditEventType.DELETE, AuditEventStatus.SUCCESS, null, "Deleting user:", user.get().getEmail());
             }
 
             response.set(AuthEntityResponse.builder().message("User status updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            /* todo:: User not found  */
-            response.set(AuthEntityResponse.builder().message("User not found").statusCode(HttpStatus.BAD_REQUEST.value()).build());
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for invalid user:", email);
+            throw new UserNotFoundException("User not found!");
         });
 
         return response.get();
@@ -340,7 +356,7 @@ public class UserService {
                     userRepository.save(userData);
 
                     response.set(AuthEntityResponse.builder().message("Password updated successfully !").statusCode(HttpStatus.OK.value()).build());
-                    audit.log("USERS ACCOUNT", "Updating own password");
+                    audit.log("USERS ACCOUNT", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
                 } else {
                     response.set(AuthEntityResponse.builder().message("The previous  password you provided is " +
                                                                       "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
@@ -354,9 +370,8 @@ public class UserService {
 
             }
         }, () -> {
-            /* todo:: User not found  */
-            response.set(AuthEntityResponse.builder().message(String.format("Account with the email %s not found ",
-                    email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user password attempt failed for invalid user:", email);
+            throw new UserNotFoundException(String.format("Account with the email %s not found ", email));
         });
 
         return response.get();
@@ -378,21 +393,22 @@ public class UserService {
                 userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
 
                 if (userRole.getUser().getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                    audit.log("USER-ACCOUNT", "Attempting to update own role");
+                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
                     throw new RuntimeException("You cannot re-assign yourself a role");
                 }
 
                 try {
                     String newRole = userRoleRepository.findById(roleId).get().getRole().getName();
-
                     User user = userRepository.findByEmail(email).get();
 
-                    audit.log("USER ACCOUNTS", "Updating user role for user:", user.getEmail(), "From:", oldRole, "To" +
-                                                                                                                  ":", newRole);
+                    Map<String, Object> changes = Map.of(
+                            "role", Map.of("from", oldRole, "to", newRole)
+                    );
+
+                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.getEmail());
                 } catch (Exception ignored) {
                 } finally {
                     response.setMessage("User role updated successfully");
-
                     response.setStatusCode(201);
                 }
 
@@ -403,6 +419,9 @@ public class UserService {
         }), () -> {
             response.setMessage("Role not found");
             response.setStatusCode(404);
+
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
+            throw new UserNotFoundException("Role not found");
         });
 
         return response;
@@ -450,7 +469,7 @@ public class UserService {
                         userData.setRoles(roles);
                     });
                 }
-
+                audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
                 usersResponse.add(userData);
             });
 
@@ -555,7 +574,7 @@ public class UserService {
 
                 usersResponse.add(userData);
             });
-
+            audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully (status: " + status + ")");
             response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
         }
 
@@ -589,12 +608,20 @@ public class UserService {
             passwords.add(userPassword);
             user.setPasswords(passwords);
 
-            audit.log("USERS", "Resetting password for user: ", user.getEmail());
-            if (production) mailService.sendEmail(email, "Your email have been reset successfully: Use the following password to to " +
-                                         "login: " + password, "Password Reset");
+
+            if (production)
+                try {
+                    mailService.sendEmail(email, "Your email have been reset successfully: Use the following password to to " +
+                                                 "login: " + password, "Password Reset");
+                } catch (MailServiceException e) {
+                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
+                    throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
+                }
             userRepository.save(user);
+            audit.log("USERS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
             return true;
         } else {
+            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset failed; invalid user account with email: " + email);
             return false;
         }
     }
@@ -606,17 +633,34 @@ public class UserService {
         Boolean tokenIsValid = this.otpService.validateOtp(otpEmail, otp.getOtp());
         String refreshToken = "";
         if (tokenIsValid) {
-            audit.log("AUTHENTICATION", "Login in");
+
             String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
             refreshToken = jwtUtils.generateJwtRefreshToken(userData);
             otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
             //update last login
-            User user = userRepository.findByEmail(otp.getEmail()).get();
+            User user = userRepository.findByEmail(otp.getEmail()).orElseThrow(() -> {
+                audit.log(
+                        "AUTHENTICATION",
+                        AuditEventType.LOGIN,
+                        AuditEventStatus.FAILED,
+                        null,
+                        "Login attempt failed; account not found for user: ", otpEmail
+                );
+
+                throw new UserNotFoundException("Something went wrong. Please wait and try again.");
+            });
 
             if (!user.getHasAcceptedTerms()) {
-                System.out.println("Here");
-                throw new RuntimeException("Kindly accept terms first");
+                audit.log(
+                        "AUTHENTICATION",
+                        AuditEventType.LOGIN,
+                        AuditEventStatus.FAILED,
+                        null,
+                        "Login attempt failed; user has not accepted terms and conditions: ", otpEmail
+                );
+
+                throw new TermsNotAcceptedException();
             }
 
             user.setLastLogin(new Timestamp(System.currentTimeMillis()));
@@ -635,42 +679,36 @@ public class UserService {
                     .roles(userData.getRoles())
                     .build();
             response.set(LoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").user(authResponse).build());
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
         } else {
-            log.warn("Error occurring here");
-            audit.log("AUTHENTICATION", "Attempting to input an invalid OTP");
-            response.set(LoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Invalid OTP please resend or try to login in again").build());
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed for user: ", otpEmail, " invalid OTP");
+            throw new ResourceValidationException("Invalid OTP please resend or try to login in again");
         }
         return response.get();
     }
 
     public AuthResponse refreshToken(String refreshToken) throws MaximumRetriesException {
-        try {
-            if (ObjectUtils.isEmpty(refreshToken)) {
-                throw new TokenValidationException("Session expired, Please logout and login back in");
-            }
 
-            // Add validation that token exists in DB BEFORE using it
-            if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
-                throw new TokenValidationException("Session expired, Please logout and login back in");
-            }
-
-            String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
-            UserData userData = getUserDetails(email).getUser();
-            String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
-            String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
-
-            otpService.saveToken(email, accessToken, newRefreshToken);
-
-            return AuthResponse.builder()
-                    .accessToken(accessToken)
-                    .refreshToken(newRefreshToken)
-                    .build();
-
-        } catch (TokenValidationException e) {
-            throw e;
-        } catch (Exception e) {
+        if (ObjectUtils.isEmpty(refreshToken)) {
             throw new TokenValidationException("Session expired, Please logout and login back in");
         }
+
+        // Add validation that token exists in DB BEFORE using it
+        if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
+            throw new TokenValidationException("Session expired, Please logout and login back in");
+        }
+
+        String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
+        UserData userData = getUserDetails(email).getUser();
+        String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
+        String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
+
+        otpService.saveToken(email, accessToken, newRefreshToken);
+
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(newRefreshToken)
+                .build();
     }
 
     public void adminKickOut(String email) throws RuntimeException {
@@ -681,20 +719,27 @@ public class UserService {
             User user = userOpt.get();
 
             if (user.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                throw new RuntimeException("You cannot kick yourself out of the system");
+                throw new ForbiddenOperationException("You cannot kick yourself out of the system");
             }
 
             if (user.getIsLoggedIn() == 0) {
-                throw new RuntimeException("User is not logged in");
+                throw new ForbiddenOperationException("User is not logged in");
             } else {
                 user.setIsLoggedIn(0);
                 otpService.invalidateAllOtps(email);
                 otpService.deletePreviousTokens(email);
                 userRepository.save(user);
-                audit.log("USER-ACCOUNT", "Kicking user:", user.getEmail(), "out of the system");
+                audit.log("USER ACCOUNT", AuditEventType.LOGOUT, AuditEventStatus.FAILED, null, "Kicking user:", user.getEmail(), "out of the system");
             }
         } else {
-            throw new RuntimeException("User not found");
+            audit.log(
+                    "AUTHENTICATION",
+                    AuditEventType.LOGIN,
+                    AuditEventStatus.FAILED,
+                    null,
+                    "Admin kickout attempt failed; account not found for user: ", email
+            );
+            throw new UserNotFoundException("User not found");
         }
     }
 
@@ -704,26 +749,33 @@ public class UserService {
         String jwt = jwtUtils.generateJwtAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
         log.info("Your OTP is: {}", otp);
-        audit.log("AUTHENTICATION", "Requesting a new OTP");
-        if (production) this.mailService.sendEmail(email, "Your OTP is: " + otp, "Recon Master OTP");
+
+        if (production)
+            try {
+                this.mailService.sendEmail(email, "Your OTP is: " + otp, "Recon Master OTP");
+            } catch (MailServiceException e) {
+                audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+                throw new MailServiceException("Something went wrong. Please wait and try again");
+            }
+        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
 
     }
 
     public void logOut(String refreshToken) {
         String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
-        audit.log("AUTHENTICATION", "Login out");
 
         Optional<User> userOpt = userRepository.findByEmail(email);
+        String userEmail = "";
 
         if (userOpt.isPresent()) {
-            System.out.println("Is present");
+            userEmail = userOpt.get().getEmail();
             User user = userOpt.get();
             user.setIsLoggedIn(0);
             userRepository.save(user);
         }
 
-        System.out.println("Not present");
+        audit.log("AUTHENTICATION", AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
         this.otpService.deletePreviousTokens(email);
 
     }
@@ -731,12 +783,15 @@ public class UserService {
     public void acceptTerms() {
         UserDetails userDetails = (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         Optional<User> user = userRepository.findByEmail(userDetails.getUsername());
+        String email = userDetails.getUsername();
 
         if (user.isPresent()) {
             user.get().setHasAcceptedTerms(true);
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Accepting system terms user: ", email);
             userRepository.save(user.get());
         } else {
-            throw new RuntimeException("User could not be found");
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed attempt: accepting system terms user: ", email);
+            throw new UserNotFoundException("User could not be found");
         }
     }
 

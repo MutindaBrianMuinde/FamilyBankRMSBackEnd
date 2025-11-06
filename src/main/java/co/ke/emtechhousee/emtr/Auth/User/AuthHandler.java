@@ -11,7 +11,6 @@ import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.User.Request.AuthRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
-import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,19 +28,19 @@ import java.util.regex.Pattern;
 @AllArgsConstructor
 @RequestMapping("api/v1/authentication")
 public class AuthHandler {
-    @Autowired
-    UserService userService;
     private final OtpService otpService;
     private final AuditTrailProvider audit;
     private final ExceptionLogger exceptionLogger;
     private final Pattern passwordPattern = Pattern.compile("^(?=.*\\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[a-zA-Z]).{12,60}$");
+    @Autowired
+    UserService userService;
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequest body) {
         try {
             InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword());
             return ResponseEntity.ok().body(response);
-        }catch (Exception e){
+        } catch (Exception e) {
             System.out.println("Error");
             exceptionLogger.logError(e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
@@ -65,7 +64,7 @@ public class AuthHandler {
     @PostMapping("otp")
     public ResponseEntity<?> otp(@RequestBody OtpRequest otp) {
         try {
-             return ResponseEntity.ok().body(this.userService.otp(otp));
+            return ResponseEntity.ok().body(this.userService.otp(otp));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new OtpResponse(null, e.getMessage()));
         }
@@ -73,14 +72,7 @@ public class AuthHandler {
 
     @PostMapping("refresh")
     public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req) {
-        log.info("refresh req {}", req.getRefreshToken());
-        try {
-             return ResponseEntity.ok(this.userService.refreshToken(req.getRefreshToken()));
-        } catch (TokenValidationException e) {
-            throw e;
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new OtpResponse(null, "Error encountered, expired session. please logout and login again to continue"));
-        }
+        return ResponseEntity.ok(this.userService.refreshToken(req.getRefreshToken()));
     }
 
     @PostMapping("resend-otp")
