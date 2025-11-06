@@ -9,6 +9,9 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
+                        .requestMatchers("/api/v1/gl-maintenance/**").permitAll()
+                        .requestMatchers("/api/v1/currencies/**").permitAll()
+                        .requestMatchers("/api/v1/module-type/**").permitAll()
 
                 );
     }
