@@ -29,7 +29,6 @@ import java.util.UUID;
 public class AuditTrail {
     @Id
     @GeneratedValue
-    @JsonIgnore
     private UUID id;
 
     @Column(nullable = false, updatable = false)
