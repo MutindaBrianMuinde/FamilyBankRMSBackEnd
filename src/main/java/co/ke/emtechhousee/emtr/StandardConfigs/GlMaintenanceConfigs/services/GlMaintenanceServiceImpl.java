@@ -1,0 +1,167 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
+
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Repository.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.*;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
+
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class GlMaintenanceServiceImpl implements GlMaintenanceService {
+
+    private final GlMaintenanceRepository glMaintenanceRepository;
+    private final SubsidiaryConfigRepo subsidiaryRepository;
+    private final CurrencyRepository currencyRepository;
+    private final ModuleTypeRepo moduleTypeRepository;
+    private final UserRepository userRepo;
+    
+
+
+    public String getFullNameOrEmail() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepo.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+    }
+
+
+    @Override
+    @Transactional
+    public GlMaintenanceDTO createGlMaintenance(GlMaintenanceDTO dto) {
+        Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
+
+        Currency currency = currencyRepository.findById(dto.getCurrencyId())
+                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+
+        ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
+
+        GlMaintenance entity = mapToEntity(dto, subsidiary, currency, moduleType);
+        GlMaintenance saved = glMaintenanceRepository.save(entity);
+        return mapToDTO(saved);
+    }
+
+    @Override
+    @Transactional
+    public GlMaintenanceDTO updateGlMaintenance(Long id, GlMaintenanceDTO dto) {
+        GlMaintenance existing = glMaintenanceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + id));
+
+        Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
+
+        Currency currency = currencyRepository.findById(dto.getCurrencyId())
+                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+
+        ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
+
+        existing.setGlName(dto.getGlName());
+        existing.setGlNumber(dto.getGlNumber());
+        existing.setStatementAccountNumber(dto.getStatementAccountNumber());
+        existing.setSubsidiary(subsidiary);
+        existing.setCurrency(currency);
+        existing.setModuleType(moduleType);
+        existing.setProcessType(dto.getProcessType());
+        existing.setVarianceCheck(dto.getVarianceCheck());
+        existing.setAutoPosting(dto.getAutoPosting());
+        existing.setPostingFile(dto.getPostingFile());
+        existing.setTolerance(dto.getTolerance());
+        existing.setAccessFee(dto.getAccessFee());
+        existing.setStatus(dto.getStatus());
+        existing.setUpdatedBy(getFullNameOrEmail());
+
+        GlMaintenance updated = glMaintenanceRepository.save(existing);
+        return mapToDTO(updated);
+    }
+
+    @Override
+    public GlMaintenanceDTO getGlMaintenanceById(Long id) {
+        GlMaintenance entity = glMaintenanceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + id));
+        return mapToDTO(entity);
+    }
+
+    @Override
+    public List<GlMaintenanceDTO> getAllGlMaintenance() {
+        return glMaintenanceRepository.findAll().stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public void deleteGlMaintenance(Long id) {
+        if (!glMaintenanceRepository.existsById(id)) {
+            throw new ResourceNotFoundException("GL Maintenance not found with id: " + id);
+        }
+        glMaintenanceRepository.deleteById(id);
+    }
+
+    @Override
+    public List<GlMaintenanceDTO> getGlMaintenanceByStatus(Boolean status) {
+        return glMaintenanceRepository.findByStatus(status).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+    private GlMaintenanceDTO mapToDTO(GlMaintenance entity) {
+        GlMaintenanceDTO dto = new GlMaintenanceDTO();
+        dto.setGlName(entity.getGlName());
+        dto.setGlNumber(entity.getGlNumber());
+        dto.setStatementAccountNumber(entity.getStatementAccountNumber());
+        dto.setSubsidiaryId(entity.getSubsidiary().getId());
+        dto.setSubsidiaryName(entity.getSubsidiary().getSubsidiaryName());
+        dto.setCurrencyId(entity.getCurrency().getId());
+        dto.setCurrencyName(entity.getCurrency().getCurrencyName());
+        dto.setModuleTypeId(entity.getModuleType().getId());
+        dto.setModuleTypeName(entity.getModuleType().getModuleName());
+        dto.setProcessType(entity.getProcessType());
+        dto.setVarianceCheck(entity.getVarianceCheck());
+        dto.setAutoPosting(entity.getAutoPosting());
+        dto.setPostingFile(entity.getPostingFile());
+        dto.setTolerance(entity.getTolerance());
+        dto.setAccessFee(entity.getAccessFee());
+        dto.setStatus(entity.getStatus());
+    
+        return dto;
+    }
+
+    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, Subsidiary subsidiary, Currency currency, ModuleType moduleType) {
+        GlMaintenance entity = new GlMaintenance();
+        entity.setGlName(dto.getGlName());
+        entity.setGlNumber(dto.getGlNumber());
+        entity.setStatementAccountNumber(dto.getStatementAccountNumber());
+        entity.setSubsidiary(subsidiary);
+        entity.setCurrency(currency);
+        entity.setModuleType(moduleType);
+        entity.setProcessType(dto.getProcessType());
+        entity.setVarianceCheck(dto.getVarianceCheck());
+        entity.setAutoPosting(dto.getAutoPosting());
+        entity.setPostingFile(dto.getPostingFile());
+        entity.setTolerance(dto.getTolerance());
+        entity.setAccessFee(dto.getAccessFee());
+        entity.setStatus(dto.getStatus());
+        entity.setCreatedBy(getFullNameOrEmail());
+        entity.setUpdatedBy(getFullNameOrEmail());
+        return entity;
+    }
+}

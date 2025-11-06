@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.ConfigurationHTTPFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GFRHttpFilters;
+import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
 import co.ke.emtechhousee.emtr.AuthenticationModule.Security.AuthTokenFilter;
 import lombok.RequiredArgsConstructor;
@@ -77,6 +78,7 @@ public class HttpConfigurer {
                 )
                 .with(new GFRHttpFilters(), Customizer.withDefaults())
                 .with(new ConfigurationHTTPFilters(), Customizer.withDefaults())
+                .with(new GeneralHttpFilters(), Customizer.withDefaults())
                 .authorizeHttpRequests((auth) -> auth
                         // PERMIT ALL OPTIONS REQUEST
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

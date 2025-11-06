@@ -1,0 +1,114 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models;
+
+import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.Where;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "source_location")
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@SQLDelete(sql = "UPDATE source_location SET deleted_by = 'SYSTEM' WHERE id = ?")
+@Where(clause = "deleted_by IS NULL")
+public class SourceLocation {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_type", nullable = false, length = 50)
+    private SourceType sourceType;
+
+    @Lob
+    @Column(name = "local_path")
+    private String localPath;
+
+    @Lob
+    @Column(name = "remote_path")
+    private String remotePath;
+
+    @Column(name = "hostname", length = 255)
+    private String hostname;
+
+    @Column(name = "port")
+    private Integer port;
+
+    @Column(name = "username", length = 255)
+    private String username;
+
+    @Column(name = "password", length = 255)
+    private String password;
+
+    @Column(name = "api_key", length = 500)
+    private String apiKey;
+
+    @Lob
+    @Column(name = "query")
+    private String query;
+
+    @Column(name = "status", nullable = false)
+    private Boolean status = true;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "created_by", nullable = false, updatable = false, length = 255)
+    private String createdBy;
+
+    @Column(name = "updated_by", length = 255)
+    private String updatedBy;
+
+    @Column(name = "deleted_by", length = 255)
+    private String deletedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recon_file_config_id", nullable = false)
+    private ReconFileConfig reconFileConfig;
+
+    @OneToMany(mappedBy = "sourceLocation", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonManagedReference
+    @Builder.Default
+    private List<ApiHeader> apiHeaders = new ArrayList<>();
+
+    @OneToMany(mappedBy = "sourceLocation", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonManagedReference
+    @Builder.Default
+    private List<ApiAttribute> apiAttributes = new ArrayList<>();
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    public void addApiHeader(ApiHeader header) {
+        apiHeaders.add(header);
+        header.setSourceLocation(this);
+    }
+
+    public void addApiAttribute(ApiAttribute attribute) {
+        apiAttributes.add(attribute);
+        attribute.setSourceLocation(this);
+    }
+}

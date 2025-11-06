@@ -3,6 +3,7 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '3.5.7'
 	id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.jetbrains.kotlin.jvm'
 }
 
 group = 'co.ke.emtechhousee'
@@ -111,6 +112,7 @@ dependencies {
 
 	testImplementation group: 'ch.qos.logback', name: 'logback-classic', version: '1.5.13'
 	implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20240325.1")
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
 
 }
 
