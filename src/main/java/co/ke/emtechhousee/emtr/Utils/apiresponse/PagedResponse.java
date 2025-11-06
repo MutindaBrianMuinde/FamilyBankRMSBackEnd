@@ -1,4 +1,4 @@
-package com.curlstack.storems.utils.apiresponse.dto;
+package co.ke.emtechhousee.emtr.Utils.apiresponse;
 
 import lombok.Builder;
 import lombok.Data;

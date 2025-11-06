@@ -1,8 +1,5 @@
-package com.curlstack.storems.utils.apiresponse;
+package co.ke.emtechhousee.emtr.Utils.apiresponse;
 
-
-import com.curlstack.storems.utils.apiresponse.dto.ApiResponse;
-import com.curlstack.storems.utils.apiresponse.dto.PagedResponse;
 import org.springframework.http.HttpStatus;
 
 import java.time.OffsetDateTime;
@@ -17,7 +14,6 @@ public class ResponseBuilder {
                 .message(message)
                 .timestamp(OffsetDateTime.now().toString())
                 .result(result)
-                .traceId(UUID.randomUUID().toString()) // Replace with Sleuth if using distributed tracing
                 .build();
     }
 
@@ -38,7 +34,6 @@ public class ResponseBuilder {
                 .code(status.value())
                 .message(message)
                 .timestamp(OffsetDateTime.now().toString())
-                .traceId(UUID.randomUUID().toString())
                 .build();
     }
 }

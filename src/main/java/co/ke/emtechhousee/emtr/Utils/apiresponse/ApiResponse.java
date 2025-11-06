@@ -1,4 +1,4 @@
-package com.curlstack.storems.utils.apiresponse.dto;
+package co.ke.emtechhousee.emtr.Utils.apiresponse;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,5 +15,4 @@ public class ApiResponse<T> {
     private int code;
     private String message;
     private String timestamp;
-    private String traceId;
 }
