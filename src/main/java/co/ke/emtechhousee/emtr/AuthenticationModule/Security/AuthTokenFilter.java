@@ -112,6 +112,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     }
                 }
             } catch (TokenValidationException e) {
+                e.printStackTrace();
                 handleTokenException(response, e);
                 return;
             }
@@ -217,6 +218,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             currentUserDetails =
                     ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
         } catch (Exception e) {
+            e.printStackTrace();
             log.info("[2]:: Error is: {}", e.getMessage());
         }
 
