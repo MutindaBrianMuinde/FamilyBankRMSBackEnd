@@ -16,9 +16,9 @@ import java.util.Random;
 public class OtpService {
     private final OtpRepository otpRepository;
 
-    public String generateOTP(String email, String jwt){
+    public String generateOTP(String email, String jwt) {
         invalidateAllOtps(email);
-        String otp =  generateOTP();
+        String otp = generateOTP();
         Otp otpObj = new Otp();
         otpObj.setJwt(jwt);
         otpObj.setEmail(email);
@@ -33,7 +33,7 @@ public class OtpService {
 
     public String generateOTP(String email) throws ChangeSetPersister.NotFoundException {
         List<Otp> otps = otpRepository.findTopByEmailOrderByIdDesc(email);
-        if (otps.isEmpty()){
+        if (otps.isEmpty()) {
             throw new ChangeSetPersister.NotFoundException();
         }
         Otp otp = otps.get(0);
@@ -44,7 +44,7 @@ public class OtpService {
         return otpValue;
     }
 
-    public void saveToken(String email, String jwt, String refreshToken){
+    public void saveToken(String email, String jwt, String refreshToken) {
         deletePreviousTokens(email);
         Otp otp = new Otp();
         otp.setEmail(email);
@@ -56,62 +56,63 @@ public class OtpService {
         otpRepository.save(otp);
     }
 
-    public Boolean validateOtp(String email, String otp) throws MaximumRetriesException{
+    public Boolean validateOtp(String email, String otp) throws MaximumRetriesException {
         List<Otp> lastOtp = otpRepository.findTopByEmailOrderByIdDesc(email);
-        if (lastOtp.isEmpty()){
+        if (lastOtp.isEmpty()) {
             return false;
-        }else{
+        } else {
             Otp otpObj = lastOtp.get(0);
 
-            if (otpObj.getRetries() >= 5){
+            if (otpObj.getRetries() >= 5) {
                 throw new MaximumRetriesException();
             }
 
             boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
 
-            if (status) throw new MaximumRetriesException();
-
-            if (status){
+            if (status) {
                 invalidateAllOtps(email);
-            }else{
+            } else {
                 otpObj.setRetries(otpObj.getRetries() + 1);
             }
 
             return status;
         }
     }
-    public void invalidateAllOtps(String email){
+
+    public void invalidateAllOtps(String email) {
         List<Otp> otps = otpRepository.findAllByEmail(email);
         otps = otps.stream().peek(otp -> otp.setIsValid(false)).toList();
         otpRepository.saveAll(otps);
     }
-    public void deletePreviousTokens(String email){
+
+    public void deletePreviousTokens(String email) {
         this.otpRepository.deleteAllByEmail(email);
     }
 
-    public boolean validateLoginRetries(String email){
+    public boolean validateLoginRetries(String email) {
         List<Otp> lastSignin = otpRepository.findTopByEmailOrderByIdDesc(email);
         Otp otp;
-        if (lastSignin.isEmpty() || !Objects.isNull(lastSignin.get(0).getJwt())){
+        if (lastSignin.isEmpty() || !Objects.isNull(lastSignin.get(0).getJwt())) {
             otp = new Otp();
             otp.setRetries(1);
             otp.setEmail(email);
-        }else{
+        } else {
             otp = lastSignin.get(0);
             otp.setRetries(otp.getRetries() + 1);
         }
 
-        if (otp.getRetries() >= 6){
+        if (otp.getRetries() >= 6) {
             return false;
-        }else{
+        } else {
             otpRepository.save(otp);
             return true;
         }
     }
 
-    public void resetAllRetries(String email){
+    public void resetAllRetries(String email) {
         otpRepository.updateRetries(email);
     }
+
     private String generateOTP() {
         String numbers = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         Random rndm_method = new Random();
@@ -122,11 +123,11 @@ public class OtpService {
         return new String(otp);
     }
 
-    public Boolean validateJwtToken(String jwt, String type){
+    public Boolean validateJwtToken(String jwt, String type) {
         log.info("Validating");
-        if ("Access".equalsIgnoreCase(type)){
+        if ("Access".equalsIgnoreCase(type)) {
             return !this.otpRepository.findByJwt(jwt).isEmpty();
-        }else if ("Refresh".equalsIgnoreCase(type)){
+        } else if ("Refresh".equalsIgnoreCase(type)) {
             return !this.otpRepository.findByRefreshToken(jwt).isEmpty();
         }
         return false;

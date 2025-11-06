@@ -86,6 +86,7 @@ public class HttpConfigurer {
                         .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/authentication/**").permitAll()
+                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
 
                         //USERS
                         .requestMatchers("/users/locked-accounts", "/users/deleted-accounts", "/users/active-accounts", "/users/all-accounts", "/users/{email}", "/users/analytics").hasAuthority("VIEW_USERS")
