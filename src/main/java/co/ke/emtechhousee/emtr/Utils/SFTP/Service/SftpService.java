@@ -152,4 +152,14 @@ public class SftpService {
     private String formatDate(Date date, String pattern) {
         return new SimpleDateFormat(pattern, Locale.ENGLISH).format(date).toUpperCase(Locale.ENGLISH);
     }
+
+    public boolean downloadByExactPath(SourceLocation loc, String remote, String local, SftpFolderDownloadRequest req) {
+        try {
+            new File(local).mkdirs();
+            return handlerFactory.getHandler("SFTP").downloadFolder(loc, remote, local);
+        } catch (Exception e) {
+            log.error("Download failed: {}", e.getMessage());
+            return false;
+        }
+    }
 }
