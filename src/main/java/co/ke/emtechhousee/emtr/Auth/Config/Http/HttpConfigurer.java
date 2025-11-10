@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.ConfigurationHTTPFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GFRHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
+import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.UserRolesHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
 import co.ke.emtechhousee.emtr.AuthenticationModule.Security.AuthTokenFilter;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +77,7 @@ public class HttpConfigurer {
                                                   "frame-ancestors 'none';")
                         )
                 )
+                .with(new UserRolesHttpFilters(), Customizer.withDefaults())
                 .with(new GFRHttpFilters(), Customizer.withDefaults())
                 .with(new ConfigurationHTTPFilters(), Customizer.withDefaults())
                 .with(new GeneralHttpFilters(), Customizer.withDefaults())
@@ -87,14 +89,6 @@ public class HttpConfigurer {
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/authentication/**").permitAll()
                         .requestMatchers("/api/v1/audit/get-by-date").permitAll()
-
-                        //USERS
-                        .requestMatchers("/users/locked-accounts", "/users/deleted-accounts", "/users/active-accounts", "/users/all-accounts", "/users/{email}", "/users/analytics").hasAuthority("VIEW_USERS")
-                        .requestMatchers("/users/create-user").hasAuthority("CREATE_USERS")
-                        .requestMatchers("/users/delete-user/{email}").hasAuthority("DELETE_USER")
-                        .requestMatchers("/users/update-user/{id}", "/users/update-user-role", "/users/lock-user/{email}", "/users/restore-user/{email}", "/users/unlock-user-account/{email}", "/users/reset-password").hasAuthority("UPDATE_USER")
-                        .requestMatchers("/users/update-user-password").authenticated()
-
 
                         //RECON FILES MANAGEMENT
                         .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
