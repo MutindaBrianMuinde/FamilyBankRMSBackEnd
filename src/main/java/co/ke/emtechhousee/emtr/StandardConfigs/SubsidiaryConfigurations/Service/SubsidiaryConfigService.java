@@ -14,4 +14,5 @@ public interface SubsidiaryConfigService {
     Map<String, String> softDelete(Long id) throws ApiException;
     Subsidiary findById(Long id) throws ApiException;
     Page<Subsidiary> findAll(int page, int size, String sortField, String sortDirection) throws ApiException;
+    Page<Subsidiary> search(String keyword, int page, int size) throws ApiException;
 }

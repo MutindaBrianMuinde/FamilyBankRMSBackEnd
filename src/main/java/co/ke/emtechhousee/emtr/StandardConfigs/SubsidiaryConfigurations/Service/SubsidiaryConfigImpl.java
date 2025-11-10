@@ -118,4 +118,14 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
         return new PageImpl<>(sortedPageContent, pageable, pagedData.getTotalElements());
     }
 
+    @Override
+    public Page<Subsidiary> search(String keyword, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Subsidiary> results = subsidiaryConfigRepo.searchSubsidiaries(keyword, pageable);
+        if (results.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries match the search term", "RESOURCE_NOT_FOUND");
+        }
+        return results;
+    }
+
 }
