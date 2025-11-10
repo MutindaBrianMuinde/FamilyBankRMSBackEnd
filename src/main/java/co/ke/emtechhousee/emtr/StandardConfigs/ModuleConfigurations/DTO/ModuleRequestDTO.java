@@ -13,4 +13,5 @@ public class ModuleRequestDTO {
     @Pattern(regexp = "^[a-zA-Z0-9]+$",
             message = "Error")
     private String moduleName;
+    private Boolean status = true;
 }
