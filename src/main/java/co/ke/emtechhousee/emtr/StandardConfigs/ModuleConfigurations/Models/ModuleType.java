@@ -15,7 +15,7 @@ public class ModuleType {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String moduleName;
-    private boolean status = true;
+    private Boolean status = true;
     @CreationTimestamp
     private LocalDateTime createdAt;
     @UpdateTimestamp
