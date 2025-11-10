@@ -2,7 +2,7 @@ HELP.md
 .gradle
 .log
 build/
-#resources/
+resources/logs/
 !resources/**/*.json
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
