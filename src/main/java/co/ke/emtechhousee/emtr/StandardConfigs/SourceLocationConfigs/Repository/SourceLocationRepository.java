@@ -1,7 +1,5 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiAttribute;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiHeader;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import org.springframework.data.domain.Page;
@@ -12,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface SourceLocationRepository extends JpaRepository<SourceLocation, Long> {
@@ -28,5 +27,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
             "LOWER(sl.reconFileConfig.code) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(sl.reconFileConfig.fileName) LIKE LOWER(CONCAT('%', :query, '%'))")
     Page<SourceLocation> search(@Param("query") String query, Pageable pageable);
+
+    Optional<SourceLocation> findByReconFileConfigIdAndSourceType(Long reconFileConfigId, SourceType sourceType);
 }
 

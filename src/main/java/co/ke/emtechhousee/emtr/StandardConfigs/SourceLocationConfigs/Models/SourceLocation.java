@@ -56,6 +56,9 @@ public class SourceLocation {
     @Column(name = "api_key", length = 500)
     private String apiKey;
 
+    @Column(name = "http_method", length = 500)
+    private String httpMethod;
+
     @Lob
     @Column(name = "query")
     private String query;
@@ -111,4 +114,18 @@ public class SourceLocation {
         apiAttributes.add(attribute);
         attribute.setSourceLocation(this);
     }
+
+    public String getHttpMethod() {
+        if (this.query != null || (this.hostname != null && this.hostname.toLowerCase().contains("get"))) {
+            return "GET";
+        }
+        boolean hasRequestBody = this.apiAttributes.stream()
+                .anyMatch(attr -> "request_body".equalsIgnoreCase(String.valueOf(attr.getType())));
+
+        if (hasRequestBody) {
+            return "POST";
+        }
+        return "GET";
+    }
+
 }
