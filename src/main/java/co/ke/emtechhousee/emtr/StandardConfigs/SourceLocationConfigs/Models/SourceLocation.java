@@ -128,4 +128,16 @@ public class SourceLocation {
         return "GET";
     }
 
+    // New fields for multi-DB support
+    @Column(name = "database_type", length = 50)
+    private String databaseType; // ENUM: MYSQL, POSTGRESQL, ORACLE, SQLSERVER, MONGODB
+
+    @Column(name = "database_name", length = 255)
+    private String databaseName;
+
+    @Column(name = "collection_name", length = 255)
+    private String collectionName; // Required only for MongoDB
+
+    @Column(name = "auth_database", length = 255)
+    private String authDatabase = "admin"; // MongoDB authentication database, usually "admin"
 }
