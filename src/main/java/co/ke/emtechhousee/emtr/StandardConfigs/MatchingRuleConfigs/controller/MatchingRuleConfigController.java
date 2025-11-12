@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/matching-rule-configs")
+@RequestMapping("/api/v1/matching-rule-configs")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 public class MatchingRuleConfigController {

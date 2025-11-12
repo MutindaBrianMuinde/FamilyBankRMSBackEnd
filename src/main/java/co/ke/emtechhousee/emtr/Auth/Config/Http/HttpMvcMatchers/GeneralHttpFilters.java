@@ -12,6 +12,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/sftp-files/**").permitAll()
                         .requestMatchers("/api/v1/file_configs/**").permitAll()
                         .requestMatchers("/api/v1/gl_maintenance/**").permitAll()
+                        .requestMatchers("/api/v1/matching-configs/**").permitAll()
+                        .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
 
                 );
     }
