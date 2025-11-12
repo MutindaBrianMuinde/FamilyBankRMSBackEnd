@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
 import java.util.List;
 import java.util.Optional;
 
@@ -36,4 +35,19 @@ public interface ScheduleConfigRepository extends JpaRepository<ScheduleConfig, 
         return search(contains, null, pageable);
     }
 
+    @Query("""
+    SELECT s FROM ScheduleConfig s
+    JOIN FETCH s.sourceLocation sl
+    JOIN FETCH sl.reconFileConfig
+    WHERE s.id = :id
+    """)
+    Optional<ScheduleConfig> findByIdWithSourceLocation(@Param("id") Long id);
+
+    @Query("""
+    SELECT s FROM ScheduleConfig s
+    JOIN FETCH s.sourceLocation sl
+    JOIN FETCH sl.reconFileConfig rfc
+    WHERE s.enabled = true
+    """)
+    List<ScheduleConfig> findAllEnabledWithSourceLocation();
 }

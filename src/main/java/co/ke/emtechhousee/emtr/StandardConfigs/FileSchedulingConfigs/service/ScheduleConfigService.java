@@ -20,4 +20,5 @@ public interface ScheduleConfigService {
     List<ScheduleConfig> findBySourceLocationId(Long sourceLocationId);
     Page<ScheduleConfig> findAllEnabled(Pageable pageable);
     Page<ScheduleConfig> search(String query, Boolean enabled, Pageable pageable);
+    List<ScheduleConfig> findAllEnabledWithSourceLocation();
 }
