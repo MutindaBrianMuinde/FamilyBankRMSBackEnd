@@ -7,19 +7,10 @@ import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileCon
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.*;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
-import com.mongodb.client.*;
-import com.mongodb.client.model.Filters;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.ServerAddress;
-import com.mongodb.MongoCredential;
-import com.mongodb.client.MongoClients;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,9 +68,6 @@ public class DatabaseTransactionExportService {
      */
     private List<TransactionRecord> queryDatabase(SourceLocation sourceLocation) throws SQLException {
         String dbType = sourceLocation.getDatabaseType().toUpperCase();
-        if ("MONGODB".equals(dbType)) {
-            return queryMongoDB(sourceLocation);
-        }
         // ---- JDBC path (MySQL, Postgres, Oracle, SQLServer) ----
         String url = buildJdbcUrl(sourceLocation);
         log.info("Connecting to {} database: {}", dbType, sourceLocation.getHostname());
@@ -108,87 +96,6 @@ public class DatabaseTransactionExportService {
             log.info("Retrieved {} records from {} database", records.size(), dbType);
             return records;
         }
-    }
-
-    /**
-     * Query MongoDB and retrieve transaction records
-     */
-    private List<TransactionRecord> queryMongoDB(SourceLocation sourceLocation) {
-        String dbName = sourceLocation.getDatabaseName();
-        String collectionName = sourceLocation.getCollectionName();
-        if (collectionName == null || collectionName.isEmpty()) {
-            throw new ResourceValidationException("collection_name is required for MongoDB");
-        }
-        String host = sourceLocation.getHostname();
-        int port = sourceLocation.getPort() != null ? sourceLocation.getPort() : 27017;
-        String username = sourceLocation.getUsername();
-        String password = sourceLocation.getPassword();
-        String authDb = Optional.ofNullable(sourceLocation.getAuthDatabase()).orElse("admin");
-        // Build credential if provided
-        MongoCredential credential = null;
-        if (username != null && !username.isEmpty() && password != null && !password.isEmpty()) {
-            credential = MongoCredential.createScramSha256Credential(username, authDb, password.toCharArray());
-        }
-        // Build settings safely (handles special chars in password)
-        MongoClientSettings.Builder settingsBuilder = MongoClientSettings.builder()
-                .applyToClusterSettings(b -> b.hosts(List.of(new ServerAddress(host, port))));
-        if (credential != null) {
-            settingsBuilder.credential(credential);
-        }
-        MongoClientSettings settings = settingsBuilder.build();
-        try (MongoClient mongoClient = MongoClients.create(settings)) {
-            MongoDatabase database = mongoClient.getDatabase(dbName);
-            MongoCollection<Document> collection = database.getCollection(collectionName);
-            // Query field contains JSON filter, e.g. {} or {"status": "active"}
-            String queryJson = Optional.ofNullable(sourceLocation.getQuery()).orElse("{}");
-            Bson filter = Document.parse(queryJson);
-            FindIterable<Document> iterable = collection.find(filter);
-            List<Document> docs = iterable.into(new ArrayList<>());
-            // Dynamically collect all keys (supports nested documents with dot notation)
-            Set<String> keys = new LinkedHashSet<>();
-            for (Document doc : docs) {
-                addKeysRecursively(doc, "", keys);
-            }
-            List<String> columnNames = new ArrayList<>(keys);
-            // Build records
-            List<TransactionRecord> records = new ArrayList<>();
-            for (Document doc : docs) {
-                List<Object> row = new ArrayList<>();
-                for (String key : columnNames) {
-                    row.add(getNestedValue(doc, key));
-                }
-                records.add(new TransactionRecord(columnNames, row));
-            }
-            log.info("Retrieved {} MongoDB documents from collection {}", records.size(), collectionName);
-            return records;
-        }
-    }
-
-    private void addKeysRecursively(Document doc, String prefix, Set<String> keys) {
-        doc.forEach((k, v) -> {
-            String key = prefix.isEmpty() ? k : prefix + "." + k;
-            keys.add(key);
-            if (v instanceof Document subDoc) {
-                addKeysRecursively(subDoc, key, keys);
-            }
-            // Lists/arrays are kept as single column → value.toString() later
-        });
-    }
-
-    private Object getNestedValue(Document doc, String key) {
-        if (!key.contains(".")) {
-            return doc.get(key);
-        }
-        String[] parts = key.split("\\.");
-        Object current = doc;
-        for (String part : parts) {
-            if (current instanceof Document) {
-                current = ((Document) current).get(part);
-            } else {
-                return null;
-            }
-        }
-        return current;
     }
 
     /**
@@ -222,7 +129,6 @@ public class DatabaseTransactionExportService {
             case "POSTGRESQL" -> 5432;
             case "ORACLE" -> 1521;
             case "SQLSERVER" -> 1433;
-            case "MONGODB" -> 27017;
             default -> 3306;
         };
     }
@@ -308,10 +214,6 @@ public class DatabaseTransactionExportService {
         } else if (value instanceof Timestamp) {
             cell.setCellValue(new java.util.Date(((Timestamp) value).getTime()));
             cell.setCellStyle(dateStyle);
-        } else if (value instanceof ObjectId) {
-            cell.setCellValue(value.toString());
-        } else if (value instanceof Collection<?> || value instanceof Map<?, ?>) {
-            cell.setCellValue(value.toString());
         } else {
             cell.setCellValue(value.toString());
         }
