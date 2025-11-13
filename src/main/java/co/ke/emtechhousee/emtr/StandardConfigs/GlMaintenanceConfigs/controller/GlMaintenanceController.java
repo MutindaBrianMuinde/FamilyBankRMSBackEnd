@@ -70,6 +70,21 @@ public class GlMaintenanceController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> searchGlMaintenance(@RequestParam String searchValue, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, 
+        @RequestParam(defaultValue = "asc") String direction) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<GlMaintenanceDTO> pagedResult = service.search(searchValue, pageable);
+        String message = pagedResult.getContent().isEmpty() ? "No GL maintenance accounts found." : "GL maintenance searched found";
+
+        ApiResponse<PagedResponse<GlMaintenanceDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteGlMaintenance(@PathVariable Long id) {
         service.deleteGlMaintenance(id);

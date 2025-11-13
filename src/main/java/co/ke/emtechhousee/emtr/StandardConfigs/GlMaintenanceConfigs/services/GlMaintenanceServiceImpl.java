@@ -107,6 +107,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         return entityPage.map(this::mapToDTO);
     }
 
+
+    @Override
+    public Page<GlMaintenanceDTO> search(String keyword, Pageable pageable) {
+        Page<GlMaintenance> results = glMaintenanceRepository.search(keyword, pageable);
+        return results.map(this::mapToDTO);
+    }
+
     @Override
     @Transactional
     public void deleteGlMaintenance(Long id) {
@@ -125,6 +132,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
     private GlMaintenanceDTO mapToDTO(GlMaintenance entity) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
+        dto.setId(entity.getId());
         dto.setGlName(entity.getGlName());
         dto.setGlNumber(entity.getGlNumber());
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());

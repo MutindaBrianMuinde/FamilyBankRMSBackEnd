@@ -12,6 +12,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class GlMaintenanceDTO {
 
+    private Long id;
+
     @NotBlank(message = "GL Name is required")
     private String glName;
 

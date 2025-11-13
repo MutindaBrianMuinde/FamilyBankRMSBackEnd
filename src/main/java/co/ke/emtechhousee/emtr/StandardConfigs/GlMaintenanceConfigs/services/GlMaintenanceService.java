@@ -15,4 +15,5 @@ public interface GlMaintenanceService {
     Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable); // Changed return type
     void deleteGlMaintenance(Long id);
     List<GlMaintenanceDTO> getGlMaintenanceByStatus(Boolean status);
+    Page<GlMaintenanceDTO> search(String keyword, Pageable pageable);
 }
