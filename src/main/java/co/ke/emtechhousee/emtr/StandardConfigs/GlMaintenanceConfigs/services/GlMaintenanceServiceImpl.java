@@ -15,6 +15,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 
 import java.util.List;
@@ -98,10 +102,9 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     }
 
     @Override
-    public List<GlMaintenanceDTO> getAllGlMaintenance() {
-        return glMaintenanceRepository.findAll().stream()
-                .map(this::mapToDTO)
-                .collect(Collectors.toList());
+    public Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable) {
+        Page<GlMaintenance> entityPage = glMaintenanceRepository.findAll(pageable);
+        return entityPage.map(this::mapToDTO);
     }
 
     @Override
