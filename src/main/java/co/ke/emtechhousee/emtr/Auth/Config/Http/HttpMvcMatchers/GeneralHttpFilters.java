@@ -14,6 +14,9 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/gl-maintenance/**").permitAll()
                         .requestMatchers("/api/v1/matching-configs/**").permitAll()
                         .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
+                        .requestMatchers("/api/v1/module-type/**").permitAll()
+                        .requestMatchers("/api/v1/currencies/**").permitAll()
+
 
                 );
     }

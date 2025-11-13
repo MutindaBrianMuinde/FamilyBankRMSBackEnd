@@ -20,13 +20,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import lombok.*;
-
-
+import lombok.extern.slf4j.Slf4j;
 import java.util.List;
+
 
 @RestController
 @RequestMapping("/api/v1/gl-maintenance")
 @RequiredArgsConstructor
+@Slf4j
 public class GlMaintenanceController {
 
     private final GlMaintenanceService service;
@@ -119,6 +120,7 @@ public class GlMaintenanceController {
             return ResponseEntity.badRequest().body(response);
         }
 
+        log.info("Received file to import .... {}", file.getOriginalFilename());
         ExcelImportResponse response = excelService.importGlMaintenance(file);
         return ResponseEntity.ok(response);
     }
