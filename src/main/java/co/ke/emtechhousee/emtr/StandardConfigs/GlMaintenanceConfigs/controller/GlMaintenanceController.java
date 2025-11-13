@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -11,6 +12,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import lombok.*;
 
 
@@ -23,7 +31,7 @@ public class GlMaintenanceController {
 
     private final GlMaintenanceService service;
     private final ExcelService excelService;
-
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     @PostMapping
     public ResponseEntity<GlMaintenanceDTO> createGlMaintenance(@Valid @RequestBody GlMaintenanceDTO dto) {
@@ -45,10 +53,21 @@ public class GlMaintenanceController {
         return ResponseEntity.ok(dto);
     }
 
+
     @GetMapping
-    public ResponseEntity<List<GlMaintenanceDTO>> getAllGlMaintenance() {
-        List<GlMaintenanceDTO> list = service.getAllGlMaintenance();
-        return ResponseEntity.ok(list);
+    public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> getAllGlMaintenance(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, 
+        @RequestParam(defaultValue = "asc") String direction) {
+        
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<GlMaintenanceDTO> pagedResult = service.getAllGlMaintenance(pageable);
+        
+        String message = pagedResult.getContent().isEmpty() ? "No GL maintenance accounts found." : "GL maintenance records fetched successfully.";
+        
+        ApiResponse<PagedResponse<GlMaintenanceDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+        
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{id}")
