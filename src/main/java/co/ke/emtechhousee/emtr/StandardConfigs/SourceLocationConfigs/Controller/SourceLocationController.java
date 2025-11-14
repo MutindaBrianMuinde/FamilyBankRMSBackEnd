@@ -1,9 +1,10 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Controller;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.SourceLocationService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -26,12 +27,10 @@ public class SourceLocationController {
             @Valid @RequestBody SourceLocationRequest request) {
 
         SourceLocationResponse sourceLocation = sourceLocationService.createSourceLocation(request, "SYSTEM");
-
-        ApiResponse<SourceLocationResponse> response = ApiResponse.<SourceLocationResponse>builder()
-                .message("Source location created successfully")
-                .status(HttpStatus.CREATED.value())
-                .data(sourceLocation)
-                .build();
+        ApiResponse<SourceLocationResponse> response = ResponseBuilder.success(
+                sourceLocation,
+                "Source location created successfully"
+        );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -42,18 +41,16 @@ public class SourceLocationController {
             @Valid @RequestBody SourceLocationRequest request) {
 
         SourceLocationResponse sourceLocation = sourceLocationService.updateSourceLocation(id, request, "SYSTEM");
-
-        ApiResponse<SourceLocationResponse> response = ApiResponse.<SourceLocationResponse>builder()
-                .message("Source location updated successfully")
-                .status(HttpStatus.OK.value())
-                .data(sourceLocation)
-                .build();
+        ApiResponse<SourceLocationResponse> response = ResponseBuilder.success(
+                sourceLocation,
+                "Source location updated successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<SourceLocationResponse>>> getAllSourceLocations(
+    public ResponseEntity<ApiResponse<?>> getAllSourceLocations(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -66,11 +63,13 @@ public class SourceLocationController {
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<SourceLocationResponse> sourceLocations = sourceLocationService.getAllSourceLocations(pageable);
 
-        ApiResponse<Page<SourceLocationResponse>> response = ApiResponse.<Page<SourceLocationResponse>>builder()
-                .message("Source locations retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .data(sourceLocations)
-                .build();
+        ApiResponse<?> response = ResponseBuilder.paged(
+                sourceLocations.getContent(),
+                sourceLocations.getNumber(),
+                sourceLocations.getTotalElements(),
+                sourceLocations.getTotalPages(),
+                "Source locations retrieved successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -79,18 +78,16 @@ public class SourceLocationController {
     public ResponseEntity<ApiResponse<SourceLocationResponse>> getSourceLocationById(@PathVariable Long id) {
 
         SourceLocationResponse sourceLocation = sourceLocationService.getSourceLocationById(id);
-
-        ApiResponse<SourceLocationResponse> response = ApiResponse.<SourceLocationResponse>builder()
-                .message("Source location retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .data(sourceLocation)
-                .build();
+        ApiResponse<SourceLocationResponse> response = ResponseBuilder.success(
+                sourceLocation,
+                "Source location retrieved successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/search")
-    public ResponseEntity<ApiResponse<Page<SourceLocationResponse>>> searchSourceLocations(
+    public ResponseEntity<ApiResponse<?>> searchSourceLocations(
             @RequestParam String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -104,17 +101,19 @@ public class SourceLocationController {
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<SourceLocationResponse> sourceLocations = sourceLocationService.searchSourceLocations(query, pageable);
 
-        ApiResponse<Page<SourceLocationResponse>> response = ApiResponse.<Page<SourceLocationResponse>>builder()
-                .message("Source locations search completed")
-                .status(HttpStatus.OK.value())
-                .data(sourceLocations)
-                .build();
+        ApiResponse<?> response = ResponseBuilder.paged(
+                sourceLocations.getContent(),
+                sourceLocations.getNumber(),
+                sourceLocations.getTotalElements(),
+                sourceLocations.getTotalPages(),
+                "Source locations search completed"
+        );
 
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/status")
-    public ResponseEntity<ApiResponse<Page<SourceLocationResponse>>> getSourceLocationsByStatus(
+    public ResponseEntity<ApiResponse<?>> getSourceLocationsByStatus(
             @RequestParam Boolean active,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -128,11 +127,13 @@ public class SourceLocationController {
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<SourceLocationResponse> sourceLocations = sourceLocationService.getSourceLocationsByStatus(active, pageable);
 
-        ApiResponse<Page<SourceLocationResponse>> response = ApiResponse.<Page<SourceLocationResponse>>builder()
-                .message("Source locations filtered by status")
-                .status(HttpStatus.OK.value())
-                .data(sourceLocations)
-                .build();
+        ApiResponse<?> response = ResponseBuilder.paged(
+                sourceLocations.getContent(),
+                sourceLocations.getNumber(),
+                sourceLocations.getTotalElements(),
+                sourceLocations.getTotalPages(),
+                "Source locations filtered by status"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -141,12 +142,7 @@ public class SourceLocationController {
     public ResponseEntity<ApiResponse<Void>> deleteSourceLocation(@PathVariable Long id) {
 
         sourceLocationService.deleteSourceLocation(id, "SYSTEM");
-
-        ApiResponse<Void> response = ApiResponse.<Void>builder()
-                .message("Source location deleted successfully")
-                .status(HttpStatus.OK.value())
-                .data(null)
-                .build();
+        ApiResponse<Void> response = ResponseBuilder.success(null, "Source location deleted successfully");
 
         return ResponseEntity.ok(response);
     }
