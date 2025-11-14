@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import com.opencsv.CSVReader;
@@ -16,8 +15,9 @@ import org.springframework.util.ObjectUtils;
 import java.io.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -30,16 +30,14 @@ public class GlobalFileTypeReaders {
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
-        int linesToSkip = fileInfo.getSkipLines();
-        int currentLine = 0;
-
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (currentLine < linesToSkip) {
-                    currentLine++;
-                    continue;
-                }
+            List<String> allLines = reader.lines().toList();
+
+            List<String> linesToProcess = applySkips(allLines, fileInfo.getSkipHeaderLines(), fileInfo.getSkipFooterLines());
+            List<String> filteredLines = applyLineFilter(linesToProcess, fileInfo);
+
+            // Process filtered lines
+            for (String line : filteredLines) {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
         }
@@ -54,15 +52,19 @@ public class GlobalFileTypeReaders {
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
             Sheet sheet = workbook.getSheetAt(fileInfo.getSheetIndex());
-            int linesToSkip = fileInfo.getSkipLines();
-            int currentLine = 0;
 
+            List<String> allLinesAsStrings = new ArrayList<>();
             for (Row row : sheet) {
-                if (currentLine < linesToSkip) {
-                    currentLine++;
-                    continue;
-                }
-                transactionRecordList.add(extractXLSXFileData(fileInfo, row));
+                allLinesAsStrings.add(convertExcelRowToString(row, fileInfo.getDelimiter()));
+            }
+
+
+            // Apply header/footer skips
+            List<String> linesToProcess = applySkips(allLinesAsStrings, fileInfo.getSkipHeaderLines(), fileInfo.getSkipFooterLines());
+            List<String> filteredLines = applyLineFilter(linesToProcess, fileInfo);
+
+            for (String line : filteredLines) {
+                transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
             return transactionRecordList;
@@ -76,15 +78,18 @@ public class GlobalFileTypeReaders {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
         try (CSVReader csvReader = new CSVReader(new FileReader(file))) {
-            csvReader.skip(fileInfo.getSkipLines());
+            List<String[]> allLines = csvReader.readAll();
 
-            String[] nextLine;
-            while ((nextLine = csvReader.readNext()) != null) {
-                StringBuilder record = new StringBuilder();
-                for (String value : nextLine) {
-                    record.append(value).append(fileInfo.getDelimiter());
-                }
-                transactionRecordList.add(extractFileData(fileInfo, record.toString()));
+            List<String> allLinesAsStrings = allLines.stream()
+                    .map(row -> convertRowToString(row, fileInfo.getDelimiter()))
+                    .collect(Collectors.toList());
+
+            List<String> linesToProcess = applySkips(allLinesAsStrings, fileInfo.getSkipHeaderLines(), fileInfo.getSkipFooterLines());
+
+            List<String> filteredLines = applyLineFilter(linesToProcess, fileInfo);
+
+            for (String line : filteredLines) {
+                transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
             return transactionRecordList;
@@ -97,19 +102,19 @@ public class GlobalFileTypeReaders {
 
     private TransactionRecord extractXLSXFileData(ReconTypeFileInfo fileInfo, Row record) {
         try {
-            String account    = getCellValue(record, fileInfo.getAccountNumberIdx());
-            String tranId     = getCellValue(record, fileInfo.getTranIdIdx());
-            String tranDate   = getCellValue(record, fileInfo.getTranDateIdx());
-            String valueDate  = getCellValue(record, fileInfo.getValueDateIdx());
-            String tranStatus     = getCellValue(record, fileInfo.getTranStatusIdx());
+            String account = getCellValue(record, fileInfo.getAccountNumberIdx());
+            String tranId = getCellValue(record, fileInfo.getTranIdIdx());
+            String tranDate = getCellValue(record, fileInfo.getTranDateIdx());
+            String valueDate = getCellValue(record, fileInfo.getValueDateIdx());
+            String tranStatus = getCellValue(record, fileInfo.getTranStatusIdx());
             String branchCode = getCellValue(record, fileInfo.getBranchIdx());
             String accountCurrency = getCellValue(record, fileInfo.getAccountCurrencyIdx());
-            String refCurrency     = getCellValue(record, fileInfo.getRefCurrencyIdx());
-            String amount     = getCellValue(record, fileInfo.getTranAmountIdx());
-            String tranRemarks    = getCellValue(record, fileInfo.getTranRemarksIdx());
-            String exchangeRate   = getCellValue(record, fileInfo.getRateIdx());
+            String refCurrency = getCellValue(record, fileInfo.getRefCurrencyIdx());
+            String amount = getCellValue(record, fileInfo.getTranAmountIdx());
+            String tranRemarks = getCellValue(record, fileInfo.getTranRemarksIdx());
+            String exchangeRate = getCellValue(record, fileInfo.getRateIdx());
 
-            String solid   = getCellValue(record, fileInfo.getSolIdIdx());
+            String solid = getCellValue(record, fileInfo.getSolIdIdx());
             String tranParticular = getCellValue(record, fileInfo.getTranParticularIdx());
             String transactionCurrency = getCellValue(record, fileInfo.getTransactionCurrencyIdx());
             String refNum = getCellValue(record, fileInfo.getRefNumIdx());
@@ -155,41 +160,135 @@ public class GlobalFileTypeReaders {
         }
     }
 
+    private List<String> applySkips(List<String> lines, int skipHeader, int skipFooter) {
+        if (lines.isEmpty()) {
+            return lines;
+        }
 
+        int startIndex = Math.min(skipHeader, lines.size());
+        int endIndex = Math.max(0, lines.size() - skipFooter);
+
+        if (startIndex >= endIndex) {
+            return new ArrayList<>();
+        }
+
+        return lines.subList(startIndex, endIndex);
+    }
+
+    private List<String> applyLineFilter(List<String> lines, ReconTypeFileInfo fileInfo) {
+        String identifier = fileInfo.getLineFilterIdentifier();
+        String value = fileInfo.getLineFilterValue();
+
+        // Default to "all" if identifier is null or empty
+        if (identifier == null || identifier.trim().isEmpty()) {
+            identifier = "all";
+        }
+
+        switch (identifier.toLowerCase()) {
+            case "all":
+                return lines;
+            case "starts_with":
+                if (value == null || value.isEmpty()) {
+                    throw new IllegalArgumentException("Value is required for 'starts_with' filter");
+                }
+                return lines.stream()
+                        .filter(line -> line.startsWith(value))
+                        .collect(Collectors.toList());
+
+            case "ends_with":
+                if (value == null || value.isEmpty()) {
+                    throw new IllegalArgumentException("Value is required for 'ends_with' filter");
+                }
+                return lines.stream()
+                        .filter(line -> line.endsWith(value))
+                        .collect(Collectors.toList());
+
+            case "contains":
+                if (value == null || value.isEmpty()) {
+                    throw new IllegalArgumentException("Value is required for 'contains' filter");
+                }
+                return lines.stream()
+                        .filter(line -> line.contains(value))
+                        .collect(Collectors.toList());
+
+            case "not_contains":
+                if (value == null || value.isEmpty()) {
+                    throw new IllegalArgumentException("Value is required for 'not_contains' filter");
+                }
+                return lines.stream()
+                        .filter(line -> !line.contains(value))
+                        .collect(Collectors.toList());
+
+            case "regex":
+                if (value == null || value.isEmpty()) {
+                    throw new IllegalArgumentException("Value is required for 'regex' filter");
+                }
+                Pattern pattern = Pattern.compile(value);
+                return lines.stream()
+                        .filter(line -> pattern.matcher(line).matches())
+                        .collect(Collectors.toList());
+
+            default:
+                throw new IllegalArgumentException("Unknown line filter identifier: " + identifier);
+        }
+    }
+
+    private String convertRowToString(String[] row, String delimiter) {
+        StringBuilder record = new StringBuilder();
+        for (String value : row) {
+            record.append(value).append(delimiter);
+        }
+        return record.toString();
+    }
+
+    private String convertExcelRowToString(Row row, String delimiter) {
+        if (row == null) return "";
+
+        StringBuilder record = new StringBuilder();
+        int lastCell = row.getLastCellNum();
+
+        for (int i = 0; i < lastCell; i++) {
+            Cell cell = row.getCell(i);
+            String cellValue = (cell != null) ? cell.toString().trim() : "";
+            record.append(cellValue).append(delimiter);
+        }
+
+        return record.toString();
+    }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
-            String[] resValues = line.split(fileInfo.getDelimiter());
-            String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
+        String[] resValues = line.split(fileInfo.getDelimiter());
+        String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
-            Pair<BigDecimal, String> amountTrantypePair= extractAmount(values, fileInfo);
-            BigDecimal amount = amountTrantypePair.getFirst();
-            String tranType = amountTrantypePair.getSecond().equalsIgnoreCase("S/C") ?
-                    getStringValue(values, fileInfo.getTranTypeIdx()) : amountTrantypePair.getSecond();
+        Pair<BigDecimal, String> amountTrantypePair = extractAmount(values, fileInfo);
+        BigDecimal amount = amountTrantypePair.getFirst();
+        String tranType = amountTrantypePair.getSecond().equalsIgnoreCase("S/C") ?
+                getStringValue(values, fileInfo.getTranTypeIdx()) : amountTrantypePair.getSecond();
 
-            return TransactionRecord.builder()
-                    .solId(getStringValue(values, fileInfo.getSolIdIdx()))
-                    .account(getStringValue(values, fileInfo.getAccountNumberIdx()))
-                    .tranId(getStringValue(values, fileInfo.getTranIdIdx()))
-                    .tranDate(getStringValue(values, fileInfo.getTranDateIdx()))
-                    .valueDate(getStringValue(values, fileInfo.getValueDateIdx()))
-                    .tranParticular(getStringValue(values, fileInfo.getTranParticularIdx()))
-                    .transactionCurrency(getStringValue(values, fileInfo.getTransactionCurrencyIdx()))
-                    .accountCurrency(getStringValue(values, fileInfo.getAccountCurrencyIdx()))
-                    .refNum(getStringValue(values, fileInfo.getRefNumIdx()))
-                    .tranRemarks(getStringValue(values, fileInfo.getTranRemarksIdx()))
-                    .amount(amount)
-                    .tranType(tranType)
-                    .invoiceId(getStringValue(values, fileInfo.getInvoiceIdIdx()))
-                    .consumerId(getStringValue(values, fileInfo.getConsumerIdIdx()))
-                    .tranEventCode(getStringValue(values, fileInfo.getTranEventCodeIdx()))
-                    .paymentTrackingId(getStringValue(values, fileInfo.getPaymentTrackingIdIdx()))
-                    .channel(getStringValue(values, fileInfo.getChannelIdx()))
-                    .rate(getBigDecimalValue(values, fileInfo.getRateIdx()))
-                    .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
-                    .branch(getStringValue(values, fileInfo.getBranchIdx()))
-                    .finResponseCode(getStringValue(values, fileInfo.getFinResponseCodeIdx()))
-                    .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
-                    .build();
+        return TransactionRecord.builder()
+                .solId(getStringValue(values, fileInfo.getSolIdIdx()))
+                .account(getStringValue(values, fileInfo.getAccountNumberIdx()))
+                .tranId(getStringValue(values, fileInfo.getTranIdIdx()))
+                .tranDate(getStringValue(values, fileInfo.getTranDateIdx()))
+                .valueDate(getStringValue(values, fileInfo.getValueDateIdx()))
+                .tranParticular(getStringValue(values, fileInfo.getTranParticularIdx()))
+                .transactionCurrency(getStringValue(values, fileInfo.getTransactionCurrencyIdx()))
+                .accountCurrency(getStringValue(values, fileInfo.getAccountCurrencyIdx()))
+                .refNum(getStringValue(values, fileInfo.getRefNumIdx()))
+                .tranRemarks(getStringValue(values, fileInfo.getTranRemarksIdx()))
+                .amount(amount)
+                .tranType(tranType)
+                .invoiceId(getStringValue(values, fileInfo.getInvoiceIdIdx()))
+                .consumerId(getStringValue(values, fileInfo.getConsumerIdIdx()))
+                .tranEventCode(getStringValue(values, fileInfo.getTranEventCodeIdx()))
+                .paymentTrackingId(getStringValue(values, fileInfo.getPaymentTrackingIdIdx()))
+                .channel(getStringValue(values, fileInfo.getChannelIdx()))
+                .rate(getBigDecimalValue(values, fileInfo.getRateIdx()))
+                .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
+                .branch(getStringValue(values, fileInfo.getBranchIdx()))
+                .finResponseCode(getStringValue(values, fileInfo.getFinResponseCodeIdx()))
+                .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
+                .build();
     }
 
     private Pair<BigDecimal, String> extractAmount(String[] values, ReconTypeFileInfo fileInfo) {
@@ -209,7 +308,6 @@ public class GlobalFileTypeReaders {
                 throw new FileReaderException("Invalid amount format");
         }
     }
-
 
     private String getStringValue(String[] values, Integer index) {
         if (index == null || index == -1) return null;

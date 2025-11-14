@@ -23,4 +23,6 @@ public class GFRProductConfigRequest {
     private int totalColumns;
     private String amountFormat;
     private List<GFRColumnConfigRequest> columns;
+    private GFRLineFilterRequest lineFilter;
+    private GFRTrantypeFilterRequest trantypeFilter;
 }

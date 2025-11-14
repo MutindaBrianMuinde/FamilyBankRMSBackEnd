@@ -18,4 +18,8 @@ public class GFRFileColumnConfig {
     private String format;
     private Boolean mandatory;
     private String type;
+
+    //fixed width
+    private Integer startPosition;
+    private Integer endPosition;
 }
