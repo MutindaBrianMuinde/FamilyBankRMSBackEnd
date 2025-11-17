@@ -83,8 +83,8 @@ public class ConfigurationLoader {
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilterConfig = new ProductsConfig.TrantypeFilter();
-        trantypeFilter.setIdentifier(trantypeFilter.getIdentifier());
-        trantypeFilter.setIdentifierValue(trantypeFilter.getIdentifierValue());
+        trantypeFilter.setTranTypeIdentifier(trantypeFilter.getTranTypeIdentifier());
+        trantypeFilter.setTranTypeIdentifierValue(trantypeFilter.getTranTypeIdentifierValue());
         trantypeFilter.setColName(trantypeFilter.getColName());
         trantypeFilter.setDebitIdentifier(trantypeFilter.getDebitIdentifier());
         trantypeFilter.setCreditIdentifier(trantypeFilter.getCreditIdentifier());
@@ -135,8 +135,8 @@ public class ConfigurationLoader {
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilter = new ProductsConfig.TrantypeFilter();
-        trantypeFilter.setIdentifier(request.getTrantypeFilter().getTransactionIdentifierType());
-        trantypeFilter.setIdentifierValue(request.getTrantypeFilter().getTransactionIdentifierValue());
+        trantypeFilter.setIdentifier(request.getTrantypeFilter().getTranTypeIdentifier());
+        trantypeFilter.setIdentifierValue(request.getTrantypeFilter().getTranTypeIdentifierValue());
         trantypeFilter.setColName(request.getTrantypeFilter().getColName());
         trantypeFilter.setDebitIdentifier(request.getTrantypeFilter().getDebitIdentifier());
         trantypeFilter.setCreditIdentifier(request.getTrantypeFilter().getCreditIdentifier());

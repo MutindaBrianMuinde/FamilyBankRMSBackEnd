@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -21,5 +23,6 @@ public class GFRLineFilter {
     @OneToOne
     @MapsId
     @JoinColumn(name = "id")
+    @JsonIgnore
     private GFRFiletypeConfig filetypeConfig;
 }
