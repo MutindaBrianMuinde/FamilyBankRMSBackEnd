@@ -34,9 +34,8 @@ public class FileConfig {
     @Column(name = "file_date_format", length = 100)
     private String fileDateFormat;
     
-    @Enumerated(EnumType.STRING)
     @Column(name = "file_extension", length = 10, nullable = false)
-    private FileExtension fileExtension;
+    private String fileExtension;
     
     @Column(nullable = false)
     private Boolean status = true;
@@ -66,11 +65,4 @@ public class FileConfig {
         COMMISSIONS
     }
     
-    public enum FileExtension {
-        XLS,
-        XLSX,
-        PDF,
-        TXT,
-        CSV
-    }
 }

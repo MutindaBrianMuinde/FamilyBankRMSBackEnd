@@ -24,15 +24,14 @@ public class MatchingConfig {
     @Column(name = "matching_config_name", nullable = false)
     private String matchingConfigName;
     
-    @Column(name = "source_a", nullable = false) 
+    @Column(name = "source_a", nullable = false)
     private String sourceA;
     
     @Column(name = "source_b", nullable = false)
     private String sourceB;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "gl_maintenance_id", nullable = false, 
-                foreignKey = @ForeignKey(name = "fk_matching_config_gl_maintenance"))
+    @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_config_gl_maintenance"))
     private GlMaintenance glMaintenance;
     
     @Column(name = "status", nullable = false)

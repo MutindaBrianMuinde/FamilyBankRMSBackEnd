@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileExtension;
 import lombok.Data;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
@@ -25,7 +24,7 @@ public class FileConfigDTO {
     private String fileName;
 
     @NotNull(message = "File extension is required")
-    private FileExtension fileExtension;
+    private String fileExtension;
     
     private String fileDateFormat;
     

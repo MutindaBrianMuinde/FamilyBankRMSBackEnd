@@ -1,123 +1,171 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
+package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.service;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
-
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class MatchingConfigService {
     
-    private final MatchingConfigRepository matchingConfigRepository;
+    private final MatchingConfigRepository repository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final UserRepository userRepo;
 
-
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepo.findByEmail(email).map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+        return userRepo.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+    }
+    
+    @Transactional
+    public MatchingConfigResponseDto create(MatchingConfigRequestDto dto) {
+        // Validate GL Maintenance exists and is not deleted
+        GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+        
+        if (glMaintenance.getDeletedBy() != null) {
+            throw new ResourceNotFoundException(
+                    "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+        }
+        
+        // Check for duplicate name
+        if (repository.existsByMatchingConfigName(dto.getMatchingConfigName())) {
+            throw new RuntimeException("Matching config with name '" + dto.getMatchingConfigName() + "' already exists");
+        }
+        
+        MatchingConfig entity = new MatchingConfig();
+        entity.setMatchingConfigName(dto.getMatchingConfigName());
+        entity.setSourceA(dto.getSourceA());
+        entity.setSourceB(dto.getSourceB());
+        entity.setGlMaintenance(glMaintenance);
+        entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
+        entity.setCreatedBy(getFullNameOrEmail());
+        
+        MatchingConfig saved = repository.save(entity);
+        return mapToDTO(saved);
+    }
+    
+    public MatchingConfigResponseDto getById(Long id) {
+        MatchingConfig entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
+        
+        if (entity.getDeletedBy() != null) {
+            throw new ResourceNotFoundException("Matching config with id " + id + " has been deleted");
+        }
+        
+        return mapToDTO(entity);
+    }
+    
+    public Page<MatchingConfigResponseDto> getAllMatchingConfigs(Pageable pageable) {
+        Page<MatchingConfig> entityPage = repository.findAll(pageable);
+        return entityPage.map(this::mapToDTO);
     }
 
+    public Page<MatchingConfigResponseDto> search(String keyword, Pageable pageable) {
+        Page<MatchingConfig> results = repository.search(keyword, pageable);
+        return results.map(this::mapToDTO);
+    }
     
-    @Transactional
-    public MatchingConfig createMatchingConfig(MatchingConfigRequestDTO requestDTO) {
+    public List<MatchingConfigResponseDto> getByStatus(Boolean status) {
+        return repository.findByStatus(status).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
     
+    public List<MatchingConfigResponseDto> getByGlMaintenanceId(Long glMaintenanceId) {
         // Validate GL Maintenance exists
-        GlMaintenance glMaintenance = glMaintenanceRepository.findById(requestDTO.getGlMaintenanceId())
-                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + requestDTO.getGlMaintenanceId()));
-        
-        // Check if matching config name already exists
-        if (matchingConfigRepository.existsByMatchingConfigName(requestDTO.getMatchingConfigName())) {
-            throw new ResourceValidationException("Matching Config with name '" + requestDTO.getMatchingConfigName() + "' already exists");
+        if (!glMaintenanceRepository.existsById(glMaintenanceId)) {
+            throw new ResourceNotFoundException(
+                    "GL Maintenance not found with id: " + glMaintenanceId);
         }
         
-        MatchingConfig matchingConfig = new MatchingConfig();
-        matchingConfig.setMatchingConfigName(requestDTO.getMatchingConfigName());
-        matchingConfig.setSourceA(requestDTO.getSourceA());
-        matchingConfig.setSourceB(requestDTO.getSourceB());
-        matchingConfig.setGlMaintenance(glMaintenance);
-        matchingConfig.setStatus(requestDTO.getStatus() != null ? requestDTO.getStatus() : true);
-        matchingConfig.setCreatedBy(getFullNameOrEmail());
-        
-        return matchingConfigRepository.save(matchingConfig);
-    }
-    
-    @Transactional(readOnly = true)
-    public List<MatchingConfig> getAllMatchingConfigs() {
-        return matchingConfigRepository.findAll();
-    }
-    
-    @Transactional(readOnly = true)
-    public List<MatchingConfig> getActiveMatchingConfigs() {
-        return matchingConfigRepository.findByStatus(true);
-    }
-    
-    @Transactional(readOnly = true)
-    public MatchingConfig getMatchingConfigById(Long id) {
-        return matchingConfigRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Matching Config not found with id: " + id));
-    }
-    
-    @Transactional(readOnly = true)
-    public List<MatchingConfig> getMatchingConfigsByGlMaintenanceId(Long glMaintenanceId) {
-        return matchingConfigRepository.findByGlMaintenanceId(glMaintenanceId);
+        return repository.findByGlMaintenanceId(glMaintenanceId).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
     }
     
     @Transactional
-    public MatchingConfig updateMatchingConfig(Long id, MatchingConfigRequestDTO requestDTO) {
-        MatchingConfig matchingConfig = getMatchingConfigById(id);
+    public MatchingConfigResponseDto update(Long id, MatchingConfigRequestDto dto) {
+        MatchingConfig entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
         
-        // Validate GL Maintenance exists if it's being updated
-        if (requestDTO.getGlMaintenanceId() != null && 
-            !requestDTO.getGlMaintenanceId().equals(matchingConfig.getGlMaintenance().getId())) {
-            GlMaintenance glMaintenance = glMaintenanceRepository.findById(requestDTO.getGlMaintenanceId())
-                    .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + requestDTO.getGlMaintenanceId()));
-            matchingConfig.setGlMaintenance(glMaintenance);
+        if (entity.getDeletedBy() != null) {
+            throw new ResourceNotFoundException("Matching config with id " + id + " has been deleted");
         }
         
-        if (requestDTO.getMatchingConfigName() != null) {
-            matchingConfig.setMatchingConfigName(requestDTO.getMatchingConfigName());
+        // Validate GL Maintenance if changed
+        if (dto.getGlMaintenanceId() != null && !entity.getGlMaintenance().getId().equals(dto.getGlMaintenanceId())) {
+            GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+            
+            if (glMaintenance.getDeletedBy() != null) {
+                throw new ResourceNotFoundException(
+                        "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+            }
+            
+            entity.setGlMaintenance(glMaintenance);
         }
-        if (requestDTO.getSourceA() != null) {
-            matchingConfig.setSourceA(requestDTO.getSourceA());
-        }
-        if (requestDTO.getSourceB() != null) {
-            matchingConfig.setSourceB(requestDTO.getSourceB());
-        }
-        if (requestDTO.getStatus() != null) {
-            matchingConfig.setStatus(requestDTO.getStatus());
-        }
-       
-        matchingConfig.setUpdatedBy(getFullNameOrEmail());
         
+        if (dto.getMatchingConfigName() != null) {
+            entity.setMatchingConfigName(dto.getMatchingConfigName());
+        }
+        if (dto.getSourceA() != null) {
+            entity.setSourceA(dto.getSourceA());
+        }
+        if (dto.getSourceB() != null) {
+            entity.setSourceB(dto.getSourceB());
+        }
+        if (dto.getStatus() != null) {
+            entity.setStatus(dto.getStatus());
+        }
+        entity.setUpdatedBy(getFullNameOrEmail());
         
-        return matchingConfigRepository.save(matchingConfig);
+        MatchingConfig updated = repository.save(entity);
+        return mapToDTO(updated);
     }
     
     @Transactional
-    public void deleteMatchingConfig(Long id) {
-        MatchingConfig matchingConfig = getMatchingConfigById(id);
-        matchingConfig.setStatus(false);
-        matchingConfig.setDeletedBy(getFullNameOrEmail());
-        matchingConfigRepository.save(matchingConfig);
+    public void delete(Long id) {
+        MatchingConfig entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
+        
+        if (entity.getDeletedBy() != null) {
+            throw new ResourceNotFoundException("Matching config with id " + id + " has already been deleted");
+        }
+        
+        // Soft delete
+        entity.setDeletedBy(getFullNameOrEmail());
+        entity.setUpdatedAt(LocalDateTime.now());
+        repository.save(entity);
     }
     
-    @Transactional
-    public void hardDeleteMatchingConfig(Long id) {
-        if (!matchingConfigRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Matching Config not found with id: " + id);
-        }
-        matchingConfigRepository.deleteById(id);
+    private MatchingConfigResponseDto mapToDTO(MatchingConfig entity) {
+        MatchingConfigResponseDto dto = new MatchingConfigResponseDto();
+        dto.setId(entity.getId());
+        dto.setMatchingConfigName(entity.getMatchingConfigName());
+        dto.setSourceA(entity.getSourceA());
+        dto.setSourceB(entity.getSourceB());
+        dto.setGlMaintenanceId(entity.getGlMaintenance().getId());
+        dto.setGlMaintenanceName(entity.getGlMaintenance().getGlName());
+        dto.setGlNumber(entity.getGlMaintenance().getGlNumber());
+        return dto;
     }
 }

@@ -1,148 +1,94 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.controller;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services.MatchingConfigService;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.service.MatchingConfigService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
-import java.util.HashMap;
+import javax.validation.Valid;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/matching-configs")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class MatchingConfigController {
     
-    private final MatchingConfigService matchingConfigService;
+    private final MatchingConfigService service;
     
     @PostMapping
-    public ResponseEntity<Map<String, Object>> createMatchingConfig(@RequestBody MatchingConfigRequestDTO requestDTO) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            MatchingConfig matchingConfig = matchingConfigService.createMatchingConfig(requestDTO);
-            response.put("success", true);
-            response.put("message", "Matching Config created successfully");
-            response.put("data", matchingConfig);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-        }
-    }
-    
-    @GetMapping
-    public ResponseEntity<Map<String, Object>> getAllMatchingConfigs() {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<MatchingConfig> matchingConfigs = matchingConfigService.getAllMatchingConfigs();
-            response.put("success", true);
-            response.put("message", "Matching Configs retrieved successfully");
-            response.put("data", matchingConfigs);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
-    }
-    
-    @GetMapping("/active")
-    public ResponseEntity<Map<String, Object>> getActiveMatchingConfigs() {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<MatchingConfig> matchingConfigs = matchingConfigService.getActiveMatchingConfigs();
-            response.put("success", true);
-            response.put("message", "Active Matching Configs retrieved successfully");
-            response.put("data", matchingConfigs);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
+    public ResponseEntity<MatchingConfigResponseDto> create(@Valid @RequestBody MatchingConfigRequestDto dto) {
+        MatchingConfigResponseDto created = service.create(dto);
+        return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> getMatchingConfigById(@PathVariable Long id) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            MatchingConfig matchingConfig = matchingConfigService.getMatchingConfigById(id);
-            response.put("success", true);
-            response.put("message", "Matching Config retrieved successfully");
-            response.put("data", matchingConfig);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-        }
+    public ResponseEntity<MatchingConfigResponseDto> getById(@PathVariable Long id) {
+        MatchingConfigResponseDto dto = service.getById(id);
+        return ResponseEntity.ok(dto);
+    }
+    
+    @GetMapping
+    public ResponseEntity<ApiResponse<PagedResponse<MatchingConfigResponseDto>>> getAllMatchingConfigs(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String direction) {
+        
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<MatchingConfigResponseDto> pagedResult = service.getAllMatchingConfigs(pageable);
+        
+        String message = pagedResult.getContent().isEmpty() ? "No matching configs found." : "Matching configs records fetched successfully.";
+        
+        ApiResponse<PagedResponse<MatchingConfigResponseDto>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+        
+        return ResponseEntity.ok(response);
+    }
+    
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<PagedResponse<MatchingConfigResponseDto>>> searchMatchingConfigs(@RequestParam String searchValue, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "asc") String direction) {
+        
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<MatchingConfigResponseDto> pagedResult = service.search(searchValue, pageable);
+        
+        String message = pagedResult.getContent().isEmpty() ? "No matching configs found." : "Matching configs searched found";
+        
+        ApiResponse<PagedResponse<MatchingConfigResponseDto>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+        
+        return ResponseEntity.ok(response);
+    }
+    
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<MatchingConfigResponseDto>> getByStatus(@PathVariable Boolean status) {
+        List<MatchingConfigResponseDto> dtos = service.getByStatus(status);
+        return ResponseEntity.ok(dtos);
     }
     
     @GetMapping("/gl-maintenance/{glMaintenanceId}")
-    public ResponseEntity<Map<String, Object>> getMatchingConfigsByGlMaintenanceId(@PathVariable Long glMaintenanceId) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<MatchingConfig> matchingConfigs = matchingConfigService.getMatchingConfigsByGlMaintenanceId(glMaintenanceId);
-            response.put("success", true);
-            response.put("message", "Matching Configs retrieved successfully");
-            response.put("data", matchingConfigs);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
+    public ResponseEntity<List<MatchingConfigResponseDto>> getByGlMaintenanceId(@PathVariable Long glMaintenanceId) {
+        List<MatchingConfigResponseDto> dtos = service.getByGlMaintenanceId(glMaintenanceId);
+        return ResponseEntity.ok(dtos);
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> updateMatchingConfig(@PathVariable Long id, @RequestBody MatchingConfigRequestDTO requestDTO) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            MatchingConfig matchingConfig = matchingConfigService.updateMatchingConfig(id, requestDTO);
-            response.put("success", true);
-            response.put("message", "Matching Config updated successfully");
-            response.put("data", matchingConfig);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-        }
+    public ResponseEntity<MatchingConfigResponseDto> update(@PathVariable Long id, @Valid @RequestBody MatchingConfigRequestDto dto) {
+        MatchingConfigResponseDto updated = service.update(id, dto);
+        return ResponseEntity.ok(updated);
     }
     
     @DeleteMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> deleteMatchingConfig(@PathVariable Long id) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            matchingConfigService.deleteMatchingConfig(id);
-            response.put("success", true);
-            response.put("message", "Matching Config deleted successfully (soft delete)");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-        }
-    }
-    
-    @DeleteMapping("/{id}/hard")
-    public ResponseEntity<Map<String, Object>> hardDeleteMatchingConfig(@PathVariable Long id) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            matchingConfigService.hardDeleteMatchingConfig(id);
-            response.put("success", true);
-            response.put("message", "Matching Config permanently deleted");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-        }
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }
