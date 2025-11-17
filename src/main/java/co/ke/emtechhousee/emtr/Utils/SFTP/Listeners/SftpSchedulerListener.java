@@ -1,9 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.SFTP.Listeners;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.event.PullTriggerEvent;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.models.ScheduleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Service.SftpService;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SftpFolderDownloadRequest;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
@@ -61,7 +61,7 @@ public class SftpSchedulerListener {
     private void retryFilePull(ScheduleConfig config, String sessionName) throws Exception {
         SourceLocation location = config.getSourceLocation();
         LocalDate date = getDateForSession(config, sessionName);
-        String fileType = location.getReconFileConfig().getFileType().name();
+        String fileType = location.getReconFileConfig().getFileType();
         sftpService.processSftpFiles(location, java.sql.Date.valueOf(date), fileType);
         log.info("FILE PULL SUCCESS → {}", config.getHandlerKey());
     }
@@ -72,7 +72,7 @@ public class SftpSchedulerListener {
     )
     private void retryFolderPull(ScheduleConfig config, String sessionName) throws Exception {
         SourceLocation location = config.getSourceLocation();
-        FileConfig fileConfig = location.getReconFileConfig();
+        ReconFileConfig fileConfig = location.getReconFileConfig();
         LocalDate today = LocalDate.now();
 
         String formattedDate = today.format(DateTimeFormatter.ofPattern(fileConfig.getFileDateFormat()));
@@ -85,7 +85,7 @@ public class SftpSchedulerListener {
         SftpFolderDownloadRequest request = SftpFolderDownloadRequest.builder()
                 .sourceLocationId(location.getId())
                 .dateStr(today.format(DateTimeFormatter.ISO_LOCAL_DATE))
-                .fileType(fileConfig.getFileType().name())
+                .fileType(fileConfig.getFileType())
                 .predefinedFolder(folderName)
                 .build();
 

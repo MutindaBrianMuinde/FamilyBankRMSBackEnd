@@ -84,7 +84,7 @@ public class SourceLocation {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recon_file_config_id", nullable = false)
-    private FileConfig reconFileConfig;
+    private ReconFileConfig reconFileConfig;
 
     @OneToMany(mappedBy = "sourceLocation", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference
