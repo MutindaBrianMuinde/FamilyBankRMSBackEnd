@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class GFRTrantypeFilterRequest {
     private Long id;
+    private String colName;
     private String transactionIdentifierType; // 1. amount_columns, 2.column, 3.contains, 4.starts_with, 5.ends_with, 6.regex
     private String transactionIdentifierValue;
     private String debitIdentifier;
