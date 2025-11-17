@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -14,91 +15,102 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<CoreDTO> getCoreTips(Long glMaintenanceId, Date reconDate) {
+    public List<Map<String, Object>> getCoreTips(Long glMaintenanceId, Date reconDate) {
 
         if (glMaintenanceId != 1) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
         }
+
         String sql = "SELECT * FROM tips_finacle WHERE DATE(recon_date) = ?";
+
         return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
-            CoreDTO tip = new CoreDTO();
-            tip.setId(rs.getLong("id"));
-            tip.setAccountName(rs.getString("account_name"));
-            tip.setAmount(rs.getDouble("amount"));
-            tip.setBankId(rs.getString("bank_id"));
-            tip.setBranchDesc(rs.getString("branch_desc"));
-            tip.setCountry(rs.getString("country"));
-            tip.setCreditAmount(rs.getDouble("credit_amount"));
-            tip.setCurrency(rs.getString("currency"));
-            tip.setCustomerAccount(rs.getString("customer_account"));
-            tip.setDebitAmount(rs.getDouble("debit_amount"));
-            tip.setDestinationAccount(rs.getString("destination_account"));
-            tip.setFileStatus(rs.getString("file_status"));
-            tip.setForacid(rs.getString("foracid"));
-            tip.setGlSubhead(rs.getString("gl_subhead"));
-            tip.setOrigin(rs.getString("origin"));
-            tip.setPartTranSrlNum(rs.getString("part_tran_srl_num"));
-            tip.setPartTranType(rs.getString("part_tran_type"));
-            tip.setPhoneNumber(rs.getString("phone_number"));
-            tip.setPostedOn(rs.getTimestamp("posted_on"));
-            tip.setReconDate(rs.getDate("recon_date"));
-            tip.setRefNum(rs.getString("ref_num"));
-            tip.setReversalType(rs.getString("reversal_type"));
-            tip.setRrn(rs.getString("rrn"));
-            tip.setSolId(rs.getString("sol_id"));
-            tip.setTelcom(rs.getString("telcom"));
-            tip.setTranId(rs.getString("tran_id"));
-            tip.setTranParticular(rs.getString("tran_particular"));
-            tip.setTranParticular2(rs.getString("tran_particular_2"));
-            tip.setTranRemarks(rs.getString("tran_remarks"));
-            tip.setTranRemarks2(rs.getString("tran_remarks2"));
-            tip.setTranSubType(rs.getString("tran_sub_type"));
-            tip.setTransDate(rs.getTimestamp("trans_date"));
-            tip.setValueDate(rs.getTimestamp("value_date"));
-            return tip;
+            Map<String, Object> map = new java.util.HashMap<>();
+
+            map.put("id", rs.getLong("id"));
+            map.put("accountName", rs.getString("account_name"));
+            map.put("amount", rs.getDouble("amount"));
+            map.put("bankId", rs.getString("bank_id"));
+            map.put("branchDesc", rs.getString("branch_desc"));
+            map.put("country", rs.getString("country"));
+            map.put("creditAmount", rs.getDouble("credit_amount"));
+            map.put("currency", rs.getString("currency"));
+            map.put("customerAccount", rs.getString("customer_account"));
+            map.put("debitAmount", rs.getDouble("debit_amount"));
+            map.put("destinationAccount", rs.getString("destination_account"));
+            map.put("fileStatus", rs.getString("file_status"));
+            map.put("foracid", rs.getString("foracid"));
+            map.put("glSubhead", rs.getString("gl_subhead"));
+            map.put("origin", rs.getString("origin"));
+            map.put("partTranSrlNum", rs.getString("part_tran_srl_num"));
+            map.put("partTranType", rs.getString("part_tran_type"));
+            map.put("phoneNumber", rs.getString("phone_number"));
+            map.put("postedOn", rs.getTimestamp("posted_on"));
+            map.put("reconDate", rs.getDate("recon_date"));
+            map.put("refNum", rs.getString("ref_num"));
+            map.put("reversalType", rs.getString("reversal_type"));
+            map.put("rrn", rs.getString("rrn"));
+            map.put("solId", rs.getString("sol_id"));
+            map.put("telcom", rs.getString("telcom"));
+            map.put("tranId", rs.getString("tran_id"));
+            map.put("tranParticular", rs.getString("tran_particular"));
+            map.put("tranParticular2", rs.getString("tran_particular_2"));
+            map.put("tranRemarks", rs.getString("tran_remarks"));
+            map.put("tranRemarks2", rs.getString("tran_remarks2"));
+            map.put("tranSubType", rs.getString("tran_sub_type"));
+            map.put("transDate", rs.getTimestamp("trans_date"));
+            map.put("valueDate", rs.getTimestamp("value_date"));
+
+            return map;
         });
     }
 
-    public List<ThirdPartyDTO> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
+
+    public List<Map<String, Object>> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
+
         if (glMaintenanceId != 1) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
         }
+
         String sql = "SELECT * FROM tips_third_party WHERE DATE(recon_date) = ?";
+
         return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
-            ThirdPartyDTO tip = new ThirdPartyDTO();
-            tip.setId(rs.getLong("id"));
-            tip.setAmount(rs.getString("amount"));
-            tip.setBalance(rs.getString("balance"));
-            tip.setCountry(rs.getString("country"));
-            tip.setCurrency(rs.getString("currency"));
-            tip.setDirection(rs.getString("direction"));
-            tip.setMyStatus(rs.getString("my_status"));
-            tip.setOriginStatus(rs.getString("origin_status"));
-            tip.setPayeeFsp(rs.getString("payee_fsp"));
-            tip.setPayeeFullName(rs.getString("payee_full_name"));
-            tip.setPayeeIdentifier(rs.getString("payee_identifier"));
-            tip.setPayeeIdentifierType(rs.getString("payee_identifier_type"));
-            tip.setPayeeRef(rs.getString("payee_ref"));
-            tip.setPayerFsp(rs.getString("payer_fsp"));
-            tip.setPayerFullName(rs.getString("payer_full_name"));
-            tip.setPayerIdentifier(rs.getString("payer_identifier"));
-            tip.setPayerIdentifierType(rs.getString("payer_identifier_type"));
-            tip.setPayerRef(rs.getString("payer_ref"));
-            tip.setPseudoKey(rs.getString("pseudo_key"));
-            tip.setReconDate(rs.getDate("recon_date"));
-            tip.setRrn(rs.getString("rrn"));
-            tip.setScenario(rs.getString("scenario"));
-            tip.setSettlementWindowDate(rs.getTimestamp("settlement_window_date"));
-            tip.setSettlementWindowId(rs.getString("settlement_window_id"));
-            tip.setStateUpdatedAt(rs.getTimestamp("state_updated_at"));
-            tip.setSwitchRef(rs.getString("switch_ref"));
-            tip.setTelcom(rs.getString("telcom"));
-            tip.setTransDate(rs.getTimestamp("trans_date"));
-            tip.setTransactionCategory(rs.getString("transaction_category"));
-            tip.setTransactionCompletedDate(rs.getTimestamp("transaction_completed_date"));
-            tip.setTransactionState(rs.getString("transaction_state"));
-            tip.setTransactionStateReason(rs.getString("transaction_state_reason"));
-            return tip;
+            Map<String, Object> map = new java.util.HashMap<>();
+
+            map.put("id", rs.getLong("id"));
+            map.put("amount", rs.getString("amount"));
+            map.put("balance", rs.getString("balance"));
+            map.put("country", rs.getString("country"));
+            map.put("currency", rs.getString("currency"));
+            map.put("direction", rs.getString("direction"));
+            map.put("myStatus", rs.getString("my_status"));
+            map.put("originStatus", rs.getString("origin_status"));
+            map.put("payeeFsp", rs.getString("payee_fsp"));
+            map.put("payeeFullName", rs.getString("payee_full_name"));
+            map.put("payeeIdentifier", rs.getString("payee_identifier"));
+            map.put("payeeIdentifierType", rs.getString("payee_identifier_type"));
+            map.put("payeeRef", rs.getString("payee_ref"));
+            map.put("payerFsp", rs.getString("payer_fsp"));
+            map.put("payerFullName", rs.getString("payer_full_name"));
+            map.put("payerIdentifier", rs.getString("payer_identifier"));
+            map.put("payerIdentifierType", rs.getString("payer_identifier_type"));
+            map.put("payerRef", rs.getString("payer_ref"));
+            map.put("pseudoKey", rs.getString("pseudo_key"));
+            map.put("reconDate", rs.getDate("recon_date"));
+            map.put("rrn", rs.getString("rrn"));
+            map.put("scenario", rs.getString("scenario"));
+            map.put("settlementWindowDate", rs.getTimestamp("settlement_window_date"));
+            map.put("settlementWindowId", rs.getString("settlement_window_id"));
+            map.put("stateUpdatedAt", rs.getTimestamp("state_updated_at"));
+            map.put("switchRef", rs.getString("switch_ref"));
+            map.put("telcom", rs.getString("telcom"));
+            map.put("transDate", rs.getTimestamp("trans_date"));
+            map.put("transactionCategory", rs.getString("transaction_category"));
+            map.put("transactionCompletedDate", rs.getTimestamp("transaction_completed_date"));
+            map.put("transactionState", rs.getString("transaction_state"));
+            map.put("transactionStateReason", rs.getString("transaction_state_reason"));
+
+            return map;
         });
     }
+
 }
