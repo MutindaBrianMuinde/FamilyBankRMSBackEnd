@@ -55,10 +55,14 @@ public class ReconTypeConfigProcessor {
 
             //Retrieve delimiter and skiplines count
             String delimiter = matchedFileTypeConfig.getDelimiter();
-            int skipLines = matchedFileTypeConfig.getSkipLines();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
+
+            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getIdentifier();
+            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getValue();
+            int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
+            int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
 
 
             //Account col
@@ -169,7 +173,13 @@ public class ReconTypeConfigProcessor {
 
             return ReconTypeFileInfo.builder()
                     .delimiter(delimiter)
-                    .skipLines(skipLines)
+
+                    .lineFilterIdentifier(lineFilterIdentifier)
+                    .lineFilterValue(lineFilterValue)
+                    .skipHeaderLines(skipHeaderLines)
+                    .skipFooterLines(skipFooterLines)
+
+
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)

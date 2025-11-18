@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -14,6 +15,7 @@ import java.util.List;
 public class GFRFiletypeConfig {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(insertable = false, updatable = false)
     private Long id;
     private String fileType;
     private String delimiter;
@@ -22,8 +24,18 @@ public class GFRFiletypeConfig {
     private Integer totalColumns;
     private String amountFormat; // Add this field
 
+    private String customDelimiter;
+    private String parsingMethod; // 1. delimited, 2. fixed_width
+
     @OneToMany(targetEntity = GFRFileColumnConfig.class, cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
-    @JoinColumn(name = "filetype_config_id", referencedColumnName = "id", nullable = false)
+    @JoinColumn(name = "filetype_config_id", referencedColumnName = "id")
     private List<GFRFileColumnConfig> columns = new ArrayList<>();
+
+    @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private GFRLineFilter lineFilter;
+
+    @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private GFRTrantypeFilter trantypeFilter;
+
 }
 

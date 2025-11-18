@@ -26,12 +26,15 @@ public class ProductsConfig {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class FileTypeConfig {
         private String type;
-        private int skipLines;
         private int sheetIndex;
         private int totalColumns;
         private String delimiter;
+        private String customDelimiter;
+        private String parsingMethod;
         private String amountFormat; // "single_with_type", "dual"
         private Map<String, Column> columns;
+        private LineFilter lineFilter;
+        private TrantypeFilter trantypeFilter;
     }
 
     @Data
@@ -39,11 +42,32 @@ public class ProductsConfig {
     public static class Column {
         private String colName;
         private Integer index;
+        private Integer startPosition;
+        private Integer endPosition;
         private String header;
         private String format;
         private boolean mandatory = true;
+        private String type;
     }
 
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class LineFilter {
+        private String identifier; // 1. starts_with, 2.ends_with, 3.contains, 4., 5.regex, 6.all
+        private String value;
+        private Integer skipHeaderLines;
+        private Integer skipFooterLines;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class TrantypeFilter {
+        private String identifier; // 1. amount_columns, 2.column, 3.contains, 4.starts_with, 5.ends_with, 6.regex
+        private String identifierValue;
+        private String colName;
+        private String debitIdentifier;
+        private String creditIdentifier;
+    }
 
     public static   ProductsConfig loadFromFile(String filepath) throws IOException {
         ObjectMapper mapper = new ObjectMapper();

@@ -4,14 +4,8 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFileColumnConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRProductConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRReconTypeConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconTypeConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +23,8 @@ public class ConfigurationLoader {
     private final GFRReconTypeConfigRepo reconTypeRepository;
     private final GFRFiletypeConfigRepo fileTypeRepository;
     private final GFRFileColumnConfigRepo columnRepository;
+    private final GFRTrantypeFilterRepo trantypeFilterRepository;
+    private final GFRLineFilterRepo lineFilterRepository;
 
     public ProductsConfig loadFromDatabase(String configName, String reconType, String fileType, String mgtType) {
         try {
@@ -46,7 +42,13 @@ public class ConfigurationLoader {
             GFRFiletypeConfig gfileType = fileTypeRepository.findByReconTypeAndFileType(gfrReconType.getId(), fileType)
                     .orElseThrow(() -> new ProductConfigNotFoundException("File type GFR configuration not found"));
 
-            return mapToProductsConfig(product.get(), gfrReconType, gfileType);
+            GFRTrantypeFilter trantypeFilter = trantypeFilterRepository.findByFileType(gfileType.getId())
+                    .orElseThrow(() -> new ProductConfigNotFoundException("Transaction type filters for GFR configuration not found"));
+
+            GFRLineFilter lineFilter = lineFilterRepository.findByFileType(gfileType.getId())
+                    .orElseThrow(() -> new ProductConfigNotFoundException("Transaction type filters for GFR configuration not found"));
+
+            return mapToProductsConfig(product.get(), gfrReconType, gfileType, lineFilter, trantypeFilter);
         }catch (Exception e){
             throw new ProductConfigNotFoundException("Product GFR configurations not found");
         }
@@ -54,7 +56,10 @@ public class ConfigurationLoader {
 
     private ProductsConfig mapToProductsConfig(GFRProductConfig product,
                                                GFRReconTypeConfig reconType,
-                                               GFRFiletypeConfig fileType) {
+                                               GFRFiletypeConfig fileType,
+                                               GFRLineFilter lineFilter,
+                                               GFRTrantypeFilter trantypeFilter
+                                               ) {
         ProductsConfig config = new ProductsConfig();
         Map<String, Map<String, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
 
@@ -64,11 +69,28 @@ public class ConfigurationLoader {
         // Create FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setType(fileType.getFileType());
-        fileTypeConfig.setSkipLines(fileType.getSkipLines());
-        fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
+         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setDelimiter(fileType.getDelimiter());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
+
+        // setup Linefilters
+        ProductsConfig.LineFilter lineFilterConfig = new ProductsConfig.LineFilter();
+        lineFilter.setLineIdentifierType(lineFilter.getLineIdentifierType());
+        lineFilter.setLineIdentifierValue(lineFilter.getLineIdentifierValue());
+        lineFilter.setSkipHeaderLines(lineFilter.getSkipHeaderLines());
+        lineFilter.setSkipFooterLines(lineFilter.getSkipFooterLines());
+
+        // setup trantype filters
+        ProductsConfig.TrantypeFilter trantypeFilterConfig = new ProductsConfig.TrantypeFilter();
+        trantypeFilter.setTranTypeIdentifier(trantypeFilter.getTranTypeIdentifier());
+        trantypeFilter.setTranTypeIdentifierValue(trantypeFilter.getTranTypeIdentifierValue());
+        trantypeFilter.setColName(trantypeFilter.getColName());
+        trantypeFilter.setDebitIdentifier(trantypeFilter.getDebitIdentifier());
+        trantypeFilter.setCreditIdentifier(trantypeFilter.getCreditIdentifier());
+
+        fileTypeConfig.setLineFilter(lineFilterConfig);
+        fileTypeConfig.setTrantypeFilter(trantypeFilterConfig);
 
         // Map columns
         Map<String, ProductsConfig.Column> columnsMap = new HashMap<>();
@@ -100,10 +122,27 @@ public class ConfigurationLoader {
         // FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setType(request.getFileType());
-        fileTypeConfig.setSkipLines(request.getSkipLines());
         fileTypeConfig.setDelimiter(request.getDelimiter());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());
+
+        // setup Linefilters
+        ProductsConfig.LineFilter lineFilter = new ProductsConfig.LineFilter();
+        lineFilter.setIdentifier(request.getLineFilter().getLineIdentifierType());
+        lineFilter.setValue(request.getLineFilter().getLineIdentifierValue());
+        lineFilter.setSkipHeaderLines(request.getLineFilter().getSkipHeaderLines());
+        lineFilter.setSkipFooterLines(request.getLineFilter().getSkipFooterLines());
+
+        // setup trantype filters
+        ProductsConfig.TrantypeFilter trantypeFilter = new ProductsConfig.TrantypeFilter();
+        trantypeFilter.setIdentifier(request.getTrantypeFilter().getTranTypeIdentifier());
+        trantypeFilter.setIdentifierValue(request.getTrantypeFilter().getTranTypeIdentifierValue());
+        trantypeFilter.setColName(request.getTrantypeFilter().getColName());
+        trantypeFilter.setDebitIdentifier(request.getTrantypeFilter().getDebitIdentifier());
+        trantypeFilter.setCreditIdentifier(request.getTrantypeFilter().getCreditIdentifier());
+
+        fileTypeConfig.setLineFilter(lineFilter);
+        fileTypeConfig.setTrantypeFilter(trantypeFilter);
 
         // Convert List → Map
         Map<String, ProductsConfig.Column> columnMap = new HashMap<>();
@@ -112,7 +151,11 @@ public class ConfigurationLoader {
             column.setColName(col.getColName());
             column.setIndex(col.getColIndex());
             column.setFormat(col.getFormat());
+            column.setHeader(col.getHeader());
+            column.setType(col.getType());
             column.setMandatory(col.getMandatory());
+            column.setStartPosition(col.getStartPosition());
+            column.setEndPosition(col.getEndPosition());
             columnMap.put(col.getColName(), column);
         }
         fileTypeConfig.setColumns(columnMap);

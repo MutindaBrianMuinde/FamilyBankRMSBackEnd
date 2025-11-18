@@ -10,10 +10,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReconTypeFileInfo {
-    private int skipLines;
     private int sheetIndex;
     private String delimiter;
     private int totalColumns;
+
+    private String lineFilterIdentifier;
+    private String lineFilterValue;
+    private int skipHeaderLines;
+    private int skipFooterLines;
     /**
      * single_with_type data with single column for amount and a column for trantype
      * dual means we have both debit and credit amounts column, the reader will extract accordingly

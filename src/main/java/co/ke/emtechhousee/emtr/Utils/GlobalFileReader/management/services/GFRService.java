@@ -9,15 +9,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNo
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.PreviewCacheService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRLineFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.GFRFileReconTypeResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.PreviewPageDTO;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFileColumnConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRProductConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRReconTypeConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
@@ -87,6 +86,24 @@ public class GFRService {
         filetypeConfig.setAmountFormat(req.getAmountFormat());
         filetypeConfig.setColumns(columnConfigs);
 
+        GFRLineFilter lineFilter = new GFRLineFilter();
+        lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
+        lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
+        lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
+        lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
+        lineFilter.setFiletypeConfig(filetypeConfig);
+
+        GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
+        trantypeFilter.setColName(req.getTrantypeFilter().getColName());
+        trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
+        trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
+        trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
+        trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
+        trantypeFilter.setFiletypeConfig(filetypeConfig);
+
+        //update file config with tran type and line filters config
+        filetypeConfig.setLineFilter(lineFilter);
+        filetypeConfig.setTrantypeFilter(trantypeFilter);
 
         // Create and save recon type config
         GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
@@ -128,6 +145,8 @@ public class GFRService {
                 GFRFiletypeConfig existingFiletype = existingReconType.getFileTypes().get(0);
                 updateFileTypeConfig(existingFiletype, req);
                 updateColumnConfigs(existingFiletype, req.getColumns());
+                updateLinesFilterConfig(existingFiletype, req.getLineFilter());
+                updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -179,6 +198,31 @@ public class GFRService {
         filetypeConfig.getColumns().addAll(updatedColumns);
     }
 
+    private void updateLinesFilterConfig(GFRFiletypeConfig existingFiletype, GFRLineFilterRequest lineFilterRequest) {
+        GFRLineFilter lineFilter = new GFRLineFilter();
+        lineFilter.setId(lineFilterRequest.getId());
+        lineFilter.setLineIdentifierValue(lineFilterRequest.getLineIdentifierValue());
+        lineFilter.setLineIdentifierType(lineFilterRequest.getLineIdentifierType());
+        lineFilter .setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
+        lineFilter.setSkipFooterLines(lineFilterRequest.getSkipFooterLines());
+        lineFilter.setFiletypeConfig(existingFiletype);
+
+        existingFiletype.setLineFilter(lineFilter);
+    }
+
+    private void updateTranTypeFilterConfig(GFRFiletypeConfig existingFiletype, GFRTrantypeFilterRequest tranTypeFilterRequest) {
+        GFRTrantypeFilter tranTypeFilter = new GFRTrantypeFilter();
+        tranTypeFilter.setId(tranTypeFilterRequest.getId());
+        tranTypeFilter.setTranTypeIdentifier(tranTypeFilterRequest.getTranTypeIdentifier());
+        tranTypeFilter.setTranTypeIdentifierValue(tranTypeFilterRequest.getTranTypeIdentifierValue());
+        tranTypeFilter.setDebitIdentifier(tranTypeFilterRequest.getDebitIdentifier());
+        tranTypeFilter.setCreditIdentifier(tranTypeFilterRequest.getCreditIdentifier());
+        tranTypeFilter.setFiletypeConfig(existingFiletype);
+        tranTypeFilter.setColName(tranTypeFilterRequest.getColName());
+
+        existingFiletype.setTrantypeFilter(tranTypeFilter);
+    }
+
     private GFRReconTypeConfig createReconTypeConfig(GFRProductConfigRequest req) {
         GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
         reconTypeConfig.setConfigName(req.getConfigName());
@@ -191,6 +235,7 @@ public class GFRService {
         return reconTypeConfig;
     }
 
+    //TODO update to capture file update on line and trantype filters
     private GFRFiletypeConfig createFileTypeConfig(GFRProductConfigRequest req) {
         GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
         filetypeConfig.setFileType(req.getFileType());
