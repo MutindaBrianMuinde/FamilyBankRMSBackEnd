@@ -8,12 +8,13 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Request DTO
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class MatchingRuleConfigRequestDTO {
+public class MatchingRuleConfigResponseDto {
+    private Long id;
     private Long matchingConfigId;
+    private String matchingConfigName;
     private String matchingRuleName;
     private List<String> sourceAColumns;
     private List<String> sourceBColumns;
@@ -21,3 +22,5 @@ public class MatchingRuleConfigRequestDTO {
     private Integer priority;
     private Boolean status;
 }
+
+

@@ -7,7 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.Matchi
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -41,13 +41,12 @@ public class MatchingConfigService {
                         "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
         
         if (glMaintenance.getDeletedBy() != null) {
-            throw new ResourceNotFoundException(
-                    "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+            throw new ResourceNotFoundException("GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
         }
         
         // Check for duplicate name
         if (repository.existsByMatchingConfigName(dto.getMatchingConfigName())) {
-            throw new RuntimeException("Matching config with name '" + dto.getMatchingConfigName() + "' already exists");
+            throw new DuplicateKeyException("Matching config with name '" + dto.getMatchingConfigName() + "' already exists");
         }
         
         MatchingConfig entity = new MatchingConfig();
