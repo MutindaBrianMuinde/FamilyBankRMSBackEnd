@@ -2,8 +2,9 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Controller
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiHeaderRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiHeaderResponse;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.ApiHeaderService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,12 +26,10 @@ public class ApiHeaderController {
             @Valid @RequestBody ApiHeaderRequest request) {
 
         ApiHeaderResponse header = apiHeaderService.createApiHeader(sourceLocationId, request);
-
-        ApiResponse<ApiHeaderResponse> response = ApiResponse.<ApiHeaderResponse>builder()
-                .message("API header created successfully")
-                .status(HttpStatus.CREATED.value())
-                .data(header)
-                .build();
+        ApiResponse<ApiHeaderResponse> response = ResponseBuilder.success(
+                header,
+                "API header created successfully"
+        );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -41,12 +40,10 @@ public class ApiHeaderController {
             @Valid @RequestBody ApiHeaderRequest request) {
 
         ApiHeaderResponse header = apiHeaderService.updateApiHeader(id, request);
-
-        ApiResponse<ApiHeaderResponse> response = ApiResponse.<ApiHeaderResponse>builder()
-                .message("API header updated successfully")
-                .status(HttpStatus.OK.value())
-                .data(header)
-                .build();
+        ApiResponse<ApiHeaderResponse> response = ResponseBuilder.success(
+                header,
+                "API header updated successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -56,12 +53,10 @@ public class ApiHeaderController {
             @PathVariable Long sourceLocationId) {
 
         List<ApiHeaderResponse> headers = apiHeaderService.getHeadersBySourceLocation(sourceLocationId);
-
-        ApiResponse<List<ApiHeaderResponse>> response = ApiResponse.<List<ApiHeaderResponse>>builder()
-                .message("API headers retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .data(headers)
-                .build();
+        ApiResponse<List<ApiHeaderResponse>> response = ResponseBuilder.success(
+                headers,
+                "API headers retrieved successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -70,12 +65,7 @@ public class ApiHeaderController {
     public ResponseEntity<ApiResponse<Void>> deleteApiHeader(@PathVariable Long id) {
 
         apiHeaderService.deleteApiHeader(id);
-
-        ApiResponse<Void> response = ApiResponse.<Void>builder()
-                .message("API header deleted successfully")
-                .status(HttpStatus.OK.value())
-                .data(null)
-                .build();
+        ApiResponse<Void> response = ResponseBuilder.success(null, "API header deleted successfully");
 
         return ResponseEntity.ok(response);
     }

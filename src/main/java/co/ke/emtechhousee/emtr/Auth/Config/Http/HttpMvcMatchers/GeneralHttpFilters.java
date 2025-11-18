@@ -16,7 +16,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
                         .requestMatchers("/api/v1/module-type/**").permitAll()
                         .requestMatchers("/api/v1/currencies/**").permitAll()
-
+                        .requestMatchers("/api/v1/api-attributes/**").permitAll()
+                        .requestMatchers("/api/v1/api-headers/**").permitAll()
+                        .requestMatchers("/api/v1/api-attributes/source-location/**").permitAll()
+                        .requestMatchers("/api/v1/api-headers/source-location/**").permitAll()
+                        .requestMatchers("/api/v1/source-locations/**").permitAll()
 
                 );
     }

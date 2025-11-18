@@ -2,8 +2,9 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Controller
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiAttributeRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiAttributeResponse;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.ApiResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.ApiAttributeService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,12 +26,10 @@ public class ApiAttributeController {
             @Valid @RequestBody ApiAttributeRequest request) {
 
         ApiAttributeResponse attribute = apiAttributeService.createApiAttribute(sourceLocationId, request);
-
-        ApiResponse<ApiAttributeResponse> response = ApiResponse.<ApiAttributeResponse>builder()
-                .message("API attribute created successfully")
-                .status(HttpStatus.CREATED.value())
-                .data(attribute)
-                .build();
+        ApiResponse<ApiAttributeResponse> response = ResponseBuilder.success(
+                attribute,
+                "API attribute created successfully"
+        );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -41,12 +40,10 @@ public class ApiAttributeController {
             @Valid @RequestBody ApiAttributeRequest request) {
 
         ApiAttributeResponse attribute = apiAttributeService.updateApiAttribute(id, request);
-
-        ApiResponse<ApiAttributeResponse> response = ApiResponse.<ApiAttributeResponse>builder()
-                .message("API attribute updated successfully")
-                .status(HttpStatus.OK.value())
-                .data(attribute)
-                .build();
+        ApiResponse<ApiAttributeResponse> response = ResponseBuilder.success(
+                attribute,
+                "API attribute updated successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -56,12 +53,10 @@ public class ApiAttributeController {
             @PathVariable Long sourceLocationId) {
 
         List<ApiAttributeResponse> attributes = apiAttributeService.getAttributesBySourceLocation(sourceLocationId);
-
-        ApiResponse<List<ApiAttributeResponse>> response = ApiResponse.<List<ApiAttributeResponse>>builder()
-                .message("API attributes retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .data(attributes)
-                .build();
+        ApiResponse<List<ApiAttributeResponse>> response = ResponseBuilder.success(
+                attributes,
+                "API attributes retrieved successfully"
+        );
 
         return ResponseEntity.ok(response);
     }
@@ -70,12 +65,7 @@ public class ApiAttributeController {
     public ResponseEntity<ApiResponse<Void>> deleteApiAttribute(@PathVariable Long id) {
 
         apiAttributeService.deleteApiAttribute(id);
-
-        ApiResponse<Void> response = ApiResponse.<Void>builder()
-                .message("API attribute deleted successfully")
-                .status(HttpStatus.OK.value())
-                .data(null)
-                .build();
+        ApiResponse<Void> response = ResponseBuilder.success(null, "API attribute deleted successfully");
 
         return ResponseEntity.ok(response);
     }
