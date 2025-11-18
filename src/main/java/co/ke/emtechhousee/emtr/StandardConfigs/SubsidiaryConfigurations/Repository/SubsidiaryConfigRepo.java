@@ -20,5 +20,7 @@ public interface SubsidiaryConfigRepo extends JpaRepository<Subsidiary, Long> {
             "LOWER(s.shortName) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     Page<Subsidiary> searchSubsidiaries(String keyword, Pageable pageable);
 
+    Page<Subsidiary> findAll(Pageable pageable);
+
 
 }
