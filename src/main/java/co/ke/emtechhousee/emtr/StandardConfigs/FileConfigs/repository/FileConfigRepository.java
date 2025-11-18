@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
@@ -26,4 +28,19 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     
     @Query("SELECT f FROM FileConfig f LEFT JOIN FETCH f.glMaintenance WHERE f.id = :id AND f.deletedBy IS NULL")
     Optional<FileConfig> findByIdAndNotDeleted(@Param("id") Long id);
+
+    @Query("""
+    SELECT f FROM FileConfig f
+    LEFT JOIN f.glMaintenance gl
+    WHERE f.deletedBy IS NULL AND (
+        LOWER(gl.glName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(gl.glNumber) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(gl.statementAccountNumber) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(gl.moduleType.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(f.fileName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+    )
+    """)
+    Page<FileConfig> search(@Param("keyword") String keyword, Pageable pageable);
+
+
 }

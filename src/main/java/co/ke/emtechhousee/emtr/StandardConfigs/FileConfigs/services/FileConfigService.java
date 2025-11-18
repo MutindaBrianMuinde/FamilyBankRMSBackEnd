@@ -6,7 +6,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfig
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileExtension;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 @Service
 @RequiredArgsConstructor
@@ -63,10 +66,14 @@ public class FileConfigService {
         return mapToDTO(fileConfig);
     }
     
-    public List<FileConfigDTO> getAll() {
-        return fileConfigRepository.findAllActive().stream()
-            .map(this::mapToDTO)
-            .collect(Collectors.toList());
+    public Page<FileConfigDTO> getAllFileConfigs(Pageable pageable) {
+        Page<FileConfig> entityPage = fileConfigRepository.findAll(pageable);
+        return entityPage.map(this::mapToDTO);
+    }
+
+    public Page<FileConfigDTO> search(String keyword, Pageable pageable) {
+        Page<FileConfig> results = fileConfigRepository.search(keyword, pageable);
+        return results.map(this::mapToDTO);
     }
     
     public List<FileConfigDTO> getByGlMaintenanceId(Long glMaintenanceId) {

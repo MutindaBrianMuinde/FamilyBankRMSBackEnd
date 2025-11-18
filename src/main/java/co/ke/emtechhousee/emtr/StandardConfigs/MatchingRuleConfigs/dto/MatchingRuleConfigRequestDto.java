@@ -8,21 +8,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+// Request DTO for creating new matching rule config
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-class MatchingRuleConfigResponseDTO {
-    private Long id;
+public class MatchingRuleConfigRequestDto {
     private Long matchingConfigId;
-    private String matchingConfigName;
     private String matchingRuleName;
     private List<String> sourceAColumns;
     private List<String> sourceBColumns;
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
-    private String createdBy;
-    private String updatedBy;
 }
