@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
@@ -17,8 +20,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +31,7 @@ import java.util.Map;
 public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     private final UserRepository userRepo;
     private final SubsidiaryConfigRepo subsidiaryConfigRepo;
+    private final AuditTrailProvider audit;
 
 
     public String getFullNameOrEmail() {
@@ -37,26 +43,52 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     @Override
     public void create(SubsidiaryRequestDTO dto) throws DuplicateKeyException {
         if (subsidiaryConfigRepo.findBySubsidiaryCode(dto.getSubsidiaryCode()).isPresent()) {
+            audit.log("STANDARD CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "Failed to create subsidiary config");
             throw new DuplicateKeyException(
                     "Subsidiary Code '" + dto.getSubsidiaryCode() + "' already exists"
             );
+
         }
         Subsidiary subsidiaryConfig = new Subsidiary();
         BeanUtils.copyProperties(dto, subsidiaryConfig);
         subsidiaryConfig.setCreatedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(subsidiaryConfig);
+        audit.log("STANDARD CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Created new subsidiary");
     }
 
 
     @Override
     public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws ApiException {
-        Subsidiary e = subsidiaryConfigRepo.findById(id)
+        Subsidiary existing = subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
-        BeanUtils.copyProperties(dto, e, "id", "createdBy", "createdAt", "updatedAt");
-        e.setUpdatedBy(getFullNameOrEmail());
-        subsidiaryConfigRepo.save(e);
-        return Map.of("message", "Subsidiary updated");
+
+        String oldCode = existing.getSubsidiaryCode();
+        String oldName = existing.getSubsidiaryName();
+        String oldShortName = existing.getShortName();
+
+        BeanUtils.copyProperties(dto, existing, "id", "createdBy", "createdAt", "updatedAt");
+        existing.setUpdatedBy(getFullNameOrEmail());
+        subsidiaryConfigRepo.save(existing);
+
+        String newCode = existing.getSubsidiaryCode();
+        String newName = existing.getSubsidiaryName();
+        String newShortName = existing.getShortName();
+        Map<String, Object> changes = new LinkedHashMap<>();
+        if (!Objects.equals(oldCode, newCode))
+            changes.put("subsidiaryCode", Map.of("from", oldCode, "to", newCode));
+        if (!Objects.equals(oldName, newName))
+            changes.put("subsidiaryName", Map.of("from", oldName, "to", newName));
+        if (!Objects.equals(oldShortName, newShortName))
+            changes.put("description", Map.of("from", oldShortName, "to", newShortName));
+
+        audit.log("STANDARD CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes,
+                "Updated subsidiary configuration",
+                existing.getUpdatedBy()
+        );
+
+        return Map.of("message", "Subsidiary updated successfully");
     }
+
 
     @Override
     public Map<String, String> softDelete(Long id) throws ApiException {
@@ -67,6 +99,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
         e.setUpdatedBy(getFullNameOrEmail());
         e.setDeletedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(e);
+        audit.log("STANDARD CONFIGURATIONS", AuditEventType.DEACTIVATE, AuditEventStatus.SUCCESS, null, "Deactivated subsidiary configuration");
         return Map.of("message", "Subsidiary deactivated");
     }
 
@@ -116,6 +149,16 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
                 .toList();
 
         return new PageImpl<>(sortedPageContent, pageable, pagedData.getTotalElements());
+    }
+
+    @Override
+    public Page<Subsidiary> search(String keyword, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Subsidiary> results = subsidiaryConfigRepo.searchSubsidiaries(keyword, pageable);
+        if (results.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries match the search term", "RESOURCE_NOT_FOUND");
+        }
+        return results;
     }
 
 }

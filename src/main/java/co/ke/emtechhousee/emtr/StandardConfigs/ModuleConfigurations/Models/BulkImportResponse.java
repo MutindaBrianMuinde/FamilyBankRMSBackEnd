@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto;
+package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

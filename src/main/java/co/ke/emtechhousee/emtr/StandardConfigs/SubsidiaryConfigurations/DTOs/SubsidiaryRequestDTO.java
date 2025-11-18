@@ -19,4 +19,5 @@ public class SubsidiaryRequestDTO {
     @NotBlank(message = "Short name is required")
     @Size(max = 5, message = "Short name cannot exceed 5 characters")
     private String shortName;
+    private Boolean status = true;
 }

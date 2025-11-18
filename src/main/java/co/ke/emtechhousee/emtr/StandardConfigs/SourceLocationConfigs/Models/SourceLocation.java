@@ -56,6 +56,9 @@ public class SourceLocation {
     @Column(name = "api_key", length = 500)
     private String apiKey;
 
+    @Column(name = "http_method", length = 500)
+    private String httpMethod;
+
     @Lob
     @Column(name = "query")
     private String query;
@@ -111,4 +114,30 @@ public class SourceLocation {
         apiAttributes.add(attribute);
         attribute.setSourceLocation(this);
     }
+
+    public String getHttpMethod() {
+        if (this.query != null || (this.hostname != null && this.hostname.toLowerCase().contains("get"))) {
+            return "GET";
+        }
+        boolean hasRequestBody = this.apiAttributes.stream()
+                .anyMatch(attr -> "request_body".equalsIgnoreCase(String.valueOf(attr.getType())));
+
+        if (hasRequestBody) {
+            return "POST";
+        }
+        return "GET";
+    }
+
+    // New fields for multi-DB support
+    @Column(name = "database_type", length = 50)
+    private String databaseType; // ENUM: MYSQL, POSTGRESQL, ORACLE, SQLSERVER, MONGODB
+
+    @Column(name = "database_name", length = 255)
+    private String databaseName;
+
+    @Column(name = "collection_name", length = 255)
+    private String collectionName; // Required only for MongoDB
+
+    @Column(name = "auth_database", length = 255)
+    private String authDatabase = "admin"; // MongoDB authentication database, usually "admin"
 }

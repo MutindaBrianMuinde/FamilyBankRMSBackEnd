@@ -25,4 +25,6 @@ public interface ReconFileRepository extends JpaRepository<ReconFileConfig, Long
     List<ReconFileConfig> fetchAllByReconType();
 
     ReconFileConfig findByReconType(@NonNull String reconType);
+    Optional<ReconFileConfig> findByGlMaintenanceIdAndFileType(Long glMaintenanceId, String fileType);
+
 }

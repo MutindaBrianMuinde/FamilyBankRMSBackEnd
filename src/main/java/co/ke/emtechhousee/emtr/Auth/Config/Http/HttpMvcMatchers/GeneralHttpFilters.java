@@ -10,6 +10,13 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
                         .requestMatchers("/api/v1/sftp-files/**").permitAll()
+                        .requestMatchers("/api/v1/file-configs/**").permitAll()
+                        .requestMatchers("/api/v1/gl-maintenance/**").permitAll()
+                        .requestMatchers("/api/v1/matching-configs/**").permitAll()
+                        .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
+                        .requestMatchers("/api/v1/module-type/**").permitAll()
+                        .requestMatchers("/api/v1/currencies/**").permitAll()
+
 
                 );
     }

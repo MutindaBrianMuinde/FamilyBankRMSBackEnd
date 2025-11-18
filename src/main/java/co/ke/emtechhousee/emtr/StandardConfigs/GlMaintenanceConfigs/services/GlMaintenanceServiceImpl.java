@@ -11,13 +11,14 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.*;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
-
-
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 
 import java.util.List;
@@ -101,10 +102,16 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     }
 
     @Override
-    public List<GlMaintenanceDTO> getAllGlMaintenance() {
-        return glMaintenanceRepository.findAll().stream()
-                .map(this::mapToDTO)
-                .collect(Collectors.toList());
+    public Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable) {
+        Page<GlMaintenance> entityPage = glMaintenanceRepository.findAll(pageable);
+        return entityPage.map(this::mapToDTO);
+    }
+
+
+    @Override
+    public Page<GlMaintenanceDTO> search(String keyword, Pageable pageable) {
+        Page<GlMaintenance> results = glMaintenanceRepository.search(keyword, pageable);
+        return results.map(this::mapToDTO);
     }
 
     @Override
@@ -125,6 +132,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
     private GlMaintenanceDTO mapToDTO(GlMaintenance entity) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
+        dto.setId(entity.getId());
         dto.setGlName(entity.getGlName());
         dto.setGlNumber(entity.getGlNumber());
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());

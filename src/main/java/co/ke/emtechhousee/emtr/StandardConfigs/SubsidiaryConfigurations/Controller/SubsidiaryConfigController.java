@@ -39,6 +39,18 @@ public class SubsidiaryConfigController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/search")
+    public ResponseEntity<Page<Subsidiary>> searchSubsidiaries(
+            @RequestParam String searchValue,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Page<Subsidiary> results = subsidiaryConfigService.search(searchValue, page, size);
+        return ResponseEntity.ok(results);
+    }
+
+
+
+
     @GetMapping("/getAll")
     public ResponseEntity<Page<Subsidiary>> findAll(
             @RequestParam(defaultValue = "0") int page,

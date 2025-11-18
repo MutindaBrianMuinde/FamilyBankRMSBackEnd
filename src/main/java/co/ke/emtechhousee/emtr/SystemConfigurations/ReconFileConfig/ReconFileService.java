@@ -222,7 +222,7 @@ public class ReconFileService {
 
     }
 
-    @PostConstruct
+//    @PostConstruct
     public void autoOnBoardReconFileConfigurations() {
         autoOnBoardReconFileConfigurations(fileProperties());
     }
