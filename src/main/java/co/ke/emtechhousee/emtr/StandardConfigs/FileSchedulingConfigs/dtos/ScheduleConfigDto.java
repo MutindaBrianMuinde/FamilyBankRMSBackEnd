@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.dtos;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.models.ScheduleConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.service.ValidHandlerKey;
 import jakarta.validation.constraints.*;
 
 import java.util.List;
@@ -10,7 +11,7 @@ public record ScheduleConfigDto(
         Long sourceLocationId,
         @NotBlank(message = "handlerKey is required")
         @Size(max = 100, message = "handlerKey too long")
-        @Pattern(regexp = "^[a-zA-Z0-9\\-_.]+$", message = "handlerKey can contain letters, numbers, -, _, . only")
+        @ValidHandlerKey
         String handlerKey,
         @NotNull(message = "pullMode is required")
         ScheduleConfig.PullMode pullMode,

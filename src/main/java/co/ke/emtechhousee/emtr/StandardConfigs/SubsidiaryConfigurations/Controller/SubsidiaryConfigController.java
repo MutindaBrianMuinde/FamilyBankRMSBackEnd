@@ -2,9 +2,15 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Control
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs.SubsidiaryRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +23,7 @@ import java.util.Map;
 @CrossOrigin
 public class SubsidiaryConfigController {
     private final SubsidiaryConfigService subsidiaryConfigService;
+    private final SubsidiaryConfigRepo subsidiaryConfigRepo;
 
     @PostMapping("/create")
     public ResponseEntity<?> create(@Valid @RequestBody SubsidiaryRequestDTO subsidiaryRequestDTO) {
@@ -40,26 +47,36 @@ public class SubsidiaryConfigController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<Page<Subsidiary>> searchSubsidiaries(
+    public ResponseEntity<?> searchSubsidiaries(
             @RequestParam String searchValue,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        Page<Subsidiary> results = subsidiaryConfigService.search(searchValue, page, size);
-        return ResponseEntity.ok(results);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false)  String direction) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<Subsidiary> results = subsidiaryConfigRepo.searchSubsidiaries(searchValue, pageable);
+        String message = results.getContent().isEmpty() ? "No subsidiaries found with key word" : "Subsidiary searched fetched.";
+        ApiResponse<?> response = ResponseBuilder.paged(results.getContent(), results.getNumber(), results.getTotalElements(), results.getTotalPages(), message);
+        return ResponseEntity.ok(response);
     }
 
 
 
 
     @GetMapping("/getAll")
-    public ResponseEntity<Page<Subsidiary>> findAll(
+    public ResponseEntity<?> findAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortField,
-            @RequestParam(defaultValue = "asc") String sortDirection
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String direction
     ) {
-        Page<Subsidiary> result = subsidiaryConfigService.findAll(page, size, sortField, sortDirection);
-        return ResponseEntity.ok(result);
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<Subsidiary> data = subsidiaryConfigRepo.findAll(pageable);
+        String feedback = data.getContent().isEmpty() ? "No subsidiaries found." : "Subsidiaries fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
