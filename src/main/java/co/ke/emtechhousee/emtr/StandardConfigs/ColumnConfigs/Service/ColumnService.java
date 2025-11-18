@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 @Service
 @RequiredArgsConstructor
@@ -66,12 +68,11 @@ public class ColumnService {
     }
 
     @Transactional(readOnly = true)
-    public List<ColumnResponse> getAllColumns() {
+    public Page<ColumnResponse> getAllColumns(Pageable pageable) {
         log.info("Fetching all columns");
-        return columnRepository.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+
+        return columnRepository.findAll(pageable)
+                .map(this::mapToResponse);
     }
 
     @Transactional
