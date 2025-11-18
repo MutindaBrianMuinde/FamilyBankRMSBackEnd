@@ -11,7 +11,7 @@ public class ModuleRequestDTO {
 
     @NotBlank(message = "Module name is required")
     @Pattern(regexp = "^[a-zA-Z0-9]+$",
-            message = "Error")
+            message = "Module name must not contain special characters or spaces!!")
     private String moduleName;
     private Boolean status = true;
 }

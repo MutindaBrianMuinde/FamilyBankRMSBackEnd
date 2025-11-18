@@ -110,46 +110,6 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
     }
 
 
-    @Override
-    public Page<Subsidiary> findAll(int page, int size, String sortField, String sortDirection) throws ApiException {
-        Pageable pageable = PageRequest.of(page, size);
-
-        Page<Subsidiary> pagedData = subsidiaryConfigRepo.findAll(pageable);
-
-        if (pagedData.isEmpty()) {
-            new ApiException(HttpStatus.NOT_FOUND, "No subsidiaries found", "RESOURCE_NOT_FOUND");
-        }
-
-        List<Subsidiary> sortedPageContent = pagedData.getContent().stream()
-                .sorted((a, b) -> {
-                    try {
-                        var field = a.getClass().getDeclaredField(sortField);
-                        field.setAccessible(true);
-
-                        Object val1 = field.get(a);
-                        Object val2 = field.get(b);
-
-                        if (!(val1 instanceof Comparable) || !(val2 instanceof Comparable)) {
-                            throw new IllegalArgumentException("Sorting not supported for field: " + sortField);
-                        }
-
-                        Comparable c1 = (Comparable) val1;
-                        Comparable c2 = (Comparable) val2;
-
-                        return sortDirection.equalsIgnoreCase("desc")
-                                ? c2.compareTo(c1)
-                                : c1.compareTo(c2);
-
-                    } catch (NoSuchFieldException ex) {
-                        throw new RuntimeException(new IllegalArgumentException("Invalid sort field: " + sortField));
-                    } catch (Exception ex) {
-                        throw new RuntimeException(new IllegalArgumentException("Sorting failed, check data field types"));
-                    }
-                })
-                .toList();
-
-        return new PageImpl<>(sortedPageContent, pageable, pagedData.getTotalElements());
-    }
 
     @Override
     public Page<Subsidiary> search(String keyword, int page, int size) {

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import com.fasterxml.jackson.annotation.JsonManagedReference;

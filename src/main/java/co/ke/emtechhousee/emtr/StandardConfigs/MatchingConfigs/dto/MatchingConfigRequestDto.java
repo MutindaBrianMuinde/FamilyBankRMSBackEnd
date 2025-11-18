@@ -7,14 +7,10 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Data
-@NoArgsConstructor
-@AllArgsConstructor
-class MatchingConfigResponseDTO {
-    private Long id;
+public class MatchingConfigRequestDto {
     private String matchingConfigName;
     private String sourceA;
     private String sourceB;
     private Long glMaintenanceId;
-    private String glName;
     private Boolean status;
 }

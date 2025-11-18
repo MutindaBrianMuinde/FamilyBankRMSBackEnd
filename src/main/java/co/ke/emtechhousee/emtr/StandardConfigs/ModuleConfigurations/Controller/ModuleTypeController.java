@@ -2,12 +2,18 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Controller.SubsidiaryConfigController;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +26,7 @@ import java.util.Map;
 @CrossOrigin
 public class ModuleTypeController {
     private final ModuleConfigService moduleConfigService;
+    private final ModuleTypeRepo moduleTypeRepo;
 
     @PostMapping("/create")
     public ResponseEntity<?> createModuleType(@Valid @RequestBody ModuleRequestDTO moduleRequestDTO) {
@@ -42,15 +49,36 @@ public class ModuleTypeController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<Page<ModuleType>> getAllModules(
+    public ResponseEntity<?> getAllModules(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortField,
-            @RequestParam(defaultValue = "asc") String sortDirection
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction
     ) throws ResourceNotFoundException {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<ModuleType> data = moduleTypeRepo.findAll(pageable);
 
-        Page<ModuleType> pagedModules = moduleConfigService.findAll(page, size, sortField, sortDirection);
-        return ResponseEntity.ok(pagedModules);
+        String message =  data.getContent().isEmpty() ? "No modules found." : "modules found successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), message);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<?> getBySearch(
+            @RequestParam("keyword") String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction
+    ) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<ModuleType> moduleTypes = moduleTypeRepo.findBySearch(keyword, pageable);
+
+        String message = moduleTypes.getContent().isEmpty() ? "No modules found." : "modules found successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(moduleTypes.getContent(), moduleTypes.getNumber(), moduleTypes.getTotalElements(), moduleTypes.getTotalPages(), message);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")

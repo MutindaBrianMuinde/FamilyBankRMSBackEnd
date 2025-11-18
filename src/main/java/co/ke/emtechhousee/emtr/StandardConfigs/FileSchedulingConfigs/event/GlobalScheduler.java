@@ -28,7 +28,7 @@ public class GlobalScheduler {
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
         log.info("Loading all enabled schedules...");
-        scheduleConfigService.findAllEnabled().forEach(this::schedule);
+        scheduleConfigService.findAllEnabledWithSourceLocation().forEach(this::schedule);
     }
     @EventListener
     public void onScheduleChange(ScheduleChangedEvent event) {
@@ -63,7 +63,7 @@ public class GlobalScheduler {
     }
 
     private void scheduleDaily(ScheduleConfig config) {
-        String time = config.getDailyPullTime() != null ? config.getDailyPullTime().trim() : "09:00";
+        String time = config.getDailyPullTime() != null ? config.getDailyPullTime().trim() : "08:00";
         trigger(toCron(time), config);
     }
 

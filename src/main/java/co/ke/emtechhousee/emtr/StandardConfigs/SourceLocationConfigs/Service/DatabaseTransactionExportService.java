@@ -139,16 +139,16 @@ public class DatabaseTransactionExportService {
     private String generateFilename(FileConfig fileConfig) {
         String baseName = fileConfig.getFileName();
         String dateFormat = fileConfig.getFileDateFormat();
-        String extension = fileConfig.getFileExtension().name().toLowerCase();
+        String extension = fileConfig.getFileExtension();
         StringBuilder filename = new StringBuilder(baseName);
         // Add date if format is specified
         if (dateFormat != null && !dateFormat.isEmpty()) {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat);
             String dateStr = LocalDateTime.now().format(formatter);
-            filename.append("_").append(dateStr);
+            filename.append(dateStr);
         }
         // Add extension
-        filename.append(".").append(extension);
+        filename.append(extension);
         return filename.toString();
     }
 

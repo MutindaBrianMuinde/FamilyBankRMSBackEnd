@@ -31,9 +31,11 @@ public class ScheduleConfigServiceImpl implements ScheduleConfigService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
+    @Transactional
     public ScheduleConfig create(ScheduleConfigDto dto) {
         validateNew(dto);
         SourceLocation location = getLocation(dto.sourceLocationId());
+
         ScheduleConfig config = new ScheduleConfig();
         config.setSourceLocation(location);
         config.setHandlerKey(dto.handlerKey());
@@ -45,12 +47,18 @@ public class ScheduleConfigServiceImpl implements ScheduleConfigService {
         config.setEnabled(true);
 
         ScheduleConfig saved = scheduleRepo.save(config);
-        publishEvent(saved);
-        log.info("Created schedule [handlerKey={} | id={}]", saved.getHandlerKey(), saved.getId());
-        return saved;
+
+        ScheduleConfig eagerConfig = scheduleRepo.findByIdWithSourceLocation(saved.getId())
+                .orElseThrow(() -> new RuntimeException("Failed to load config after save: " + saved.getId()));
+
+        publishEvent(eagerConfig);
+        log.info("Created schedule [handlerKey={} | id={}]", eagerConfig.getHandlerKey(), eagerConfig.getId());
+
+        return eagerConfig;
     }
 
     @Override
+    @Transactional
     public ScheduleConfig update(Long id, ScheduleConfigDto dto) {
         ScheduleConfig existing = findById(id);
 
@@ -67,19 +75,28 @@ public class ScheduleConfigServiceImpl implements ScheduleConfigService {
         existing.setSessions(mapSessions(dto.sessions()));
 
         ScheduleConfig updated = scheduleRepo.save(existing);
-        publishEvent(updated);
+
+        ScheduleConfig eagerConfig = scheduleRepo.findByIdWithSourceLocation(updated.getId())
+                .orElseThrow(() -> new RuntimeException("Failed to load updated config: " + updated.getId()));
+
+        publishEvent(eagerConfig);
         log.info("Updated schedule [id={}]", id);
-        return updated;
+        return eagerConfig;
     }
 
     @Override
+    @Transactional
     public ScheduleConfig setEnabled(Long id, boolean enabled) {
         ScheduleConfig config = findById(id);
         config.setEnabled(enabled);
         ScheduleConfig saved = scheduleRepo.save(config);
-        publishEvent(saved);
+
+        ScheduleConfig eagerConfig = scheduleRepo.findByIdWithSourceLocation(saved.getId())
+                .orElseThrow(() -> new RuntimeException("Failed to load config: " + saved.getId()));
+
+        publishEvent(eagerConfig);
         log.info("{} schedule [id={}]", enabled ? "Enabled" : "Disabled", id);
-        return saved;
+        return eagerConfig;
     }
 
     @Override
@@ -118,6 +135,11 @@ public class ScheduleConfigServiceImpl implements ScheduleConfigService {
     @Override
     public Page<ScheduleConfig> search(String query, Boolean enabled, Pageable pageable) {
         return scheduleRepo.search(query, enabled, pageable);
+    }
+
+    @Override
+    public List<ScheduleConfig> findAllEnabledWithSourceLocation() {
+        return scheduleRepo.findAllEnabledWithSourceLocation();
     }
 
     private void validateNew(ScheduleConfigDto dto) {

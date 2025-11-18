@@ -10,6 +10,15 @@ import org.springframework.web.bind.annotation.*;
 import javax.validation.Valid;
 import java.util.List;
 
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
+
 @RestController
 @RequestMapping("/api/v1/file-configs")
 @RequiredArgsConstructor
@@ -29,10 +38,36 @@ public class FileConfigController {
         return ResponseEntity.ok(dto);
     }
     
+
     @GetMapping
-    public ResponseEntity<List<FileConfigDTO>> getAll() {
-        List<FileConfigDTO> dtos = fileConfigService.getAll();
-        return ResponseEntity.ok(dtos);
+    public ResponseEntity<ApiResponse<PagedResponse<FileConfigDTO>>> getAllFileConfigs(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, 
+        @RequestParam(defaultValue = "asc") String direction) {
+        
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<FileConfigDTO> pagedResult = fileConfigService.getAllFileConfigs(pageable);
+        
+        String message = pagedResult.getContent().isEmpty() ? "No file configs found." : "File configs records fetched successfully.";
+        
+        ApiResponse<PagedResponse<FileConfigDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+        
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<PagedResponse<FileConfigDTO>>> searchFileConfigs(@RequestParam String searchValue, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, 
+        @RequestParam(defaultValue = "asc") String direction) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<FileConfigDTO> pagedResult = fileConfigService.search(searchValue, pageable);
+        String message = pagedResult.getContent().isEmpty() ? "No file configs found." : "File configs searched found";
+
+        ApiResponse<PagedResponse<FileConfigDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+
+        return ResponseEntity.ok(response);
     }
     
     @GetMapping("/gl-maintenance/{glMaintenanceId}")

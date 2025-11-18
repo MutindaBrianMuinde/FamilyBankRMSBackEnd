@@ -23,6 +23,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/source-locations/**").permitAll()
                         .requestMatchers("/api/v1/columns/**").permitAll()
 
+
                 );
     }
 }
