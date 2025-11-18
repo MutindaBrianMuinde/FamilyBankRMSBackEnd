@@ -45,6 +45,10 @@ public class GlMaintenance {
     private ModuleType moduleType;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "recon_type", nullable = false, length = 50)
+    private ReconType reconType;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "process_type", nullable = false, length = 50)
     private ProcessType processType;
 
@@ -86,5 +90,14 @@ public class GlMaintenance {
     public enum ProcessType {
         SETTLEMENT,
         RECONCILIATION
+    }
+
+    public enum ReconType {
+        MOBILE,
+        NOSTROS,
+        CARDS,
+        IMTS,
+        ATM,
+        CONTROLLED
     }
 }
