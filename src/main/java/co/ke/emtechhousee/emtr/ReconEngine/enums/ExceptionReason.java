@@ -1,0 +1,19 @@
+package co.ke.emtechhousee.emtr.ReconEngine.enums;
+
+public enum ExceptionReason {
+    AMOUNT_MISMATCH,
+    DUPLICATE,
+    MISSING_CORE,
+    MISSING_THIRDPARTY,
+    RULE_NOT_APPLIED,
+    NO_MATCHING_RULE,
+    DATE_MISMATCH,
+    CURRENCY_MISMATCH,
+    FORMAT_ERROR,
+    MISSING_KEY_FIELD,
+    DUPLICATE_CORE,
+    DUPLICATE_THIRDPARTY,
+    PARTIAL_MATCH,
+    TOLERANCE_MISMATCH
+
+}
