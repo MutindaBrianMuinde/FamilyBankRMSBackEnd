@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
+import co.ke.emtechhousee.emtr.ReconEngine.enums.ExceptionReason;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
@@ -33,11 +34,11 @@ public class Transactions {
     private Date reconDate;
     private Date matchDate;
     private String tranRemarks;
+    private ExceptionReason exceptionReason;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
-    private String reconType;
     private String side;
     private String sourceAccount;
     private String destinationAccount;
@@ -48,21 +49,12 @@ public class Transactions {
     @Lob
     @Column(columnDefinition = "TEXT")
     private String description;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnA;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnB;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnC;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnD;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnE;
+
+    private BigDecimal columnA;
+    private BigDecimal columnB;
+    private BigDecimal columnC;
+    private BigDecimal columnD;
+    private BigDecimal columnE;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String columnF;
@@ -90,30 +82,17 @@ public class Transactions {
     @Lob
     @Column(columnDefinition = "TEXT")
     private String columnN;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnO;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnP;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnQ;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnR;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnS;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnT;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnU;
-    @Lob
-    @Column(columnDefinition = "TEXT")
-    private String columnV;
+
+    @Temporal(TemporalType.DATE)
+    private Date columnO;
+    @Temporal(TemporalType.DATE)
+    private Date columnP;
+    private LocalDateTime columnQ;
+    private LocalDateTime columnR;
+    private Boolean columnS;
+    private Boolean columnT;
+    private Long columnU;
+    private Integer columnV;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String columnW;
@@ -133,5 +112,7 @@ public class Transactions {
     @CreatedBy
     private String createdBy;
     private String updatedBy;
+
+
 
 }
