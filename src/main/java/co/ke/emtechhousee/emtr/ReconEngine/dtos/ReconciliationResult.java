@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Builder
@@ -29,8 +30,10 @@ public class ReconciliationResult {
     private boolean requiresManualReview;
     private List<MatchedPair> matchedPairs;
     private List<ExceptionRecord> exceptions;
+    private Map<String, List<Integer>> duplicateCoreIndices;
+    private Map<String, List<Integer>> duplicateThirdPartyIndices;
 
-    public static ReconciliationResult success(GlMaintenance gl, String date, String executedAt, int core, int tp, int matched, int exceptions, List<MatchedPair> pairs, List<ExceptionRecord> exList) {
+    public static ReconciliationResult success(GlMaintenance gl, String date, String executedAt, int core, int tp, int matched, int exceptions, List<MatchedPair> pairs, List<ExceptionRecord> exList, Map<String, List<Integer>> coreDuplicates, Map<String, List<Integer>> thirdPartyDuplicates) {
         double rate = core == 0 ? 0.0 : (matched * 100.0 / core);
         return ReconciliationResult.builder()
                 .glMaintenanceId(gl.getId())
@@ -47,6 +50,8 @@ public class ReconciliationResult {
                 .requiresManualReview(exceptions > 0)
                 .matchedPairs(pairs)
                 .exceptions(exList)
+                .duplicateCoreIndices(coreDuplicates)
+                .duplicateThirdPartyIndices(thirdPartyDuplicates)
                 .build();
     }
 

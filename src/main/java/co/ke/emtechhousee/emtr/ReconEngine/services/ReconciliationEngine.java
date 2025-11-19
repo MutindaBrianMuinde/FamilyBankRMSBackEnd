@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
@@ -34,6 +35,7 @@ public class ReconciliationEngine {
     private final ReconLockRegistry lockRegistry;
     private final ColumnSetter columnSetter;
     private final ReconHelperMethods helperMethods;
+    private final MatchingRuleConfigRepository matchingRuleConfigRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -63,18 +65,30 @@ public class ReconciliationEngine {
             if (coreRecords.isEmpty() && thirdPartyRecords.isEmpty())
                 return ReconciliationResult.noDataFound(glId, gl.getGlName(), processingDateStr);
 
-            List<MatchingRuleConfig> rules = loadActiveRulesOrderedByPriority(glId);
+            List<MatchingRuleConfig> rules = matchingRuleConfigRepository.findActiveRulesByGlOrderByPriorityAsc(glId);
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
             MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
-            boolean coreIsSourceA = matchingConfig.getSourceA().equalsIgnoreCase("SOURCE");
+            boolean coreIsSourceA = matchingConfig.getSourceA().equals(MatchingConfig.ColumnRole.SOURCE);
 
             List<Map<String, Object>> sourceARecords = coreIsSourceA ? coreRecords : thirdPartyRecords;
             List<Map<String, Object>> sourceBRecords = coreIsSourceA ? thirdPartyRecords : coreRecords;
 
+            Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
+            Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceBDuplicates = new HashMap<>();
+
+            for(MatchingRuleConfig rule : rules) {
+                sourceADuplicates.put(rule, findDuplicates(sourceARecords, rule, true));
+                sourceBDuplicates.put(rule, findDuplicates(sourceBRecords, rule, false));
+            }
+            Map<String, List<Integer>> coreDuplicatesIndices = new HashMap<>();
+            sourceADuplicates.values().forEach(map -> map.forEach((key, indices) -> coreDuplicatesIndices.put(key, new ArrayList<>(indices))));
+
+            Map<String, List<Integer>> thirdPartyDuplicatesIndices = new HashMap<>();
+            sourceBDuplicates.values().forEach(map -> map.forEach((key, indices) -> thirdPartyDuplicatesIndices.put(key, new ArrayList<>(indices))));
 
             MatchResult matchResult = matchRecords(sourceARecords, sourceBRecords, rules);
-            boolean bidirectionalMatching = matchingConfig.getSourceA().equalsIgnoreCase(matchingConfig.getSourceB());
+            boolean bidirectionalMatching = matchingConfig.getSourceA().equals(matchingConfig.getSourceB());
 
             if(bidirectionalMatching) {
                 MatchResult reverseResult = matchRecords(sourceBRecords, sourceARecords, rules);
@@ -82,7 +96,7 @@ public class ReconciliationEngine {
             }
 
             return persistResults(gl, processingDate, processingDateStr, executionTs,
-                    sourceARecords, sourceBRecords, matchResult, coreIsSourceA);
+                    sourceARecords, sourceBRecords, matchResult, coreIsSourceA, coreDuplicatesIndices, thirdPartyDuplicatesIndices );
 
         } finally {
             lockRegistry.release(lockKey);
@@ -165,7 +179,9 @@ public class ReconciliationEngine {
             List<Map<String, Object>> sourceARecords,
             List<Map<String, Object>> sourceBRecords,
             MatchResult matchResult,
-            boolean coreIsSourceA
+            boolean coreIsSourceA,
+            Map<String, List<Integer>> coreDuplicatesIndices,
+            Map<String, List<Integer>> thirdPartyDuplicatesIndices
     ) {
         List<MatchedPair> matchedPairs = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
@@ -203,10 +219,17 @@ public class ReconciliationEngine {
         entityManager.flush();
 
         return ReconciliationResult.success(
-                gl, processingDateStr, executionTs,
-                sourceARecords.size(), sourceBRecords.size(),
-                matchedPairs.size(), exceptions.size(),
-                matchedPairs, exceptions
+                gl,
+                processingDateStr,
+                executionTs,
+                sourceARecords.size(),
+                sourceBRecords.size(),
+                matchResult.sourceAToB.size(),
+                sourceARecords.size() + sourceBRecords.size() - matchResult.sourceAToB.size(),
+                matchedPairs,
+                exceptions,
+                coreDuplicatesIndices,
+                thirdPartyDuplicatesIndices
         );
     }
 
@@ -243,11 +266,11 @@ public class ReconciliationEngine {
         if (amount.compareTo(BigDecimal.ZERO) == 0) {
             if (debitAmount.compareTo(BigDecimal.ZERO) != 0) {
                 txn.setDebitAmount(debitAmount);
-                if (tranType.isEmpty()) txn.setTranType("DEBIT");
+                if (tranType.isEmpty()) txn.setTranType("D");
                 txn.setDebitAmount(debitAmount);
             } else if (creditAmount.compareTo(BigDecimal.ZERO) != 0) {
                 txn.setTranAmount(creditAmount);
-                if (tranType.isEmpty()) txn.setTranType("CREDIT");
+                if (tranType.isEmpty()) txn.setTranType("C");
                 txn.setCreditAmount(creditAmount);
             }
         } else {
@@ -312,22 +335,20 @@ public class ReconciliationEngine {
         }
     }
 
-    private List<MatchingRuleConfig> loadActiveRulesOrderedByPriority(Long glId) {
-        return entityManager.createQuery("""
-                SELECT r FROM MatchingRuleConfig r
-                JOIN FETCH r.matchingConfig mc
-                WHERE mc.glMaintenance.id = :glId
-                  AND mc.status = true
-                  AND r.status = true
-                ORDER BY r.priority ASC, r.id ASC
-                """, MatchingRuleConfig.class)
-                .setParameter("glId", glId)
-                .getResultList();
-    }
-
     private GlMaintenance validateAndLoadGl(Long glId) {
         GlMaintenance gl = entityManager.find(GlMaintenance.class, glId);
         return (gl != null && Boolean.TRUE.equals(gl.getStatus())) ? gl : null;
+    }
+
+    private Map<String, Set<Integer>> findDuplicates(List<Map<String, Object>> records, MatchingRuleConfig rule, boolean isSourceA) {
+        Map<String, Set<Integer>> duplicatesMap = new HashMap<>();
+        for (int i = 0; i < records.size(); i++) {
+            String key = buildCompositeKey(records.get(i), rule, isSourceA);
+            if (key== null) continue;
+            duplicatesMap.computeIfAbsent(key, k -> new HashSet<>()).add(i);
+        }
+        duplicatesMap.entrySet().removeIf(e -> e.getValue().size() < 2);
+        return duplicatesMap;
     }
 
 }
