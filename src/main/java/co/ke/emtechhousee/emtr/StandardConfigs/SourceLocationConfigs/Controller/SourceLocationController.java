@@ -88,7 +88,7 @@ public class SourceLocationController {
 
     @GetMapping("/search")
     public ResponseEntity<ApiResponse<?>> searchSourceLocations(
-            @RequestParam String query,
+            @RequestParam String searchValue,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -99,7 +99,7 @@ public class SourceLocationController {
                 : Sort.by(sortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<SourceLocationResponse> sourceLocations = sourceLocationService.searchSourceLocations(query, pageable);
+        Page<SourceLocationResponse> sourceLocations = sourceLocationService.searchSourceLocations(searchValue, pageable);
 
         ApiResponse<?> response = ResponseBuilder.paged(
                 sourceLocations.getContent(),
