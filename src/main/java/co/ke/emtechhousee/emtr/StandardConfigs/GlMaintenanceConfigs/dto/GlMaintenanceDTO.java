@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ProcessType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ReconType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -40,6 +41,9 @@ public class GlMaintenanceDTO {
 
     @NotNull(message = "Process Type is required")
     private ProcessType processType;
+
+    @NotNull(message = "Recon Type is required")
+    private ReconType reconType;
 
     private Boolean varianceCheck = false;
     private Boolean autoPosting = false;

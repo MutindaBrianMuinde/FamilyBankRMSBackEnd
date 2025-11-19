@@ -82,6 +82,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setCurrency(currency);
         existing.setModuleType(moduleType);
         existing.setProcessType(dto.getProcessType());
+        existing.setReconType(dto.getReconType());
         existing.setVarianceCheck(dto.getVarianceCheck());
         existing.setAutoPosting(dto.getAutoPosting());
         existing.setPostingFile(dto.getPostingFile());
@@ -143,6 +144,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setModuleTypeId(entity.getModuleType().getId());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setProcessType(entity.getProcessType());
+        dto.setReconType(entity.getReconType());
         dto.setVarianceCheck(entity.getVarianceCheck());
         dto.setAutoPosting(entity.getAutoPosting());
         dto.setPostingFile(entity.getPostingFile());
@@ -162,6 +164,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         entity.setCurrency(currency);
         entity.setModuleType(moduleType);
         entity.setProcessType(dto.getProcessType());
+        entity.setReconType(dto.getReconType());
         entity.setVarianceCheck(dto.getVarianceCheck());
         entity.setAutoPosting(dto.getAutoPosting());
         entity.setPostingFile(dto.getPostingFile());

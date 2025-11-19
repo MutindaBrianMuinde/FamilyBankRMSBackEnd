@@ -10,8 +10,10 @@ import lombok.NoArgsConstructor;
 public class ModuleRequestDTO {
 
     @NotBlank(message = "Module name is required")
-    @Pattern(regexp = "^[a-zA-Z0-9]+$",
-            message = "Module name must not contain special characters or spaces!!")
+    @Pattern(
+        regexp = "^[a-zA-Z0-9 _-]+$",
+        message = "Module name can only contain letters, numbers, spaces, underscores, or hyphens!"
+    )
     private String moduleName;
     private Boolean status = true;
 }

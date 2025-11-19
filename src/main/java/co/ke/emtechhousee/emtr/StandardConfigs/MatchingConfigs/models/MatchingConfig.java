@@ -23,13 +23,15 @@ public class MatchingConfig {
     
     @Column(name = "matching_config_name", nullable = false)
     private String matchingConfigName;
-    
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "source_a", nullable = false)
-    private String sourceA;
-    
+    private ColumnRole sourceA;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "source_b", nullable = false)
-    private String sourceB;
-    
+    private ColumnRole sourceB;
+        
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_config_gl_maintenance"))
     private GlMaintenance glMaintenance;
@@ -53,4 +55,12 @@ public class MatchingConfig {
     
     @Column(name = "deleted_by")
     private String deletedBy;
+
+
+    public enum ColumnRole {
+        SOURCE,
+        DESTINATION
+    }
+
+
 }

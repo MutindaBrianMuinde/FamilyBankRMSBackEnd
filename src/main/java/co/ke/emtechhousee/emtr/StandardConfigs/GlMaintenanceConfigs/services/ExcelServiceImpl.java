@@ -5,6 +5,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ProcessType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ReconType;
+
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -28,7 +30,7 @@ public class ExcelServiceImpl implements ExcelService {
     private static final List<String> TEMPLATE_HEADERS = Arrays.asList(
             "GL Name", "GL Number", "Statement Account Number", 
             "Subsidiary ID", "Currency ID", "Module Type ID",
-            "Process Type", "Variance Check", "Auto Posting",
+            "Process Type", "Recon Type", "Variance Check", "Auto Posting",
             "Posting File", "Tolerance", "Access Fee", "Status"
     );
 
@@ -72,7 +74,7 @@ public class ExcelServiceImpl implements ExcelService {
             String[] instructions = {
                     "Required", "Required", "Optional",
                     "Required (number)", "Required (number)", "Required (number)",
-                    "SETTLEMENT or RECONCILIATION", "true/false", "true/false",
+                    "SETTLEMENT or RECONCILIATION",  "CARDS/MOBILE/NOSTROS/IMTS", "true/false", "true/false",
                     "true/false", "number", "number", "true/false"
             };
 
@@ -87,7 +89,7 @@ public class ExcelServiceImpl implements ExcelService {
             Object[] sampleData = {
                     "Mastercard/Visa", "0001234567", "ACC-12345",
                     1L, 1L, 1L,
-                    "SETTLEMENT", false, true,
+                    "SETTLEMENT", "CARDS", false, true,
                     false, 100, 50, true
             };
 
@@ -209,13 +211,16 @@ public class ExcelServiceImpl implements ExcelService {
             
             String processTypeStr = getCellValueAsString(row.getCell(6));
             dto.setProcessType(ProcessType.valueOf(processTypeStr.toUpperCase()));
+
+            String reconTypeStr = getCellValueAsString(row.getCell(7));
+            dto.setReconType(ReconType.valueOf(reconTypeStr.toUpperCase()));
             
-            dto.setVarianceCheck(getCellValueAsBoolean(row.getCell(7)));
-            dto.setAutoPosting(getCellValueAsBoolean(row.getCell(8)));
-            dto.setPostingFile(getCellValueAsBoolean(row.getCell(9)));
-            dto.setTolerance(getCellValueAsInteger(row.getCell(10)));
-            dto.setAccessFee(getCellValueAsInteger(row.getCell(11)));
-            dto.setStatus(getCellValueAsBoolean(row.getCell(12)));
+            dto.setVarianceCheck(getCellValueAsBoolean(row.getCell(8)));
+            dto.setAutoPosting(getCellValueAsBoolean(row.getCell(9)));
+            dto.setPostingFile(getCellValueAsBoolean(row.getCell(10)));
+            dto.setTolerance(getCellValueAsInteger(row.getCell(11)));
+            dto.setAccessFee(getCellValueAsInteger(row.getCell(12)));
+            dto.setStatus(getCellValueAsBoolean(row.getCell(13)));
 
         } catch (Exception e) {
             throw new RuntimeException("Error parsing row data: " + e.getMessage());

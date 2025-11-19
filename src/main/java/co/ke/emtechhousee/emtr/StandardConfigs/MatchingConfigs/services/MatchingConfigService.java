@@ -51,8 +51,8 @@ public class MatchingConfigService {
         
         MatchingConfig entity = new MatchingConfig();
         entity.setMatchingConfigName(dto.getMatchingConfigName());
-        entity.setSourceA(dto.getSourceA());
-        entity.setSourceB(dto.getSourceB());
+        entity.setSourceA(MatchingConfig.ColumnRole.valueOf(dto.getSourceA().toUpperCase()));
+        entity.setSourceB(MatchingConfig.ColumnRole.valueOf(dto.getSourceB().toUpperCase()));
         entity.setGlMaintenance(glMaintenance);
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
         entity.setCreatedBy(getFullNameOrEmail());
@@ -126,12 +126,15 @@ public class MatchingConfigService {
         if (dto.getMatchingConfigName() != null) {
             entity.setMatchingConfigName(dto.getMatchingConfigName());
         }
+
         if (dto.getSourceA() != null) {
-            entity.setSourceA(dto.getSourceA());
+            entity.setSourceA(MatchingConfig.ColumnRole.valueOf(dto.getSourceA().toUpperCase()));
         }
+
         if (dto.getSourceB() != null) {
-            entity.setSourceB(dto.getSourceB());
+            entity.setSourceB(MatchingConfig.ColumnRole.valueOf(dto.getSourceB().toUpperCase()));
         }
+
         if (dto.getStatus() != null) {
             entity.setStatus(dto.getStatus());
         }
@@ -156,15 +159,17 @@ public class MatchingConfigService {
         repository.save(entity);
     }
     
+
     private MatchingConfigResponseDto mapToDTO(MatchingConfig entity) {
         MatchingConfigResponseDto dto = new MatchingConfigResponseDto();
         dto.setId(entity.getId());
         dto.setMatchingConfigName(entity.getMatchingConfigName());
-        dto.setSourceA(entity.getSourceA());
-        dto.setSourceB(entity.getSourceB());
+        dto.setSourceA(entity.getSourceA().name());
+        dto.setSourceB(entity.getSourceB().name());
         dto.setGlMaintenanceId(entity.getGlMaintenance().getId());
         dto.setGlMaintenanceName(entity.getGlMaintenance().getGlName());
         dto.setGlNumber(entity.getGlMaintenance().getGlNumber());
         return dto;
     }
+
 }
