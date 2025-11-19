@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -36,6 +37,10 @@ public class GFRFiletypeConfig {
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private GFRTrantypeFilter trantypeFilter;
+
+    @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private ReferencePipeline referencePipeline;
+
 
 }
 

@@ -13,7 +13,7 @@ import lombok.Setter;
 @Setter
 public class RegexRule extends ReferenceRule {
     @Column(name = "col_index", nullable = false)
-    private Integer col;
+    private Integer colIndex;
 
     @Column(nullable = false)
     private String regex;

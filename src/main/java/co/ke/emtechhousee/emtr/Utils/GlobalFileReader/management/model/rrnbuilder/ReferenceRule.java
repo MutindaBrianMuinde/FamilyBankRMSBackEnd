@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.RuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.subtypes.*;
 import com.fasterxml.jackson.annotation.*;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
@@ -38,15 +39,15 @@ public abstract class ReferenceRule {
     @Column(nullable = false, length = 128)
     private String name;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "rule_type", nullable = false, insertable = false, updatable = false)
-    private String type;
+    private RuleType type;
 
     @Column(name = "fallback_value", length = 128)
     private String fallbackValue;
 
     @Column(name = "priority_order", nullable = false)
     private Integer priorityOrder = 0;
-
 
     @Type(JsonType.class)
     @Column(columnDefinition = "JSON")

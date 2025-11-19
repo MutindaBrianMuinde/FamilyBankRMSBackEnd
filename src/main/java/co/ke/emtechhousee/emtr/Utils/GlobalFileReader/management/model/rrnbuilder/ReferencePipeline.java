@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
@@ -10,13 +12,15 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+@Data
 @Entity
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 @Table(name = "reference_pipelines")
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class ReferencePipeline {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false, length = 128, unique = true)
@@ -39,16 +43,17 @@ public class ReferencePipeline {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // One pipeline has many rules (ordered!)
     @OneToMany(mappedBy = "pipeline", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("priorityOrder ASC")
     @JsonManagedReference
     @Builder.Default
     private List<ReferenceRule> rules = new ArrayList<>();
 
-    // Optional: link to your main GFR config
-//    @OneToOne(mappedBy = "referencePipeline")
-//    private GfrConfiguration gfrConfiguration;
+    @OneToOne
+    @MapsId
+    @JoinColumn(name = "id")
+    @JsonIgnore
+    private GFRFiletypeConfig filetypeConfig;
 
     @PreRemove
     private void preRemove() {

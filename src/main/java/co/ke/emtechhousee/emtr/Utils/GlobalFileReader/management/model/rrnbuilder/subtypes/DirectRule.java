@@ -13,5 +13,5 @@ import lombok.Setter;
 @Setter
 public class DirectRule extends ReferenceRule {
     @Column(name = "col_index", nullable = false)
-    private Integer col;
+    private Integer colIndex;
 }

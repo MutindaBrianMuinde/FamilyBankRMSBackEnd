@@ -18,7 +18,7 @@ public class CombineRule extends ReferenceRule {
     @Column(name = "col_index")
     private List<Integer> cols = new ArrayList<>();
 
-    private String sep = "";
+    private String separator = "";
     private String prefix;
     private String suffix;
 }
