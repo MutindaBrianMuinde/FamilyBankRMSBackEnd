@@ -1,0 +1,47 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder;
+
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.RuleType;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ReferenceRuleRequest {
+    private Long id;
+    private String name;
+    private RuleType type;
+    private String fallbackValue;
+    private Integer priorityOrder = 0;
+    private Integer colIndex; // single rule column pick
+    private ConditionLogic conditionLogic;
+
+    //General for contains and mapping column
+    private String value; // for contains, not_contains
+
+    //combine cols rules
+    private List<Long> cols;
+    private String separator;
+    private String prefix;
+    private String suffix;
+
+    //regex rules conditions
+    private String regex;
+    private String flags;
+    private Integer group;
+
+    //for substrings
+    private Integer startPosition;
+    private Integer length;
+    private boolean trim;
+
+    //rule conditions
+    private List<RuleConditionRequest> conditions;
+
+
+
+}

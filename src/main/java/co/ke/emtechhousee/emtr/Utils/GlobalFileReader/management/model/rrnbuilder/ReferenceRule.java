@@ -57,13 +57,4 @@ public abstract class ReferenceRule {
     @Enumerated(EnumType.STRING)
     private ConditionLogic conditionLogic = ConditionLogic.AND;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pipeline_id", nullable = false)
-    @JsonBackReference
-    private ReferencePipeline pipeline;
-
-    // Helper
-    public void addCondition(RuleCondition condition) {
-        this.conditions.add(condition);
-    }
 }

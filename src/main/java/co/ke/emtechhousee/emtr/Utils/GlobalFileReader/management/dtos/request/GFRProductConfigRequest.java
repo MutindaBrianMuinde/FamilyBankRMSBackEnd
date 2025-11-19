@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,4 +26,5 @@ public class GFRProductConfigRequest {
     private List<GFRColumnConfigRequest> columns;
     private GFRLineFilterRequest lineFilter;
     private GFRTrantypeFilterRequest trantypeFilter;
+    private ReferencePipelineRequest referencePipeline;
 }

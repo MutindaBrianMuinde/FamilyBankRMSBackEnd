@@ -43,9 +43,9 @@ public class ReferencePipeline {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @OneToMany(mappedBy = "pipeline", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(targetEntity = ReferenceRule.class, cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JoinColumn(name = "pipeline_id", referencedColumnName = "id")
     @OrderBy("priorityOrder ASC")
-    @JsonManagedReference
     @Builder.Default
     private List<ReferenceRule> rules = new ArrayList<>();
 
@@ -54,9 +54,4 @@ public class ReferencePipeline {
     @JoinColumn(name = "id")
     @JsonIgnore
     private GFRFiletypeConfig filetypeConfig;
-
-    @PreRemove
-    private void preRemove() {
-        rules.forEach(rule -> rule.setPipeline(null));
-    }
 }
