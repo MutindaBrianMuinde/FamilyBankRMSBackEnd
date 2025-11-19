@@ -22,15 +22,15 @@ public class ReferencePipeline {
 
     @Id
     private Long id;
-
-    @Column(nullable = false, length = 128, unique = true)
-    private String name;
-
-    @Column(length = 512)
-    private String description;
-
-    @Column(name = "global_fallback", length = 128)
-    private String globalFallback;
+//
+//    @Column(nullable = false, length = 128, unique = true)
+//    private String name;
+//
+//    @Column(length = 512)
+//    private String description;
+//
+//    @Column(name = "global_fallback", length = 128)
+//    private String globalFallback;
 
     @Column(name = "created_by", length = 64)
     private String createdBy;
@@ -38,6 +38,9 @@ public class ReferencePipeline {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_by", length = 64)
+    private String updatedBy;
 
     @UpdateTimestamp
     @Column(name = "updated_at")

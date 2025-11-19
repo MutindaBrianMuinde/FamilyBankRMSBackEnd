@@ -18,5 +18,6 @@ public class ReferencePipelineRequest {
     private String createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String updatedBy;
     List<ReferenceRuleRequest> rules;
 }

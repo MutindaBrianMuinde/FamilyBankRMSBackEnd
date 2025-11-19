@@ -12,11 +12,20 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRLineFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.GFRFileReconTypeResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.PreviewPageDTO;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionOperator;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.subtypes.*;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
@@ -101,6 +110,10 @@ public class GFRService {
         trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
         trantypeFilter.setFiletypeConfig(filetypeConfig);
 
+
+        ReferencePipeline referencePipeline = createReferencePipeline(req, filetypeConfig);
+        filetypeConfig.setReferencePipeline(referencePipeline);
+
         //update file config with tran type and line filters config
         filetypeConfig.setLineFilter(lineFilter);
         filetypeConfig.setTrantypeFilter(trantypeFilter);
@@ -120,6 +133,108 @@ public class GFRService {
         productConfig.setReconTypes(List.of(reconTypeConfig));
 
         productConfigRepo.save(productConfig);
+    }
+
+    private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig filetypeConfig) {
+        ReferencePipelineRequest pipelineReq = req.getReferencePipeline();
+        if (pipelineReq == null || pipelineReq.getRules() == null || pipelineReq.getRules().isEmpty()) {
+            return null;
+        }
+
+        ReferencePipeline pipeline = ReferencePipeline.builder()
+                .id(pipelineReq.getId())
+                .createdBy(getCurrentUser())
+                .createdAt(pipelineReq.getCreatedAt())
+                .updatedBy(getCurrentUser())
+                .updatedAt(pipelineReq.getUpdatedAt())
+                .filetypeConfig(filetypeConfig)
+                .build();
+
+        List<ReferenceRule> rules = new ArrayList<>();
+        int order = 0;
+        for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
+            ReferenceRule rule = mapToEntity(ruleReq, order++);
+            rules.add(rule);
+        }
+
+        pipeline.setRules(rules);
+
+        return pipeline;
+    }
+
+    private ReferenceRule mapToEntity(ReferenceRuleRequest req, int order) {
+        List<RuleCondition> conditions = req.getConditions() != null
+                ? req.getConditions().stream()
+                .map(this::toEntityCondition)
+                .toList()
+                : new ArrayList<>();
+
+        // Now create the correct rule type
+        ReferenceRule rule = switch (req.getType()) {
+            case DIRECT -> {
+                DirectRule r = new DirectRule();
+                r.setColIndex(safeInt(req.getColIndex()));
+                yield r;
+            }
+            case REGEX -> {
+                RegexRule r = new RegexRule();
+                r.setColIndex(safeInt(req.getColIndex()));
+                r.setRegex(req.getRegex());
+                r.setFlags(org.apache.commons.lang3.StringUtils.defaultString(req.getFlags()));
+                r.setGroup(req.getGroup() != null ? req.getGroup() : 1);
+                yield r;
+            }
+            case SUBSTRING -> {
+                SubstringRule r = new SubstringRule();
+                r.setColIndex(safeInt(req.getColIndex()));
+                r.setStart(req.getStartPosition());
+                r.setLen(req.getLength());
+                r.setTrim(req.isTrim());
+                yield r;
+            }
+            case COMBINE -> {
+                CombineRule r = new CombineRule();
+                r.setCols(req.getCols() != null
+                        ? req.getCols().stream().map(Long::intValue).toList()
+                        : new ArrayList<>());
+                r.setSeparator(org.apache.commons.lang3.StringUtils.defaultString(req.getSeparator(), ""));
+                r.setPrefix(req.getPrefix());
+                r.setSuffix(req.getSuffix());
+                yield r;
+            }
+            case DB_LOOKUP -> {
+                ConstantRule r = new ConstantRule();
+                r.setValue(req.getValue());
+                yield r;
+            }
+            case CROSS_REFERENCE -> {
+                ConstantRule r = new ConstantRule();
+                r.setValue(req.getValue());
+                yield r;
+            }
+        };
+
+        // === Set common fields ===
+        rule.setName(req.getName());
+        rule.setFallbackValue(req.getFallbackValue());
+        rule.setPriorityOrder(order);
+        rule.setConditions(conditions);
+        rule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
+
+        return rule;
+    }
+
+    private Integer safeInt(Integer i) {
+        return i != null && i >= 0 ? i : null;
+    }
+
+    private RuleCondition toEntityCondition(RuleConditionRequest req) {
+        return RuleCondition.builder()
+                .col(req.getColIndex() != null ? req.getColIndex().intValue() : null)
+                .operator(ConditionOperator.valueOf(req.getOperator().toUpperCase()))
+                .value(req.getValue())
+                .caseSensitive(Boolean.TRUE.equals(req.getCaseSensitive()))
+                .build();
     }
 
     @Transactional(rollbackFor = Exception.class)
