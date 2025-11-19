@@ -15,11 +15,15 @@ import java.util.Optional;
 public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, Long> {
     
     List<MatchingConfig> findByStatus(Boolean status);
+
+    Optional<MatchingConfig> findByIdAndStatus(Long id, Boolean status);
     
     Optional<MatchingConfig> findByMatchingConfigName(String matchingConfigName);
     
     List<MatchingConfig> findByGlMaintenanceId(Long glMaintenanceId);
-    
+
+    List<MatchingConfig> findByGlMaintenanceIdAndStatus(Long glMaintenanceId, Boolean status);
+
     boolean existsByMatchingConfigName(String matchingConfigName);
     
     @Query("SELECT mc FROM MatchingConfig mc WHERE " +
@@ -30,4 +34,5 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
            "LOWER(mc.glMaintenance.glName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(mc.glMaintenance.glNumber) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<MatchingConfig> search(@Param("keyword") String keyword, Pageable pageable);
+
 }
