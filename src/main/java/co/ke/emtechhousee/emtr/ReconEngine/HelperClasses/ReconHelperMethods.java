@@ -1,6 +1,9 @@
 package co.ke.emtechhousee.emtr.ReconEngine.HelperClasses;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -9,12 +12,15 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.List;
 
 @Component
 public class ReconHelperMethods {
 
     private final SimpleDateFormat TIME_STAMP_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public static String buildLockKey(Long glId, String processingDate) {
         return glId + "_" + processingDate;
@@ -97,6 +103,16 @@ public class ReconHelperMethods {
         } catch (Exception ex) {
             return null;
         }
+    }
+
+    public List<FileConfig> loadFileConfigs(Long glId) {
+        return entityManager.createQuery("""
+                SELECT fc FROM FileConfig fc
+                WHERE fc.glMaintenance.id = :glId
+                AND fc.status = true
+                """, FileConfig.class)
+                .setParameter("glId", glId)
+                .getResultList();
     }
 
 

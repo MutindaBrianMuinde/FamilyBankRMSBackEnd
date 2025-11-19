@@ -8,9 +8,9 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
-import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
@@ -20,8 +20,6 @@ import org.springframework.stereotype.Service;
 
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.IntStream;
 
@@ -68,7 +66,18 @@ public class ReconciliationEngine {
             List<MatchingRuleConfig> rules = loadActiveRulesOrderedByPriority(glId);
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
-            MatchResult matchResult = matchRecords(coreRecords, thirdPartyRecords, rules, processingDate);
+            List<FileConfig> fileConfigs = helperMethods.loadFileConfigs(glId);
+            FileConfig coreConfig = fileConfigs.stream()
+                    .filter(f -> f.getFileType() == FileConfig.FileType.CORE)
+                    .findFirst().orElse(null);
+            FileConfig thirdPartyConfig = fileConfigs.stream()
+                    .filter(f -> f.getFileType() == FileConfig.FileType.THIRDPARTY)
+                    .findFirst().orElse(null);
+
+            FileConfig.FileRole coreRole = coreConfig != null ? coreConfig.getFileRole() : null;
+            FileConfig.FileRole thirdPartyRole = thirdPartyConfig != null ? thirdPartyConfig.getFileRole() : null;
+
+            MatchResult matchResult = matchRecords(coreRecords, thirdPartyRecords, rules, processingDate, coreRole, thirdPartyRole);
 
             return persistResults(gl, processingDate, processingDateStr, executionTs, coreRecords, thirdPartyRecords, matchResult);
 
@@ -84,15 +93,10 @@ public class ReconciliationEngine {
         final Map<String, List<Integer>> tpDuplicates = new HashMap<>();
     }
 
-    private MatchResult matchRecords(List<Map<String, Object>> core, List<Map<String, Object>> tp, List<MatchingRuleConfig> rules, Date processingDate, GlMaintenance gl) {
+    private MatchResult matchRecords(List<Map<String, Object>> core, List<Map<String, Object>> tp, List<MatchingRuleConfig> rules, Date processingDate, FileConfig.FileRole coreRole, FileConfig.FileRole thirdPartyRole) {
         MatchResult result = new MatchResult();
         Set<Integer> matchedTpIndices = new HashSet<>();
 
-        boolean coreIsSource = false;
-        boolean tpIsSource = false;
-        try {
-            var fileCfg = gl.getF
-        }
 
         for (MatchingRuleConfig rule : rules) {
             if (result.coreToThirdParty.size() == core.size()) break;
