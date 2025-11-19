@@ -8,8 +8,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -66,20 +66,23 @@ public class ReconciliationEngine {
             List<MatchingRuleConfig> rules = loadActiveRulesOrderedByPriority(glId);
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
-            List<FileConfig> fileConfigs = helperMethods.loadFileConfigs(glId);
-            FileConfig coreConfig = fileConfigs.stream()
-                    .filter(f -> f.getFileType() == FileConfig.FileType.CORE)
-                    .findFirst().orElse(null);
-            FileConfig thirdPartyConfig = fileConfigs.stream()
-                    .filter(f -> f.getFileType() == FileConfig.FileType.THIRDPARTY)
-                    .findFirst().orElse(null);
+            MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
+            boolean coreIsSourceA = matchingConfig.getSourceA().equalsIgnoreCase("SOURCE");
 
-            FileConfig.FileRole coreRole = coreConfig != null ? coreConfig.getFileRole() : null;
-            FileConfig.FileRole thirdPartyRole = thirdPartyConfig != null ? thirdPartyConfig.getFileRole() : null;
+            List<Map<String, Object>> sourceARecords = coreIsSourceA ? coreRecords : thirdPartyRecords;
+            List<Map<String, Object>> sourceBRecords = coreIsSourceA ? thirdPartyRecords : coreRecords;
 
-            MatchResult matchResult = matchRecords(coreRecords, thirdPartyRecords, rules, processingDate, coreRole, thirdPartyRole);
 
-            return persistResults(gl, processingDate, processingDateStr, executionTs, coreRecords, thirdPartyRecords, matchResult);
+            MatchResult matchResult = matchRecords(sourceARecords, sourceBRecords, rules);
+            boolean bidirectionalMatching = matchingConfig.getSourceA().equalsIgnoreCase(matchingConfig.getSourceB());
+
+            if(bidirectionalMatching) {
+                MatchResult reverseResult = matchRecords(sourceBRecords, sourceARecords, rules);
+                mergeBidirectionalResults(matchResult, reverseResult, sourceARecords.size(), sourceBRecords.size());
+            }
+
+            return persistResults(gl, processingDate, processingDateStr, executionTs,
+                    sourceARecords, sourceBRecords, matchResult, coreIsSourceA);
 
         } finally {
             lockRegistry.release(lockKey);
@@ -87,37 +90,70 @@ public class ReconciliationEngine {
     }
 
     private static class MatchResult {
-        final Map<Integer, Integer> coreToThirdParty = new HashMap<>();
-        final Map<Integer, String> coreMatchedByRule = new HashMap<>();
-        final Map<String, List<Integer>> coreDuplicates = new HashMap<>();
-        final Map<String, List<Integer>> tpDuplicates = new HashMap<>();
+        final Map<Integer, Integer> sourceAToB = new HashMap<>();
+        final Map<Integer, String> matchedByRule = new HashMap<>();
     }
 
-    private MatchResult matchRecords(List<Map<String, Object>> core, List<Map<String, Object>> tp, List<MatchingRuleConfig> rules, Date processingDate, FileConfig.FileRole coreRole, FileConfig.FileRole thirdPartyRole) {
+    private MatchResult matchRecords(List<Map<String, Object>> sourceA, List<Map<String, Object>> sourceB, List<MatchingRuleConfig> rules) {
         MatchResult result = new MatchResult();
-        Set<Integer> matchedTpIndices = new HashSet<>();
+        Set<Integer> matchedBIndices = new HashSet<>();
 
 
         for (MatchingRuleConfig rule : rules) {
-            if (result.coreToThirdParty.size() == core.size()) break;
+            if (result.sourceAToB.size() == sourceA.size()) break;
             log.info("Applying rule [priority {}]: {}", rule.getPriority(), rule.getMatchingRuleName());
 
-            Map<String, Integer> tpLookup = buildThirdPartyLookup(tp, rule, matchedTpIndices);
+            Map<String, Integer> lookupB = buildLookup(sourceB, rule, false, matchedBIndices);
 
-            for (int ci = 0; ci < core.size(); ci++) {
-                if (result.coreToThirdParty.containsKey(ci)) continue;
-                String key = buildCompositeKey(core.get(ci), rule.getSourceAColumns(), rule);
+            for (int ai = 0; ai < sourceA.size(); ai++) {
+                if (result.sourceAToB.containsKey(ai)) continue;
+                String key = buildCompositeKey(sourceA.get(ai), rule, true);
                 if (key == null) continue;
 
-                Integer matchedIndex = tpLookup.get(key);
-                if (matchedIndex != null && !matchedTpIndices.contains(matchedIndex)) {
-                    result.coreToThirdParty.put(ci, matchedIndex);
-                    result.coreMatchedByRule.put(ci, rule.getMatchingRuleName());
-                    matchedTpIndices.add(matchedIndex);
+                Integer matchedIndex = lookupB.get(key);
+                if (matchedIndex != null && !matchedBIndices.contains(matchedIndex)) {
+                    result.sourceAToB.put(ai, matchedIndex);
+                    result.matchedByRule.put(ai, rule.getMatchingRuleName());
+                    matchedBIndices.add(matchedIndex);
                 }
             }
         }
         return result;
+    }
+
+    private Map<String, Integer> buildLookup(List<Map<String, Object>> records, MatchingRuleConfig rule, boolean isSourceA, Set<Integer> skipIndices) {
+        Map<String, Integer> lookup = new HashMap<>();
+        for (int i = 0; i <= records.size(); i++) {
+            if (skipIndices.contains(i)) continue;
+            String key = buildCompositeKey(records.get(i), rule, isSourceA);
+            if (key != null) lookup.put(key, i);
+        }
+        return lookup;
+    }
+
+    private String buildCompositeKey(Map<String, Object> record, MatchingRuleConfig rule, boolean isSourceA) {
+        List<String> columns = isSourceA ? rule.getSourceAColumns() : rule.getSourceBColumns();
+        StringBuilder stringBuilder = new StringBuilder();
+
+        for (String column : columns) {
+            Object value = record.get(column);
+            if (value == null) return null;
+
+            String normalized;
+            if (helperMethods.isAmountColumn(column)) {
+                BigDecimal amount = helperMethods.safeBigDecimal(value);
+                BigDecimal tolerance = rule.getTolerance();
+                if (tolerance != null && tolerance.compareTo(BigDecimal.ZERO) > 0) {
+                    amount = amount.subtract(amount.remainder(tolerance));
+                }
+                normalized = amount.stripTrailingZeros().toPlainString();
+            } else {
+                normalized = helperMethods.safeString(value).toUpperCase().trim();
+            }
+
+            stringBuilder.append(normalized).append("|||");
+        }
+        return stringBuilder.toString();
     }
 
     @Transactional(rollbackOn = Exception.class)
@@ -126,57 +162,69 @@ public class ReconciliationEngine {
             Date processingDate,
             String processingDateStr,
             String executionTs,
-            List<Map<String, Object>> coreRecords,
-            List<Map<String, Object>> thirdPartyRecords,
-            MatchResult matchResult
+            List<Map<String, Object>> sourceARecords,
+            List<Map<String, Object>> sourceBRecords,
+            MatchResult matchResult,
+            boolean coreIsSourceA
     ) {
         List<MatchedPair> matchedPairs = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> entry : matchResult.coreToThirdParty.entrySet()) {
-            int ci = entry.getKey();
-            int tpi = entry.getValue();
-            String rule = matchResult.coreMatchedByRule.get(ci);
+        for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
+            int ai = entry.getKey();
+            int bi = entry.getValue();
+            String rule = matchResult.matchedByRule.get(ai);
 
-            Transactions coreTx = buildTransaction(coreRecords.get(ci), gl, "CORE", processingDate, Status.MATCH, "Matched by " + rule);
-            Transactions tpTx = buildTransaction(thirdPartyRecords.get(tpi), gl, "THIRDPARTY", processingDate, Status.MATCH, "Matched by " + rule);
-            entityManager.persist(coreTx);
-            entityManager.persist(tpTx);
+            Transactions aTx = buildTransaction(sourceARecords.get(ai), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.MATCH, "Matched by " + rule);
+            Transactions bTx = buildTransaction(sourceBRecords.get(bi), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.MATCH, "Matched by " + rule);
 
-            matchedPairs.add(MatchedPair.from(coreTx, tpTx, rule));
+            entityManager.persist(aTx);
+            entityManager.persist(bTx);
+            matchedPairs.add(MatchedPair.from(aTx, bTx, rule));
         }
 
         List<ExceptionRecord> exceptions = new ArrayList<>();
-        Set<Integer> matchedTpIndices = new HashSet<>(matchResult.coreToThirdParty.values());
+        Set<Integer> matchedBIndices = new HashSet<>(matchResult.sourceAToB.values());
 
-        IntStream.range(0, coreRecords.size())
-                .filter(i -> !matchResult.coreToThirdParty.containsKey(i))
+        IntStream.range(0, sourceARecords.size())
+                .filter(i -> !matchResult.sourceAToB.containsKey(i))
                 .forEach(i -> {
-                    Transactions tempTx = buildTransaction(coreRecords.get(i), gl, "CORE", processingDate, Status.EXCEPTION, "Unmatched transaction");
-                    entityManager.persist(tempTx);
-                    exceptions.add(ExceptionRecord.from(tempTx, coreRecords.get(i), "CORE"));
+                    Transactions tx = buildTransaction(sourceARecords.get(i), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.EXCEPTION, "Unmatched transaction");
+                    entityManager.persist(tx);
+                    exceptions.add(ExceptionRecord.from(tx, sourceARecords.get(i), coreIsSourceA ? "CORE" : "THIRDPARTY"));
                 });
 
-
-        IntStream.range(0, thirdPartyRecords.size())
-                .filter(i -> !matchedTpIndices.contains(i))
+        IntStream.range(0, sourceBRecords.size())
+                .filter(i -> !matchedBIndices.contains(i))
                 .forEach(i -> {
-                    Transactions tempTx = buildTransaction(thirdPartyRecords.get(i), gl, "THIRDPARTY", processingDate, Status.EXCEPTION, "Unmatched transaction");
-                    entityManager.persist(tempTx);
-                    exceptions.add(ExceptionRecord.from(tempTx, thirdPartyRecords.get(i), "THIRDPARTY"));
+                    Transactions tx = buildTransaction(sourceBRecords.get(i), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.EXCEPTION, "Unmatched transaction");
+                    entityManager.persist(tx);
+                    exceptions.add(ExceptionRecord.from(tx, sourceBRecords.get(i), coreIsSourceA ? "THIRDPARTY" : "CORE"));
                 });
 
         entityManager.flush();
 
         return ReconciliationResult.success(
-                gl,
-                processingDateStr,
-                executionTs,
-                coreRecords.size(),
-                thirdPartyRecords.size(),
-                matchedPairs.size(),
-                exceptions.size(),
-                matchedPairs,
-                exceptions
+                gl, processingDateStr, executionTs,
+                sourceARecords.size(), sourceBRecords.size(),
+                matchedPairs.size(), exceptions.size(),
+                matchedPairs, exceptions
         );
+    }
+
+    private void mergeBidirectionalResults(MatchResult original, MatchResult reversedMatching, int sourceASize, int sourceBSize) {
+        Set<Integer> matchedA = new HashSet<>(original.sourceAToB.keySet());
+        Set<Integer> matchedB = new HashSet<>(original.sourceAToB.values());
+
+        for (Map.Entry<Integer, Integer> entry : reversedMatching.sourceAToB.entrySet()) {
+            int bIndex = entry.getKey();
+            int aIndex = entry.getValue();
+            String rule = reversedMatching.matchedByRule.get(bIndex);
+            if (!matchedA.contains(aIndex) && !matchedB.contains(bIndex)) {
+                original.sourceAToB.put(aIndex, bIndex);
+                original.matchedByRule.put(aIndex, rule);
+                matchedA.add(aIndex);
+                matchedB.add(bIndex);
+            }
+        }
     }
 
     private Transactions buildTransaction(Map<String, Object> record, GlMaintenance gl, String side, Date reconDate, Status status, String description) {
@@ -262,37 +310,6 @@ public class ReconciliationEngine {
         } catch (Exception ignored) {
 
         }
-    }
-
-
-
-    private Map<String, Integer> buildThirdPartyLookup(List<Map<String, Object>> tpRecords, MatchingRuleConfig rule, Set<Integer> alreadyMatched) {
-        Map<String, Integer> lookup = new HashMap<>();
-        for (int i = 0; i < tpRecords.size(); i++) {
-            if (alreadyMatched.contains(i)) continue;
-            String key = buildCompositeKey(tpRecords.get(i), rule.getSourceBColumns(), rule);
-            if (key != null) lookup.put(key, i);
-        }
-        return lookup;
-    }
-
-    private String buildCompositeKey(Map<String, Object> record, List<String> columns, MatchingRuleConfig rule) {
-        StringBuilder sb = new StringBuilder();
-        for (String col : columns) {
-            Object val = record.get(col);
-            if (val == null) return null;
-            String normalized;
-            if (helperMethods.isAmountColumn(col)) {
-                BigDecimal amt = helperMethods.safeBigDecimal(val);
-                BigDecimal tol = rule.getTolerance();
-                if (tol != null && tol.compareTo(BigDecimal.ZERO) > 0) amt = amt.subtract(amt.remainder(tol));
-                normalized = amt.stripTrailingZeros().toPlainString();
-            } else {
-                normalized = helperMethods.safeString(val).toUpperCase();
-            }
-            sb.append(normalized).append("|||");
-        }
-        return sb.toString();
     }
 
     private List<MatchingRuleConfig> loadActiveRulesOrderedByPriority(Long glId) {
