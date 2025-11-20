@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.SFTP.Service;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
@@ -30,7 +31,7 @@ public class SftpService {
         validateSourceType(location);
         validateSftpConfig(location);
 
-        ReconFileConfig fileConfig = location.getReconFileConfig();
+        FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
         validateFileType(fileConfig, fileType);
 
@@ -49,7 +50,7 @@ public class SftpService {
         validateSourceType(location);
         validateSftpConfig(location);
 
-        ReconFileConfig fileConfig = location.getReconFileConfig();
+        FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
         validateFileType(fileConfig, request.getFileType());
 
@@ -99,24 +100,24 @@ public class SftpService {
         }
     }
 
-    private void validateFileConfig(ReconFileConfig config) {
+    private void validateFileConfig(FileConfig config) {
         if (config == null || config.getFileName() == null || config.getFileName().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "File config disabled", "FILE_CONFIG_DISABLED");
         }
     }
 
-    private void validateFileType(ReconFileConfig config, String requested) {
+    private void validateFileType(FileConfig config, String requested) {
         if (requested == null || requested.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "File type required", "FILE_TYPE_MISSING");
         }
-        if (!config.getFileType().equalsIgnoreCase(requested)) {
+        if (!config.getFileType().equals(requested)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "File type mismatch! Expected: " + config.getFileType() + ", got: " + requested,
                     "FILE_TYPE_MISMATCH");
         }
     }
 
-    private String buildExpectedFileName(ReconFileConfig config, Date date) {
+    private String buildExpectedFileName(FileConfig config, Date date) {
         String ext = config.getFileExtension();
         if (!ext.startsWith(".")) ext = "." + ext;
 

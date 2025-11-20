@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
-import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiAttribute;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiHeader;
@@ -19,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
-import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,7 +35,7 @@ public class SourceLocationService {
         log.info("Creating source location: {}", request.getSourceType());
 
         // Create reference to ReconFileConfig without fetching it
-        ReconFileConfig reconFileConfig = new ReconFileConfig();
+        FileConfig reconFileConfig = new FileConfig();
         reconFileConfig.setId(request.getReconFileConfigId());
 
         SourceLocation sourceLocation = SourceLocation.builder()
@@ -89,7 +88,7 @@ public class SourceLocationService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
 
         // Create reference to ReconFileConfig without fetching it
-        ReconFileConfig reconFileConfig = new ReconFileConfig();
+        FileConfig reconFileConfig = new FileConfig();
         reconFileConfig.setId(request.getReconFileConfigId());
 
         sourceLocation.setSourceType(request.getSourceType());
@@ -203,15 +202,14 @@ public class SourceLocationService {
                 .build();
     }
 
-    private ReconFileConfigSummary mapReconFileConfigSummary(ReconFileConfig config) {
+    private ReconFileConfigSummary mapReconFileConfigSummary(FileConfig config) {
         if (config == null) {
             return null;
         }
         return ReconFileConfigSummary.builder()
                 .id(config.getId())
                 .fileName(config.getFileName())
-                .code(config.getCode())
-                .reconType(config.getReconType())
+                .fileType(String.valueOf(config.getFileType()))
                 .build();
     }
 
