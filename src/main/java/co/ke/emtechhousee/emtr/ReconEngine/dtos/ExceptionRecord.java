@@ -21,26 +21,28 @@ import java.util.Map;
     private String phone;
     private String account;
     private String reason;
+    private String source;
     private Map<String, Object> keyValues;
 
-    public static ExceptionRecord from(Transactions txn, Map<String, Object> record, String side) {
+    public static ExceptionRecord from(Transactions transaction, String source) {
         Map<String, Object> values = new LinkedHashMap<>();
-        values.put("RRN", txn.getRrn());
-        values.put("AMOUNT", txn.getTranAmount() != null ? txn.getTranAmount().toPlainString() : "0");
-        values.put("PHONE", txn.getPhoneNumber());
-        values.put("ACCOUNT", txn.getSourceAccount());
-        record.forEach((k, v) -> {
-            if (k.startsWith("COLUMN")) values.put(k, v);
-        });
+        values.put("RRN", transaction.getRrn());
+        values.put("AMOUNT", transaction.getTranAmount() != null ? transaction.getTranAmount().toPlainString() : "0");
+        values.put("PHONE", transaction.getPhoneNumber());
+        values.put("ACCOUNT", transaction.getSourceAccount());
+        values.put("TRAN_TYPE", transaction.getTranType());
+        values.put("TRAN_DATE", transaction.getTranDate());
+        values.put("VALUE_DATE", transaction.getValueDate());
 
         return ExceptionRecord.builder()
-                .transactionId(txn.getId())
-                .type(side)
-                .rrn(txn.getRrn())
-                .amount(txn.getTranAmount() != null ? txn.getTranAmount().toPlainString() : "0")
-                .phone(txn.getPhoneNumber())
-                .account(txn.getSourceAccount())
-                .reason("No matching record found on " + (side.equals("CORE") ? "ThirdParty" : "Core") + " side")
+                .transactionId(transaction.getId())
+                .type(source)
+                .rrn(transaction.getRrn())
+                .amount(transaction.getTranAmount() != null ? transaction.getTranAmount().toPlainString() : "0")
+                .phone(transaction.getPhoneNumber())
+                .account(transaction.getSourceAccount())
+                .reason("No matching record found on " + (source.equals("CORE") ? "ThirdParty" : "Core") + " side")
+                .source(source)
                 .keyValues(values)
                 .build();
     }

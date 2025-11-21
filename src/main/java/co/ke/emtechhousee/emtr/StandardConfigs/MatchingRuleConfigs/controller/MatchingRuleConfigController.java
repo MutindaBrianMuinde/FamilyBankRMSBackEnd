@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigResponseDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.service.MatchingRuleConfigService;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.services.MatchingRuleConfigService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;

@@ -35,7 +35,7 @@ public class Transactions {
     private Date matchDate;
     private String tranRemarks;
     private ExceptionReason exceptionReason;
-
+    private String tranParticular;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;

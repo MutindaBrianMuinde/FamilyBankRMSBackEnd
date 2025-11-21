@@ -1,13 +1,15 @@
 package co.ke.emtechhousee.emtr.ReconEngine.mock;
 
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -15,7 +17,7 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<Map<String, Object>> getCoreTips(Long glMaintenanceId, Date reconDate) {
+    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate) {
 
         if (glMaintenanceId != 1) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
@@ -24,49 +26,37 @@ public class MockService {
         String sql = "SELECT * FROM tips_finacle WHERE DATE(recon_date) = ?";
 
         return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
-            Map<String, Object> map = new java.util.HashMap<>();
+            Transactions transaction = new Transactions();
 
-            map.put("id", rs.getLong("id"));
-            map.put("accountName", rs.getString("account_name"));
-            map.put("amount", rs.getDouble("amount"));
-            map.put("bankId", rs.getString("bank_id"));
-            map.put("branchDesc", rs.getString("branch_desc"));
-            map.put("country", rs.getString("country"));
-            map.put("creditAmount", rs.getDouble("credit_amount"));
-            map.put("currency", rs.getString("currency"));
-            map.put("customerAccount", rs.getString("customer_account"));
-            map.put("debitAmount", rs.getDouble("debit_amount"));
-            map.put("destinationAccount", rs.getString("destination_account"));
-            map.put("fileStatus", rs.getString("file_status"));
-            map.put("foracid", rs.getString("foracid"));
-            map.put("glSubhead", rs.getString("gl_subhead"));
-            map.put("origin", rs.getString("origin"));
-            map.put("partTranSrlNum", rs.getString("part_tran_srl_num"));
-            map.put("partTranType", rs.getString("part_tran_type"));
-            map.put("phoneNumber", rs.getString("phone_number"));
-            map.put("postedOn", rs.getTimestamp("posted_on"));
-            map.put("reconDate", rs.getDate("recon_date"));
-            map.put("refNum", rs.getString("ref_num"));
-            map.put("reversalType", rs.getString("reversal_type"));
-            map.put("rrn", rs.getString("rrn"));
-            map.put("solId", rs.getString("sol_id"));
-            map.put("telcom", rs.getString("telcom"));
-            map.put("tranId", rs.getString("tran_id"));
-            map.put("tranParticular", rs.getString("tran_particular"));
-            map.put("tranParticular2", rs.getString("tran_particular_2"));
-            map.put("tranRemarks", rs.getString("tran_remarks"));
-            map.put("tranRemarks2", rs.getString("tran_remarks2"));
-            map.put("tranSubType", rs.getString("tran_sub_type"));
-            map.put("transDate", rs.getTimestamp("trans_date"));
-            map.put("valueDate", rs.getTimestamp("value_date"));
+            transaction.setRrn(rs.getString("rrn"));
+            transaction.setTranAmount(getBigDecimal(rs, "amount"));
+            transaction.setDebitAmount(getBigDecimal(rs, "debit_amount"));
+            transaction.setCreditAmount(getBigDecimal(rs, "credit_amount"));
+            transaction.setTranType(rs.getString("part_tran_type"));
+            transaction.setTranId(rs.getString("tran_id"));
+            transaction.setTranDate(getDate(rs.getTimestamp("trans_date")));
+            transaction.setTranParticular(rs.getString("tran_particular"));
+            transaction.setValueDate(getDate(rs.getTimestamp("value_date")));
+            transaction.setReconDate(getDate(rs.getDate("recon_date")));
+            transaction.setTranRemarks(rs.getString("tran_remarks"));
+            transaction.setSourceAccount(rs.getString("customer_account"));
+            transaction.setDestinationAccount(rs.getString("destination_account"));
+            transaction.setPhoneNumber(rs.getString("phone_number"));
+            transaction.setColumnA(getBigDecimal(rs, "amount"));
+            transaction.setColumnF(rs.getString("account_name"));
+            transaction.setColumnG(rs.getString("branch_desc"));
+            transaction.setColumnH(rs.getString("currency"));
+            transaction.setColumnJ(rs.getString("ref_num"));
+            transaction.setColumnK(rs.getString("sol_id"));
+            transaction.setColumnL(rs.getString("foracid"));
 
-            return map;
+            return transaction;
+
         });
     }
 
 
-    public List<Map<String, Object>> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
-
+    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
         if (glMaintenanceId != 1) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
         }
@@ -74,43 +64,57 @@ public class MockService {
         String sql = "SELECT * FROM tips_third_party WHERE DATE(recon_date) = ?";
 
         return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
-            Map<String, Object> map = new java.util.HashMap<>();
+            Transactions transaction = new Transactions();
+            transaction.setRrn(rs.getString("rrn"));
+            String amountStr = rs.getString("amount");
+            if (amountStr != null && !amountStr.trim().isEmpty()) {
+                try {
+                    transaction.setTranAmount(new BigDecimal(amountStr));
+                } catch (NumberFormatException e) {
+                    transaction.setTranAmount(BigDecimal.ZERO);
+                }
+            }
 
-            map.put("id", rs.getLong("id"));
-            map.put("amount", rs.getString("amount"));
-            map.put("balance", rs.getString("balance"));
-            map.put("country", rs.getString("country"));
-            map.put("currency", rs.getString("currency"));
-            map.put("direction", rs.getString("direction"));
-            map.put("myStatus", rs.getString("my_status"));
-            map.put("originStatus", rs.getString("origin_status"));
-            map.put("payeeFsp", rs.getString("payee_fsp"));
-            map.put("payeeFullName", rs.getString("payee_full_name"));
-            map.put("payeeIdentifier", rs.getString("payee_identifier"));
-            map.put("payeeIdentifierType", rs.getString("payee_identifier_type"));
-            map.put("payeeRef", rs.getString("payee_ref"));
-            map.put("payerFsp", rs.getString("payer_fsp"));
-            map.put("payerFullName", rs.getString("payer_full_name"));
-            map.put("payerIdentifier", rs.getString("payer_identifier"));
-            map.put("payerIdentifierType", rs.getString("payer_identifier_type"));
-            map.put("payerRef", rs.getString("payer_ref"));
-            map.put("pseudoKey", rs.getString("pseudo_key"));
-            map.put("reconDate", rs.getDate("recon_date"));
-            map.put("rrn", rs.getString("rrn"));
-            map.put("scenario", rs.getString("scenario"));
-            map.put("settlementWindowDate", rs.getTimestamp("settlement_window_date"));
-            map.put("settlementWindowId", rs.getString("settlement_window_id"));
-            map.put("stateUpdatedAt", rs.getTimestamp("state_updated_at"));
-            map.put("switchRef", rs.getString("switch_ref"));
-            map.put("telcom", rs.getString("telcom"));
-            map.put("transDate", rs.getTimestamp("trans_date"));
-            map.put("transactionCategory", rs.getString("transaction_category"));
-            map.put("transactionCompletedDate", rs.getTimestamp("transaction_completed_date"));
-            map.put("transactionState", rs.getString("transaction_state"));
-            map.put("transactionStateReason", rs.getString("transaction_state_reason"));
+            transaction.setTranType(rs.getString("direction"));
+            transaction.setTranDate(getDate(rs.getTimestamp("trans_date")));
+            transaction.setValueDate(getDate(rs.getTimestamp("transaction_completed_date")));
+            transaction.setReconDate(getDate(rs.getDate("recon_date")));
+            transaction.setTranRemarks(rs.getString("transaction_state_reason"));
+            transaction.setSourceAccount(rs.getString("payer_identifier"));
+            transaction.setDestinationAccount(rs.getString("payee_identifier"));
+            transaction.setPhoneNumber(rs.getString("payer_identifier"));
+            transaction.setColumnA(transaction.getTranAmount());
+            transaction.setColumnF(rs.getString("payer_full_name"));
+            transaction.setColumnG(rs.getString("payee_full_name"));
+            transaction.setColumnH(rs.getString("currency"));
+            transaction.setColumnI(rs.getString("transaction_state"));
+            transaction.setColumnJ(rs.getString("switch_ref"));
+            transaction.setColumnK(rs.getString("payer_fsp"));
+            transaction.setColumnL(rs.getString("payee_fsp"));
+            transaction.setColumnM(rs.getString("transaction_category"));
+            transaction.setColumnN(rs.getString("scenario"));
 
-            return map;
+            return transaction;
         });
+    }
+
+
+    private BigDecimal getBigDecimal(java.sql.ResultSet rs, String columnName) {
+        try {
+            java.math.BigDecimal value = rs.getBigDecimal(columnName);
+            return value != null ? new BigDecimal(value.toPlainString()) : BigDecimal.ZERO;
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private Date getDate(java.sql.Date sqlDate) {
+        return sqlDate != null ? new Date(sqlDate.getTime()) : null;
+    }
+
+
+    private Date getDate(Timestamp timestamp) {
+        return timestamp != null ? new Date(timestamp.getTime()) : null;
     }
 
 }

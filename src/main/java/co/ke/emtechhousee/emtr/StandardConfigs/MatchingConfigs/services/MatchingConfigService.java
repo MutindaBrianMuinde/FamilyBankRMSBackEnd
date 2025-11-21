@@ -51,8 +51,6 @@ public class MatchingConfigService {
         
         MatchingConfig entity = new MatchingConfig();
         entity.setMatchingConfigName(dto.getMatchingConfigName());
-        entity.setSourceA(MatchingConfig.ColumnRole.valueOf(dto.getSourceA().toUpperCase()));
-        entity.setSourceB(MatchingConfig.ColumnRole.valueOf(dto.getSourceB().toUpperCase()));
         entity.setGlMaintenance(glMaintenance);
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
         entity.setCreatedBy(getFullNameOrEmail());
@@ -127,14 +125,6 @@ public class MatchingConfigService {
             entity.setMatchingConfigName(dto.getMatchingConfigName());
         }
 
-        if (dto.getSourceA() != null) {
-            entity.setSourceA(MatchingConfig.ColumnRole.valueOf(dto.getSourceA().toUpperCase()));
-        }
-
-        if (dto.getSourceB() != null) {
-            entity.setSourceB(MatchingConfig.ColumnRole.valueOf(dto.getSourceB().toUpperCase()));
-        }
-
         if (dto.getStatus() != null) {
             entity.setStatus(dto.getStatus());
         }
@@ -164,8 +154,6 @@ public class MatchingConfigService {
         MatchingConfigResponseDto dto = new MatchingConfigResponseDto();
         dto.setId(entity.getId());
         dto.setMatchingConfigName(entity.getMatchingConfigName());
-        dto.setSourceA(entity.getSourceA().name());
-        dto.setSourceB(entity.getSourceB().name());
         dto.setGlMaintenanceId(entity.getGlMaintenance().getId());
         dto.setGlMaintenanceName(entity.getGlMaintenance().getGlName());
         dto.setGlNumber(entity.getGlMaintenance().getGlNumber());

@@ -29,8 +29,6 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
     @Query("SELECT mc FROM MatchingConfig mc WHERE " +
            "mc.deletedBy IS NULL AND (" +
            "LOWER(mc.matchingConfigName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(mc.sourceA) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(mc.sourceB) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(mc.glMaintenance.glName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(mc.glMaintenance.glNumber) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<MatchingConfig> search(@Param("keyword") String keyword, Pageable pageable);
