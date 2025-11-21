@@ -8,7 +8,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
@@ -47,6 +46,7 @@ public class ReconciliationEngine {
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException("Reconciliation already running for GL " + glId + " and date " + processingDateStr);
         }
+        long totalStartTime = System.currentTimeMillis();
 
         try {
             log.info("Reconciliation started for GL={}, date={}", glId, processingDateStr);
@@ -59,10 +59,14 @@ public class ReconciliationEngine {
             if (gl.getProcessType() != GlMaintenance.ProcessType.RECONCILIATION)
                 return ReconciliationResult.skippedNotReconGl(glId, gl.getGlName(), processingDateStr);
 
+            long dataFetchStartTime = System.currentTimeMillis();
             List<Transactions> coreRecords = Optional.ofNullable(dataService.getCoreTips(glId, processingDate))
                     .orElse(Collections.emptyList());
             List<Transactions> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glId, processingDate))
                     .orElse(Collections.emptyList());
+            long dataFetchEndTime = System.currentTimeMillis();
+            long dataFetchTime = dataFetchEndTime - dataFetchStartTime;
+            log.info("Data feteched in {} ms", dataFetchTime);
 
             if (coreRecords.isEmpty() && thirdPartyRecords.isEmpty())
                 return ReconciliationResult.noDataFound(glId, gl.getGlName(), processingDateStr);
@@ -70,11 +74,12 @@ public class ReconciliationEngine {
             List<MatchingRuleConfig> rules = matchingRuleConfigRepository.findActiveRulesByGlOrderByPriorityAsc(glId);
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
-            MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
+//            MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
 
             List<Transactions> sourceARecords = coreRecords;
             List<Transactions> sourceBRecords = thirdPartyRecords;
 
+            long dublicateDetectionStartTime = System.currentTimeMillis();
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceBDuplicates = new HashMap<>();
 
@@ -87,8 +92,17 @@ public class ReconciliationEngine {
 
             Map<String, List<Integer>> thirdPartyDuplicatesIndices = new HashMap<>();
             sourceBDuplicates.values().forEach(map -> map.forEach((key, indices) -> thirdPartyDuplicatesIndices.put(key, new ArrayList<>(indices))));
+            long dublicateDetectionEndTime = System.currentTimeMillis();
+            long dublicateDetectionTime = dublicateDetectionEndTime - dublicateDetectionStartTime;
+            log.info("Dublicates detected in {} ms", dublicateDetectionTime);
 
+
+            long reconStartTime = System.currentTimeMillis();
             MatchResult matchResult = matchRecords(sourceARecords, sourceBRecords, rules);
+            long reconEndTime = System.currentTimeMillis();
+            long reconTime = reconEndTime - reconStartTime;
+            log.info("Recon done in {} ms", reconTime);
+
 
             return persistResults(gl, processingDate, processingDateStr, executionTs,
                     sourceARecords, sourceBRecords, matchResult, coreDuplicatesIndices, thirdPartyDuplicatesIndices );
@@ -113,7 +127,7 @@ public class ReconciliationEngine {
             validateRuleColumns(rule);
             log.info("Applying rule [priority {}]: {}", rule.getPriority(), rule.getMatchingRuleName());
 
-            Map<String, Integer> lookupB = buildLookup(sourceB, rule, false, matchedBIndices);
+            Map<String, Integer> lookupB = buildLookup(sourceB, rule, false, matchedBIndices);// Create a map for thirdparty transactions, use that key to look up for same in core.
 
             for (int ai = 0; ai < sourceA.size(); ai++) {
                 if (result.sourceAToB.containsKey(ai)) continue;
@@ -182,6 +196,7 @@ public class ReconciliationEngine {
             Map<String, List<Integer>> coreDuplicatesIndices,
             Map<String, List<Integer>> thirdPartyDuplicatesIndices
     ) {
+        long persistenceStartTime = System.currentTimeMillis();
         log.info("Persisting reconciliation results for GL: {}, SourceA records: {}, SourceB records: {}",
                 gl.getGlName(), sourceARecords.size(), sourceBRecords.size());
         List<MatchedPair> matchedPairs = new ArrayList<>();
@@ -218,6 +233,9 @@ public class ReconciliationEngine {
                 });
 
         entityManager.flush();
+        long persistenceEndTime = System.currentTimeMillis();
+        long persistenceTime = persistenceEndTime - persistenceStartTime;
+        log.info("Results persisted in {} ms", persistenceTime);
 
         return ReconciliationResult.success(
                 gl,
