@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.stream.IntStream;
 
 
 
@@ -46,7 +45,6 @@ public class ReconciliationEngine {
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException("Reconciliation already running for GL " + glId + " and date " + processingDateStr);
         }
-        long totalStartTime = System.currentTimeMillis();
 
         try {
             log.info("Reconciliation started for GL={}, date={}", glId, processingDateStr);
@@ -60,24 +58,21 @@ public class ReconciliationEngine {
                 return ReconciliationResult.skippedNotReconGl(glId, gl.getGlName(), processingDateStr);
 
             long dataFetchStartTime = System.currentTimeMillis();
-            List<Transactions> coreRecords = Optional.ofNullable(dataService.getCoreTips(glId, processingDate))
+            List<Transactions> sourceARecords = Optional.ofNullable(dataService.getCoreTips(glId, processingDate))
                     .orElse(Collections.emptyList());
-            List<Transactions> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glId, processingDate))
+            List<Transactions> sourceBRecords = Optional.ofNullable(dataService.getThirdPartyTips(glId, processingDate))
                     .orElse(Collections.emptyList());
             long dataFetchEndTime = System.currentTimeMillis();
             long dataFetchTime = dataFetchEndTime - dataFetchStartTime;
             log.info("Data feteched in {} ms", dataFetchTime);
 
-            if (coreRecords.isEmpty() && thirdPartyRecords.isEmpty())
+            if (sourceARecords.isEmpty() && sourceBRecords.isEmpty())
                 return ReconciliationResult.noDataFound(glId, gl.getGlName(), processingDateStr);
 
             List<MatchingRuleConfig> rules = matchingRuleConfigRepository.findActiveRulesByGlOrderByPriorityAsc(glId);
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
 //            MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
-
-            List<Transactions> sourceARecords = coreRecords;
-            List<Transactions> sourceBRecords = thirdPartyRecords;
 
             long dublicateDetectionStartTime = System.currentTimeMillis();
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
@@ -200,39 +195,66 @@ public class ReconciliationEngine {
         log.info("Persisting reconciliation results for GL: {}, SourceA records: {}, SourceB records: {}",
                 gl.getGlName(), sourceARecords.size(), sourceBRecords.size());
         List<MatchedPair> matchedPairs = new ArrayList<>();
+        List<Transactions> transactionsToPersist = new ArrayList<>();
+
+        int BATCH_SIZE = 10000;
         for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
             int ai = entry.getKey();
             int bi = entry.getValue();
             String rule = matchResult.matchedByRule.get(ai);
 
-            Transactions aTx = buildMatchedTransaction(sourceARecords.get(ai), gl,"CORE", processingDate, Status.MATCH, rule);
-            Transactions bTx = buildMatchedTransaction(sourceBRecords.get(bi), gl,"THIRDPARTY", processingDate, Status.MATCH, rule);
+            Transactions aTx = sourceARecords.get(ai);
+            Transactions bTx = sourceBRecords.get(bi);
 
-            entityManager.persist(aTx);
-            entityManager.persist(bTx);
+            buildMatchedTransaction(aTx, gl,"CORE", processingDate, Status.MATCH, rule);
+            buildMatchedTransaction(bTx, gl,"THIRDPARTY", processingDate, Status.MATCH, rule);
+
+            transactionsToPersist.add(aTx);
+            transactionsToPersist.add(bTx);
             matchedPairs.add(MatchedPair.from(aTx, bTx, rule));
+
+            if (transactionsToPersist.size() >= BATCH_SIZE) {
+                saveBatchTransactions(transactionsToPersist);
+                transactionsToPersist.clear();
+            }
         }
 
         List<ExceptionRecord> exceptions = new ArrayList<>();
         Set<Integer> matchedBIndices = new HashSet<>(matchResult.sourceAToB.values());
 
-        IntStream.range(0, sourceARecords.size())
-                .filter(i -> !matchResult.sourceAToB.containsKey(i))
-                .forEach(i -> {
-                    Transactions exceptionTransaction = buildExceptionTransaction(sourceARecords.get(i), gl,"CORE", processingDate, "No match found in Third party");
-                    entityManager.persist(exceptionTransaction);
-                    exceptions.add(ExceptionRecord.from(exceptionTransaction,"CORE"));
-                });
+        for (int i = 0; i < sourceARecords.size(); i++) {
+            if (!matchResult.sourceAToB.containsKey(i)) {
+                Transactions exceptionTransaction = sourceARecords.get(i);
+                buildExceptionTransaction(exceptionTransaction, gl, "CORE", processingDate, "No match in Third party");
 
-        IntStream.range(0, sourceBRecords.size())
-                .filter(i -> !matchedBIndices.contains(i))
-                .forEach(i -> {
-                    Transactions exceptionTransaction = buildExceptionTransaction(sourceBRecords.get(i), gl, "THIRDPARTY", processingDate, "No match found in core");
-                    entityManager.persist(exceptionTransaction);
-                    exceptions.add(ExceptionRecord.from(exceptionTransaction,"THIRDPARTY"));
-                });
+                transactionsToPersist.add(exceptionTransaction);
+                exceptions.add(ExceptionRecord.from(exceptionTransaction, "CORE"));
 
-        entityManager.flush();
+                if (transactionsToPersist.size() >= BATCH_SIZE) {
+                    saveBatchTransactions(transactionsToPersist);
+                    transactionsToPersist.clear();
+                }
+            }
+        }
+
+        for (int i = 0; i < sourceBRecords.size(); i++) {
+            if (!matchedBIndices.contains(i)) {
+                Transactions exceptionTransaction = sourceBRecords.get(i);
+                buildExceptionTransaction(exceptionTransaction, gl, "THIRDPARTY", processingDate, "No match in Core");
+
+                transactionsToPersist.add(exceptionTransaction);
+                exceptions.add(ExceptionRecord.from(exceptionTransaction, "THIRDPARTY"));
+
+                if (transactionsToPersist.size() >= BATCH_SIZE) {
+                    saveBatchTransactions(transactionsToPersist);
+                    transactionsToPersist.clear();
+                }
+            }
+        }
+
+        if (!transactionsToPersist.isEmpty()) {
+            saveBatchTransactions(transactionsToPersist);
+        }
         long persistenceEndTime = System.currentTimeMillis();
         long persistenceTime = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms", persistenceTime);
@@ -252,74 +274,33 @@ public class ReconciliationEngine {
         );
     }
 
-    private Transactions buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, Status status, String matchingRule) {
-        Transactions matchedTransaction = cloneTransaction(original);
-        matchedTransaction.setGlMaintenance(gl);
-        matchedTransaction.setSide(side);
-        matchedTransaction.setStatus(status);
-        matchedTransaction.setReconDate(reconDate);
-        matchedTransaction.setMatchDate(new Date());
-        matchedTransaction.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
-        matchedTransaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
-        return matchedTransaction;
+    private void saveBatchTransactions(List<Transactions> transactions) {
+        if (transactions.isEmpty()) return;
+        for (Transactions transaction : transactions) {
+            entityManager.persist(transaction);
+        }
+        entityManager.flush();
+        entityManager.clear();
     }
 
-    private Transactions buildExceptionTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String reason) {
-        Transactions exceptionTransaction = cloneTransaction(original);
-        exceptionTransaction.setGlMaintenance(gl);
-        exceptionTransaction.setSide(side);
-        exceptionTransaction.setReconDate(reconDate);
-        exceptionTransaction.setStatus(Status.EXCEPTION);
-        exceptionTransaction.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
-        exceptionTransaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
-        return exceptionTransaction;
-
+    private void buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, Status status, String matchingRule) {
+        original.setGlMaintenance(gl);
+        original.setSide(side);
+        original.setStatus(status);
+        original.setReconDate(reconDate);
+        original.setMatchDate(new Date());
+        original.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
+        original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
-    private Transactions cloneTransaction(Transactions original) {
-        Transactions clone = new Transactions();
-        clone.setRrn(original.getRrn());
-        clone.setTranAmount(original.getTranAmount());
-        clone.setDebitAmount(original.getDebitAmount());
-        clone.setCreditAmount(original.getCreditAmount());
-        clone.setFeeAmount(original.getFeeAmount());
-        clone.setTranType(original.getTranType());
-        clone.setTranId(original.getTranId());
-        clone.setTranParticular(original.getTranParticular());
-        clone.setTranDate(original.getTranDate());
-        clone.setValueDate(original.getValueDate());
-        clone.setTranRemarks(original.getTranRemarks());
-        clone.setSourceAccount(original.getSourceAccount());
-        clone.setDestinationAccount(original.getDestinationAccount());
-        clone.setPhoneNumber(original.getPhoneNumber());
-        clone.setCardNumber(original.getCardNumber());
-        clone.setColumnA(original.getColumnA());
-        clone.setColumnB(original.getColumnB());
-        clone.setColumnC(original.getColumnC());
-        clone.setColumnD(original.getColumnD());
-        clone.setColumnE(original.getColumnE());
-        clone.setColumnF(original.getColumnF());
-        clone.setColumnG(original.getColumnG());
-        clone.setColumnH(original.getColumnH());
-        clone.setColumnI(original.getColumnI());
-        clone.setColumnJ(original.getColumnJ());
-        clone.setColumnK(original.getColumnK());
-        clone.setColumnL(original.getColumnL());
-        clone.setColumnM(original.getColumnM());
-        clone.setColumnN(original.getColumnN());
-        clone.setColumnO(original.getColumnO());
-        clone.setColumnP(original.getColumnP());
-        clone.setColumnQ(original.getColumnQ());
-        clone.setColumnR(original.getColumnR());
-        clone.setColumnS(original.getColumnS());
-        clone.setColumnT(original.getColumnT());
-        clone.setColumnU(original.getColumnU());
-        clone.setColumnV(original.getColumnV());
-        clone.setColumnW(original.getColumnW());
-        clone.setColumnX(original.getColumnX());
-        clone.setColumnY(original.getColumnY());
-        clone.setColumnZ(original.getColumnZ());
-        return clone;
+    private void buildExceptionTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String reason) {
+        original.setGlMaintenance(gl);
+        original.setSide(side);
+        original.setReconDate(reconDate);
+        original.setStatus(Status.EXCEPTION);
+        original.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
+        original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+
     }
 
     private GlMaintenance validateAndLoadGl(Long glId) {
