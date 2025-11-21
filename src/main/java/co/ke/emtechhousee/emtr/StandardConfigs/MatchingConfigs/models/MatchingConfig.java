@@ -49,10 +49,5 @@ public class MatchingConfig {
     private String deletedBy;
 
 
-    public enum ColumnRole {
-        SOURCE,
-        DESTINATION
-    }
-
 
 }

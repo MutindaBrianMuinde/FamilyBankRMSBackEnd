@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingCo
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
@@ -70,10 +71,9 @@ public class ReconciliationEngine {
             if (rules.isEmpty()) return ReconciliationResult.noRulesConfigured(gl, processingDateStr, executionTs);
 
             MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
-            boolean coreIsSourceA = matchingConfig.getSourceA().equals(MatchingConfig.ColumnRole.SOURCE);
 
-            List<Transactions> sourceARecords = coreIsSourceA ? coreRecords : thirdPartyRecords;
-            List<Transactions> sourceBRecords = coreIsSourceA ? thirdPartyRecords : coreRecords;
+            List<Transactions> sourceARecords = coreRecords;
+            List<Transactions> sourceBRecords = thirdPartyRecords;
 
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceBDuplicates = new HashMap<>();
@@ -89,15 +89,9 @@ public class ReconciliationEngine {
             sourceBDuplicates.values().forEach(map -> map.forEach((key, indices) -> thirdPartyDuplicatesIndices.put(key, new ArrayList<>(indices))));
 
             MatchResult matchResult = matchRecords(sourceARecords, sourceBRecords, rules);
-            boolean bidirectionalMatching = matchingConfig.getSourceA().equals(matchingConfig.getSourceB());
-
-            if(bidirectionalMatching) {
-                MatchResult reverseResult = matchRecords(sourceBRecords, sourceARecords, rules);
-                mergeBidirectionalResults(matchResult, reverseResult, sourceARecords.size(), sourceBRecords.size());
-            }
 
             return persistResults(gl, processingDate, processingDateStr, executionTs,
-                    sourceARecords, sourceBRecords, matchResult, coreIsSourceA, coreDuplicatesIndices, thirdPartyDuplicatesIndices );
+                    sourceARecords, sourceBRecords, matchResult, coreDuplicatesIndices, thirdPartyDuplicatesIndices );
 
         } finally {
             lockRegistry.release(lockKey);
@@ -116,6 +110,7 @@ public class ReconciliationEngine {
 
         for (MatchingRuleConfig rule : rules) {
             if (result.sourceAToB.size() == sourceA.size()) break;
+            validateRuleColumns(rule);
             log.info("Applying rule [priority {}]: {}", rule.getPriority(), rule.getMatchingRuleName());
 
             Map<String, Integer> lookupB = buildLookup(sourceB, rule, false, matchedBIndices);
@@ -147,7 +142,7 @@ public class ReconciliationEngine {
     }
 
     private String buildCompositeKey(Transactions transaction, MatchingRuleConfig rule, boolean isSourceA) {
-        List<String> columns = isSourceA ? rule.getSourceAColumns() : rule.getSourceBColumns();
+        List<String> columns = isSourceA ? rule.getSourceColumns() : rule.getDestinationColumns();
         StringBuilder stringBuilder = new StringBuilder();
 
         for (String column : columns) {
@@ -184,7 +179,6 @@ public class ReconciliationEngine {
             List<Transactions> sourceARecords,
             List<Transactions> sourceBRecords,
             MatchResult matchResult,
-            boolean coreIsSourceA,
             Map<String, List<Integer>> coreDuplicatesIndices,
             Map<String, List<Integer>> thirdPartyDuplicatesIndices
     ) {
@@ -196,8 +190,8 @@ public class ReconciliationEngine {
             int bi = entry.getValue();
             String rule = matchResult.matchedByRule.get(ai);
 
-            Transactions aTx = buildMatchedTransaction(sourceARecords.get(ai), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.MATCH, rule);
-            Transactions bTx = buildMatchedTransaction(sourceBRecords.get(bi), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.MATCH, rule);
+            Transactions aTx = buildMatchedTransaction(sourceARecords.get(ai), gl,"CORE", processingDate, Status.MATCH, rule);
+            Transactions bTx = buildMatchedTransaction(sourceBRecords.get(bi), gl,"THIRDPARTY", processingDate, Status.MATCH, rule);
 
             entityManager.persist(aTx);
             entityManager.persist(bTx);
@@ -210,17 +204,17 @@ public class ReconciliationEngine {
         IntStream.range(0, sourceARecords.size())
                 .filter(i -> !matchResult.sourceAToB.containsKey(i))
                 .forEach(i -> {
-                    Transactions exceptionTransaction = buildExceptionTransaction(sourceARecords.get(i), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, "No match found");
+                    Transactions exceptionTransaction = buildExceptionTransaction(sourceARecords.get(i), gl,"CORE", processingDate, "No match found in Third party");
                     entityManager.persist(exceptionTransaction);
-                    exceptions.add(ExceptionRecord.from(exceptionTransaction, coreIsSourceA ? "CORE" : "THIRDPARTY"));
+                    exceptions.add(ExceptionRecord.from(exceptionTransaction,"CORE"));
                 });
 
         IntStream.range(0, sourceBRecords.size())
                 .filter(i -> !matchedBIndices.contains(i))
                 .forEach(i -> {
-                    Transactions exceptionTransaction = buildExceptionTransaction(sourceBRecords.get(i), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, "No match found");
+                    Transactions exceptionTransaction = buildExceptionTransaction(sourceBRecords.get(i), gl, "THIRDPARTY", processingDate, "No match found in core");
                     entityManager.persist(exceptionTransaction);
-                    exceptions.add(ExceptionRecord.from(exceptionTransaction, coreIsSourceA ? "THIRDPARTY" : "CORE"));
+                    exceptions.add(ExceptionRecord.from(exceptionTransaction,"THIRDPARTY"));
                 });
 
         entityManager.flush();
@@ -233,7 +227,6 @@ public class ReconciliationEngine {
                 sourceBRecords.size(),
                 matchResult.sourceAToB.size(),
                 exceptions.size(),
-//                sourceARecords.size() + sourceBRecords.size() - matchResult.sourceAToB.size(),
                 matchedPairs,
                 exceptions,
                 coreDuplicatesIndices,
@@ -310,24 +303,6 @@ public class ReconciliationEngine {
         clone.setColumnZ(original.getColumnZ());
         return clone;
     }
-
-    private void mergeBidirectionalResults(MatchResult original, MatchResult reversedMatching, int sourceASize, int sourceBSize) {
-        Set<Integer> matchedA = new HashSet<>(original.sourceAToB.keySet());
-        Set<Integer> matchedB = new HashSet<>(original.sourceAToB.values());
-
-        for (Map.Entry<Integer, Integer> entry : reversedMatching.sourceAToB.entrySet()) {
-            int bIndex = entry.getKey();
-            int aIndex = entry.getValue();
-            String rule = reversedMatching.matchedByRule.get(bIndex);
-            if (!matchedA.contains(aIndex) && !matchedB.contains(bIndex)) {
-                original.sourceAToB.put(aIndex, bIndex);
-                original.matchedByRule.put(aIndex, rule);
-                matchedA.add(aIndex);
-                matchedB.add(bIndex);
-            }
-        }
-    }
-
 
     private GlMaintenance validateAndLoadGl(Long glId) {
         GlMaintenance gl = entityManager.find(GlMaintenance.class, glId);
@@ -411,6 +386,22 @@ public class ReconciliationEngine {
                 case "COLUMNZ" -> transaction.getColumnZ();
                 default -> null;
             };
+        }
+    }
+
+    private void validateRuleColumns(MatchingRuleConfig ruleConfig) {
+        List<String> sourceColumns =  ruleConfig.getSourceColumns();
+        List<String> destinationColumns =  ruleConfig.getDestinationColumns();
+        if (sourceColumns.size() != destinationColumns.size()) {
+            throw new ResourceValidationException(
+                    String.format("Rule '%s': Source columns count (%d) must match destination columns count (%d)",
+                            ruleConfig.getMatchingRuleName(), sourceColumns.size(), destinationColumns.size())
+            );
+        }
+
+        log.info("Rule '{}' column mapping:", ruleConfig.getMatchingRuleName());
+        for (int i = 0; i < sourceColumns.size(); i++) {
+            log.info("  {} <-> {}", sourceColumns.get(i), destinationColumns.get(i));
         }
     }
 

@@ -16,8 +16,8 @@ public class MatchingRuleConfigResponseDto {
     private Long matchingConfigId;
     private String matchingConfigName;
     private String matchingRuleName;
-    private List<String> sourceAColumns;
-    private List<String> sourceBColumns;
+    private List<String> sourceColumns;
+    private List<String> destinationColumns;
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;

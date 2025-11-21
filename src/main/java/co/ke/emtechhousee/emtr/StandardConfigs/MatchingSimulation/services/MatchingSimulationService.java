@@ -55,8 +55,6 @@ public class MatchingSimulationService {
         response.setGlName(matchingConfig.getGlMaintenance().getGlName());
         response.setMatchingConfigId(matchingConfig.getId());
         response.setMatchingConfigName(matchingConfig.getMatchingConfigName());
-        response.setSourceA(matchingConfig.getSourceA().toString());
-        response.setSourceB(matchingConfig.getSourceB().toString());
         response.setMatchedRecords(new ArrayList<>());
         response.setUnmatchedSourceA(new ArrayList<>());
         response.setUnmatchedSourceB(new ArrayList<>());
@@ -72,8 +70,8 @@ public class MatchingSimulationService {
             executionDetail.setRuleId(rule.getId());
             executionDetail.setRuleName(rule.getMatchingRuleName());
             executionDetail.setPriority(rule.getPriority());
-            executionDetail.setSourceAColumns(rule.getSourceAColumns());
-            executionDetail.setSourceBColumns(rule.getSourceBColumns());
+            executionDetail.setSourceAColumns(rule.getSourceColumns());
+            executionDetail.setSourceBColumns(rule.getDestinationColumns());
             executionDetail.setTolerance(rule.getTolerance());
             executionDetail.setExecuted(true);
             
@@ -178,9 +176,9 @@ public class MatchingSimulationService {
         boolean hasNumericComparison = false;
         
         // Check each column pair
-        for (int i = 0; i < rule.getSourceAColumns().size(); i++) {
-            String columnA = rule.getSourceAColumns().get(i);
-            String columnB = rule.getSourceBColumns().get(i);
+        for (int i = 0; i < rule.getSourceColumns().size(); i++) {
+            String columnA = rule.getSourceColumns().get(i);
+            String columnB = rule.getDestinationColumns().get(i);
             
             Object valueA = sourceARecord.get(columnA);
             Object valueB = sourceBRecord.get(columnB);
@@ -277,9 +275,7 @@ public class MatchingSimulationService {
                     glConfig.put("glNumber", config.getGlMaintenance().getGlNumber());
                     glConfig.put("matchingConfigId", config.getId());
                     glConfig.put("matchingConfigName", config.getMatchingConfigName());
-                    glConfig.put("sourceA", config.getSourceA().toString());
-                    glConfig.put("sourceB", config.getSourceB().toString());
-                    
+
                     // Count active rules for this config
                     long activeRules = matchingRuleConfigRepository.findByMatchingConfigId(config.getId())
                             .size();

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.service;
+package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.services;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigResponseDto;
@@ -53,8 +53,8 @@ public class MatchingRuleConfigService {
         MatchingRuleConfig entity = new MatchingRuleConfig();
         entity.setMatchingConfig(matchingConfig);
         entity.setMatchingRuleName(dto.getMatchingRuleName());
-        entity.setSourceAColumns(dto.getSourceAColumns());
-        entity.setSourceBColumns(dto.getSourceBColumns());
+        entity.setSourceColumns(dto.getSourceColumns());
+        entity.setDestinationColumns(dto.getDestinationColumns());
         entity.setTolerance(dto.getTolerance());
         entity.setPriority(dto.getPriority());
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
@@ -132,11 +132,11 @@ public class MatchingRuleConfigService {
         if (dto.getMatchingRuleName() != null) {
             entity.setMatchingRuleName(dto.getMatchingRuleName());
         }
-        if (dto.getSourceAColumns() != null) {
-            entity.setSourceAColumns(dto.getSourceAColumns());
+        if (dto.getSourceColumns() != null) {
+            entity.setSourceColumns(dto.getSourceColumns());
         }
-        if (dto.getSourceBColumns() != null) {
-            entity.setSourceBColumns(dto.getSourceBColumns());
+        if (dto.getDestinationColumns() != null) {
+            entity.setDestinationColumns(dto.getDestinationColumns());
         }
         if (dto.getTolerance() != null) {
             entity.setTolerance(dto.getTolerance());
@@ -170,8 +170,8 @@ public class MatchingRuleConfigService {
         dto.setMatchingConfigId(entity.getMatchingConfig().getId());
         dto.setMatchingConfigName(entity.getMatchingConfig().getMatchingConfigName());
         dto.setMatchingRuleName(entity.getMatchingRuleName());
-        dto.setSourceAColumns(entity.getSourceAColumns());
-        dto.setSourceBColumns(entity.getSourceBColumns());
+        dto.setSourceColumns(entity.getSourceColumns());
+        dto.setDestinationColumns(entity.getDestinationColumns());
         dto.setTolerance(entity.getTolerance());
         dto.setPriority(entity.getPriority());
         dto.setStatus(entity.getStatus());

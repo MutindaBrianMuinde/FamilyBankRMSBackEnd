@@ -34,12 +34,12 @@ public class MatchingRuleConfig {
     private String matchingRuleName;
     
     @Type(value = JsonType.class)
-    @Column(name = "source_a_columns", nullable = false, columnDefinition = "json")
-    private List<String> sourceAColumns;
+    @Column(name = "source_columns", nullable = false, columnDefinition = "json")
+    private List<String> sourceColumns;
 
     @Type(value = JsonType.class)
-    @Column(name = "source_b_columns", nullable = false, columnDefinition = "json")
-    private List<String> sourceBColumns;
+    @Column(name = "destination_columns", nullable = false, columnDefinition = "json")
+    private List<String> destinationColumns;
     
     @Column(name = "tolerance", precision = 18, scale = 4)
     private BigDecimal tolerance;
