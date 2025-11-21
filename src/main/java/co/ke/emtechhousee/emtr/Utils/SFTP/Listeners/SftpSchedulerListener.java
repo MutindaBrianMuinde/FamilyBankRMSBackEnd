@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.SFTP.Listeners;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.event.PullTriggerEvent;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.models.ScheduleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
@@ -61,7 +62,7 @@ public class SftpSchedulerListener {
     private void retryFilePull(ScheduleConfig config, String sessionName) throws Exception {
         SourceLocation location = config.getSourceLocation();
         LocalDate date = getDateForSession(config, sessionName);
-        String fileType = location.getReconFileConfig().getFileType();
+        String fileType = String.valueOf(location.getReconFileConfig().getFileType());
         sftpService.processSftpFiles(location, java.sql.Date.valueOf(date), fileType);
         log.info("FILE PULL SUCCESS → {}", config.getHandlerKey());
     }
@@ -72,7 +73,7 @@ public class SftpSchedulerListener {
     )
     private void retryFolderPull(ScheduleConfig config, String sessionName) throws Exception {
         SourceLocation location = config.getSourceLocation();
-        ReconFileConfig fileConfig = location.getReconFileConfig();
+        FileConfig fileConfig = location.getReconFileConfig();
         LocalDate today = LocalDate.now();
 
         String formattedDate = today.format(DateTimeFormatter.ofPattern(fileConfig.getFileDateFormat()));
@@ -85,7 +86,7 @@ public class SftpSchedulerListener {
         SftpFolderDownloadRequest request = SftpFolderDownloadRequest.builder()
                 .sourceLocationId(location.getId())
                 .dateStr(today.format(DateTimeFormatter.ISO_LOCAL_DATE))
-                .fileType(fileConfig.getFileType())
+                .fileType(String.valueOf(fileConfig.getFileType()))
                 .predefinedFolder(folderName)
                 .build();
 

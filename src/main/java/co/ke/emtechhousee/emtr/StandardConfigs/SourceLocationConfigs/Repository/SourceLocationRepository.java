@@ -24,7 +24,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
     @Query("SELECT sl FROM SourceLocation sl WHERE " +
             "LOWER(sl.hostname) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(sl.sourceType) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-            "LOWER(sl.reconFileConfig.code) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(sl.reconFileConfig.fileType) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(sl.reconFileConfig.fileName) LIKE LOWER(CONCAT('%', :query, '%'))")
     Page<SourceLocation> search(@Param("query") String query, Pageable pageable);
 

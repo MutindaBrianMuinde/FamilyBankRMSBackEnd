@@ -17,7 +17,7 @@ public class ReconFileConfigSummary {
     @Sanitize
     private String fileName;
     @Sanitize
-    private String code;
+    private String fileType;
     @Sanitize
     private String reconType;
 }
