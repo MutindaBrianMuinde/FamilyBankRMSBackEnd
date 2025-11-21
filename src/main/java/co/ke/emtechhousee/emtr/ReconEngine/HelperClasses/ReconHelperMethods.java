@@ -28,8 +28,16 @@ public class ReconHelperMethods {
 
     public String now() { return TIME_STAMP_FORMAT.format(new Date()); }
 
-    public boolean isAmountColumn(String column) {
-        return column != null && (column.toUpperCase().contains("AMOUNT") || column.toUpperCase().contains("FEE") || column.toUpperCase().contains("CHARGE"));
+    public boolean isAmountColumn(String columnName) {
+        if (columnName == null) return false;
+
+        String lowerColumn = columnName.toLowerCase();
+        return lowerColumn.contains("amount") ||
+                lowerColumn.startsWith("columna") ||
+                lowerColumn.startsWith("columnb") ||
+                lowerColumn.startsWith("columnc") ||
+                lowerColumn.startsWith("columnd") ||
+                lowerColumn.startsWith("columne");
     }
 
     public Date parseProcessingDate(String dateStr) throws InvalidDateFormatException, ParseException {

@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
-import co.ke.emtechhousee.emtr.ReconEngine.HelperClasses.ColumnSetter;
 import co.ke.emtechhousee.emtr.ReconEngine.HelperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ExceptionRecord;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.MatchedPair;
@@ -12,6 +11,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
@@ -19,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.IntStream;
@@ -33,13 +33,14 @@ public class ReconciliationEngine {
 
     private final MockService dataService;
     private final ReconLockRegistry lockRegistry;
-    private final ColumnSetter columnSetter;
     private final ReconHelperMethods helperMethods;
     private final MatchingRuleConfigRepository matchingRuleConfigRepository;
+    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
 
     @PersistenceContext
     private EntityManager entityManager;
 
+    @Transactional(rollbackOn = Exception.class)
     public ReconciliationResult executeReconciliation(Long glId, String processingDateStr) throws Exception {
         String lockKey = ReconHelperMethods.buildLockKey(glId, processingDateStr);
         if (!lockRegistry.tryAcquire(lockKey)) {
@@ -57,9 +58,9 @@ public class ReconciliationEngine {
             if (gl.getProcessType() != GlMaintenance.ProcessType.RECONCILIATION)
                 return ReconciliationResult.skippedNotReconGl(glId, gl.getGlName(), processingDateStr);
 
-            List<Map<String, Object>> coreRecords = Optional.ofNullable(dataService.getCoreTips(glId, processingDate))
+            List<Transactions> coreRecords = Optional.ofNullable(dataService.getCoreTips(glId, processingDate))
                     .orElse(Collections.emptyList());
-            List<Map<String, Object>> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glId, processingDate))
+            List<Transactions> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glId, processingDate))
                     .orElse(Collections.emptyList());
 
             if (coreRecords.isEmpty() && thirdPartyRecords.isEmpty())
@@ -71,8 +72,8 @@ public class ReconciliationEngine {
             MatchingConfig matchingConfig = rules.get(0).getMatchingConfig();
             boolean coreIsSourceA = matchingConfig.getSourceA().equals(MatchingConfig.ColumnRole.SOURCE);
 
-            List<Map<String, Object>> sourceARecords = coreIsSourceA ? coreRecords : thirdPartyRecords;
-            List<Map<String, Object>> sourceBRecords = coreIsSourceA ? thirdPartyRecords : coreRecords;
+            List<Transactions> sourceARecords = coreIsSourceA ? coreRecords : thirdPartyRecords;
+            List<Transactions> sourceBRecords = coreIsSourceA ? thirdPartyRecords : coreRecords;
 
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
             Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceBDuplicates = new HashMap<>();
@@ -108,7 +109,7 @@ public class ReconciliationEngine {
         final Map<Integer, String> matchedByRule = new HashMap<>();
     }
 
-    private MatchResult matchRecords(List<Map<String, Object>> sourceA, List<Map<String, Object>> sourceB, List<MatchingRuleConfig> rules) {
+    private MatchResult matchRecords(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules) {
         MatchResult result = new MatchResult();
         Set<Integer> matchedBIndices = new HashSet<>();
 
@@ -135,9 +136,9 @@ public class ReconciliationEngine {
         return result;
     }
 
-    private Map<String, Integer> buildLookup(List<Map<String, Object>> records, MatchingRuleConfig rule, boolean isSourceA, Set<Integer> skipIndices) {
+    private Map<String, Integer> buildLookup(List<Transactions> records, MatchingRuleConfig rule, boolean isSourceA, Set<Integer> skipIndices) {
         Map<String, Integer> lookup = new HashMap<>();
-        for (int i = 0; i <= records.size(); i++) {
+        for (int i = 0; i < records.size(); i++) {
             if (skipIndices.contains(i)) continue;
             String key = buildCompositeKey(records.get(i), rule, isSourceA);
             if (key != null) lookup.put(key, i);
@@ -145,24 +146,28 @@ public class ReconciliationEngine {
         return lookup;
     }
 
-    private String buildCompositeKey(Map<String, Object> record, MatchingRuleConfig rule, boolean isSourceA) {
+    private String buildCompositeKey(Transactions transaction, MatchingRuleConfig rule, boolean isSourceA) {
         List<String> columns = isSourceA ? rule.getSourceAColumns() : rule.getSourceBColumns();
         StringBuilder stringBuilder = new StringBuilder();
 
         for (String column : columns) {
-            Object value = record.get(column);
+            Object value = getFieldValue(transaction, column);
             if (value == null) return null;
 
             String normalized;
             if (helperMethods.isAmountColumn(column)) {
                 BigDecimal amount = helperMethods.safeBigDecimal(value);
+                if (amount == null) return null;
+
                 BigDecimal tolerance = rule.getTolerance();
                 if (tolerance != null && tolerance.compareTo(BigDecimal.ZERO) > 0) {
                     amount = amount.subtract(amount.remainder(tolerance));
                 }
                 normalized = amount.stripTrailingZeros().toPlainString();
             } else {
-                normalized = helperMethods.safeString(value).toUpperCase().trim();
+                normalized = helperMethods.safeString(value);
+                if (normalized == null) return null;
+                normalized = normalized.toUpperCase().trim();
             }
 
             stringBuilder.append(normalized).append("|||");
@@ -170,27 +175,29 @@ public class ReconciliationEngine {
         return stringBuilder.toString();
     }
 
-    @Transactional(rollbackOn = Exception.class)
+
     protected ReconciliationResult persistResults(
             GlMaintenance gl,
             Date processingDate,
             String processingDateStr,
             String executionTs,
-            List<Map<String, Object>> sourceARecords,
-            List<Map<String, Object>> sourceBRecords,
+            List<Transactions> sourceARecords,
+            List<Transactions> sourceBRecords,
             MatchResult matchResult,
             boolean coreIsSourceA,
             Map<String, List<Integer>> coreDuplicatesIndices,
             Map<String, List<Integer>> thirdPartyDuplicatesIndices
     ) {
+        log.info("Persisting reconciliation results for GL: {}, SourceA records: {}, SourceB records: {}",
+                gl.getGlName(), sourceARecords.size(), sourceBRecords.size());
         List<MatchedPair> matchedPairs = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
             int ai = entry.getKey();
             int bi = entry.getValue();
             String rule = matchResult.matchedByRule.get(ai);
 
-            Transactions aTx = buildTransaction(sourceARecords.get(ai), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.MATCH, "Matched by " + rule);
-            Transactions bTx = buildTransaction(sourceBRecords.get(bi), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.MATCH, "Matched by " + rule);
+            Transactions aTx = buildMatchedTransaction(sourceARecords.get(ai), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.MATCH, rule);
+            Transactions bTx = buildMatchedTransaction(sourceBRecords.get(bi), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.MATCH, rule);
 
             entityManager.persist(aTx);
             entityManager.persist(bTx);
@@ -203,17 +210,17 @@ public class ReconciliationEngine {
         IntStream.range(0, sourceARecords.size())
                 .filter(i -> !matchResult.sourceAToB.containsKey(i))
                 .forEach(i -> {
-                    Transactions tx = buildTransaction(sourceARecords.get(i), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, Status.EXCEPTION, "Unmatched transaction");
-                    entityManager.persist(tx);
-                    exceptions.add(ExceptionRecord.from(tx, sourceARecords.get(i), coreIsSourceA ? "CORE" : "THIRDPARTY"));
+                    Transactions exceptionTransaction = buildExceptionTransaction(sourceARecords.get(i), gl, coreIsSourceA ? "CORE" : "THIRDPARTY", processingDate, "No match found");
+                    entityManager.persist(exceptionTransaction);
+                    exceptions.add(ExceptionRecord.from(exceptionTransaction, coreIsSourceA ? "CORE" : "THIRDPARTY"));
                 });
 
         IntStream.range(0, sourceBRecords.size())
                 .filter(i -> !matchedBIndices.contains(i))
                 .forEach(i -> {
-                    Transactions tx = buildTransaction(sourceBRecords.get(i), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, Status.EXCEPTION, "Unmatched transaction");
-                    entityManager.persist(tx);
-                    exceptions.add(ExceptionRecord.from(tx, sourceBRecords.get(i), coreIsSourceA ? "THIRDPARTY" : "CORE"));
+                    Transactions exceptionTransaction = buildExceptionTransaction(sourceBRecords.get(i), gl, coreIsSourceA ? "THIRDPARTY" : "CORE", processingDate, "No match found");
+                    entityManager.persist(exceptionTransaction);
+                    exceptions.add(ExceptionRecord.from(exceptionTransaction, coreIsSourceA ? "THIRDPARTY" : "CORE"));
                 });
 
         entityManager.flush();
@@ -225,12 +232,83 @@ public class ReconciliationEngine {
                 sourceARecords.size(),
                 sourceBRecords.size(),
                 matchResult.sourceAToB.size(),
-                sourceARecords.size() + sourceBRecords.size() - matchResult.sourceAToB.size(),
+                exceptions.size(),
+//                sourceARecords.size() + sourceBRecords.size() - matchResult.sourceAToB.size(),
                 matchedPairs,
                 exceptions,
                 coreDuplicatesIndices,
                 thirdPartyDuplicatesIndices
         );
+    }
+
+    private Transactions buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, Status status, String matchingRule) {
+        Transactions matchedTransaction = cloneTransaction(original);
+        matchedTransaction.setGlMaintenance(gl);
+        matchedTransaction.setSide(side);
+        matchedTransaction.setStatus(status);
+        matchedTransaction.setReconDate(reconDate);
+        matchedTransaction.setMatchDate(new Date());
+        matchedTransaction.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
+        matchedTransaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+        return matchedTransaction;
+    }
+
+    private Transactions buildExceptionTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String reason) {
+        Transactions exceptionTransaction = cloneTransaction(original);
+        exceptionTransaction.setGlMaintenance(gl);
+        exceptionTransaction.setSide(side);
+        exceptionTransaction.setReconDate(reconDate);
+        exceptionTransaction.setStatus(Status.EXCEPTION);
+        exceptionTransaction.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
+        exceptionTransaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+        return exceptionTransaction;
+
+    }
+
+    private Transactions cloneTransaction(Transactions original) {
+        Transactions clone = new Transactions();
+        clone.setRrn(original.getRrn());
+        clone.setTranAmount(original.getTranAmount());
+        clone.setDebitAmount(original.getDebitAmount());
+        clone.setCreditAmount(original.getCreditAmount());
+        clone.setFeeAmount(original.getFeeAmount());
+        clone.setTranType(original.getTranType());
+        clone.setTranId(original.getTranId());
+        clone.setTranParticular(original.getTranParticular());
+        clone.setTranDate(original.getTranDate());
+        clone.setValueDate(original.getValueDate());
+        clone.setTranRemarks(original.getTranRemarks());
+        clone.setSourceAccount(original.getSourceAccount());
+        clone.setDestinationAccount(original.getDestinationAccount());
+        clone.setPhoneNumber(original.getPhoneNumber());
+        clone.setCardNumber(original.getCardNumber());
+        clone.setColumnA(original.getColumnA());
+        clone.setColumnB(original.getColumnB());
+        clone.setColumnC(original.getColumnC());
+        clone.setColumnD(original.getColumnD());
+        clone.setColumnE(original.getColumnE());
+        clone.setColumnF(original.getColumnF());
+        clone.setColumnG(original.getColumnG());
+        clone.setColumnH(original.getColumnH());
+        clone.setColumnI(original.getColumnI());
+        clone.setColumnJ(original.getColumnJ());
+        clone.setColumnK(original.getColumnK());
+        clone.setColumnL(original.getColumnL());
+        clone.setColumnM(original.getColumnM());
+        clone.setColumnN(original.getColumnN());
+        clone.setColumnO(original.getColumnO());
+        clone.setColumnP(original.getColumnP());
+        clone.setColumnQ(original.getColumnQ());
+        clone.setColumnR(original.getColumnR());
+        clone.setColumnS(original.getColumnS());
+        clone.setColumnT(original.getColumnT());
+        clone.setColumnU(original.getColumnU());
+        clone.setColumnV(original.getColumnV());
+        clone.setColumnW(original.getColumnW());
+        clone.setColumnX(original.getColumnX());
+        clone.setColumnY(original.getColumnY());
+        clone.setColumnZ(original.getColumnZ());
+        return clone;
     }
 
     private void mergeBidirectionalResults(MatchResult original, MatchResult reversedMatching, int sourceASize, int sourceBSize) {
@@ -250,105 +328,90 @@ public class ReconciliationEngine {
         }
     }
 
-    private Transactions buildTransaction(Map<String, Object> record, GlMaintenance gl, String side, Date reconDate, Status status, String description) {
-        Transactions txn = new Transactions();
-        txn.setGlMaintenance(gl);
-        txn.setSide(side);
-        txn.setReconDate(reconDate);
-        txn.setStatus(status);
-        txn.setDescription(description);
-        txn.setRrn(helperMethods.safeString(record.get("rrn")));
-        BigDecimal amount = helperMethods.safeBigDecimal(record.get("tranAmount"));
-        BigDecimal debitAmount = helperMethods.safeBigDecimal(record.get("debitAmount"));
-        BigDecimal creditAmount = helperMethods.safeBigDecimal(record.get("creditAmount"));
-        String tranType = helperMethods.safeString(record.get("tranType"));
-
-        if (amount.compareTo(BigDecimal.ZERO) == 0) {
-            if (debitAmount.compareTo(BigDecimal.ZERO) != 0) {
-                txn.setDebitAmount(debitAmount);
-                if (tranType.isEmpty()) txn.setTranType("D");
-                txn.setDebitAmount(debitAmount);
-            } else if (creditAmount.compareTo(BigDecimal.ZERO) != 0) {
-                txn.setTranAmount(creditAmount);
-                if (tranType.isEmpty()) txn.setTranType("C");
-                txn.setCreditAmount(creditAmount);
-            }
-        } else {
-            txn.setTranAmount(amount);
-            tranType = normalizeTranType(tranType);
-            txn.setTranType(tranType);
-            if("DEBIT".equals(tranType)) txn.setDebitAmount(debitAmount);
-            if("CREDIT".equals(tranType)) txn.setCreditAmount(creditAmount);
-        }
-
-        txn.setPhoneNumber(helperMethods.safeString(record.get(findKey(record, "phone"))));
-        txn.setSourceAccount(helperMethods.safeString(record.get("sourceAccount")));
-        txn.setDestinationAccount(helperMethods.safeString(record.get("destinationAccount")));
-        txn.setCardNumber(helperMethods.safeString(record.get(findKey(record, "card"))));
-        txn.setTranId(helperMethods.safeString(record.get("tranId")));
-        txn.setTranDate(helperMethods.safeParseDate(record.get("tranDate")));
-        txn.setValueDate(helperMethods.safeParseDate(record.get("valueDate")));
-        txn.setTranRemarks(helperMethods.safeString(record.get("tranRemarks")));
-        for (char c = 'A'; c <= 'Z'; c++) {
-            Object val = record.get("COLUMN" + c);
-            if (val != null) setDynamicColumn(txn, c, helperMethods.safeString(val));
-        }
-        return txn;
-    }
-
-    private String normalizeTranType(String type) {
-        if (type == null) return "";
-        type = type.trim().toUpperCase();
-        return switch (type) {
-            case "C", "CR", "CREDIT" -> "CREDIT";
-            case "D", "DR", "DEBIT" -> "DEBIT";
-            default -> "";
-        };
-    }
-
-    private String findKey(Map<String, Object> record, String keyword) {
-        if  (keyword == null || keyword.isEmpty() || record == null) return null;
-        String lowerKeyword = keyword.toLowerCase();
-        for (String key : record.keySet()) {
-            if (key!=null && key.toLowerCase().contains(lowerKeyword)) {
-                return key;
-            }
-        }
-        return null;
-    }
-
-    private void setDynamicColumn(Transactions txn, char column, Object raw) {
-        if (raw == null) return;
-
-        String value = raw.toString().trim();
-        try {
-            Method m = columnSetter.findSetterForColumn(txn, column);
-            if (m == null) return;
-            Class<?> type = m.getParameterTypes()[0];
-            Object parsed = helperMethods.parseValue(value, type);
-            if (parsed != null) {
-                m.invoke(txn, parsed);
-            }
-
-        } catch (Exception ignored) {
-
-        }
-    }
 
     private GlMaintenance validateAndLoadGl(Long glId) {
         GlMaintenance gl = entityManager.find(GlMaintenance.class, glId);
         return (gl != null && Boolean.TRUE.equals(gl.getStatus())) ? gl : null;
     }
 
-    private Map<String, Set<Integer>> findDuplicates(List<Map<String, Object>> records, MatchingRuleConfig rule, boolean isSourceA) {
+    private Map<String, Set<Integer>> findDuplicates(List<Transactions> records,
+                                                     MatchingRuleConfig rule,
+                                                     boolean isSourceA) {
         Map<String, Set<Integer>> duplicatesMap = new HashMap<>();
         for (int i = 0; i < records.size(); i++) {
             String key = buildCompositeKey(records.get(i), rule, isSourceA);
-            if (key== null) continue;
+            if (key == null) continue;
             duplicatesMap.computeIfAbsent(key, k -> new HashSet<>()).add(i);
         }
         duplicatesMap.entrySet().removeIf(e -> e.getValue().size() < 2);
         return duplicatesMap;
+    }
+
+    private Object getFieldValue(Transactions transaction, String fieldName) {
+        try {
+            return switch (fieldName.toLowerCase()) {
+                case "rrn" -> transaction.getRrn();
+                case "tranamount" -> transaction.getTranAmount();
+                case "debitamount" -> transaction.getDebitAmount();
+                case "creditamount" -> transaction.getCreditAmount();
+                case "trantype" -> transaction.getTranType();
+                case "tranid" -> transaction.getTranId();
+                case "trandate" -> transaction.getTranDate();
+                case "valuedate" -> transaction.getValueDate();
+                case "sourceaccount" -> transaction.getSourceAccount();
+                case "destinationaccount" -> transaction.getDestinationAccount();
+                case "phonenumber" -> transaction.getPhoneNumber();
+                case "cardnumber" -> transaction.getCardNumber();
+                case "tranremarks" -> transaction.getTranRemarks();
+                default -> {
+                    if (fieldName.toLowerCase().startsWith("column")) {
+                        yield getDynamicColumnValue(transaction, fieldName);
+                    }
+                    yield null;
+                }
+            };
+        } catch (Exception e) {
+            log.warn("Error accessing field {}: {}", fieldName, e.getMessage());
+            return null;
+        }
+    }
+
+    private Object getDynamicColumnValue(Transactions transaction, String fieldName) {
+        try {
+            Field field = Transactions.class.getDeclaredField(fieldName.toLowerCase());
+            field.setAccessible(true);
+            return field.get(transaction);
+        }  catch (Exception e) {
+            return switch (fieldName.toUpperCase()) {
+                case "COLUMNA" -> transaction.getColumnA();
+                case "COLUMNB" -> transaction.getColumnB();
+                case "COLUMNC" -> transaction.getColumnC();
+                case "COLUMND" -> transaction.getColumnD();
+                case "COLUMNE" -> transaction.getColumnE();
+                case "COLUMNF" -> transaction.getColumnF();
+                case "COLUMNG" -> transaction.getColumnG();
+                case "COLUMNH" -> transaction.getColumnH();
+                case "COLUMNI" -> transaction.getColumnI();
+                case "COLUMNJ" -> transaction.getColumnJ();
+                case "COLUMNK" -> transaction.getColumnK();
+                case "COLUMNL" -> transaction.getColumnL();
+                case "COLUMNM" -> transaction.getColumnM();
+                case "COLUMNN" -> transaction.getColumnN();
+                case "COLUMNO" -> transaction.getColumnO();
+                case "COLUMNP" -> transaction.getColumnP();
+                case "COLUMNQ" -> transaction.getColumnQ();
+                case "COLUMNR" -> transaction.getColumnR();
+                case "COLUMNS" -> transaction.getColumnS();
+                case "COLUMNT" -> transaction.getColumnT();
+                case "COLUMNU" -> transaction.getColumnU();
+                case "COLUMNV" -> transaction.getColumnV();
+                case "COLUMNW" -> transaction.getColumnW();
+                case "COLUMNX" -> transaction.getColumnX();
+                case "COLUMNY" -> transaction.getColumnY();
+                case "COLUMNZ" -> transaction.getColumnZ();
+                default -> null;
+            };
+        }
     }
 
 }
