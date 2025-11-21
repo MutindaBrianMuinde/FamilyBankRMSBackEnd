@@ -10,8 +10,6 @@ import java.time.LocalDateTime;
 public class MatchingConfigResponseDto {
     private Long id;
     private String matchingConfigName;
-    private String sourceA;
-    private String sourceB;
     private Long glMaintenanceId;
     private String glMaintenanceName;
     private String glNumber;
