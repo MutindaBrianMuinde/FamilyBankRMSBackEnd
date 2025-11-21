@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Controller
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.SourceLocationService;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.DatabaseTransactionExportService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import jakarta.validation.Valid;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 public class SourceLocationController {
 
     private final SourceLocationService sourceLocationService;
+    private final DatabaseTransactionExportService dbExportService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<SourceLocationResponse>> createSourceLocation(
@@ -146,4 +148,10 @@ public class SourceLocationController {
 
         return ResponseEntity.ok(response);
     }
+
+    @GetMapping("/db-export/{id}")
+    public String dbExport(@PathVariable Long id) {
+        dbExportService.processAndExportTransactions(id);
+        return "Export done!";
+    } 
 }
