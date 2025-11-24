@@ -1,0 +1,106 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Controllers;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/rollbacks")
+public class RollbackController {
+
+    private final GlobalRollbackRequestService service;
+
+    public RollbackController(GlobalRollbackRequestService service) {
+        this.service = service;
+    }
+
+    @PostMapping("/request")
+    public ResponseEntity<?> createRequest(@RequestBody CreateRollbackRequestDto dto) {
+        GlobalRollbackRequest newRequest = service.createRequest(dto);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ResponseBuilder.success(newRequest, "Rollback request initiated successfully."));
+    }
+
+    @GetMapping("/all")
+    public ResponseEntity<?> getAllRequests(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id,desc") String[] sortBy) {
+
+        Sort.Direction direction = sortBy.length > 1 && sortBy[1].equalsIgnoreCase("asc")
+                ? Sort.Direction.ASC
+                : Sort.Direction.DESC;
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy[0]));
+        Page<GlobalRollbackRequest> data = service.getAllRequests(pageable);
+
+        String message = data.getContent().isEmpty() ? "No rollback records found." : "Rollback history retrieved successfully.";
+
+        return ResponseEntity.ok(ResponseBuilder.paged(
+                data.getContent(),
+                data.getNumber(),
+                data.getTotalElements(),
+                data.getTotalPages(),
+                message
+        ));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getRequestById(@PathVariable Long id) {
+        GlobalRollbackRequest request = service.getRequestById(id);
+
+        if (request != null) {
+            return ResponseEntity.ok(ResponseBuilder.success(request, "Rollback details retrieved successfully."));
+        } else {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ResponseBuilder.failure("Rollback request with ID " + id + " does not exist.", HttpStatus.NOT_FOUND));
+        }
+    }
+
+    @PostMapping("/{id}/verify")
+    public ResponseEntity<?> verifyRequest(@PathVariable Long id, @RequestBody VerifyRollbackRequestDto dto) {
+        GlobalRollbackRequest verifiedRequest = service.verifyRequest(id, dto);
+
+        if (verifiedRequest != null) {
+            return ResponseEntity.ok(ResponseBuilder.success(verifiedRequest, "Rollback request verified and status updated."));
+        } else {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ResponseBuilder.failure("Unable to verify: Request ID " + id + " not found.", HttpStatus.NOT_FOUND));
+        }
+    }
+
+    @PostMapping("/{id}/process")
+    public ResponseEntity<?> processRequest(@PathVariable Long id) {
+        GlobalRollbackRequest processedRequest = service.processRequest(id);
+
+        if (processedRequest != null) {
+            return ResponseEntity.ok(ResponseBuilder.success(processedRequest, "Rollback transaction executed successfully."));
+        } else {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ResponseBuilder.failure("Processing failed: Request not found or not fully approved.", HttpStatus.BAD_REQUEST));
+        }
+    }
+
+    @PutMapping("update/{id}")
+    public ResponseEntity<?> updateRequest(@PathVariable Long id, @RequestBody UpdateRollbackRequestDto dto) {
+        GlobalRollbackRequest updatedRequest = service.updateRequest(id, dto);
+
+        if (updatedRequest != null) {
+            return ResponseEntity.ok(ResponseBuilder.success(updatedRequest, "Rollback request updated successfully."));
+        } else {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ResponseBuilder.failure("Update failed: Rollback request with ID " + id + " not found.", HttpStatus.NOT_FOUND));
+        }
+    }
+}
