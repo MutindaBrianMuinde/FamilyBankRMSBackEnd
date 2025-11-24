@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import java.math.BigDecimal;
 
 import java.time.LocalDateTime;
 
@@ -62,7 +63,7 @@ public class GlMaintenance {
     private Boolean postingFile = false;
 
     @Column(name = "tolerance")
-    private Integer tolerance = 0;
+    private BigDecimal tolerance;
 
     @Column(name = "access_fee")
     private Integer accessFee = 0;
