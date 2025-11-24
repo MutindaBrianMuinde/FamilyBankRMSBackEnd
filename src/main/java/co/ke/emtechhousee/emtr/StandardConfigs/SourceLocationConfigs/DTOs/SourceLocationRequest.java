@@ -32,18 +32,26 @@ public class SourceLocationRequest {
     private Integer port;
     @Sanitize
     private String username;
-    @Sanitize
+
     private String password;
     @Sanitize
     private String apiKey;
-    @Sanitize
     private String query;
+
     private Boolean status;
 
     @NotNull(message = "Recon file config ID is required")
     private Long reconFileConfigId;
 
+    @Sanitize
+    private String databaseType;
+    @Sanitize
+    private String databaseName;
+    @Sanitize
+    private String collectionName;
+    @Sanitize
+    private String authDatabase;
+
     private List<ApiHeaderRequest> apiHeaders;
     private List<ApiAttributeRequest> apiAttributes;
 }
-

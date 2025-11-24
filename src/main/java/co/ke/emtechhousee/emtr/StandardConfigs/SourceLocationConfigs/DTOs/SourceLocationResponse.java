@@ -30,8 +30,9 @@ public class SourceLocationResponse {
     private String username;
     @Sanitize
     private String apiKey;
-    @Sanitize
+
     private String query;
+
     private Boolean status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -39,6 +40,12 @@ public class SourceLocationResponse {
     private String createdBy;
     @Sanitize
     private String updatedBy;
+
+    private String databaseType;
+    private String databaseName;
+    private String collectionName;
+    private String authDatabase;
+
     private ReconFileConfigSummary reconFileConfig;
     private List<ApiHeaderResponse> apiHeaders;
     private List<ApiAttributeResponse> apiAttributes;

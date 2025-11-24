@@ -9,12 +9,11 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.Sourc
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.ApiAttributeRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.ApiHeaderRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
-import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +47,12 @@ public class SourceLocationService {
                 .password(request.getPassword())
                 .apiKey(request.getApiKey())
                 .query(request.getQuery())
+
+                .databaseType(request.getDatabaseType())
+                .databaseName(request.getDatabaseName())
+                .collectionName(request.getCollectionName())
+
+                .authDatabase(request.getAuthDatabase())
                 .status(request.getStatus() != null ? request.getStatus() : true)
                 .createdBy(createdBy)
                 .reconFileConfig(reconFileConfig)
@@ -85,7 +90,7 @@ public class SourceLocationService {
         log.info("Updating source location with id: {}", id);
 
         SourceLocation sourceLocation = sourceLocationRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
+                .orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
 
         // Create reference to ReconFileConfig without fetching it
         FileConfig reconFileConfig = new FileConfig();
@@ -100,6 +105,12 @@ public class SourceLocationService {
         sourceLocation.setPassword(request.getPassword());
         sourceLocation.setApiKey(request.getApiKey());
         sourceLocation.setQuery(request.getQuery());
+
+        sourceLocation.setDatabaseType(request.getDatabaseType());
+        sourceLocation.setDatabaseName(request.getDatabaseName());
+        sourceLocation.setCollectionName(request.getCollectionName());
+        sourceLocation.setAuthDatabase(request.getAuthDatabase());
+
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
         }
@@ -147,7 +158,7 @@ public class SourceLocationService {
     public SourceLocationResponse getSourceLocationById(Long id) {
         log.info("Fetching source location with id: {}", id);
         SourceLocation sourceLocation = sourceLocationRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
+                .orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
         return mapToResponse(sourceLocation);
     }
 
@@ -168,7 +179,7 @@ public class SourceLocationService {
         log.info("Soft deleting source location with id: {}", id);
 
         SourceLocation sourceLocation = sourceLocationRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
+                .orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
 
         sourceLocation.setDeletedBy(deletedBy);
         sourceLocationRepository.delete(sourceLocation);
@@ -185,6 +196,10 @@ public class SourceLocationService {
                 .username(sourceLocation.getUsername())
                 .apiKey(sourceLocation.getApiKey())
                 .query(sourceLocation.getQuery())
+                .databaseType(sourceLocation.getDatabaseType())
+                .databaseName(sourceLocation.getDatabaseName())
+                .collectionName(sourceLocation.getCollectionName())
+                .authDatabase(sourceLocation.getAuthDatabase())
                 .status(sourceLocation.getStatus())
                 .createdAt(sourceLocation.getCreatedAt())
                 .updatedAt(sourceLocation.getUpdatedAt())
