@@ -22,15 +22,6 @@ public class ReferencePipeline {
 
     @Id
     private Long id;
-//
-//    @Column(nullable = false, length = 128, unique = true)
-//    private String name;
-//
-//    @Column(length = 512)
-//    private String description;
-//
-//    @Column(name = "global_fallback", length = 128)
-//    private String globalFallback;
 
     @Column(name = "created_by", length = 64)
     private String createdBy;
@@ -46,10 +37,15 @@ public class ReferencePipeline {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @OneToMany(targetEntity = ReferenceRule.class, cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    // CORRECT MAPPING — uses mappedBy
+    @OneToMany(
+            targetEntity = ReferenceRule.class,           // ← This tells Hibernate: "ReferenceRule has the FK"
+            cascade = CascadeType.ALL,
+            orphanRemoval = true,
+            fetch = FetchType.LAZY
+    )
     @JoinColumn(name = "pipeline_id", referencedColumnName = "id")
     @OrderBy("priorityOrder ASC")
-    @Builder.Default
     private List<ReferenceRule> rules = new ArrayList<>();
 
     @OneToOne

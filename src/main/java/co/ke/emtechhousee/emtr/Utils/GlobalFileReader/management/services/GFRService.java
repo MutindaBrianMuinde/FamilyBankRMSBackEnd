@@ -24,8 +24,6 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilde
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionOperator;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.subtypes.*;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
@@ -135,34 +133,106 @@ public class GFRService {
         productConfigRepo.save(productConfig);
     }
 
-    private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig filetypeConfig) {
+    private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig existingFiletype) {
         ReferencePipelineRequest pipelineReq = req.getReferencePipeline();
         if (pipelineReq == null || pipelineReq.getRules() == null || pipelineReq.getRules().isEmpty()) {
             return null;
         }
 
+        // If there is an existing managed pipeline on the filetype, update it (and its rules)
+        ReferencePipeline existingPipeline = existingFiletype.getReferencePipeline();
+        if (existingPipeline != null) {
+            // update metadata
+            existingPipeline.setUpdatedBy(getCurrentUser());
+            existingPipeline.setUpdatedAt(pipelineReq.getUpdatedAt());
+            existingPipeline.setFiletypeConfig(existingFiletype);
+
+            // merge rules: update existing rules by id, create new ones for rules without id
+            List<ReferenceRule> currentRules = Optional.ofNullable(existingPipeline.getRules()).orElseGet(ArrayList::new);
+
+            // Map current rules by id for quick lookup
+            Map<Long, ReferenceRule> currentById = currentRules.stream()
+                    .filter(r -> r.getId() != null)
+                    .collect(Collectors.toMap(ReferenceRule::getId, Function.identity()));
+
+            // Update existing rules and add new ones. We intentionally DO NOT remove
+            // existing rules that are not present in the incoming request to avoid
+            // issues with orphanRemoval and collection instance replacement.
+            for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
+                if (ruleReq.getId() != null && currentById.containsKey(ruleReq.getId())) {
+                    ReferenceRule existingRule = currentById.get(ruleReq.getId());
+                    updateExistingRuleFromRequest(existingRule, ruleReq);
+                    existingRule.setPipeline(existingPipeline);
+                } else {
+                    ReferenceRule newRule = mapToEntity(ruleReq);
+                    newRule.setPipeline(existingPipeline);
+                    currentRules.add(newRule);
+                }
+            }
+
+            // ensure the pipeline retains the persistent collection instance
+            if (existingPipeline.getRules() == null) {
+                existingPipeline.setRules(currentRules);
+            }
+
+             log.info("Updated existing pipeline");
+             return existingPipeline;
+        }
+
+        // No existing pipeline — create a new one
         ReferencePipeline pipeline = ReferencePipeline.builder()
-                .id(pipelineReq.getId())
                 .createdBy(getCurrentUser())
                 .createdAt(pipelineReq.getCreatedAt())
                 .updatedBy(getCurrentUser())
                 .updatedAt(pipelineReq.getUpdatedAt())
-                .filetypeConfig(filetypeConfig)
+                .filetypeConfig(existingFiletype)
                 .build();
 
         List<ReferenceRule> rules = new ArrayList<>();
-        int order = 0;
         for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
-            ReferenceRule rule = mapToEntity(ruleReq, order++);
+            ReferenceRule rule = mapToEntity(ruleReq);
+            rule.setPipeline(pipeline);
             rules.add(rule);
         }
 
         pipeline.setRules(rules);
+        existingFiletype.setReferencePipeline(pipeline);
+
+        log.info("Ze pipeline");
 
         return pipeline;
     }
 
-    private ReferenceRule mapToEntity(ReferenceRuleRequest req, int order) {
+    private void updateExistingRuleFromRequest(ReferenceRule existingRule, ReferenceRuleRequest req) {
+        // update scalar fields similar to mapToEntity
+        existingRule.setName(req.getName());
+        existingRule.setFallbackValue(req.getFallbackValue());
+        existingRule.setType(req.getType());
+        existingRule.setPriorityOrder(req.getPriorityOrder());
+        existingRule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
+        existingRule.setColIndex(req.getColIndex());
+
+        existingRule.setRegex(req.getRegex());
+        existingRule.setFlags(req.getFlags());
+        existingRule.setCaptureGroup(req.getGroup());
+
+        existingRule.setSubstrStart(req.getStartPosition());
+        existingRule.setSubstrLen(req.getLength());
+        existingRule.setTrimResult(req.isTrim());
+
+        existingRule.setCols(req.getCols());
+        existingRule.setValueSeparator(req.getSeparator());
+        existingRule.setPrefix(req.getPrefix());
+        existingRule.setSuffix(req.getSuffix());
+
+        // update conditions
+        List<RuleCondition> conditions = req.getConditions() != null
+                ? req.getConditions().stream().map(this::toEntityCondition).collect(Collectors.toList())
+                : new ArrayList<>();
+        existingRule.setConditions(conditions);
+    }
+
+    private ReferenceRule mapToEntity(ReferenceRuleRequest req) {
         List<RuleCondition> conditions = req.getConditions() != null
                 ? req.getConditions().stream()
                 .map(this::toEntityCondition)
@@ -170,68 +240,39 @@ public class GFRService {
                 : new ArrayList<>();
 
         // Now create the correct rule type
-        ReferenceRule rule = switch (req.getType()) {
-            case DIRECT -> {
-                DirectRule r = new DirectRule();
-                r.setColIndex(safeInt(req.getColIndex()));
-                yield r;
-            }
-            case REGEX -> {
-                RegexRule r = new RegexRule();
-                r.setColIndex(safeInt(req.getColIndex()));
-                r.setRegex(req.getRegex());
-                r.setFlags(org.apache.commons.lang3.StringUtils.defaultString(req.getFlags()));
-                r.setGroup(req.getGroup() != null ? req.getGroup() : 1);
-                yield r;
-            }
-            case SUBSTRING -> {
-                SubstringRule r = new SubstringRule();
-                r.setColIndex(safeInt(req.getColIndex()));
-                r.setStart(req.getStartPosition());
-                r.setLen(req.getLength());
-                r.setTrim(req.isTrim());
-                yield r;
-            }
-            case COMBINE -> {
-                CombineRule r = new CombineRule();
-                r.setCols(req.getCols() != null
-                        ? req.getCols().stream().map(Long::intValue).toList()
-                        : new ArrayList<>());
-                r.setSeparator(org.apache.commons.lang3.StringUtils.defaultString(req.getSeparator(), ""));
-                r.setPrefix(req.getPrefix());
-                r.setSuffix(req.getSuffix());
-                yield r;
-            }
-            case DB_LOOKUP -> {
-                ConstantRule r = new ConstantRule();
-                r.setValue(req.getValue());
-                yield r;
-            }
-            case CROSS_REFERENCE -> {
-                ConstantRule r = new ConstantRule();
-                r.setValue(req.getValue());
-                yield r;
-            }
-        };
+        ReferenceRule rule = new ReferenceRule();
 
         // === Set common fields ===
+        rule.setId(req.getId());
         rule.setName(req.getName());
         rule.setFallbackValue(req.getFallbackValue());
-        rule.setPriorityOrder(order);
+        rule.setType(req.getType());
+        rule.setPriorityOrder(req.getPriorityOrder());
         rule.setConditions(conditions);
         rule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
+        rule.setColIndex(req.getColIndex());
+
+        //regex
+        rule.setRegex(req.getRegex());
+        rule.setFlags(req.getFlags());
+        rule.setCaptureGroup(req.getGroup());
+        //substring
+        rule.setSubstrStart(req.getStartPosition());
+        rule.setSubstrLen(req.getLength());
+        rule.setTrimResult(true);
+        //combine
+        rule.setCols(req.getCols());
+        rule.setValueSeparator(req.getSeparator());
+        rule.setPrefix(req.getPrefix());
+        rule.setSuffix(req.getSuffix());
 
         return rule;
     }
 
-    private Integer safeInt(Integer i) {
-        return i != null && i >= 0 ? i : null;
-    }
-
     private RuleCondition toEntityCondition(RuleConditionRequest req) {
         return RuleCondition.builder()
-                .col(req.getColIndex() != null ? req.getColIndex().intValue() : null)
-                .operator(ConditionOperator.valueOf(req.getOperator().toUpperCase()))
+                .col(req.getCol() != null ? req.getCol().intValue() : null)
+                .operator(req.getOperator())
                 .value(req.getValue())
                 .caseSensitive(Boolean.TRUE.equals(req.getCaseSensitive()))
                 .build();
@@ -262,6 +303,7 @@ public class GFRService {
                 updateColumnConfigs(existingFiletype, req.getColumns());
                 updateLinesFilterConfig(existingFiletype, req.getLineFilter());
                 updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
+                createReferencePipeline(req, existingFiletype);
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -318,7 +360,7 @@ public class GFRService {
         lineFilter.setId(lineFilterRequest.getId());
         lineFilter.setLineIdentifierValue(lineFilterRequest.getLineIdentifierValue());
         lineFilter.setLineIdentifierType(lineFilterRequest.getLineIdentifierType());
-        lineFilter .setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
+        lineFilter.setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
         lineFilter.setSkipFooterLines(lineFilterRequest.getSkipFooterLines());
         lineFilter.setFiletypeConfig(existingFiletype);
 

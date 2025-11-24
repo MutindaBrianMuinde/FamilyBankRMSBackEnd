@@ -24,7 +24,7 @@ public class ReferenceRuleRequest {
     private String value; // for contains, not_contains
 
     //combine cols rules
-    private List<Long> cols;
+    private List<Integer> cols;
     private String separator;
     private String prefix;
     private String suffix;
