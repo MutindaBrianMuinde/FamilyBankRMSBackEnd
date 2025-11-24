@@ -1,0 +1,58 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+//import javax.persistence.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "global_rollback_requests")
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class GlobalRollbackRequest {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private Long glMaintenanceId;
+
+    @Column(nullable = false)
+    private LocalDate reconDate;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String reason;
+
+    private String requestedBy;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private RequestStatus requestStatus = RequestStatus.PENDING_APPROVAL;
+
+    private String verifiedBy;
+
+    private LocalDateTime verifiedAt;
+
+    @Column(columnDefinition = "TEXT")
+    private String verifierRemarks;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ProcessingStatus processingStatus = ProcessingStatus.PENDING;
+
+    private String processedBy;
+
+    private LocalDateTime processedAt;
+
+    @Column(columnDefinition = "TEXT")
+    private String processingLog;
+}
