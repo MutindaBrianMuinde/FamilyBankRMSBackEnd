@@ -14,12 +14,19 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.ss.usermodel.DataValidation;
+import org.apache.poi.ss.usermodel.DataValidationConstraint;
+import org.apache.poi.ss.usermodel.DataValidationHelper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.math.BigDecimal;
+
 
 @Service
 @RequiredArgsConstructor
@@ -41,7 +48,9 @@ public class ExcelServiceImpl implements ExcelService {
 
             Sheet sheet = workbook.createSheet("GL Maintenance");
 
-            // Create header style
+            // ============================
+            // HEADER STYLING
+            // ============================
             CellStyle headerStyle = workbook.createCellStyle();
             Font headerFont = workbook.createFont();
             headerFont.setBold(true);
@@ -63,7 +72,9 @@ public class ExcelServiceImpl implements ExcelService {
                 sheet.setColumnWidth(i, 5000);
             }
 
-            // Create instruction row
+            // ============================
+            // INSTRUCTION ROW
+            // ============================
             Row instructionRow = sheet.createRow(1);
             CellStyle instructionStyle = workbook.createCellStyle();
             Font instructionFont = workbook.createFont();
@@ -74,8 +85,9 @@ public class ExcelServiceImpl implements ExcelService {
             String[] instructions = {
                     "Required", "Required", "Optional",
                     "Required (number)", "Required (number)", "Required (number)",
-                    "SETTLEMENT or RECONCILIATION",  "CARDS/MOBILE/NOSTROS/IMTS", "true/false", "true/false",
-                    "true/false", "number", "number", "true/false"
+                    "SETTLEMENT or RECONCILIATION", "CARDS/MOBILE/NOSTROS/IMTS",
+                    "true/false", "true/false", "true/false",
+                    "number", "number", "true/false"
             };
 
             for (int i = 0; i < instructions.length; i++) {
@@ -84,7 +96,9 @@ public class ExcelServiceImpl implements ExcelService {
                 cell.setCellStyle(instructionStyle);
             }
 
-            // Create sample data row
+            // ============================
+            // SAMPLE ROW
+            // ============================
             Row sampleRow = sheet.createRow(2);
             Object[] sampleData = {
                     "Mastercard/Visa", "0001234567", "ACC-12345",
@@ -95,17 +109,82 @@ public class ExcelServiceImpl implements ExcelService {
 
             for (int i = 0; i < sampleData.length; i++) {
                 Cell cell = sampleRow.createCell(i);
-                if (sampleData[i] instanceof String) {
+                if (sampleData[i] instanceof String)
                     cell.setCellValue((String) sampleData[i]);
-                } else if (sampleData[i] instanceof Long) {
+                else if (sampleData[i] instanceof Long)
                     cell.setCellValue(((Long) sampleData[i]).doubleValue());
-                } else if (sampleData[i] instanceof Boolean) {
+                else if (sampleData[i] instanceof Boolean)
                     cell.setCellValue((Boolean) sampleData[i]);
-                } else if (sampleData[i] instanceof Integer) {
+                else if (sampleData[i] instanceof Integer)
                     cell.setCellValue(((Integer) sampleData[i]).doubleValue());
-                }
             }
 
+            // ============================
+            // DROPDOWN VALIDATION
+            // ============================
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+
+            /* ================================
+             * ENUM DROPDOWNS (already added)
+             * ================================ */
+
+            // ProcessType dropdown
+            String[] processTypes = Arrays.stream(ProcessType.values())
+                    .map(Enum::name)
+                    .toArray(String[]::new);
+
+            DataValidationConstraint processConstraint =
+                    helper.createExplicitListConstraint(processTypes);
+
+            CellRangeAddressList processRange =
+                    new CellRangeAddressList(3, 5000, 6, 6);
+
+            DataValidation processValidation =
+                    helper.createValidation(processConstraint, processRange);
+
+            sheet.addValidationData(processValidation);
+
+            // ReconType dropdown
+            String[] reconTypes = Arrays.stream(ReconType.values())
+                    .map(Enum::name)
+                    .toArray(String[]::new);
+
+            DataValidationConstraint reconConstraint =
+                    helper.createExplicitListConstraint(reconTypes);
+
+            CellRangeAddressList reconRange =
+                    new CellRangeAddressList(3, 5000, 7, 7);
+
+            DataValidation reconValidation =
+                    helper.createValidation(reconConstraint, reconRange);
+
+            sheet.addValidationData(reconValidation);
+
+            /* ================================
+             * BOOLEAN DROPDOWNS
+             * ================================ */
+
+            String[] booleanValues = {"true", "false"};
+            DataValidationConstraint booleanConstraint =
+                    helper.createExplicitListConstraint(booleanValues);
+
+            // Columns with Boolean values
+            int[] booleanColumns = {8, 9, 10, 13};
+
+            for (int col : booleanColumns) {
+                CellRangeAddressList boolRange =
+                        new CellRangeAddressList(3, 5000, col, col);
+
+                DataValidation boolValidation =
+                        helper.createValidation(booleanConstraint, boolRange);
+
+                boolValidation.setShowErrorBox(true);
+                sheet.addValidationData(boolValidation);
+            }
+
+            // ============================
+            // RETURN FILE
+            // ============================
             workbook.write(out);
             return new ByteArrayResource(out.toByteArray());
 
@@ -113,6 +192,7 @@ public class ExcelServiceImpl implements ExcelService {
             throw new RuntimeException("Failed to create template file", e);
         }
     }
+
 
     @Override
     public ExcelImportResponse importGlMaintenance(MultipartFile file) {
@@ -133,8 +213,8 @@ public class ExcelServiceImpl implements ExcelService {
             int totalRows = sheet.getLastRowNum();
             response.setTotalRecords(totalRows - 2); // Exclude header and instruction rows
 
-            // Start from row 3 (skip header, instruction, and sample rows)
-            for (int i = 3; i <= totalRows; i++) {
+            // Start from row 2 (skip header, instruction, and sample rows)
+            for (int i = 2; i <= totalRows; i++) {
                 Row row = sheet.getRow(i);
                 if (row == null || isEmptyRow(row)) {
                     continue;
@@ -218,7 +298,7 @@ public class ExcelServiceImpl implements ExcelService {
             dto.setVarianceCheck(getCellValueAsBoolean(row.getCell(8)));
             dto.setAutoPosting(getCellValueAsBoolean(row.getCell(9)));
             dto.setPostingFile(getCellValueAsBoolean(row.getCell(10)));
-            dto.setTolerance(getCellValueAsInteger(row.getCell(11)));
+            dto.setTolerance(BigDecimal.valueOf(getCellValueAsInteger(row.getCell(11))));
             dto.setAccessFee(getCellValueAsInteger(row.getCell(12)));
             dto.setStatus(getCellValueAsBoolean(row.getCell(13)));
 

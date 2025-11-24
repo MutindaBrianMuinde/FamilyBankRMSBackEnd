@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -35,7 +36,7 @@ public class DatabaseTransactionExportService {
      * Main method to process DATABASE source type configurations
      */
     @Transactional
-    public void processAndExportTransactions(Long sourceLocationId) {
+    public void processAndExportTransactions(Long sourceLocationId, String date) {
         try {
             // Fetch source location configuration
             SourceLocation sourceLocation = sourceLocationRepository.findById(sourceLocationId)
@@ -48,17 +49,17 @@ public class DatabaseTransactionExportService {
             Long fileConfigId = sourceLocation.getReconFileConfig().getId();
             FileConfig fileConfig = fileConfigRepository.findById(fileConfigId)
                     .orElseThrow(() -> new ResourceNotFoundException("File config not found: " + fileConfigId));
-            log.info("Starting transaction export for source location ID: {}", sourceLocationId);
+            log.info("Starting transaction export for source location ID: {} with date: {}", sourceLocationId, date);
             // Query database and get results
-            List<TransactionRecord> transactions = queryDatabase(sourceLocation);
+            List<TransactionRecord> transactions = queryDatabase(sourceLocation, date);
             // Generate filename with date
-            String filename = generateFilename(fileConfig);
+            String filename = generateFilename(fileConfig, date);
             // Write to Excel file
             String fullPath = Paths.get(sourceLocation.getLocalPath(), filename).toString();
             writeToExcelFile(transactions, fullPath);
             log.info("Successfully exported {} transactions to {}", transactions.size(), fullPath);
         } catch (Exception e) {
-            log.error("Error processing transactions for source location ID: {}", sourceLocationId, e);
+            log.error("Error processing transactions for source location ID: {} with date: {}", sourceLocationId, date, e);
             throw new ResourceValidationException("Failed to export transactions");
         }
     }
@@ -66,35 +67,38 @@ public class DatabaseTransactionExportService {
     /**
      * Query database and retrieve transaction records
      */
-    private List<TransactionRecord> queryDatabase(SourceLocation sourceLocation) throws SQLException {
+    private List<TransactionRecord> queryDatabase(SourceLocation sourceLocation, String date) throws SQLException {
         String dbType = sourceLocation.getDatabaseType().toUpperCase();
         // ---- JDBC path (MySQL, Postgres, Oracle, SQLServer) ----
         String url = buildJdbcUrl(sourceLocation);
         log.info("Connecting to {} database: {}", dbType, sourceLocation.getHostname());
+        String query = sourceLocation.getQuery(); // Assume query has placeholder like "SELECT * FROM imtb2c WHERE date = ?"
         try (Connection conn = DriverManager.getConnection(
                 url,
                 sourceLocation.getUsername(),
                 sourceLocation.getPassword());
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sourceLocation.getQuery())) {
-            ResultSetMetaData metaData = rs.getMetaData();
-            int columnCount = metaData.getColumnCount();
-            // Extract column names
-            List<String> columnNames = new ArrayList<>();
-            for (int i = 1; i <= columnCount; i++) {
-                columnNames.add(metaData.getColumnName(i));
-            }
-            // Extract rows
-            List<TransactionRecord> records = new ArrayList<>();
-            while (rs.next()) {
-                List<Object> rowData = new ArrayList<>();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, date); // Inject date safely as first parameter
+            try (ResultSet rs = pstmt.executeQuery()) {
+                ResultSetMetaData metaData = rs.getMetaData();
+                int columnCount = metaData.getColumnCount();
+                // Extract column names
+                List<String> columnNames = new ArrayList<>();
                 for (int i = 1; i <= columnCount; i++) {
-                    rowData.add(rs.getObject(i));
+                    columnNames.add(metaData.getColumnName(i));
                 }
-                records.add(new TransactionRecord(columnNames, rowData));
+                // Extract rows
+                List<TransactionRecord> records = new ArrayList<>();
+                while (rs.next()) {
+                    List<Object> rowData = new ArrayList<>();
+                    for (int i = 1; i <= columnCount; i++) {
+                        rowData.add(rs.getObject(i));
+                    }
+                    records.add(new TransactionRecord(columnNames, rowData));
+                }
+                log.info("Retrieved {} records from {} database", records.size(), dbType);
+                return records;
             }
-            log.info("Retrieved {} records from {} database", records.size(), dbType);
-            return records;
         }
     }
 
@@ -136,7 +140,7 @@ public class DatabaseTransactionExportService {
     /**
      * Generate filename based on file config
      */
-    private String generateFilename(FileConfig fileConfig) {
+    private String generateFilename(FileConfig fileConfig, String date) {
         String baseName = fileConfig.getFileName();
         String dateFormat = fileConfig.getFileDateFormat();
         String extension = fileConfig.getFileExtension();
@@ -144,7 +148,10 @@ public class DatabaseTransactionExportService {
         // Add date if format is specified
         if (dateFormat != null && !dateFormat.isEmpty()) {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat);
-            String dateStr = LocalDateTime.now().format(formatter);
+            // Parse the input date and format it
+            LocalDate localDate = LocalDate.parse(date); // Parse as YYYY-MM-DD
+            LocalDateTime parsedDate = localDate.atStartOfDay(); // Add 00:00:00
+            String dateStr = parsedDate.format(formatter);
             filename.append(dateStr);
         }
         // Add extension

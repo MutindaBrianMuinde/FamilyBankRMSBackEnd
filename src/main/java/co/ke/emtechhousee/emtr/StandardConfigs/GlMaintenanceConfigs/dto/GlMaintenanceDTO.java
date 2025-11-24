@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.math.BigDecimal;
+
 
 @Data
 @NoArgsConstructor
@@ -48,7 +50,7 @@ public class GlMaintenanceDTO {
     private Boolean varianceCheck = false;
     private Boolean autoPosting = false;
     private Boolean postingFile = false;
-    private Integer tolerance = 0;
+    private BigDecimal tolerance;
     private Integer accessFee = 0;
     private Boolean status = true;
 }

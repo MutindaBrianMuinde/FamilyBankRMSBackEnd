@@ -149,9 +149,9 @@ public class SourceLocationController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/db-export/{id}")
-    public String dbExport(@PathVariable Long id) {
-        dbExportService.processAndExportTransactions(id);
+    @GetMapping("/db-export/{id}/{date}")
+    public String dbExport(@PathVariable Long id, @PathVariable String date) {
+        dbExportService.processAndExportTransactions(id, date);
         return "Export done!";
     } 
 }
