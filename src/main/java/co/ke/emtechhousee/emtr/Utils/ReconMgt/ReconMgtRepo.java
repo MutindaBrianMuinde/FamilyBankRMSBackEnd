@@ -18,6 +18,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     List<GFRFileReconType> getFileTypeAndReconTypes();
 
     @Modifying
-    @Query("DELETE FROM ReconMgt r WHERE r.glNumber = :glNumber AND DATE(r.reconDate) = DATE(:reconDate)")
+    @Query("DELETE FROM ReconMgt r WHERE r.glNumber = :glNumber AND DATE(r.reconDate) >= DATE(:reconDate)")
     void deleteByGlNumberAndReconDate(String glNumber, java.util.Date reconDate);
 }

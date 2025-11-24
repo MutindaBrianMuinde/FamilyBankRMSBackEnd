@@ -9,6 +9,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface TransactionsRepository extends JpaRepository<Transactions, Long> {
     @Modifying
-    @Query("DELETE FROM Transactions t WHERE t.glMaintenance.id = :glId AND DATE(t.reconDate) = DATE(:reconDate)")
+    @Query("DELETE FROM Transactions t WHERE t.glMaintenance.id >= :glId AND DATE(t.reconDate) = DATE(:reconDate)")
     void deleteByGlMaintenanceIdAndReconDate(Long glId, java.util.Date reconDate);
 }

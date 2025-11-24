@@ -76,6 +76,6 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     @Query(nativeQuery = true, value = "SELECT c.closing_balance FROM gl_balance c WHERE c.recon_date = :reconDate AND c.recon_type = :reconType AND c.gl_account = :gl")
     Optional<BigDecimal> getByReconDateAndReconTypeAndGl(String reconDate, String gl, String reconType);
     @Modifying
-    @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) = DATE(:reconDate)")
+    @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
     void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
 }
