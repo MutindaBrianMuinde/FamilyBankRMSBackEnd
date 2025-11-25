@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto;
+package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.controllers;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto.FileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;

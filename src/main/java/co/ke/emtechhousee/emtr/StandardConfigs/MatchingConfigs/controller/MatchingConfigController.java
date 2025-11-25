@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.service.MatchingConfigService;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services.MatchingConfigService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;

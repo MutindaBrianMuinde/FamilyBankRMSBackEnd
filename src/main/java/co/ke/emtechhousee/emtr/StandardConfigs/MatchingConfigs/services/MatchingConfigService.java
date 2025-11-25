@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.service;
+package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;

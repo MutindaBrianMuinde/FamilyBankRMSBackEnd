@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.MatchingSimulation.controller;
+package co.ke.emtechhousee.emtr.StandardConfigs.MatchingSimulation.controllers;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingSimulation.models.SimulationRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingSimulation.models.SimulationResponseDTO;
