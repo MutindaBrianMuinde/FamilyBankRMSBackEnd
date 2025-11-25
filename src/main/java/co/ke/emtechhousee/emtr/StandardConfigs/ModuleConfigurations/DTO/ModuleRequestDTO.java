@@ -16,4 +16,8 @@ public class ModuleRequestDTO {
     )
     private String moduleName;
     private Boolean status = true;
+    private Boolean isThirdPartyCombinedFiles = false;
+    private Boolean isCoreCombinedFiles = false;
+    private Boolean hasManyToManyMatching = false;
+    private Boolean glNumberMatchWithStatementAccount = false;
 }

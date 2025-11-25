@@ -19,7 +19,9 @@ import java.util.Map;
     private String rrn;
     private String amount;
     private String phone;
-    private String account;
+    private String statementAccount;
+    private String glAccount;
+    private String customerAccount;
     private String reason;
     private String source;
     private Map<String, Object> keyValues;
@@ -29,7 +31,9 @@ import java.util.Map;
         values.put("RRN", transaction.getRrn());
         values.put("AMOUNT", transaction.getTranAmount() != null ? transaction.getTranAmount().toPlainString() : "0");
         values.put("PHONE", transaction.getPhoneNumber());
-        values.put("ACCOUNT", transaction.getSourceAccount());
+        values.put("STATEMENT_ACCOUNT", transaction.getStatementAccount());
+        values.put("GL_ACCOUNT", transaction.getGlAccount());
+        values.put("CUSTOMER_ACCOUNT", transaction.getCustomerAccount());
         values.put("TRAN_TYPE", transaction.getTranType());
         values.put("TRAN_DATE", transaction.getTranDate());
         values.put("VALUE_DATE", transaction.getValueDate());
@@ -40,7 +44,9 @@ import java.util.Map;
                 .rrn(transaction.getRrn())
                 .amount(transaction.getTranAmount() != null ? transaction.getTranAmount().toPlainString() : "0")
                 .phone(transaction.getPhoneNumber())
-                .account(transaction.getSourceAccount())
+                .statementAccount(transaction.getStatementAccount())
+                .glAccount(transaction.getGlAccount())
+                .customerAccount(transaction.getCustomerAccount())
                 .reason("No matching record found on " + (source.equals("CORE") ? "ThirdParty" : "Core") + " side")
                 .source(source)
                 .keyValues(values)

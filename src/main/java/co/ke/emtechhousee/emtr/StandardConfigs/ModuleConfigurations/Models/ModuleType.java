@@ -15,6 +15,10 @@ public class ModuleType {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String moduleName;
+    private Boolean isThirdPartyCombinedFiles;
+    private Boolean isCoreCombinedFiles;
+    private Boolean hasManyToManyMatching;
+    private Boolean glNumberMatchWithStatementAccount;
     private Boolean status = true;
     @CreationTimestamp
     private LocalDateTime createdAt;

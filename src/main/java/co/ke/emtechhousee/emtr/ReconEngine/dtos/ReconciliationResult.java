@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,7 +50,7 @@ public class ReconciliationResult {
                 .matchedCount(matched)
                 .exceptionCount(exceptions)
                 .matchRatePercentage(round(rate, 2))
-                .summaryMessage(matched + " matched, " + exceptions + " exceptions")
+                .summaryMessage(String.format("GL %s: %d matched, %d exceptions", gl.getGlName(), matched, exceptions))
                 .requiresManualReview(exceptions > 0)
                 .matchedPairs(pairs)
                 .exceptions(exList)
@@ -116,6 +117,17 @@ public class ReconciliationResult {
                 .build();
     }
 
+    public static ReconciliationResult noDataFound(Long moduleTypeId, String date) {
+        return ReconciliationResult.builder()
+                .moduleTypeId(moduleTypeId)
+                .processingDate(date)
+                .executedAt(now())
+                .status("NO_DATA")
+                .summaryMessage("No records found for module reconciliation")
+                .requiresManualReview(false)
+                .build();
+    }
+
     public static ReconciliationResult glNotEligible(Long glId, String date) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glId)
@@ -137,14 +149,13 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult noRulesConfigured(GlMaintenance gl, String date, String executedAt) {
+    public static ReconciliationResult noRulesConfigured(Long moduleTypeId, String date, String executedAt) {
         return ReconciliationResult.builder()
-                .glMaintenanceId(gl.getId())
-                .glName(gl.getGlName())
+                .moduleTypeId(moduleTypeId)
                 .processingDate(date)
                 .executedAt(executedAt)
                 .status("NO_RULES")
-                .summaryMessage("No active matching rules configured")
+                .summaryMessage("No active matching rules configured for module")
                 .requiresManualReview(true)
                 .build();
     }
@@ -166,6 +177,20 @@ public class ReconciliationResult {
 
     private static String now() {
         return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
+    }
+
+    public static ReconciliationResult fromGlStatistics(GlMaintenance gl, ReconciliationEngine.GlStatistics stats, String date) {
+        return ReconciliationResult.builder()
+                .glMaintenanceId(gl.getId())
+                .glName(gl.getGlName())
+                .processingDate(date)
+                .executedAt(now())
+                .status(stats.getExceptions() == 0 ? "SUCCESS" : "PARTIAL")
+                .matchedCount(stats.getMatches())
+                .exceptionCount(stats.getExceptions())
+                .summaryMessage(String.format("GL %s: %d matched, %d exceptions", gl.getGlName(), stats.getMatches(), stats.getExceptions()))
+                .requiresManualReview(stats.getExceptions() > 0)
+                .build();
     }
 }
 
