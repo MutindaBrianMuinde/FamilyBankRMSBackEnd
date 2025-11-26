@@ -25,11 +25,14 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
     List<MatchingConfig> findByModuleTypeIdAndStatus(Long moduleTypeId, Boolean status);
 
     boolean existsByMatchingConfigName(String matchingConfigName);
-    
-    @Query("SELECT mc FROM MatchingConfig mc WHERE " +
-           "mc.deletedBy IS NULL AND (" +
-           "LOWER(mc.matchingConfigName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(mc.moduleType.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%'))")
+
+    @Query("""
+       SELECT mc FROM MatchingConfig mc 
+       WHERE mc.deletedBy IS NULL 
+       AND (LOWER(mc.matchingConfigName) LIKE LOWER(CONCAT('%', :keyword, '%')) 
+       OR LOWER(mc.moduleType.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')))
+       """)
     Page<MatchingConfig> search(@Param("keyword") String keyword, Pageable pageable);
+
 
 }

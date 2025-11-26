@@ -34,15 +34,6 @@ public interface MatchingRuleConfigRepository extends JpaRepository<MatchingRule
     @Query("SELECT mrc FROM MatchingRuleConfig mrc WHERE mrc.id = :id AND mrc.deletedBy IS NULL")
     Optional<MatchingRuleConfig> findByIdAndNotDeleted(@Param("id") Long id);
 
-    @Query("""
-        SELECT r FROM MatchingRuleConfig r
-        JOIN FETCH r.matchingConfig mc
-        WHERE mc.glMaintenance.id = :glId
-          AND mc.status = true
-          AND r.status = true
-        ORDER BY r.priority ASC, r.id ASC]
-        """)
-    List<MatchingRuleConfig> findActiveRulesByGlOrderByPriorityAsc(Long glId);
 
     @Query("select mrc from MatchingRuleConfig mrc join fetch mrc.matchingConfig mc where mc.moduleType.id = :moduleTypeId and mc.status = true and mrc.status = true order by mrc.priority asc, mrc.id asc")
     List<MatchingRuleConfig>findActiveRulesByModuleTypeOrderByPriorityAsc(Long moduleTypeId);
