@@ -1,0 +1,90 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.*;
+import lombok.*;
+
+import java.util.List;
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class BalanceRuleRequest {
+
+    @JsonProperty("id")
+    private Long id;
+
+    @NotNull(message = "Balance type is required")
+    @JsonProperty("balanceType")
+    private String balanceType; // "OPENING" or "CLOSING"
+
+    @NotNull(message = "Enabled flag is required")
+    @JsonProperty("enabled")
+    private Boolean enabled;
+
+    @NotNull(message = "Extraction method is required")
+    @JsonProperty("extractionMethod")
+    private String extractionMethod; // "RUNNING_BALANCE", "STATIC_VALUE", etc.
+
+    // RUNNING_BALANCE
+    @JsonProperty("balanceColumnIndex")
+    private Integer balanceColumnIndex;
+
+    // STATIC_VALUE
+    @JsonProperty("staticColumnIndex")
+    private Integer staticColumnIndex;
+
+    @JsonProperty("staticRowPosition")
+    private String staticRowPosition; // "FIRST", "LAST", "SPECIFIC"
+
+    @Min(value = 1, message = "Row number must be at least 1")
+    @JsonProperty("staticRowNumber")
+    private Integer staticRowNumber;
+
+    // ROW_IDENTIFIER
+    @JsonProperty("identifierColumnIndex")
+    private Integer identifierColumnIndex;
+
+    @JsonProperty("identifierValue")
+    private String identifierValue;
+
+    @JsonProperty("identifierMatchType")
+    private String identifierMatchType; // "EQUALS", "CONTAINS", etc.
+
+    @JsonProperty("valueColumnIndex")
+    private Integer valueColumnIndex;
+
+    // CALCULATION
+    @Size(max = 500, message = "Calculation expression too long")
+    @JsonProperty("calculationExpression")
+    private String calculationExpression;
+
+    @JsonProperty("calculationColumns")
+    private List<Integer> calculationColumns;
+
+    // REGEX_EXTRACTION
+    @Size(max = 500, message = "Regex pattern too long")
+    @JsonProperty("regexPattern")
+    private String regexPattern;
+
+    @Size(max = 10, message = "Regex flags too long")
+    @JsonProperty("regexFlags")
+    private String regexFlags;
+
+    @JsonProperty("regexColumnIndex")
+    private Integer regexColumnIndex;
+
+    @Min(value = 1, message = "Capture group must be at least 1")
+    @JsonProperty("regexCaptureGroup")
+    private Integer regexCaptureGroup;
+
+    // Common
+    @JsonProperty("fallbackValue")
+    private Double fallbackValue;
+
+    @Size(max = 500, message = "Description too long")
+    @JsonProperty("description")
+    private String description;
+}
