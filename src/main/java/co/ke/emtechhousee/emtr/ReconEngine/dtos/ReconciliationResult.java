@@ -33,6 +33,8 @@ public class ReconciliationResult {
     private boolean requiresManualReview;
     private List<MatchedPair> matchedPairs;
     private List<ExceptionRecord> exceptions;
+    private List<ExceptionRecord> coreExceptions;
+    private List<ExceptionRecord> thirdPartyExceptions;
     private Map<String, List<Integer>> duplicateCoreIndices;
     private Map<String, List<Integer>> duplicateThirdPartyIndices;
     private List<ReconciliationResult> individualGLResults;
@@ -59,7 +61,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult moduleSuccess(Long moduleTypeId, String date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> allExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
+    public static ReconciliationResult moduleSuccess(Long moduleTypeId, String date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> allExceptions, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
         double rate = totalCore == 0 ? 0.0 : (totalMatched * 100.0 / totalCore);
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
@@ -76,6 +78,8 @@ public class ReconciliationResult {
                 .requiresManualReview(totalExceptions>0)
                 .matchedPairs(allMatchedPairs)
                 .exceptions(allExceptions)
+                .coreExceptions(coreExceptions)
+                .thirdPartyExceptions(thirdPartyExceptions)
                 .duplicateCoreIndices(allCoreDuplicates)
                 .duplicateThirdPartyIndices(allThirdPartyDuplicates)
                 .individualGLResults(individualGLResults)

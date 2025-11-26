@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -24,9 +25,12 @@ import java.util.Map;
     private String customerAccount;
     private String reason;
     private String source;
+    private Long glMaintenanceId;
+    private String glName;
+    private String status = "EXCEPTION";
     private Map<String, Object> keyValues;
 
-    public static ExceptionRecord from(Transactions transaction, String source) {
+    public static ExceptionRecord from(Transactions transaction, String source, GlMaintenance gl) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("RRN", transaction.getRrn());
         values.put("AMOUNT", transaction.getTranAmount() != null ? transaction.getTranAmount().toPlainString() : "0");
@@ -49,6 +53,9 @@ import java.util.Map;
                 .customerAccount(transaction.getCustomerAccount())
                 .reason("No matching record found on " + (source.equals("CORE") ? "ThirdParty" : "Core") + " side")
                 .source(source)
+                .glMaintenanceId(gl.getId())
+                .glName(gl.getGlName())
+                .status("EXCEPTION")
                 .keyValues(values)
                 .build();
     }

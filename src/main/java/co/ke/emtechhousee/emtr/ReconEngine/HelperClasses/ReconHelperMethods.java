@@ -1,9 +1,14 @@
 package co.ke.emtechhousee.emtr.ReconEngine.HelperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -11,16 +16,21 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
 
 @Component
+@Slf4j
 public class ReconHelperMethods {
 
     private final SimpleDateFormat TIME_STAMP_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
+    private final MockService mockService;
     @PersistenceContext
     private EntityManager entityManager;
+
+    public ReconHelperMethods(MockService mockService) {
+        this.mockService = mockService;
+    }
 
     public static String buildLockKey(Long glId, String processingDate) {
         return glId + "_" + processingDate;
@@ -52,17 +62,23 @@ public class ReconHelperMethods {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
         sdf.setLenient(false);
 
-        if (value instanceof Date date) return date;
-
-        if (value instanceof String str) {
-            try {
-                return sdf.parse(str.trim());
-            } catch (ParseException ignored) {
-                return null;
+        switch (value) {
+            case Date date -> {
+                return date;
+            }
+            case String str -> {
+                try {
+                    return sdf.parse(str.trim());
+                } catch (ParseException ignored) {
+                    return null;
+                }
+            }
+            case Long epoch -> {
+                return new Date(epoch);
+            }
+            default -> {
             }
         }
-
-        if (value instanceof Long epoch) return new Date(epoch);
 
         return null;
     }
@@ -71,11 +87,24 @@ public class ReconHelperMethods {
     public String safeString(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
 
     public BigDecimal safeBigDecimal(Object o) {
-        if (o == null) return BigDecimal.ZERO;
-        if (o instanceof BigDecimal bd) return bd;
-        if (o instanceof Number n) return new BigDecimal(n.toString());
-        if (o instanceof String s) {
-            try { return new BigDecimal(s.replace(",", "").trim()); } catch (Exception ignored) {}
+        switch (o) {
+            case null -> {
+                return BigDecimal.ZERO;
+            }
+            case BigDecimal bd -> {
+                return bd;
+            }
+            case Number n -> {
+                return new BigDecimal(n.toString());
+            }
+            case String s -> {
+                try {
+                    return new BigDecimal(s.replace(",", "").trim());
+                } catch (Exception ignored) {
+                }
+            }
+            default -> {
+            }
         }
         return BigDecimal.ZERO;
     }
@@ -113,14 +142,75 @@ public class ReconHelperMethods {
         }
     }
 
-    public List<FileConfig> loadFileConfigs(Long glId) {
-        return entityManager.createQuery("""
-                SELECT fc FROM FileConfig fc
-                WHERE fc.glMaintenance.id = :glId
-                AND fc.status = true
-                """, FileConfig.class)
-                .setParameter("glId", glId)
-                .getResultList();
+    public void processCombinedFiles(List<GlMaintenance> validatedGls,
+                                     ModuleType moduleType,
+                                     Date processingDate,
+                                     List<Transactions> allCoreRecords,
+                                     List<Transactions> allThirdPartyRecords,
+                                     Map<Transactions, GlMaintenance> transactionsGlMap){
+        boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
+        boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
+
+        Map<String, GlMaintenance> glNumberMap = new HashMap<>();
+        Map<String, GlMaintenance> statementAccountMap = new HashMap<>();
+
+        for (GlMaintenance gl : validatedGls) {
+            if(gl.getGlNumber() != null) {
+                glNumberMap.put(gl.getGlNumber().trim().toUpperCase(), gl);
+            }
+            if(gl.getStatementAccountNumber() != null) {
+                statementAccountMap.put(gl.getStatementAccountNumber().trim().toUpperCase(), gl);
+            }
+        }
+        if(isCoreCombined) {
+            GlMaintenance firstGl = validatedGls.get(0);
+            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(firstGl.getId(), processingDate))
+                    .orElse(Collections.emptyList());
+            mapTransactionsToGl(combinedCoreRecords, glNumberMap, statementAccountMap, allCoreRecords, transactionsGlMap, "CORE");
+            log.info("Combined Core files: {} records mapped to {} GLs",
+                    combinedCoreRecords.size(), validatedGls.size());
+        }
+
+        if (isThirdPartyCombined) {
+            GlMaintenance firstGl = validatedGls.get(0);
+            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(firstGl.getId(), processingDate))
+                    .orElse(Collections.emptyList());
+            mapTransactionsToGl(combinedThirdPartyRecords, glNumberMap, statementAccountMap, allThirdPartyRecords, transactionsGlMap, "THIRDPARTY");
+            log.info("Combined thirdparty files: {} records mapped to {} GLs",
+                    combinedThirdPartyRecords.size(), validatedGls.size());
+        }
+    }
+
+    private void mapTransactionsToGl(List<Transactions> transactions,
+                                     Map<String, GlMaintenance> glNumberMap,
+                                     Map<String, GlMaintenance> statementAccountMap,
+                                     List<Transactions> targetList,
+                                     Map<Transactions, GlMaintenance> glMap,
+                                     String source) {
+        for (Transactions t : transactions) {
+            GlMaintenance mappedGl = findMatchingGl(t, glNumberMap, statementAccountMap);
+            if (mappedGl != null) {
+                glMap.put(t, mappedGl);
+                targetList.add(t);
+            } else {
+                log.warn("Could not map {} transaction RRN {} to any GL. GL Account: {}, Statement Account: {}",
+                        source, t.getRrn(), t.getGlAccount(), t.getStatementAccount());
+            }
+        }
+    }
+
+    private GlMaintenance findMatchingGl(Transactions transactions, Map<String, GlMaintenance> glNumberMap, Map<String, GlMaintenance> statementAccountMap) {
+        if (transactions.getGlAccount() != null) {
+            String normalizedGlAccount = transactions.getGlAccount().trim().toUpperCase();
+            GlMaintenance gl = glNumberMap.get(normalizedGlAccount);
+            if (gl != null) {return gl;}
+        }
+        if (transactions.getStatementAccount() != null) {
+            String normalizedGlAccount = transactions.getStatementAccount().trim().toUpperCase();
+            GlMaintenance gl = statementAccountMap.get(normalizedGlAccount);
+            if (gl != null) {return gl;}
+        }
+        return null;
     }
 
 

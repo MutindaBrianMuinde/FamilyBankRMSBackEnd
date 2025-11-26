@@ -11,6 +11,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
@@ -38,12 +40,14 @@ public class ReconciliationEngine {
     private final MatchingRuleConfigRepository matchingRuleConfigRepository;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final ModuleTypeRepo moduleTypeRepo;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     @Transactional(rollbackOn = Exception.class)
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         String lockKey = ReconHelperMethods.buildLockKey(moduleTypeId, processingDateStr);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException("Reconciliation already running for Module " + moduleTypeId + " and date " + processingDateStr);
@@ -78,27 +82,34 @@ public class ReconciliationEngine {
                 validatedGls.add(validatedGl);
             }
 
-
             List<Transactions> allCoreRecords = new ArrayList<>();
             List<Transactions> allThirdPartyRecords = new ArrayList<>();
             Map<Transactions, GlMaintenance> transactionsGlMap = new HashMap<>();
 
-            for (GlMaintenance glMaintenance : validatedGls) {
-                List<Transactions> coreRecords = Optional.ofNullable(dataService.getCoreTips(glMaintenance.getId(), processingDate))
-                        .orElse(Collections.emptyList());
-                List<Transactions> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glMaintenance.getId(), processingDate))
-                        .orElse(Collections.emptyList());
+            boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
+            boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-                coreRecords.forEach(coreRecord -> {
-                    transactionsGlMap.put(coreRecord, glMaintenance);
-                    allCoreRecords.add(coreRecord);
-                });
-                thirdPartyRecords.forEach(thirdPartyRecord -> {
-                    transactionsGlMap.put(thirdPartyRecord, glMaintenance);
-                    allThirdPartyRecords.add(thirdPartyRecord);
-                });
+            if(isCoreCombined || isThirdPartyCombined) {
+                helperMethods.processCombinedFiles(validatedGls, moduleType, processingDate, allCoreRecords, allThirdPartyRecords, transactionsGlMap);
+            } else {
 
-                log.info("GL {}: {} core, {} thirdparty records",  glMaintenance.getGlName(), coreRecords.size(), thirdPartyRecords.size());
+                for (GlMaintenance glMaintenance : validatedGls) {
+                    List<Transactions> coreRecords = Optional.ofNullable(dataService.getCoreTips(glMaintenance.getId(), processingDate))
+                            .orElse(Collections.emptyList());
+                    List<Transactions> thirdPartyRecords = Optional.ofNullable(dataService.getThirdPartyTips(glMaintenance.getId(), processingDate))
+                            .orElse(Collections.emptyList());
+
+                    coreRecords.forEach(coreRecord -> {
+                        transactionsGlMap.put(coreRecord, glMaintenance);
+                        allCoreRecords.add(coreRecord);
+                    });
+                    thirdPartyRecords.forEach(thirdPartyRecord -> {
+                        transactionsGlMap.put(thirdPartyRecord, glMaintenance);
+                        allThirdPartyRecords.add(thirdPartyRecord);
+                    });
+
+                    log.info("GL {}: {} core, {} thirdparty records", glMaintenance.getGlName(), coreRecords.size(), thirdPartyRecords.size());
+                }
             }
 
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
@@ -128,6 +139,8 @@ public class ReconciliationEngine {
                                             Date processingDate,
                                             String processingDateStr,
                                             String executionTs) {
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+        boolean hasManyToManyMatching = Boolean.TRUE.equals(moduleType.getHasManyToManyMatching());
 
         long duplicateDetectionStartTime = System.currentTimeMillis();
         Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
@@ -144,9 +157,31 @@ public class ReconciliationEngine {
         long duplicateDetectionEndTime = System.currentTimeMillis();
         log.info("Duplicates detected in {} ms", duplicateDetectionEndTime - duplicateDetectionStartTime);
 
-        MatchResult matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap);
+        MatchResult matchResult;
+        if(hasManyToManyMatching) {
+            matchResult = processManyToMany(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap, coreDuplicateIndices, thirdPartyDuplicateIndices);
+        } else {
+            matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap);
+        }
 
         return persistResults(moduleTypeId, gls, allCoreRecords, allThirdPartyRecords, transactionGlMap, matchResult, processingDate, processingDateStr, executionTs, coreDuplicateIndices, thirdPartyDuplicateIndices);
+
+    }
+
+    private MatchResult processManyToMany(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap, Map<String, List<Integer>> coreDuplicateIndices, Map<String, List<Integer>> thirdPartyDuplicateIndices) {
+        Set<Integer> coreDuplicates = findDuplicates(coreDuplicateIndices);// Get duplicates so as to exclude them
+        Set<Integer> thirdPartyDuplicates = findDuplicates(thirdPartyDuplicateIndices);
+        MatchResult normalResult = matchRecords(sourceA, sourceB, rules, transactionGlMap, coreDuplicates, thirdPartyDuplicates);// perform matching without the duplicates
+        Set<Integer> matchedAIndices = normalResult.sourceAToB.keySet(); // Collect the unmatched indices after matching
+        Set<Integer> matchedBIndices = new HashSet<>(normalResult.sourceAToB.keySet());
+
+        // Build maps(exceptions plus duplicates)
+        Map<String, List<Transactions>> coreCombinedMap = buildRrnMap(sourceA, matchedAIndices, coreDuplicates);
+        Map<String, List<Transactions>> thirdPartyCombinedMap = buildRrnMap(sourceB, matchedBIndices, thirdPartyDuplicates);
+
+        // Find many to many matches
+        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, sourceA, sourceB, transactionGlMap);
+        return combineMatchResults(normalResult, manyToManyResult);
 
     }
 
@@ -163,6 +198,12 @@ public class ReconciliationEngine {
         private int exceptions = 0;
         public void incrementMatches() { this.matches++; }
         public void incrementExceptions() { this.exceptions++; }
+    }
+
+    private Set<Integer>  findDuplicates(Map<String, List<Integer>> duplicateIndices){
+        Set<Integer> allIndices = new HashSet<>();
+        duplicateIndices.values().forEach(allIndices::addAll);
+        return allIndices;
     }
 
     private MatchResult matchRecords(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap) {
@@ -205,6 +246,67 @@ public class ReconciliationEngine {
             }
         }
         return result;
+    }
+
+    private MatchResult matchRecords(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap, Set<Integer> coreDuplicates, Set<Integer> thirdPartyDuplicates) {
+        MatchResult result = new MatchResult();
+        Set<Integer> matchedBIndices = new HashSet<>();
+        for (MatchingRuleConfig rule : rules) {
+            if (result.sourceAToB.size() == sourceA.size()) break;
+            validateRuleColumns(rule);
+            log.info("Applying rule [priority {}]: {}", rule.getPriority(), rule.getMatchingRuleName());
+            Map<String, List<Integer>> lookupB = buildNonDuplicatesLookUp(sourceB, rule, matchedBIndices, thirdPartyDuplicates);
+            for (int ai = 0; ai < sourceA.size(); ai++) {
+                if (result.sourceAToB.containsKey(ai) || coreDuplicates.contains(ai)) continue;
+                String key = buildCompositeKey(sourceA.get(ai), rule, true);
+                if (key == null) continue;
+                List<Integer> potentialMatches = lookupB.get(key);
+                if (potentialMatches == null) continue;
+                for(Integer bi : potentialMatches) {
+                    if (matchedBIndices.contains(bi)) continue;
+                    GlMaintenance coreGl = transactionGlMap.get(sourceA.get(ai));
+                    GlMaintenance thirdPartyGl = transactionGlMap.get(sourceB.get(bi));
+                    BigDecimal tolerance = rule.getTolerance() != null ? rule.getTolerance() : coreGl.getTolerance();
+                    if (isWithinTolerance(sourceA.get(ai), sourceB.get(bi), rule, tolerance)) {
+                        result.sourceAToB.put(ai, bi);
+                        result.matchedByRule.put(ai, rule.getMatchingRuleName());
+                        result.coreGlMap.put(ai, coreGl);
+                        result.thirdPartyGlMap.put(bi, thirdPartyGl);
+                        matchedBIndices.add(bi);
+                        break;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private Map<String, List<Integer>> buildNonDuplicatesLookUp(List<Transactions> records, MatchingRuleConfig rule, Set<Integer> skipIndices, Set<Integer> duplicates) {
+        Map<String, List<Integer>> lookup = new HashMap<>();
+        for (int i = 0; i < records.size(); i++) {
+            //Only skip if already matched or is duplicate
+            if (skipIndices.contains(i) || duplicates.contains(i)) continue;
+            String key = buildCompositeKey(records.get(i), rule, false);
+            if (key != null) {
+                lookup.computeIfAbsent(key, k -> new ArrayList<>()).add(i);
+            }
+        }
+        return lookup;
+    }
+
+    private Map<String, List<Transactions>> buildRrnMap(List<Transactions> records, Set<Integer> matchedIndices, Set<Integer> duplicateIndices) {
+        Map<String, List<Transactions>> rrnMap = new HashMap<>();
+        for (int i = 0; i < records.size(); i++) {
+            boolean isUnmatched = !matchedIndices.contains(i);
+            boolean isDuplicate = duplicateIndices.contains(i);
+
+            if ((isUnmatched || isDuplicate) && records.get(i).getRrn() != null)  {
+                String rrn =  records.get(i).getRrn().trim();
+                rrnMap.computeIfAbsent(rrn, k -> new ArrayList<>()).add(records.get(i));
+            }
+        }
+
+        return rrnMap;
     }
 
     private Map<String, List<Integer>> buildLookup(List<Transactions> records, MatchingRuleConfig rule, Set<Integer> skipIndices) {
@@ -284,7 +386,9 @@ public class ReconciliationEngine {
         log.info("Persisting cross-GL reconciliation results for module: {}", moduleTypeId);
         List<MatchedPair> matchedPairs = new ArrayList<>();
         List<Transactions> transactionsToPersist = new ArrayList<>();
-        List<ExceptionRecord> exceptionRecords = new ArrayList<>();
+        List<ExceptionRecord> coreExceptions = new ArrayList<>();
+        List<ExceptionRecord> thirdPartyExceptions = new ArrayList<>();
+        List<ExceptionRecord> allCombinedExceptions = new ArrayList<>();
 
         Map<Long, GlStatistics> glStats = new HashMap<>();
         gls.forEach(gl -> glStats.put(gl.getId(), new GlStatistics()));
@@ -292,7 +396,7 @@ public class ReconciliationEngine {
         int BATCH_SIZE = 10000;
         for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
             int ai = entry.getKey();
-            int bi = entry.getValue();
+            int bi = entry.getValue(); // get to know which Gl each core transaction and thirdparty transaction belong to
             String rule = matchResult.matchedByRule.get(ai);
 
             Transactions aTx = allCoreRecords.get(ai);
@@ -325,7 +429,9 @@ public class ReconciliationEngine {
                 buildExceptionTransaction(exceptionTransaction, gl, "CORE", processingDate, "No match in Third party");
 
                 transactionsToPersist.add(exceptionTransaction);
-                exceptionRecords.add(ExceptionRecord.from(exceptionTransaction, "CORE"));
+                ExceptionRecord coreException = ExceptionRecord.from(exceptionTransaction, "CORE", gl);
+                coreExceptions.add(coreException);
+                allCombinedExceptions.add(coreException);
                 glStats.get(gl.getId()).incrementExceptions();
 
                 if (transactionsToPersist.size() >= BATCH_SIZE) {
@@ -342,7 +448,9 @@ public class ReconciliationEngine {
                 buildExceptionTransaction(exceptionTransaction, gl, "THIRDPARTY", processingDate, "No match in Core");
 
                 transactionsToPersist.add(exceptionTransaction);
-                exceptionRecords.add(ExceptionRecord.from(exceptionTransaction, "THIRDPARTY"));
+                ExceptionRecord exceptionRecord = ExceptionRecord.from(exceptionTransaction, "THIRDPARTY", gl);
+                thirdPartyExceptions.add(exceptionRecord);
+                allCombinedExceptions.add(exceptionRecord);
                 glStats.get(gl.getId()).incrementExceptions();
 
                 if (transactionsToPersist.size() >= BATCH_SIZE) {
@@ -370,9 +478,11 @@ public class ReconciliationEngine {
                 allCoreRecords.size(),
                 allThirdPartyRecords.size(),
                 matchResult.sourceAToB.size(),
-                exceptionRecords.size(),
+                allCombinedExceptions.size(),
                 matchedPairs,
-                exceptionRecords,
+                allCombinedExceptions,
+                coreExceptions,
+                thirdPartyExceptions,
                 coreDuplicatesIndices,
                 thirdPartyDuplicatesIndices,
                 individualGlResults
@@ -508,6 +618,68 @@ public class ReconciliationEngine {
         for (int i = 0; i < sourceColumns.size(); i++) {
             log.info("  {} <-> {}", sourceColumns.get(i), destinationColumns.get(i));
         }
+    }
+
+    private MatchResult findManyToManyMatches(Map<String, List<Transactions>> coreCombinedMap, Map<String, List<Transactions>> thirdPartyCombinedMap, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap) {
+        MatchResult matchResult = new MatchResult();
+
+        for (String rrn : coreCombinedMap.keySet()) {
+            if (thirdPartyCombinedMap.containsKey(rrn)) {
+                List<Transactions> coreGroup = coreCombinedMap.get(rrn);
+                List<Transactions> thirdPartyGroup = thirdPartyCombinedMap.get(rrn);
+                if (groupAmountsMatch(coreGroup, thirdPartyGroup)) {
+                    markAsMatched(coreGroup, thirdPartyGroup, sourceA, sourceB, transactionGlMap, matchResult);
+                }
+            }
+        }
+        return matchResult;
+    }
+
+    private boolean groupAmountsMatch(List<Transactions> coreGroup, List<Transactions> thirdPartyGroup) {
+        BigDecimal coreTotal = coreGroup
+                .stream()
+                .map(Transactions::getTranAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal thirdPartyTotal = thirdPartyGroup
+                .stream()
+                .map(Transactions::getTranAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal tolerance = BigDecimal.valueOf(0.1);
+        BigDecimal difference = coreTotal.subtract(thirdPartyTotal).abs();
+        return difference.compareTo(tolerance) <= 0;
+    }
+
+    private void markAsMatched(List<Transactions> coreGroup, List<Transactions> thirdPartyGroup, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap, MatchResult matchResult) {
+        int minSize = Math.min(coreGroup.size(), thirdPartyGroup.size());
+        for (int i = 0; i < minSize; i++) {
+            Transactions coreTransaction = coreGroup.get(i);
+            Transactions thirdPartyTransaction = thirdPartyGroup.get(i);
+            int ai = sourceA.indexOf(coreTransaction);
+            int bi = sourceB.indexOf(thirdPartyTransaction);
+
+            if (ai != -1 && bi != -1) {
+                matchResult.sourceAToB.put(ai, bi);
+                matchResult.matchedByRule.put(ai, "MANY_TO_MANY_RRN_MATCH");
+                matchResult.coreGlMap.put(ai, transactionGlMap.get(coreTransaction));
+                matchResult.thirdPartyGlMap.put(bi, transactionGlMap.get(thirdPartyTransaction));
+            }
+        }
+
+    }
+
+    private MatchResult combineMatchResults(MatchResult matchResult1, MatchResult matchResult2) {
+        MatchResult combined = new MatchResult();
+        combined.sourceAToB.putAll(matchResult1.sourceAToB);
+        combined.matchedByRule.putAll(matchResult1.matchedByRule);
+        combined.thirdPartyGlMap.putAll(matchResult1.thirdPartyGlMap);
+        combined.coreGlMap.putAll(matchResult1.coreGlMap);
+        combined.sourceAToB.putAll(matchResult2.sourceAToB);
+        combined.matchedByRule.putAll(matchResult2.matchedByRule);
+        combined.thirdPartyGlMap.putAll(matchResult2.thirdPartyGlMap);
+        combined.coreGlMap.putAll(matchResult2.coreGlMap);
+        return combined;
     }
 
 }
