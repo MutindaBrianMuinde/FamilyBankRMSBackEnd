@@ -4,8 +4,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,7 @@ import java.util.stream.Collectors;
 public class MatchingConfigService {
     
     private final MatchingConfigRepository repository;
-    private final GlMaintenanceRepository glMaintenanceRepository;
+    private final ModuleTypeRepo moduleTypeRepo;
     private final UserRepository userRepo;
 
     public String getFullNameOrEmail() {
@@ -36,12 +37,12 @@ public class MatchingConfigService {
     @Transactional
     public MatchingConfigResponseDto create(MatchingConfigRequestDto dto) {
         // Validate GL Maintenance exists and is not deleted
-        GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
+        ModuleType moduleType = moduleTypeRepo.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+                        "Module Type not found with id: " + dto.getModuleTypeId()));
         
-        if (glMaintenance.getDeletedBy() != null) {
-            throw new ResourceNotFoundException("GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+        if (moduleType.getDeletedBy() != null) {
+            throw new ResourceNotFoundException("Module Type with id " + dto.getModuleTypeId() + " has been deleted");
         }
         
         // Check for duplicate name
@@ -51,7 +52,7 @@ public class MatchingConfigService {
         
         MatchingConfig entity = new MatchingConfig();
         entity.setMatchingConfigName(dto.getMatchingConfigName());
-        entity.setGlMaintenance(glMaintenance);
+        entity.setModuleType(moduleType);
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
         entity.setCreatedBy(getFullNameOrEmail());
         
@@ -86,14 +87,14 @@ public class MatchingConfigService {
                 .collect(Collectors.toList());
     }
     
-    public List<MatchingConfigResponseDto> getByGlMaintenanceId(Long glMaintenanceId) {
+    public List<MatchingConfigResponseDto> getByModuleTypeId(Long moduleTypeId) {
         // Validate GL Maintenance exists
-        if (!glMaintenanceRepository.existsById(glMaintenanceId)) {
+        if (!moduleTypeRepo.existsById(moduleTypeId)) {
             throw new ResourceNotFoundException(
-                    "GL Maintenance not found with id: " + glMaintenanceId);
+                    "Module Type not found with id: " + moduleTypeId);
         }
         
-        return repository.findByGlMaintenanceId(glMaintenanceId).stream()
+        return repository.findByModuleTypeId(moduleTypeId).stream()
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
     }
@@ -108,17 +109,17 @@ public class MatchingConfigService {
         }
         
         // Validate GL Maintenance if changed
-        if (dto.getGlMaintenanceId() != null && !entity.getGlMaintenance().getId().equals(dto.getGlMaintenanceId())) {
-            GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
+        if (dto.getModuleTypeId() != null && !entity.getModuleType().getId().equals(dto.getModuleTypeId())) {
+            ModuleType moduleType = moduleTypeRepo.findById(dto.getModuleTypeId())
                     .orElseThrow(() -> new ResourceNotFoundException(
-                            "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+                            "Module Type not found with id: " + dto.getModuleTypeId()));
             
-            if (glMaintenance.getDeletedBy() != null) {
+            if (moduleType.getDeletedBy() != null) {
                 throw new ResourceNotFoundException(
-                        "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+                        "Module Type with id " + dto.getModuleTypeId() + " has been deleted");
             }
             
-            entity.setGlMaintenance(glMaintenance);
+            entity.setModuleType(moduleType);
         }
         
         if (dto.getMatchingConfigName() != null) {
@@ -154,9 +155,8 @@ public class MatchingConfigService {
         MatchingConfigResponseDto dto = new MatchingConfigResponseDto();
         dto.setId(entity.getId());
         dto.setMatchingConfigName(entity.getMatchingConfigName());
-        dto.setGlMaintenanceId(entity.getGlMaintenance().getId());
-        dto.setGlMaintenanceName(entity.getGlMaintenance().getGlName());
-        dto.setGlNumber(entity.getGlMaintenance().getGlNumber());
+        dto.setModuleTypeId(entity.getModuleType().getId());
+        dto.setModuleName(entity.getModuleType().getModuleName());
         return dto;
     }
 

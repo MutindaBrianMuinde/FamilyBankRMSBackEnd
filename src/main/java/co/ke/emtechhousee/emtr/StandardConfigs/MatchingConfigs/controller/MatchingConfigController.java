@@ -74,9 +74,9 @@ public class MatchingConfigController {
         return ResponseEntity.ok(dtos);
     }
     
-    @GetMapping("/gl-maintenance/{glMaintenanceId}")
-    public ResponseEntity<List<MatchingConfigResponseDto>> getByGlMaintenanceId(@PathVariable Long glMaintenanceId) {
-        List<MatchingConfigResponseDto> dtos = service.getByGlMaintenanceId(glMaintenanceId);
+    @GetMapping("/module-type/{moduleTypeId}")
+    public ResponseEntity<List<MatchingConfigResponseDto>> getByModuleTypeId(@PathVariable Long moduleTypeId) {
+        List<MatchingConfigResponseDto> dtos = service.getByModuleTypeId(moduleTypeId);
         return ResponseEntity.ok(dtos);
     }
     

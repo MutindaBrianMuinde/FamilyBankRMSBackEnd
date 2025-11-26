@@ -13,7 +13,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SimulationRequestDTO {
-    private Long glMaintenanceId; // Use GL Maintenance ID to fetch matching config
+    private Long moduleTypeId; // Use Module Type ID to fetch matching config
     private List<Map<String, Object>> sourceAData; // Core Banking data
     private List<Map<String, Object>> sourceBData; // Third Party data
 }

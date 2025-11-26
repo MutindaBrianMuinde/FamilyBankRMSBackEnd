@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,8 +26,8 @@ public class MatchingConfig {
     private String matchingConfigName;
         
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_config_gl_maintenance"))
-    private GlMaintenance glMaintenance;
+    @JoinColumn(name = "module_type_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_config_module_type"))
+    private ModuleType moduleType;
     
     @Column(name = "status", nullable = false)
     private Boolean status = true;

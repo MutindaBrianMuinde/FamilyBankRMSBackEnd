@@ -1,14 +1,10 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
 
 @Data
 public class MatchingConfigRequestDto {
     private String matchingConfigName;
-    private Long glMaintenanceId;
+    private Long moduleTypeId;
     private Boolean status;
 }

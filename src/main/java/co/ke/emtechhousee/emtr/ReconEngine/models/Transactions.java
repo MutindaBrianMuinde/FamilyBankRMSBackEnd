@@ -39,9 +39,10 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
-    private String side;
-    private String sourceAccount;
-    private String destinationAccount;
+    private String source;
+    private String statementAccount;
+    private String glAccount;
+    private String customerAccount;
     private String phoneNumber;
     private String cardNumber;
     @Enumerated(EnumType.STRING)
