@@ -14,8 +14,8 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SimulationResponseDTO {
-    private Long glMaintenanceId;
-    private String glName;
+    private Long moduleTypeId;
+    private String moduleName;
     private Long matchingConfigId;
     private String matchingConfigName;
     private String sourceA;

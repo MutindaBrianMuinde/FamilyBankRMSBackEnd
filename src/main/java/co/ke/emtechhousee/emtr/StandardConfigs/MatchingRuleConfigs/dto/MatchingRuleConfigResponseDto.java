@@ -5,7 +5,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
@@ -18,6 +17,8 @@ public class MatchingRuleConfigResponseDto {
     private String matchingRuleName;
     private List<String> sourceColumns;
     private List<String> destinationColumns;
+    private String sourceColumnsTranType;
+    private String destinationColumnsTranType;
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;

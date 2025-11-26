@@ -55,6 +55,8 @@ public class MatchingRuleConfigService {
         entity.setMatchingRuleName(dto.getMatchingRuleName());
         entity.setSourceColumns(dto.getSourceColumns());
         entity.setDestinationColumns(dto.getDestinationColumns());
+        entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
+        entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
         entity.setTolerance(dto.getTolerance());
         entity.setPriority(dto.getPriority());
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
@@ -138,6 +140,12 @@ public class MatchingRuleConfigService {
         if (dto.getDestinationColumns() != null) {
             entity.setDestinationColumns(dto.getDestinationColumns());
         }
+        if (dto.getSourceColumnsTranType() != null) {
+            entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
+        }
+        if (dto.getDestinationColumnsTranType() != null) {
+            entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
+        }
         if (dto.getTolerance() != null) {
             entity.setTolerance(dto.getTolerance());
         }
@@ -172,6 +180,8 @@ public class MatchingRuleConfigService {
         dto.setMatchingRuleName(entity.getMatchingRuleName());
         dto.setSourceColumns(entity.getSourceColumns());
         dto.setDestinationColumns(entity.getDestinationColumns());
+        dto.setSourceColumnsTranType(entity.getSourceColumnsTranType());
+        dto.setDestinationColumnsTranType(entity.getDestinationColumnsTranType());
         dto.setTolerance(entity.getTolerance());
         dto.setPriority(entity.getPriority());
         dto.setStatus(entity.getStatus());

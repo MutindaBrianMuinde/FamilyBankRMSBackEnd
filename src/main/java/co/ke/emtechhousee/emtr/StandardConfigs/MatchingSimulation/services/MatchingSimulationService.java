@@ -34,14 +34,14 @@ public class MatchingSimulationService {
 
     public SimulationResponseDTO simulateMatching(SimulationRequestDTO request) {
         // --- 1. Load and validate matching config and rules ---
-        List<MatchingConfig> matchingConfigs = matchingConfigRepository.findByGlMaintenanceId(request.getGlMaintenanceId())
+        List<MatchingConfig> matchingConfigs = matchingConfigRepository.findByModuleTypeId(request.getModuleTypeId())
                 .stream().filter(MatchingConfig::getStatus).collect(Collectors.toList());
 
         if (matchingConfigs.isEmpty()) {
-            throw new RuntimeException("No active Matching Config found for GL Maintenance ID: " + request.getGlMaintenanceId());
+            throw new RuntimeException("No active Matching Config found for Module ID: " + request.getModuleTypeId());
         }
         if (matchingConfigs.size() > 1) {
-            throw new RuntimeException("Multiple active Matching Configs found for GL Maintenance ID: " + request.getGlMaintenanceId());
+            throw new RuntimeException("Multiple active Matching Configs found Module ID: " + request.getModuleTypeId());
         }
 
         MatchingConfig matchingConfig = matchingConfigs.get(0);
@@ -56,8 +56,8 @@ public class MatchingSimulationService {
 
         // --- 2. Prepare response skeleton ---
         SimulationResponseDTO response = new SimulationResponseDTO();
-        response.setGlMaintenanceId(matchingConfig.getGlMaintenance().getId());
-        response.setGlName(matchingConfig.getGlMaintenance().getGlName());
+        response.setModuleTypeId(matchingConfig.getModuleType().getId());
+        response.setModuleName(matchingConfig.getModuleType().getModuleName());
         response.setMatchingConfigId(matchingConfig.getId());
         response.setMatchingConfigName(matchingConfig.getMatchingConfigName());
         response.setMatchedRecords(new ArrayList<>());
@@ -384,9 +384,8 @@ public class MatchingSimulationService {
         return activeConfigs.stream()
                 .map(config -> {
                     Map<String, Object> glConfig = new HashMap<>();
-                    glConfig.put("glMaintenanceId", config.getGlMaintenance().getId());
-                    glConfig.put("glName", config.getGlMaintenance().getGlName());
-                    glConfig.put("glNumber", config.getGlMaintenance().getGlNumber());
+                    glConfig.put("glMaintenanceId", config.getModuleType().getId());
+                    glConfig.put("ModuleName", config.getModuleType().getModuleName());
                     glConfig.put("matchingConfigId", config.getId());
                     glConfig.put("matchingConfigName", config.getMatchingConfigName());
 
