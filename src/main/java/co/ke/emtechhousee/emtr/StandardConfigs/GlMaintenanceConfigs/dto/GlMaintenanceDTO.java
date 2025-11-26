@@ -34,7 +34,6 @@ public class GlMaintenanceDTO {
     private Long currencyId;
     
     private String currencyName;
-    private String currencyCode;
 
     @NotNull(message = "Module Type ID is required")
     private Long moduleTypeId;

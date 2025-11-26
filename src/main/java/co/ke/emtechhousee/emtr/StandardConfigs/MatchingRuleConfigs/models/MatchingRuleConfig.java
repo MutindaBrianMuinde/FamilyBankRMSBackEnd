@@ -40,11 +40,13 @@ public class MatchingRuleConfig {
     @Column(name = "destination_columns", nullable = false, columnDefinition = "json")
     private List<String> destinationColumns;
 
-    @Column(name = "source_columns_tran_type", nullable = true)
-    private String sourceColumnsTranType;
+    @Type(value = JsonType.class)
+    @Column(name = "source_columns_tran_type", nullable = true, columnDefinition = "json")
+    private List<String> sourceColumnsTranType;
 
-    @Column(name = "destination_columns_tran_type", nullable = true)
-    private String destinationColumnsTranType;
+    @Type(value = JsonType.class)
+    @Column(name = "destination_columns_tran_type", nullable = true, columnDefinition = "json")
+    private List<String> destinationColumnsTranType;
     
     @Column(name = "tolerance", precision = 18, scale = 4)
     private BigDecimal tolerance;

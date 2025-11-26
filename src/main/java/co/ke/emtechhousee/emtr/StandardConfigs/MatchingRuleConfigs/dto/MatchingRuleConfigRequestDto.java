@@ -16,8 +16,8 @@ public class MatchingRuleConfigRequestDto {
     private String matchingRuleName;
     private List<String> sourceColumns;
     private List<String> destinationColumns;
-    private String sourceColumnsTranType;
-    private String destinationColumnsTranType;
+    private List<String> sourceColumnsTranType;
+    private List<String> destinationColumnsTranType;
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;
