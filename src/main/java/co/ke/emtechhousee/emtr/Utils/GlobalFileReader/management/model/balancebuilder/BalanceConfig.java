@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Cache;
@@ -20,10 +22,7 @@ import java.io.Serializable;
 @Builder
 public class BalanceConfig implements Serializable {
 
-    private static final long serialVersionUID = 1L;
-
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false)
@@ -39,6 +38,9 @@ public class BalanceConfig implements Serializable {
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     private BalanceRule closingBalanceRule;
 
-    @Version
-    private Long version;
+    @OneToOne
+    @MapsId
+    @JoinColumn(name = "id")
+    @JsonIgnore
+    private GFRFiletypeConfig filetypeConfig;
 }

@@ -12,6 +12,8 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRLineFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
@@ -20,6 +22,12 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.P
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
@@ -111,6 +119,12 @@ public class GFRService {
 
         ReferencePipeline referencePipeline = createReferencePipeline(req, filetypeConfig);
         filetypeConfig.setReferencePipeline(referencePipeline);
+
+        // Handle balance config creation
+        if (req.getBalanceConfig() != null) {
+            BalanceConfig balanceConfig = createBalanceConfig(req.getBalanceConfig(), filetypeConfig);
+            filetypeConfig.setBalanceConfig(balanceConfig);
+        }
 
         //update file config with tran type and line filters config
         filetypeConfig.setLineFilter(lineFilter);
@@ -278,6 +292,50 @@ public class GFRService {
                 .build();
     }
 
+    private BalanceConfig createBalanceConfig(BalanceConfigRequest balanceConfigReq, GFRFiletypeConfig filetypeConfig) {
+        BalanceConfig balanceConfig = BalanceConfig.builder()
+                .enabled(balanceConfigReq.getEnabled())
+                .filetypeConfig(filetypeConfig)
+                .build();
+
+        if (balanceConfigReq.getOpeningBalanceRule() != null) {
+            BalanceRule openingRule = createBalanceRule(balanceConfigReq.getOpeningBalanceRule());
+            balanceConfig.setOpeningBalanceRule(openingRule);
+        }
+
+        if (balanceConfigReq.getClosingBalanceRule() != null) {
+            BalanceRule closingRule = createBalanceRule(balanceConfigReq.getClosingBalanceRule());
+            balanceConfig.setClosingBalanceRule(closingRule);
+        }
+
+        return balanceConfig;
+    }
+
+    private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
+        return BalanceRule.builder()
+                .balanceType(BalanceType.valueOf(ruleReq.getBalanceType()))
+                .enabled(ruleReq.getEnabled())
+                .extractionMethod(BalanceExtractionMethod.valueOf(ruleReq.getExtractionMethod()))
+                .balanceColumnIndex(ruleReq.getBalanceColumnIndex())
+                .staticColumnIndex(ruleReq.getStaticColumnIndex())
+                .staticRowPosition(StaticRowPosition.valueOf(ruleReq.getStaticRowPosition()))
+                .staticRowNumber(ruleReq.getStaticRowNumber())
+                .identifierColumnIndex(ruleReq.getIdentifierColumnIndex())
+                .identifierValue(ruleReq.getIdentifierValue())
+                .identifierMatchType(IdentifierMatchType.valueOf(ruleReq.getIdentifierMatchType()))
+                .valueColumnIndex(ruleReq.getValueColumnIndex())
+                .calculationExpression(ruleReq.getCalculationExpression())
+                .calculationColumns(ruleReq.getCalculationColumns() != null ?
+                        new ArrayList<>(ruleReq.getCalculationColumns()) : new ArrayList<>())
+                .regexPattern(ruleReq.getRegexPattern())
+                .regexFlags(ruleReq.getRegexFlags())
+                .regexColumnIndex(ruleReq.getRegexColumnIndex())
+                .regexCaptureGroup(ruleReq.getRegexCaptureGroup())
+                .fallbackValue(ruleReq.getFallbackValue())
+                .description(ruleReq.getDescription())
+                .build();
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void updateGFRConfiguration(GFRProductConfigRequest req) {
         // Check if product config exists
@@ -304,6 +362,7 @@ public class GFRService {
                 updateLinesFilterConfig(existingFiletype, req.getLineFilter());
                 updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
                 createReferencePipeline(req, existingFiletype);
+                updateBalanceConfig(existingFiletype, req.getBalanceConfig());
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -416,6 +475,41 @@ public class GFRService {
         filetypeConfig.setColumns(columnConfigs);
         return filetypeConfig;
     }
+
+    private void updateBalanceConfig(GFRFiletypeConfig existingFiletype, BalanceConfigRequest balanceConfigReq) {
+        if (balanceConfigReq != null) {
+            BalanceConfig existingBalanceConfig = existingFiletype.getBalanceConfig();
+
+            if (existingBalanceConfig != null) {
+                // Update existing balance config
+                existingBalanceConfig.setEnabled(balanceConfigReq.getEnabled());
+
+                // Update opening balance rule
+                if (balanceConfigReq.getOpeningBalanceRule() != null) {
+                    BalanceRule newOpeningRule = createBalanceRule(balanceConfigReq.getOpeningBalanceRule());
+                    existingBalanceConfig.setOpeningBalanceRule(newOpeningRule);
+                } else {
+                    existingBalanceConfig.setOpeningBalanceRule(null);
+                }
+
+                // Update closing balance rule
+                if (balanceConfigReq.getClosingBalanceRule() != null) {
+                    BalanceRule newClosingRule = createBalanceRule(balanceConfigReq.getClosingBalanceRule());
+                    existingBalanceConfig.setClosingBalanceRule(newClosingRule);
+                } else {
+                    existingBalanceConfig.setClosingBalanceRule(null);
+                }
+            } else {
+                // Create new balance config
+                BalanceConfig newBalanceConfig = createBalanceConfig(balanceConfigReq, existingFiletype);
+                existingFiletype.setBalanceConfig(newBalanceConfig);
+            }
+        } else if (existingFiletype.getBalanceConfig() != null) {
+            // Remove balance config if not in request
+            existingFiletype.setBalanceConfig(null);
+        }
+    }
+
 
     public List<String> getGFRFileTypes() {
         try {
