@@ -370,6 +370,7 @@ public class ReconciliationEngine {
 
         List<String> sourceColumns = rule.getSourceColumns();
         List<String> destinationColumns = rule.getDestinationColumns();
+
         for (int i = 0; i < sourceColumns.size(); i++) {
             String sourceColumn = sourceColumns.get(i);
             String destinationColumn = destinationColumns.get(i);
