@@ -238,14 +238,14 @@ public class ReconciliationEngine {
                         if (glNumberMatchWithStatementAccount) {
                             ReconHelperMethods.Validator validCheck = helperMethods.validator(sourceA.get(ai), sourceB.get(bi), coreGl, thirdPartyGl, true);
                             if (!validCheck.isValid()) {
-                                sourceA.get(ai).setStatus(Status.EXCEPTION);
-                                sourceA.get(ai).setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+                                sourceA.get(ai).setStatus("Exception");
+                                sourceA.get(ai).setExceptionReason("Wrong Account Completion");
                                 sourceA.get(ai).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
                                 sourceA.get(ai).setGlMaintenance(coreGl);
                                 sourceA.get(ai).setSource("CORE");
                                 sourceA.get(ai).setReconDate(processingDate);
-                                sourceB.get(bi).setStatus(Status.EXCEPTION);
-                                sourceB.get(bi).setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+                                sourceB.get(bi).setStatus("Exception");
+                                sourceB.get(bi).setExceptionReason("Wrong Account Completion");
                                 sourceB.get(bi).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
                                 sourceB.get(bi).setGlMaintenance(thirdPartyGl);
                                 sourceB.get(bi).setSource("THIRDPARTY");

@@ -239,8 +239,8 @@ public class ReconHelperMethods {
     }
 
     public void markUnmatched(Transactions transaction, GlMaintenance gl, String source, Date processingDate, String errorDescription) {
-        transaction.setStatus(Status.EXCEPTION);
-        transaction.setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+        transaction.setStatus("Exception");
+        transaction.setExceptionReason("Wrong Account Completion");
         transaction.setDescription("Completed in wrong account: " + errorDescription);
         transaction.setGlMaintenance(gl);
         transaction.setSource(source);
