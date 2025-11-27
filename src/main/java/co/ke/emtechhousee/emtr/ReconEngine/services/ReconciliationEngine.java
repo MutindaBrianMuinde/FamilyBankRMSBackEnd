@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.HelperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ExceptionRecord;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.MatchedPair;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconciliationResult;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.ExceptionReason;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -141,7 +142,7 @@ public class ReconciliationEngine {
                                             String executionTs) {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         boolean hasManyToManyMatching = Boolean.TRUE.equals(moduleType.getHasManyToManyMatching());
-
+        boolean glNumberMatchWithStatementAccount = Boolean.TRUE.equals(moduleType.getGlNumberMatchWithStatementAccount());
         long duplicateDetectionStartTime = System.currentTimeMillis();
         Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceADuplicates = new HashMap<>();
         Map<MatchingRuleConfig, Map<String, Set<Integer>>> sourceBDuplicates = new HashMap<>();
@@ -159,16 +160,16 @@ public class ReconciliationEngine {
 
         MatchResult matchResult;
         if(hasManyToManyMatching) {
-            matchResult = processManyToMany(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap, coreDuplicateIndices, thirdPartyDuplicateIndices);
+            matchResult = processManyToMany(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap, coreDuplicateIndices, thirdPartyDuplicateIndices, glNumberMatchWithStatementAccount, processingDate);
         } else {
-            matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap);
+            matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, transactionGlMap, glNumberMatchWithStatementAccount, processingDate);
         }
 
         return persistResults(moduleTypeId, gls, allCoreRecords, allThirdPartyRecords, transactionGlMap, matchResult, processingDate, processingDateStr, executionTs, coreDuplicateIndices, thirdPartyDuplicateIndices);
 
     }
 
-    private MatchResult processManyToMany(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap, Map<String, List<Integer>> coreDuplicateIndices, Map<String, List<Integer>> thirdPartyDuplicateIndices) {
+    private MatchResult processManyToMany(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap, Map<String, List<Integer>> coreDuplicateIndices, Map<String, List<Integer>> thirdPartyDuplicateIndices, boolean glNumberMatchWithStatementAccount, Date processingDate) {
         Set<Integer> coreDuplicates = findDuplicates(coreDuplicateIndices);// Get duplicates so as to exclude them
         Set<Integer> thirdPartyDuplicates = findDuplicates(thirdPartyDuplicateIndices);
         MatchResult normalResult = matchRecords(sourceA, sourceB, rules, transactionGlMap, coreDuplicates, thirdPartyDuplicates);// perform matching without the duplicates
@@ -180,7 +181,7 @@ public class ReconciliationEngine {
         Map<String, List<Transactions>> thirdPartyCombinedMap = buildRrnMap(sourceB, matchedBIndices, thirdPartyDuplicates);
 
         // Find many to many matches
-        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, sourceA, sourceB, transactionGlMap);
+        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, sourceA, sourceB, transactionGlMap, glNumberMatchWithStatementAccount, processingDate);
         return combineMatchResults(normalResult, manyToManyResult);
 
     }
@@ -206,7 +207,7 @@ public class ReconciliationEngine {
         return allIndices;
     }
 
-    private MatchResult matchRecords(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap) {
+    private MatchResult matchRecords(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Transactions, GlMaintenance> transactionGlMap, boolean glNumberMatchWithStatementAccount, Date processingDate) {
         MatchResult result = new MatchResult();
         Set<Integer> matchedBIndices = new HashSet<>();
 
@@ -234,6 +235,24 @@ public class ReconciliationEngine {
                     BigDecimal tolerance = rule.getTolerance() != null ? rule.getTolerance() : coreGl.getTolerance();
 
                     if (isWithinTolerance(sourceA.get(ai), sourceB.get(bi), rule, tolerance)) {
+                        if (glNumberMatchWithStatementAccount) {
+                            ReconHelperMethods.Validator validCheck = helperMethods.validator(sourceA.get(ai), sourceB.get(bi), coreGl, thirdPartyGl, true);
+                            if (!validCheck.isValid()) {
+                                sourceA.get(ai).setStatus(Status.EXCEPTION);
+                                sourceA.get(ai).setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+                                sourceA.get(ai).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
+                                sourceA.get(ai).setGlMaintenance(coreGl);
+                                sourceA.get(ai).setSource("CORE");
+                                sourceA.get(ai).setReconDate(processingDate);
+                                sourceB.get(bi).setStatus(Status.EXCEPTION);
+                                sourceB.get(bi).setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+                                sourceB.get(bi).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
+                                sourceB.get(bi).setGlMaintenance(thirdPartyGl);
+                                sourceB.get(bi).setSource("THIRDPARTY");
+                                sourceB.get(bi).setReconDate(processingDate);
+                                continue;
+                            }
+                        }
                         result.sourceAToB.put(ai, bi);
                         result.matchedByRule.put(ai, rule.getMatchingRuleName());
                         result.coreGlMap.put(ai, coreGl);
@@ -351,6 +370,7 @@ public class ReconciliationEngine {
 
         List<String> sourceColumns = rule.getSourceColumns();
         List<String> destinationColumns = rule.getDestinationColumns();
+
         for (int i = 0; i < sourceColumns.size(); i++) {
             String sourceColumn = sourceColumns.get(i);
             String destinationColumn = destinationColumns.get(i);
@@ -620,7 +640,7 @@ public class ReconciliationEngine {
         }
     }
 
-    private MatchResult findManyToManyMatches(Map<String, List<Transactions>> coreCombinedMap, Map<String, List<Transactions>> thirdPartyCombinedMap, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap) {
+    private MatchResult findManyToManyMatches(Map<String, List<Transactions>> coreCombinedMap, Map<String, List<Transactions>> thirdPartyCombinedMap, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap, boolean glNumberMatchWithStatementAccount, Date processingDate) {
         MatchResult matchResult = new MatchResult();
 
         for (String rrn : coreCombinedMap.keySet()) {
@@ -628,7 +648,7 @@ public class ReconciliationEngine {
                 List<Transactions> coreGroup = coreCombinedMap.get(rrn);
                 List<Transactions> thirdPartyGroup = thirdPartyCombinedMap.get(rrn);
                 if (groupAmountsMatch(coreGroup, thirdPartyGroup)) {
-                    markAsMatched(coreGroup, thirdPartyGroup, sourceA, sourceB, transactionGlMap, matchResult);
+                    markAsMatched(coreGroup, thirdPartyGroup, sourceA, sourceB, transactionGlMap, matchResult, glNumberMatchWithStatementAccount, processingDate);
                 }
             }
         }
@@ -651,20 +671,30 @@ public class ReconciliationEngine {
         return difference.compareTo(tolerance) <= 0;
     }
 
-    private void markAsMatched(List<Transactions> coreGroup, List<Transactions> thirdPartyGroup, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap, MatchResult matchResult) {
+    private void markAsMatched(List<Transactions> coreGroup, List<Transactions> thirdPartyGroup, List<Transactions> sourceA, List<Transactions> sourceB, Map<Transactions, GlMaintenance> transactionGlMap, MatchResult matchResult, boolean glNumberMatchWithStatementAccount, Date processingDate) {
         int minSize = Math.min(coreGroup.size(), thirdPartyGroup.size());
         for (int i = 0; i < minSize; i++) {
             Transactions coreTransaction = coreGroup.get(i);
             Transactions thirdPartyTransaction = thirdPartyGroup.get(i);
+            GlMaintenance coreGlMaintenance = transactionGlMap.get(coreTransaction);
+            GlMaintenance thirdPartyGlMaintenance = transactionGlMap.get(thirdPartyTransaction);
             int ai = sourceA.indexOf(coreTransaction);
             int bi = sourceB.indexOf(thirdPartyTransaction);
 
-            if (ai != -1 && bi != -1) {
+            if (ai != -1 && bi != -1) continue;
+            if(glNumberMatchWithStatementAccount) {
+                ReconHelperMethods.Validator validator = helperMethods.validator(coreTransaction, thirdPartyTransaction, coreGlMaintenance, thirdPartyGlMaintenance, true);
+                if (!validator.isValid()) {
+                    helperMethods.markUnmatched(coreTransaction, coreGlMaintenance, "CORE", processingDate, validator.getErrorDescription());
+                    helperMethods.markUnmatched(thirdPartyTransaction, thirdPartyGlMaintenance, "THIRDPARTY", processingDate, validator.getErrorDescription());
+                    continue;
+                }
+            }
                 matchResult.sourceAToB.put(ai, bi);
                 matchResult.matchedByRule.put(ai, "MANY_TO_MANY_RRN_MATCH");
                 matchResult.coreGlMap.put(ai, transactionGlMap.get(coreTransaction));
                 matchResult.thirdPartyGlMap.put(bi, transactionGlMap.get(thirdPartyTransaction));
-            }
+
         }
 
     }
