@@ -521,7 +521,7 @@ public class ReconciliationEngine {
     private void buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String matchingRule) {
         original.setGlMaintenance(gl);
         original.setSource(side);
-        original.setStatus(Status.MATCH);
+        original.setStatus("Match");
         original.setReconDate(reconDate);
         original.setMatchDate(new Date());
         original.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
@@ -532,7 +532,7 @@ public class ReconciliationEngine {
         original.setGlMaintenance(gl);
         original.setSource(side);
         original.setReconDate(reconDate);
-        original.setStatus(Status.EXCEPTION);
+        original.setStatus("Exception");
         original.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
         original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
 

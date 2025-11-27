@@ -1,0 +1,40 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
+    @Query(value = "SELECT r FROM ReconStatus r ORDER BY r.id DESC")
+    Page<ReconStatus> findAllRequests(Pageable pageable);
+
+    @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId ORDER BY r.id DESC")
+    Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId);
+
+    @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
+    List<ReconStatus> findActiveReconStatuses(Long moduleTypeId);
+
+    @Query(value = "SELECT r FROM ReconStatus r " +
+            "WHERE (:searchValue IS NULL OR :searchValue = '' " +
+            "OR r.statusName LIKE CONCAT('%', :searchValue, '%') " +
+            "OR CAST(r.operationType AS string) LIKE CONCAT('%', :searchValue, '%') " +
+            "OR CAST(r.ruleCategory AS string) LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.fieldA LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.operator LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.fieldB LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.literalValue LIKE CONCAT('%', :searchValue, '%') " +
+            "OR CAST(r.priority AS string) LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.createdBy LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.updatedBy LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.deletedBy LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.restoredBy LIKE CONCAT('%', :searchValue, '%') " +
+            "OR r.moduleType.moduleName LIKE CONCAT('%', :searchValue, '%')) " +
+            "ORDER BY r.id DESC")
+    Page<ReconStatus> search(Pageable pageable, String searchValue);
+}
