@@ -20,12 +20,11 @@ public class ApiAttributeController {
 
     private final ApiAttributeService apiAttributeService;
 
-    @PostMapping("/source-location/{sourceLocationId}")
+    @PostMapping("/create")
     public ResponseEntity<ApiResponse<ApiAttributeResponse>> createApiAttribute(
-            @PathVariable Long sourceLocationId,
             @Valid @RequestBody ApiAttributeRequest request) {
 
-        ApiAttributeResponse attribute = apiAttributeService.createApiAttribute(sourceLocationId, request);
+        ApiAttributeResponse attribute = apiAttributeService.createApiAttribute(request);
         ApiResponse<ApiAttributeResponse> response = ResponseBuilder.success(
                 attribute,
                 "API attribute created successfully"
@@ -34,7 +33,7 @@ public class ApiAttributeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/update/{id}")
     public ResponseEntity<ApiResponse<ApiAttributeResponse>> updateApiAttribute(
             @PathVariable Long id,
             @Valid @RequestBody ApiAttributeRequest request) {
@@ -48,11 +47,11 @@ public class ApiAttributeController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/source-location/{sourceLocationId}")
+    @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<List<ApiAttributeResponse>>> getAttributesBySourceLocation(
-            @PathVariable Long sourceLocationId) {
+            @PathVariable Long id) {
 
-        List<ApiAttributeResponse> attributes = apiAttributeService.getAttributesBySourceLocation(sourceLocationId);
+        List<ApiAttributeResponse> attributes = apiAttributeService.getAttributesById(id);
         ApiResponse<List<ApiAttributeResponse>> response = ResponseBuilder.success(
                 attributes,
                 "API attributes retrieved successfully"

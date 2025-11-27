@@ -20,4 +20,5 @@ public class ApiAttributeResponse {
     @Sanitize
     private String attributeValue;
     private AttributeType type;
+    private Long sourceLocationId;
 }

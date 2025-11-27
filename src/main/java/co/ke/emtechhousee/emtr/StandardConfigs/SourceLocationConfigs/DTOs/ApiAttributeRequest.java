@@ -26,4 +26,7 @@ public class ApiAttributeRequest {
 
     @NotNull(message = "Attribute type is required")
     private AttributeType type;
+
+    @NotNull(message = "Source Location ID is required")
+    private Long sourceLocationId;
 }
