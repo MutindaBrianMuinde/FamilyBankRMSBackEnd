@@ -5,7 +5,6 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.ConfigurationLoader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.util.ObjectUtils;
 
 import java.util.Map;
 
@@ -59,8 +58,8 @@ public class ReconTypeConfigProcessor {
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
 
-            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getIdentifier();
-            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getValue();
+            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getLineIdentifierType();
+            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getLineIdentifierValue();
             int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
             int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
 

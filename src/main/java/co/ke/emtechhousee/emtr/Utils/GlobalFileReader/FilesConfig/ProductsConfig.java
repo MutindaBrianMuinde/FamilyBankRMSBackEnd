@@ -1,8 +1,11 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.Getter;
 
 import java.io.File;
 import java.io.IOException;
@@ -35,6 +38,8 @@ public class ProductsConfig {
         private Map<String, Column> columns;
         private LineFilter lineFilter;
         private TrantypeFilter trantypeFilter;
+        private ReferencePipeline referencePipeline;
+        private BalanceConfig balanceConfig;
     }
 
     @Data
@@ -53,8 +58,8 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class LineFilter {
-        private String identifier; // 1. starts_with, 2.ends_with, 3.contains, 4., 5.regex, 6.all
-        private String value;
+        private String lineIdentifierType; // 1. starts_with, 2.ends_with, 3.contains, 4., 5.regex, 6.all
+        private String lineIdentifierValue;
         private Integer skipHeaderLines;
         private Integer skipFooterLines;
     }
@@ -62,12 +67,160 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class TrantypeFilter {
-        private String identifier; // 1. amount_columns, 2.column, 3.contains, 4.starts_with, 5.ends_with, 6.regex
-        private String identifierValue;
+        private String tranTypeIdentifier; // 1. amount_columns, 2.column, 3.contains, 4.starts_with, 5.ends_with, 6.regex
+        private String tranTypeIdentifierValue;
         private String colName;
         private String debitIdentifier;
         private String creditIdentifier;
     }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ReferencePipeline{
+        private List<ReferenceRule> rules;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ReferenceRule {
+
+        private String name;
+        private String fallbackValue;
+
+        private Integer priorityOrder = 0;
+        private RuleType type;
+        private List<RuleCondition> conditions;
+        private ConditionLogic conditionLogic;
+        private Integer colIndex;
+
+        //Regex
+        private String regex;
+        private String flags;
+        private Integer captureGroup = 1;
+
+        //substring type
+        private Integer substrStart;
+        private Integer substrLen;
+        private Boolean trimResult = true;
+
+        //combine rule
+        private List<Integer> cols;
+        private String valueSeparator = "";
+        private String prefix;
+        private String suffix;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class RuleCondition {
+        private Integer col;
+        private ConditionOperator operator;
+        private String value;
+        private Boolean caseSensitive = false;
+    }
+
+    public enum RuleType {
+        DIRECT, REGEX, SUBSTRING, COMBINE, DB_LOOKUP, CROSS_REFERENCE
+    }
+
+    public enum ConditionOperator {
+        CONTAINS, NOT_CONTAINS,
+        EQUALS, NOT_EQUALS,
+        MATCHES, NOT_MATCHES,
+        IS_EMPTY, NOT_EMPTY,
+        STARTS_WITH, ENDS_WITH,
+        IN, NOT_IN,
+    }
+
+    public enum ConditionLogic {
+        AND, OR
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class BalanceConfig {
+        private Boolean enabled;
+        private BalanceRule openingBalanceRule;
+        private BalanceRule closingBalanceRule;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class BalanceRule{
+        private BalanceType balanceType;
+        private Boolean enabled;
+        private BalanceExtractionMethod extractionMethod;
+        // RUNNING_BALANCE fields
+        private Integer balanceColumnIndex;
+        // STATIC_VALUE fields
+        private Integer staticColumnIndex;
+        private StaticRowPosition staticRowPosition;
+        private Integer staticRowNumber;
+
+        // ROW_IDENTIFIER fields
+        private Integer identifierColumnIndex;
+        private String identifierValue;
+        private IdentifierMatchType identifierMatchType;
+        private Integer valueColumnIndex;
+
+        // CALCULATION fields
+        private String calculationExpression;
+        private List<Integer> calculationColumns;
+
+        // REGEX_EXTRACTION fields
+        private String regexPattern;
+        private String regexFlags;
+        private Integer regexColumnIndex;
+        private Integer regexCaptureGroup;
+
+        // Common fields
+        private Double fallbackValue;
+        private String description;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum BalanceType {
+        OPENING("OPENING"),
+        CLOSING("CLOSING");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum BalanceExtractionMethod {
+        RUNNING_BALANCE("RUNNING_BALANCE"),
+        STATIC_VALUE("STATIC_VALUE"),
+        ROW_IDENTIFIER("ROW_IDENTIFIER"),
+        CALCULATION("CALCULATION"),
+        REGEX_EXTRACTION("REGEX_EXTRACTION");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum IdentifierMatchType {
+        EQUALS("EQUALS"),
+        CONTAINS("CONTAINS"),
+        STARTS_WITH("STARTS_WITH"),
+        ENDS_WITH("ENDS_WITH"),
+        REGEX("REGEX");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum StaticRowPosition {
+        FIRST("FIRST"),
+        LAST("LAST"),
+        SPECIFIC("SPECIFIC");
+
+        private final String value;
+    }
+
 
     public static   ProductsConfig loadFromFile(String filepath) throws IOException {
         ObjectMapper mapper = new ObjectMapper();
