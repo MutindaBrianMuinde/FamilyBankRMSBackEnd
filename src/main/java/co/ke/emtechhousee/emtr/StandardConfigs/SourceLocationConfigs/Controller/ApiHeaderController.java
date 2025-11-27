@@ -20,12 +20,11 @@ public class ApiHeaderController {
 
     private final ApiHeaderService apiHeaderService;
 
-    @PostMapping("/source-location/{sourceLocationId}")
+    @PostMapping("/create")
     public ResponseEntity<ApiResponse<ApiHeaderResponse>> createApiHeader(
-            @PathVariable Long sourceLocationId,
             @Valid @RequestBody ApiHeaderRequest request) {
 
-        ApiHeaderResponse header = apiHeaderService.createApiHeader(sourceLocationId, request);
+        ApiHeaderResponse header = apiHeaderService.createApiHeader(request);
         ApiResponse<ApiHeaderResponse> response = ResponseBuilder.success(
                 header,
                 "API header created successfully"
@@ -34,7 +33,7 @@ public class ApiHeaderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/update/{id}")
     public ResponseEntity<ApiResponse<ApiHeaderResponse>> updateApiHeader(
             @PathVariable Long id,
             @Valid @RequestBody ApiHeaderRequest request) {
@@ -48,16 +47,13 @@ public class ApiHeaderController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/source-location/{sourceLocationId}")
-    public ResponseEntity<ApiResponse<List<ApiHeaderResponse>>> getHeadersBySourceLocation(
-            @PathVariable Long sourceLocationId) {
-
-        List<ApiHeaderResponse> headers = apiHeaderService.getHeadersBySourceLocation(sourceLocationId);
-        ApiResponse<List<ApiHeaderResponse>> response = ResponseBuilder.success(
-                headers,
-                "API headers retrieved successfully"
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ApiHeaderResponse>> getHeaderById(@PathVariable Long id) {
+        ApiHeaderResponse header = apiHeaderService.getHeaderById(id);
+        ApiResponse<ApiHeaderResponse> response = ResponseBuilder.success(
+                header,
+                "API header retrieved successfully"
         );
-
         return ResponseEntity.ok(response);
     }
 

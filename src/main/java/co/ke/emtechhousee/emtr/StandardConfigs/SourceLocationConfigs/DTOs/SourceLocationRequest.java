@@ -51,7 +51,4 @@ public class SourceLocationRequest {
     private String collectionName;
     @Sanitize
     private String authDatabase;
-
-    private List<ApiHeaderRequest> apiHeaders;
-    private List<ApiAttributeRequest> apiAttributes;
 }

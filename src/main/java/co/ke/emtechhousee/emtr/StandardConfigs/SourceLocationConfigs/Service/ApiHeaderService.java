@@ -25,10 +25,10 @@ public class ApiHeaderService {
     private final SourceLocationRepository sourceLocationRepository;
 
     @Transactional
-    public ApiHeaderResponse createApiHeader(Long sourceLocationId, ApiHeaderRequest request) {
-        log.info("Creating API header for source location: {}", sourceLocationId);
+    public ApiHeaderResponse createApiHeader(ApiHeaderRequest request) {
+        log.info("Creating API header for source location: {}", request.getSourceLocationId());
 
-        SourceLocation sourceLocation = sourceLocationRepository.findById(sourceLocationId)
+        SourceLocation sourceLocation = sourceLocationRepository.findById(request.getSourceLocationId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
 
         ApiHeader header = ApiHeader.builder()
@@ -51,6 +51,13 @@ public class ApiHeaderService {
         header.setHeaderName(request.getHeaderName());
         header.setHeaderValue(request.getHeaderValue());
 
+        if (request.getSourceLocationId() != null &&
+                !request.getSourceLocationId().equals(header.getSourceLocation().getId())) {
+            SourceLocation newSource = sourceLocationRepository.findById(request.getSourceLocationId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "New Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
+            header.setSourceLocation(newSource);
+        }
+
         ApiHeader updated = apiHeaderRepository.save(header);
         return mapToResponse(updated);
     }
@@ -62,6 +69,13 @@ public class ApiHeaderService {
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public ApiHeaderResponse getHeaderById(Long id) {
+        return apiHeaderRepository.findById(id)
+                .map(this::mapToResponse)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "API header not found", "API_HEADER_NOT_FOUND"));
     }
 
     @Transactional
@@ -80,6 +94,7 @@ public class ApiHeaderService {
                 .id(header.getId())
                 .headerName(header.getHeaderName())
                 .headerValue(header.getHeaderValue())
+                .sourceLocationId(header.getSourceLocation() != null ? header.getSourceLocation().getId() : null)
                 .build();
     }
 }

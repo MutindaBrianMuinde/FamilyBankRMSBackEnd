@@ -18,4 +18,5 @@ public class ApiHeaderResponse {
     private String headerName;
     @Sanitize
     private String headerValue;
+    private Long sourceLocationId;
 }

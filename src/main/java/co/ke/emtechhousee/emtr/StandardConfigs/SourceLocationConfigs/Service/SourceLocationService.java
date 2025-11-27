@@ -2,12 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiAttribute;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.ApiHeader;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.ApiAttributeRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.ApiHeaderRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -17,17 +12,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.stream.Collectors;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SourceLocationService {
 
     private final SourceLocationRepository sourceLocationRepository;
-    private final ApiHeaderRepository apiHeaderRepository;
-    private final ApiAttributeRepository apiAttributeRepository;
 
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
@@ -51,35 +41,12 @@ public class SourceLocationService {
                 .databaseType(request.getDatabaseType())
                 .databaseName(request.getDatabaseName())
                 .collectionName(request.getCollectionName())
-
                 .authDatabase(request.getAuthDatabase())
+
                 .status(request.getStatus() != null ? request.getStatus() : true)
                 .createdBy(createdBy)
                 .reconFileConfig(reconFileConfig)
                 .build();
-
-        // Add API headers if source type is API
-        if (request.getSourceType() == SourceType.API && request.getApiHeaders() != null) {
-            request.getApiHeaders().forEach(headerReq -> {
-                ApiHeader header = ApiHeader.builder()
-                        .headerName(headerReq.getHeaderName())
-                        .headerValue(headerReq.getHeaderValue())
-                        .build();
-                sourceLocation.addApiHeader(header);
-            });
-        }
-
-        // Add API attributes if source type is API
-        if (request.getSourceType() == SourceType.API && request.getApiAttributes() != null) {
-            request.getApiAttributes().forEach(attrReq -> {
-                ApiAttribute attribute = ApiAttribute.builder()
-                        .attributeName(attrReq.getAttributeName())
-                        .attributeValue(attrReq.getAttributeValue())
-                        .type(attrReq.getType())
-                        .build();
-                sourceLocation.addApiAttribute(attribute);
-            });
-        }
 
         SourceLocation saved = sourceLocationRepository.save(sourceLocation);
         return mapToResponse(saved);
@@ -116,33 +83,6 @@ public class SourceLocationService {
         }
         sourceLocation.setUpdatedBy(updatedBy);
         sourceLocation.setReconFileConfig(reconFileConfig);
-
-        // Update API headers
-        if (request.getSourceType() == SourceType.API) {
-            sourceLocation.getApiHeaders().clear();
-            if (request.getApiHeaders() != null) {
-                request.getApiHeaders().forEach(headerReq -> {
-                    ApiHeader header = ApiHeader.builder()
-                            .headerName(headerReq.getHeaderName())
-                            .headerValue(headerReq.getHeaderValue())
-                            .build();
-                    sourceLocation.addApiHeader(header);
-                });
-            }
-
-            // Update API attributes
-            sourceLocation.getApiAttributes().clear();
-            if (request.getApiAttributes() != null) {
-                request.getApiAttributes().forEach(attrReq -> {
-                    ApiAttribute attribute = ApiAttribute.builder()
-                            .attributeName(attrReq.getAttributeName())
-                            .attributeValue(attrReq.getAttributeValue())
-                            .type(attrReq.getType())
-                            .build();
-                    sourceLocation.addApiAttribute(attribute);
-                });
-            }
-        }
 
         SourceLocation updated = sourceLocationRepository.save(sourceLocation);
         return mapToResponse(updated);
@@ -206,14 +146,6 @@ public class SourceLocationService {
                 .createdBy(sourceLocation.getCreatedBy())
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
-                .apiHeaders(sourceLocation.getApiHeaders() != null ?
-                        sourceLocation.getApiHeaders().stream()
-                                .map(this::mapApiHeaderResponse)
-                                .collect(Collectors.toList()) : Collections.emptyList())
-                .apiAttributes(sourceLocation.getApiAttributes() != null ?
-                        sourceLocation.getApiAttributes().stream()
-                                .map(this::mapApiAttributeResponse)
-                                .collect(Collectors.toList()) : Collections.emptyList())
                 .build();
     }
 
@@ -225,23 +157,6 @@ public class SourceLocationService {
                 .id(config.getId())
                 .fileName(config.getFileName())
                 .fileType(String.valueOf(config.getFileType()))
-                .build();
-    }
-
-    private ApiHeaderResponse mapApiHeaderResponse(ApiHeader header) {
-        return ApiHeaderResponse.builder()
-                .id(header.getId())
-                .headerName(header.getHeaderName())
-                .headerValue(header.getHeaderValue())
-                .build();
-    }
-
-    private ApiAttributeResponse mapApiAttributeResponse(ApiAttribute attribute) {
-        return ApiAttributeResponse.builder()
-                .id(attribute.getId())
-                .attributeName(attribute.getAttributeName())
-                .attributeValue(attribute.getAttributeValue())
-                .type(attribute.getType())
                 .build();
     }
 }

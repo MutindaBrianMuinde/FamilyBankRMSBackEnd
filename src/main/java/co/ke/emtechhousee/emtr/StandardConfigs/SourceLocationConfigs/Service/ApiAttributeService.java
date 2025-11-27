@@ -25,10 +25,8 @@ public class ApiAttributeService {
     private final SourceLocationRepository sourceLocationRepository;
 
     @Transactional
-    public ApiAttributeResponse createApiAttribute(Long sourceLocationId, ApiAttributeRequest request) {
-        log.info("Creating API attribute for source location: {}", sourceLocationId);
-
-        SourceLocation sourceLocation = sourceLocationRepository.findById(sourceLocationId)
+    public ApiAttributeResponse createApiAttribute(ApiAttributeRequest request) {
+        SourceLocation sourceLocation = sourceLocationRepository.findById(request.getSourceLocationId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
 
         ApiAttribute attribute = ApiAttribute.builder()
@@ -53,13 +51,28 @@ public class ApiAttributeService {
         attribute.setAttributeValue(request.getAttributeValue());
         attribute.setType(request.getType());
 
+        if (request.getSourceLocationId() != null &&
+                !request.getSourceLocationId().equals(attribute.getSourceLocation().getId())) {
+            SourceLocation newSource = sourceLocationRepository.findById(request.getSourceLocationId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "New Source location not found", "SOURCE_LOCATION_NOT_FOUND"));
+            attribute.setSourceLocation(newSource);
+        }
+
         ApiAttribute updated = apiAttributeRepository.save(attribute);
         return mapToResponse(updated);
     }
 
     @Transactional(readOnly = true)
-    public List<ApiAttributeResponse> getAttributesBySourceLocation(Long sourceLocationId) {
-        log.info("Fetching API attributes for source location: {}", sourceLocationId);
+    public List<ApiAttributeResponse> getAttributesById(Long id) {
+        log.info("Fetching API attributes with id: {}", id);
+        return apiAttributeRepository.findById(id)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApiAttributeResponse> getAttributesBySourceLocationId(Long sourceLocationId) {
         return apiAttributeRepository.findBySourceLocationId(sourceLocationId)
                 .stream()
                 .map(this::mapToResponse)
@@ -83,6 +96,7 @@ public class ApiAttributeService {
                 .attributeName(attribute.getAttributeName())
                 .attributeValue(attribute.getAttributeValue())
                 .type(attribute.getType())
+                .sourceLocationId(attribute.getSourceLocation() != null ? attribute.getSourceLocation().getId() : null)
                 .build();
     }
 }

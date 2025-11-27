@@ -47,6 +47,4 @@ public class SourceLocationResponse {
     private String authDatabase;
 
     private ReconFileConfigSummary reconFileConfig;
-    private List<ApiHeaderResponse> apiHeaders;
-    private List<ApiAttributeResponse> apiAttributes;
 }
