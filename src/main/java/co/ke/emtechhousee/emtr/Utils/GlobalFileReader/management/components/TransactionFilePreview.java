@@ -13,8 +13,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
-import java.io.IOException;
+ import javax.annotation.processing.FilerException;
+ import java.io.File;
+ import java.io.FileNotFoundException;
+ import java.io.IOException;
  import java.text.ParseException;
  import java.text.SimpleDateFormat;
  import java.util.*;
@@ -32,7 +34,7 @@ public class TransactionFilePreview {
 
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
-            String reconDate, GFRProductConfigRequest previewRequest) throws IOException {
+            String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
         ReconFileConfig reconFileConfig = reconFileRepository
                 .findByReconTypeAndFileType(previewRequest.getReconType(), previewRequest.getFileType())
@@ -50,14 +52,14 @@ public class TransactionFilePreview {
             case ".txt", ".csv" -> {
                 reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
             }
-            default -> throw new RuntimeException(
+            default -> throw new FilerException(
                     "Unsupported file extension: " + reconFileConfig.getFileExtension());
         }
 
         if (reconFiles.isEmpty()) {
             log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
                     reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
-            return null;
+            throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
         }
 
         log.info("Found {} matching file(s): {}", reconFiles.size(),

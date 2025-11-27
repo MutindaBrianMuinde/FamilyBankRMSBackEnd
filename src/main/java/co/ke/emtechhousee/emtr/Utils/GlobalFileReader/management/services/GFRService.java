@@ -51,6 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
+import javax.annotation.processing.FilerException;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.*;
@@ -76,77 +78,88 @@ public class GFRService {
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
-        if (productConfigRepo.existsByConfigName(req.getConfigName())) {
-            throw new DuplicateResourceException("Product config already exists");
+        try {
+            if (productConfigRepo.existsByConfigName(req.getConfigName())) {
+                throw new DuplicateResourceException("Product config already exists");
+            }
+
+            // Create and save column configs
+            List<GFRFileColumnConfig> columnConfigs = new ArrayList<>();
+            
+            // Create and save file type config
+            GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
+            filetypeConfig.setFileType(req.getFileType());
+            filetypeConfig.setDelimiter(req.getDelimiter());
+            filetypeConfig.setSkipLines(req.getSkipLines());
+            filetypeConfig.setSheetIndex(req.getSheetIndex());
+            filetypeConfig.setTotalColumns(req.getTotalColumns());
+            filetypeConfig.setAmountFormat(req.getAmountFormat());
+            filetypeConfig.setCustomDelimiter(req.getDelimiter());
+            filetypeConfig.setParsingMethod(req.getParsingMethod());
+            
+            for (GFRColumnConfigRequest configRequest : req.getColumns()) {
+                GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
+                columnConfig.setColName(configRequest.getColName());
+                columnConfig.setColIndex(configRequest.getColIndex());
+                columnConfig.setFormat(configRequest.getFormat());
+                columnConfig.setMandatory(configRequest.getMandatory());
+                columnConfig.setType(configRequest.getType());
+                columnConfig.setHeader(configRequest.getHeader());
+                columnConfig.setStartPosition(configRequest.getStartPosition());
+                columnConfig.setEndPosition(configRequest.getEndPosition());
+                columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
+                columnConfigs.add(columnConfig);
+            }
+            
+            filetypeConfig.setColumns(columnConfigs);
+
+            GFRLineFilter lineFilter = new GFRLineFilter();
+            lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
+            lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
+            lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
+            lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
+            lineFilter.setFiletypeConfig(filetypeConfig);
+
+            GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
+            trantypeFilter.setColName(req.getTrantypeFilter().getColName());
+            trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
+            trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
+            trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
+            trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
+            trantypeFilter.setFiletypeConfig(filetypeConfig);
+
+
+            ReferencePipeline referencePipeline = createReferencePipeline(req, filetypeConfig);
+            filetypeConfig.setReferencePipeline(referencePipeline);
+
+            // Handle balance config creation
+            if (req.getBalanceConfig() != null) {
+                BalanceConfig balanceConfig = createBalanceConfig(req.getBalanceConfig(), filetypeConfig);
+                filetypeConfig.setBalanceConfig(balanceConfig);
+            }
+
+            //update file config with tran type and line filters config
+            filetypeConfig.setLineFilter(lineFilter);
+            filetypeConfig.setTrantypeFilter(trantypeFilter);
+
+            // Create and save recon type config
+            GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
+            reconTypeConfig.setConfigName(req.getConfigName());
+            reconTypeConfig.setReconType(req.getReconType());
+            reconTypeConfig.setMgtType(req.getMgtType());
+            reconTypeConfig.setFileTypes(List.of(filetypeConfig));
+
+            // Create and save product config
+            GFRProductConfig productConfig = new GFRProductConfig();
+            productConfig.setConfigName(req.getConfigName());
+            productConfig.setCreatedAt(new Date());
+            productConfig.setCreatedBy(getCurrentUser());
+            productConfig.setReconTypes(List.of(reconTypeConfig));
+
+            productConfigRepo.save(productConfig);
+        }catch (Exception e) {
+            e.printStackTrace();
         }
-
-        // Create and save column configs
-        List<GFRFileColumnConfig> columnConfigs = new ArrayList<>();
-        for (GFRColumnConfigRequest configRequest : req.getColumns()) {
-            GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
-            columnConfig.setColName(configRequest.getColName());
-            columnConfig.setColIndex(configRequest.getColIndex());
-            columnConfig.setFormat(configRequest.getFormat());
-            columnConfig.setMandatory(configRequest.getMandatory());
-            columnConfigs.add(columnConfig);
-        }
-
-        // Create and save file type config
-        GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
-        filetypeConfig.setFileType(req.getFileType());
-        filetypeConfig.setDelimiter(req.getDelimiter());
-        filetypeConfig.setSkipLines(req.getSkipLines());
-        filetypeConfig.setSheetIndex(req.getSheetIndex());
-        filetypeConfig.setTotalColumns(req.getTotalColumns());
-        filetypeConfig.setAmountFormat(req.getAmountFormat());
-        filetypeConfig.setCustomDelimiter(req.getDelimiter());
-        filetypeConfig.setParsingMethod(req.getParsingMethod());
-        filetypeConfig.setColumns(columnConfigs);
-
-        GFRLineFilter lineFilter = new GFRLineFilter();
-        lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
-        lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
-        lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
-        lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
-        lineFilter.setFiletypeConfig(filetypeConfig);
-
-        GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
-        trantypeFilter.setColName(req.getTrantypeFilter().getColName());
-        trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
-        trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
-        trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
-        trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
-        trantypeFilter.setFiletypeConfig(filetypeConfig);
-
-
-        ReferencePipeline referencePipeline = createReferencePipeline(req, filetypeConfig);
-        filetypeConfig.setReferencePipeline(referencePipeline);
-
-        // Handle balance config creation
-        if (req.getBalanceConfig() != null) {
-            BalanceConfig balanceConfig = createBalanceConfig(req.getBalanceConfig(), filetypeConfig);
-            filetypeConfig.setBalanceConfig(balanceConfig);
-        }
-
-        //update file config with tran type and line filters config
-        filetypeConfig.setLineFilter(lineFilter);
-        filetypeConfig.setTrantypeFilter(trantypeFilter);
-
-        // Create and save recon type config
-        GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
-        reconTypeConfig.setConfigName(req.getConfigName());
-        reconTypeConfig.setReconType(req.getReconType());
-        reconTypeConfig.setMgtType(req.getMgtType());
-        reconTypeConfig.setFileTypes(List.of(filetypeConfig));
-
-        // Create and save product config
-        GFRProductConfig productConfig = new GFRProductConfig();
-        productConfig.setConfigName(req.getConfigName());
-        productConfig.setCreatedAt(new Date());
-        productConfig.setCreatedBy(getCurrentUser());
-        productConfig.setReconTypes(List.of(reconTypeConfig));
-
-        productConfigRepo.save(productConfig);
     }
 
     private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig existingFiletype) {
@@ -401,6 +414,10 @@ public class GFRService {
                 columnConfig.setColIndex(columnReq.getColIndex());
                 columnConfig.setFormat(columnReq.getFormat());
                 columnConfig.setMandatory(columnReq.getMandatory());
+                columnConfig.setType(columnReq.getType());
+                columnConfig.setHeader(columnReq.getHeader());
+                columnConfig.setStartPosition(columnReq.getStartPosition());
+                columnConfig.setEndPosition(columnReq.getEndPosition());
                 existingColumnsMap.remove(columnReq.getId());
             } else {
                 columnConfig = new GFRFileColumnConfig();
@@ -408,6 +425,11 @@ public class GFRService {
                 columnConfig.setColIndex(columnReq.getColIndex());
                 columnConfig.setFormat(columnReq.getFormat());
                 columnConfig.setMandatory(columnReq.getMandatory());
+                columnConfig.setType(columnReq.getType());
+                columnConfig.setHeader(columnReq.getHeader());
+                columnConfig.setStartPosition(columnReq.getStartPosition());
+                columnConfig.setEndPosition(columnReq.getEndPosition());
+                columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference for new columns
             }
             updatedColumns.add(columnConfig);
         }
@@ -470,6 +492,11 @@ public class GFRService {
                     columnConfig.setColIndex(columnReq.getColIndex());
                     columnConfig.setFormat(columnReq.getFormat());
                     columnConfig.setMandatory(columnReq.getMandatory());
+                    columnConfig.setType(columnReq.getType());
+                    columnConfig.setHeader(columnReq.getHeader());
+                    columnConfig.setStartPosition(columnReq.getStartPosition());
+                    columnConfig.setEndPosition(columnReq.getEndPosition());
+                    columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
                     return columnConfig;
                 })
                 .collect(Collectors.toList());
@@ -588,7 +615,7 @@ public class GFRService {
 
 
     public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
-                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws IOException {
+                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws FileNotFoundException, FilerException {
 
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;

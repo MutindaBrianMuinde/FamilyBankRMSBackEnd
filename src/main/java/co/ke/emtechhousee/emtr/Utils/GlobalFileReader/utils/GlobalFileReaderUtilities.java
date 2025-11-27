@@ -144,7 +144,6 @@ public class GlobalFileReaderUtilities {
         else if (columnConfig.isIndexBased()) {
             strValue = getStringValueByIndex(values, columnConfig.getIndex());
         } else {
-            log.warn("ColumnConfig for {} has neither valid index nor position", columnConfig.getName());
             return null;
         }
         

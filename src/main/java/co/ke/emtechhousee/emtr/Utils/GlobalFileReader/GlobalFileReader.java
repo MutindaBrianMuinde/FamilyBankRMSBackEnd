@@ -44,7 +44,7 @@ public class GlobalFileReader {
      * @throws IOException if the file cannot be read or parsed
      */
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(@NonNull String reconType, @NonNull String fileType,
-                                                       @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) throws IOException {
+                                                       @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) {
 
             ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(reconType, fileType, mgtType, action, request);
 

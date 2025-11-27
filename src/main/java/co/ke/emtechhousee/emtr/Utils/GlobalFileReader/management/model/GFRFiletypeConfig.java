@@ -29,8 +29,7 @@ public class GFRFiletypeConfig {
     private String customDelimiter;
     private String parsingMethod; // 1. delimited, 2. fixed_width
 
-    @OneToMany(targetEntity = GFRFileColumnConfig.class, cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
-    @JoinColumn(name = "filetype_config_id", referencedColumnName = "id")
+    @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     private List<GFRFileColumnConfig> columns = new ArrayList<>();
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
