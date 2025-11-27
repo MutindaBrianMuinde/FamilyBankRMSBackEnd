@@ -16,9 +16,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BalanceConfigMapper {
 
-    /**
-     * Convert Request DTO to Entity
-     */
     public BalanceConfig toEntity(BalanceConfigRequest request) {
         if (request == null) {
             return null;
@@ -40,9 +37,6 @@ public class BalanceConfigMapper {
         return entity;
     }
 
-    /**
-     * Convert Balance Rule Request to Entity
-     */
     private BalanceRule toBalanceRuleEntity(BalanceRuleRequest request) {
         if (request == null) {
             return null;
@@ -50,19 +44,19 @@ public class BalanceConfigMapper {
 
         return BalanceRule.builder()
                 .id(request.getId())
-                .balanceType(parseBalanceType(request.getBalanceType()))
+                .balanceType(parseBalanceType(String.valueOf(request.getBalanceType())))
                 .enabled(request.getEnabled())
-                .extractionMethod(parseExtractionMethod(request.getExtractionMethod()))
+                .extractionMethod(parseExtractionMethod(String.valueOf(request.getExtractionMethod())))
                 // RUNNING_BALANCE
                 .balanceColumnIndex(request.getBalanceColumnIndex())
                 // STATIC_VALUE
                 .staticColumnIndex(request.getStaticColumnIndex())
-                .staticRowPosition(parseStaticRowPosition(request.getStaticRowPosition()))
+                .staticRowPosition(parseStaticRowPosition(String.valueOf(request.getStaticRowPosition())))
                 .staticRowNumber(request.getStaticRowNumber())
                 // ROW_IDENTIFIER
                 .identifierColumnIndex(request.getIdentifierColumnIndex())
                 .identifierValue(request.getIdentifierValue())
-                .identifierMatchType(parseIdentifierMatchType(request.getIdentifierMatchType()))
+                .identifierMatchType(parseIdentifierMatchType(String.valueOf(request.getIdentifierMatchType())))
                 .valueColumnIndex(request.getValueColumnIndex())
                 // CALCULATION
                 .calculationExpression(request.getCalculationExpression())

@@ -228,11 +228,11 @@ public class GFRService {
 
         existingRule.setRegex(req.getRegex());
         existingRule.setFlags(req.getFlags());
-        existingRule.setCaptureGroup(req.getGroup());
+        existingRule.setCaptureGroup(req.getCaptureGroup());
 
-        existingRule.setSubstrStart(req.getStartPosition());
-        existingRule.setSubstrLen(req.getLength());
-        existingRule.setTrimResult(req.isTrim());
+        existingRule.setSubstrStart(req.getSubstrStart());
+        existingRule.setSubstrLen(req.getSubstrLen());
+        existingRule.setTrimResult(req.getTrimResult());
 
         existingRule.setCols(req.getCols());
         existingRule.setValueSeparator(req.getSeparator());
@@ -269,10 +269,10 @@ public class GFRService {
         //regex
         rule.setRegex(req.getRegex());
         rule.setFlags(req.getFlags());
-        rule.setCaptureGroup(req.getGroup());
+        rule.setCaptureGroup(req.getCaptureGroup());
         //substring
-        rule.setSubstrStart(req.getStartPosition());
-        rule.setSubstrLen(req.getLength());
+        rule.setSubstrStart(req.getSubstrStart());
+        rule.setSubstrLen(req.getSubstrLen());
         rule.setTrimResult(true);
         //combine
         rule.setCols(req.getCols());
@@ -313,16 +313,16 @@ public class GFRService {
 
     private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
         return BalanceRule.builder()
-                .balanceType(BalanceType.valueOf(ruleReq.getBalanceType()))
+                .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
-                .extractionMethod(BalanceExtractionMethod.valueOf(ruleReq.getExtractionMethod()))
+                .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
                 .balanceColumnIndex(ruleReq.getBalanceColumnIndex())
                 .staticColumnIndex(ruleReq.getStaticColumnIndex())
-                .staticRowPosition(StaticRowPosition.valueOf(ruleReq.getStaticRowPosition()))
+                .staticRowPosition(StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())))
                 .staticRowNumber(ruleReq.getStaticRowNumber())
                 .identifierColumnIndex(ruleReq.getIdentifierColumnIndex())
                 .identifierValue(ruleReq.getIdentifierValue())
-                .identifierMatchType(IdentifierMatchType.valueOf(ruleReq.getIdentifierMatchType()))
+                .identifierMatchType(IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())))
                 .valueColumnIndex(ruleReq.getValueColumnIndex())
                 .calculationExpression(ruleReq.getCalculationExpression())
                 .calculationColumns(ruleReq.getCalculationColumns() != null ?
@@ -342,12 +342,10 @@ public class GFRService {
         GFRProductConfig existingProductConfig = productConfigRepo.findById(req.getId())
                 .orElseThrow(() -> new ProductConfigNotFoundException("Product config not found with id: " + req.getId()));
 
-
         // Update product config
         existingProductConfig.setConfigName(req.getConfigName());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
-
 
         if (!existingProductConfig.getReconTypes().isEmpty()) {
             GFRReconTypeConfig existingReconType = existingProductConfig.getReconTypes().get(0);

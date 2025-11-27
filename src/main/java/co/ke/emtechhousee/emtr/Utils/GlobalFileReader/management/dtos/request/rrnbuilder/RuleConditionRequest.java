@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class RuleConditionRequest {
-    private Long col;
+    private Integer col;
     private ConditionOperator operator;
     private String value;
     private Boolean caseSensitive;

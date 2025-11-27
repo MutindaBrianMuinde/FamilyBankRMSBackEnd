@@ -1,5 +1,10 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
@@ -18,7 +23,7 @@ public class BalanceRuleRequest {
 
     @NotNull(message = "Balance type is required")
     @JsonProperty("balanceType")
-    private String balanceType; // "OPENING" or "CLOSING"
+    private BalanceType balanceType; // "OPENING" or "CLOSING"
 
     @NotNull(message = "Enabled flag is required")
     @JsonProperty("enabled")
@@ -26,7 +31,7 @@ public class BalanceRuleRequest {
 
     @NotNull(message = "Extraction method is required")
     @JsonProperty("extractionMethod")
-    private String extractionMethod; // "RUNNING_BALANCE", "STATIC_VALUE", etc.
+    private BalanceExtractionMethod extractionMethod; // "RUNNING_BALANCE", "STATIC_VALUE", etc.
 
     // RUNNING_BALANCE
     @JsonProperty("balanceColumnIndex")
@@ -37,7 +42,7 @@ public class BalanceRuleRequest {
     private Integer staticColumnIndex;
 
     @JsonProperty("staticRowPosition")
-    private String staticRowPosition; // "FIRST", "LAST", "SPECIFIC"
+    private StaticRowPosition staticRowPosition; // "FIRST", "LAST", "SPECIFIC"
 
     @Min(value = 1, message = "Row number must be at least 1")
     @JsonProperty("staticRowNumber")
@@ -51,7 +56,7 @@ public class BalanceRuleRequest {
     private String identifierValue;
 
     @JsonProperty("identifierMatchType")
-    private String identifierMatchType; // "EQUALS", "CONTAINS", etc.
+    private IdentifierMatchType identifierMatchType; // "EQUALS", "CONTAINS", etc.
 
     @JsonProperty("valueColumnIndex")
     private Integer valueColumnIndex;

@@ -32,12 +32,12 @@ public class ReferenceRuleRequest {
     //regex rules conditions
     private String regex;
     private String flags;
-    private Integer group;
+    private Integer captureGroup;
 
     //for substrings
-    private Integer startPosition;
-    private Integer length;
-    private boolean trim;
+    private Integer substrStart;
+    private Integer substrLen;
+    private Boolean trimResult;
 
     //rule conditions
     private List<RuleConditionRequest> conditions;
