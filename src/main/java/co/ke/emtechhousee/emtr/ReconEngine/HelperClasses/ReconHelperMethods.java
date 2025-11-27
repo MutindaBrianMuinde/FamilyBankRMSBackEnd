@@ -1,13 +1,17 @@
 package co.ke.emtechhousee.emtr.ReconEngine.HelperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.enums.ExceptionReason;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -20,20 +24,42 @@ import java.util.*;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class ReconHelperMethods {
 
     private final SimpleDateFormat TIME_STAMP_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
     private final MockService mockService;
+    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     @PersistenceContext
     private EntityManager entityManager;
-
-    public ReconHelperMethods(MockService mockService) {
-        this.mockService = mockService;
-    }
+    
 
     public static String buildLockKey(Long glId, String processingDate) {
         return glId + "_" + processingDate;
+    }
+
+    public Validator validator(Transactions transaction1, Transactions transaction2,
+                               GlMaintenance gl1, GlMaintenance gl2, boolean strictMode) {
+        if (!strictMode) return Validator.valid();
+        List<String> errors = new ArrayList<>();
+
+        if (!Objects.equals(gl1.getId(), gl2.getId())) {
+            errors.add(String.format("Matched but completed in wrong GL. Core GL: %s (%s), ThirdParty mapped to GL: %s (%s)",
+                    gl1.getGlName(), gl1.getGlNumber(), gl2.getGlName(), gl2.getGlNumber()));
+        }
+
+        String gl1Number = safeString(transaction1.getGlAccount()).toUpperCase().trim();
+        String tpSmtmtAcc = safeString(transaction2.getStatementAccount()).toUpperCase().trim();
+
+        if (!gl1Number.isEmpty() && !gl1Number.equals(safeString(gl1.getGlNumber()).trim().toUpperCase())) {
+            errors.add("Core glAccount does not match expected GL number");
+        }
+        if (!tpSmtmtAcc.isEmpty() && !tpSmtmtAcc.equals(safeString(gl1.getStatementAccountNumber()).trim().toUpperCase())) {
+            errors.add("Third-party statementAccount does not match expected");
+        }
+        boolean valid = errors.isEmpty();
+        return new Validator(valid, valid ? null : String.join("; ", errors));
     }
 
     public String now() { return TIME_STAMP_FORMAT.format(new Date()); }
@@ -82,7 +108,6 @@ public class ReconHelperMethods {
 
         return null;
     }
-
 
     public String safeString(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
 
@@ -213,6 +238,29 @@ public class ReconHelperMethods {
         return null;
     }
 
+    public void markUnmatched(Transactions transaction, GlMaintenance gl, String source, Date processingDate, String errorDescription) {
+        transaction.setStatus(Status.EXCEPTION);
+        transaction.setExceptionReason(ExceptionReason.WRONG_ACCOUNT_COMPLETION);
+        transaction.setDescription("Completed in wrong account: " + errorDescription);
+        transaction.setGlMaintenance(gl);
+        transaction.setSource(source);
+        transaction.setReconDate(processingDate);
+        transaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+    }
 
+    @Getter
+    public static class Validator {
+        private final boolean isValid;
+        private final String errorDescription;
+
+        public Validator(boolean isValid, String errorDescription) {
+            this.isValid = isValid;
+            this.errorDescription = errorDescription;
+        }
+
+        public static Validator valid() {
+            return new Validator(true, null);
+        }
+    }
 
 }
