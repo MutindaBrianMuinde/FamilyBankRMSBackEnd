@@ -39,8 +39,9 @@ public class MockService {
             transaction.setValueDate(getDate(rs.getTimestamp("value_date")));
             transaction.setReconDate(getDate(rs.getDate("recon_date")));
             transaction.setTranRemarks(rs.getString("tran_remarks"));
-            transaction.setSourceAccount(rs.getString("customer_account"));
-            transaction.setDestinationAccount(rs.getString("destination_account"));
+            transaction.setGlAccount(rs.getString("gl_account"));
+            transaction.setStatementAccount(rs.getString("statement_account"));
+            transaction.setCustomerAccount(rs.getString("customer_account"));
             transaction.setPhoneNumber(rs.getString("phone_number"));
             transaction.setColumnA(getBigDecimal(rs, "amount"));
             transaction.setColumnF(rs.getString("account_name"));
@@ -80,8 +81,9 @@ public class MockService {
             transaction.setValueDate(getDate(rs.getTimestamp("transaction_completed_date")));
             transaction.setReconDate(getDate(rs.getDate("recon_date")));
             transaction.setTranRemarks(rs.getString("transaction_state_reason"));
-            transaction.setSourceAccount(rs.getString("payer_identifier"));
-            transaction.setDestinationAccount(rs.getString("payee_identifier"));
+            transaction.setGlAccount(rs.getString("gl_account"));
+            transaction.setStatementAccount(rs.getString("statement_account"));
+            transaction.setCustomerAccount(rs.getString("customer_account"));
             transaction.setPhoneNumber(rs.getString("payer_identifier"));
             transaction.setColumnA(transaction.getTranAmount());
             transaction.setColumnF(rs.getString("payer_full_name"));

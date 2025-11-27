@@ -206,8 +206,8 @@ public class ReconciliationEngine {
             Transactions aTx = sourceARecords.get(ai);
             Transactions bTx = sourceBRecords.get(bi);
 
-            buildMatchedTransaction(aTx, gl,"CORE", processingDate, Status.MATCH, rule);
-            buildMatchedTransaction(bTx, gl,"THIRDPARTY", processingDate, Status.MATCH, rule);
+            buildMatchedTransaction(aTx, gl,"CORE", processingDate, "Match", rule);
+            buildMatchedTransaction(bTx, gl,"THIRDPARTY", processingDate, "Match", rule);
 
             transactionsToPersist.add(aTx);
             transactionsToPersist.add(bTx);
@@ -283,9 +283,9 @@ public class ReconciliationEngine {
         entityManager.clear();
     }
 
-    private void buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, Status status, String matchingRule) {
+    private void buildMatchedTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String status, String matchingRule) {
         original.setGlMaintenance(gl);
-        original.setSide(side);
+        original.setSource(side);
         original.setStatus(status);
         original.setReconDate(reconDate);
         original.setMatchDate(new Date());
@@ -295,9 +295,9 @@ public class ReconciliationEngine {
 
     private void buildExceptionTransaction(Transactions original, GlMaintenance gl, String side, Date reconDate, String reason) {
         original.setGlMaintenance(gl);
-        original.setSide(side);
+        original.setSource(side);
         original.setReconDate(reconDate);
-        original.setStatus(Status.EXCEPTION);
+        original.setStatus("Exception");
         original.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
         original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
 
@@ -332,8 +332,9 @@ public class ReconciliationEngine {
                 case "tranid" -> transaction.getTranId();
                 case "trandate" -> transaction.getTranDate();
                 case "valuedate" -> transaction.getValueDate();
-                case "sourceaccount" -> transaction.getSourceAccount();
-                case "destinationaccount" -> transaction.getDestinationAccount();
+                case "glaccount" -> transaction.getGlAccount();
+                case "statementaccount" -> transaction.getStatementAccount();
+                case "customeraccount" -> transaction.getCustomerAccount();
                 case "phonenumber" -> transaction.getPhoneNumber();
                 case "cardnumber" -> transaction.getCardNumber();
                 case "tranremarks" -> transaction.getTranRemarks();

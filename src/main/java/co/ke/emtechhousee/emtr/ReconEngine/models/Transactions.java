@@ -34,18 +34,18 @@ public class Transactions {
     private Date reconDate;
     private Date matchDate;
     private String tranRemarks;
-    private ExceptionReason exceptionReason;
+    private String exceptionReason;
     private String tranParticular;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
-    private String side;
-    private String sourceAccount;
-    private String destinationAccount;
+    private String source;
+    private String glAccount;
+    private String statementAccount;
+    private String customerAccount;
     private String phoneNumber;
     private String cardNumber;
-    @Enumerated(EnumType.STRING)
-    private Status status;
+    private String status;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String description;

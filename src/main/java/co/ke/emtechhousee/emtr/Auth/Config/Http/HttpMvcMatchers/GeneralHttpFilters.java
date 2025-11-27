@@ -24,6 +24,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/columns/**").permitAll()
                         .requestMatchers("/api/v1/matching-simulation/**").permitAll()
                         .requestMatchers("api/v1/recon/**").permitAll()
+                        .requestMatchers("/api/v1/recon-status-config/**").permitAll()
 
 
 
