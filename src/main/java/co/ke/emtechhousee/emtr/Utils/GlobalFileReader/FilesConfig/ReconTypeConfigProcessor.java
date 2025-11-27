@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.Config
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
@@ -52,8 +53,9 @@ public class ReconTypeConfigProcessor {
             // 4. Retrieve columns for processing
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();
 
-            //Retrieve delimiter and skiplines count
+            //Retrieve delimiter, parsing method and skiplines count
             String delimiter = matchedFileTypeConfig.getDelimiter();
+            String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
@@ -63,6 +65,8 @@ public class ReconTypeConfigProcessor {
             int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
             int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
 
+            // Build ColumnConfig map for flexible parsing (supports both index and position-based)
+            Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
 
             //Account col
             ProductsConfig.Column glAccountCol = columns.get("glAccount");
@@ -172,6 +176,8 @@ public class ReconTypeConfigProcessor {
 
             return ReconTypeFileInfo.builder()
                     .delimiter(delimiter)
+                    .parsingMethod(parsingMethod)
+                    .columnConfigs(columnConfigs)
 
                     .lineFilterIdentifier(lineFilterIdentifier)
                     .lineFilterValue(lineFilterValue)
@@ -182,6 +188,8 @@ public class ReconTypeConfigProcessor {
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
+                    
+                    // Legacy fields for backward compatibility
                     .tranDateIdx(dateIndex)
                     .tranDateFormat(dateFormat)
                     .valueDateIdx(valueDateIndex)
@@ -215,5 +223,29 @@ public class ReconTypeConfigProcessor {
             e.printStackTrace();
             throw e;
         }
+    }
+    
+    /**
+     * Build ColumnConfig map from ProductsConfig.Column map
+     * Supports both index-based and position-based configurations
+     */
+    private Map<String, ColumnConfig> buildColumnConfigs(Map<String, ProductsConfig.Column> columns) {
+        Map<String, ColumnConfig> columnConfigs = new HashMap<>();
+        
+        columns.forEach((fieldName, column) -> {
+            ColumnConfig config = ColumnConfig.builder()
+                    .name(fieldName)
+                    .index(column.getIndex())
+                    .startPosition(column.getStartPosition())
+                    .endPosition(column.getEndPosition())
+                    .format(column.getFormat())
+                    .type(column.getType())
+                    .mandatory(column.isMandatory())
+                    .build();
+            
+            columnConfigs.put(fieldName, config);
+        });
+        
+        return columnConfigs;
     }
 }

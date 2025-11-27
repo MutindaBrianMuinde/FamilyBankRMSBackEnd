@@ -99,6 +99,8 @@ public class GFRService {
         filetypeConfig.setSheetIndex(req.getSheetIndex());
         filetypeConfig.setTotalColumns(req.getTotalColumns());
         filetypeConfig.setAmountFormat(req.getAmountFormat());
+        filetypeConfig.setCustomDelimiter(req.getDelimiter());
+        filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setColumns(columnConfigs);
 
         GFRLineFilter lineFilter = new GFRLineFilter();
@@ -378,6 +380,8 @@ public class GFRService {
         existingFiletype.setDelimiter(req.getDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
+        existingFiletype.setCustomDelimiter(req.getDelimiter());
+        existingFiletype.setParsingMethod(req.getParsingMethod());
         existingFiletype.setTotalColumns(req.getTotalColumns());
         existingFiletype.setAmountFormat(req.getAmountFormat());
     }

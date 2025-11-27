@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
@@ -16,6 +17,7 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -257,6 +259,71 @@ public class GlobalFileTypeReaders {
     }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
+        // Check if we should use new ColumnConfig-based extraction
+        if (fileInfo.getColumnConfigs() != null && !fileInfo.getColumnConfigs().isEmpty()) {
+            return extractFileDataWithColumnConfig(fileInfo, line);
+        }
+        
+        // Fall back to legacy index-based extraction for backward compatibility
+        return extractFileDataLegacy(fileInfo, line);
+    }
+    
+    /**
+     * New extraction method that supports both column-based and position-based parsing
+     */
+    private TransactionRecord extractFileDataWithColumnConfig(ReconTypeFileInfo fileInfo, String line) {
+        Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
+        
+        // For column-based parsing, split the line
+        String[] values = null;
+        if (fileInfo.isColumnBasedParsing()) {
+            String[] resValues = line.split(fileInfo.getDelimiter());
+            values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
+        }
+        
+        // Extract amount and tranType using the appropriate method
+        Pair<BigDecimal, String> amountTrantypePair = extractAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
+        BigDecimal amount = amountTrantypePair.getFirst();
+        String tranType = amountTrantypePair.getSecond();
+        
+        // If tranType is "S/C", try to get it from the tranType column
+        if ("S/C".equalsIgnoreCase(tranType) && columnConfigs.containsKey("tranType")) {
+            String extractedTranType = extractValue(line, values, columnConfigs.get("tranType"));
+            if (extractedTranType != null && !extractedTranType.isEmpty()) {
+                tranType = extractedTranType;
+            }
+        }
+        
+        return TransactionRecord.builder()
+                .solId(extractValue(line, values, columnConfigs.get("solId")))
+                .account(extractValue(line, values, columnConfigs.get("accountNumber")))
+                .tranId(extractValue(line, values, columnConfigs.get("tranId")))
+                .tranDate(extractValue(line, values, columnConfigs.get("tranDate")))
+                .valueDate(extractValue(line, values, columnConfigs.get("valueDate")))
+                .tranParticular(extractValue(line, values, columnConfigs.get("tranParticular")))
+                .transactionCurrency(extractValue(line, values, columnConfigs.get("transactionCurrency")))
+                .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
+                .refNum(extractValue(line, values, columnConfigs.get("refNum")))
+                .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
+                .amount(amount)
+                .tranType(tranType)
+                .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
+                .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
+                .tranEventCode(extractValue(line, values, columnConfigs.get("tranEventCode")))
+                .paymentTrackingId(extractValue(line, values, columnConfigs.get("paymentTrackingId")))
+                .channel(extractValue(line, values, columnConfigs.get("channel")))
+                .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
+                .branch(extractValue(line, values, columnConfigs.get("branchCode")))
+                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
+                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
+                .build();
+    }
+    
+    /**
+     * Legacy extraction method for backward compatibility
+     */
+    private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
         String[] resValues = line.split(fileInfo.getDelimiter());
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
@@ -289,6 +356,51 @@ public class GlobalFileTypeReaders {
                 .finResponseCode(getStringValue(values, fileInfo.getFinResponseCodeIdx()))
                 .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
                 .build();
+    }
+    
+    /**
+     * Extract string value using ColumnConfig (supports both index and position-based)
+     */
+    private String extractValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        return fileReaderUtilities.extractStringValue(line, values, columnConfig);
+    }
+    
+    /**
+     * Extract BigDecimal value using ColumnConfig (supports both index and position-based)
+     */
+    private BigDecimal extractBigDecimalValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
+    }
+    
+    /**
+     * Extract amount and transaction type with ColumnConfig support
+     */
+    private Pair<BigDecimal, String> extractAmountWithColumnConfig(String line, String[] values, 
+                                                                     ReconTypeFileInfo fileInfo, 
+                                                                     Map<String, ColumnConfig> columnConfigs) {
+        switch (fileInfo.getAmountFormat()) {
+            case "split_columns":
+                BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
+                BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+
+                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return Pair.of(debit, "D");
+                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return Pair.of(credit, "C");
+
+                return Pair.of(BigDecimal.ZERO, "N/A");
+
+            case "single_column":
+                BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                return Pair.of(tranAmount != null ? tranAmount : BigDecimal.ZERO, "S/C");
+                
+            default:
+                throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
+        }
     }
 
     private Pair<BigDecimal, String> extractAmount(String[] values, ReconTypeFileInfo fileInfo) {

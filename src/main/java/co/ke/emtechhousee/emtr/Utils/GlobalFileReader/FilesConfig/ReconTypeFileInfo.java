@@ -5,26 +5,44 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReconTypeFileInfo {
     private int sheetIndex;
-    private String delimiter;
     private int totalColumns;
 
     private String lineFilterIdentifier;
     private String lineFilterValue;
     private int skipHeaderLines;
     private int skipFooterLines;
+
+    private int skipLines;
+    private String delimiter;
+    
+    /**
+     * Map of field name to ColumnConfig for flexible field extraction
+     * This supports both index-based and position-based parsing
+     */
+    private Map<String, ColumnConfig> columnConfigs;
+    /**
+     * Parsing method determines how to extract field values:
+     * - "column_based" or "index_based": Use column index after splitting by delimiter
+     * - "position_based" or "fixed_width": Extract from specific character positions in the line
+     */
+    private String parsingMethod;
+    
     /**
      * single_with_type data with single column for amount and a column for trantype
      * dual means we have both debit and credit amounts column, the reader will extract accordingly
-     * singed means we have a single column for amounts but they dont have a column for trantype hence we have -ve amounts for debits
+     * signed means we have a single column for amounts but they dont have a column for trantype hence we have -ve amounts for debits
      * */
     private String amountFormat; // "single_with_type", "dual", "signed"
 
+    // LEGACY: Keep these for backward compatibility, but prefer using columnConfigs
     private int tranDateIdx;
     private String tranDateFormat;
 
@@ -58,6 +76,23 @@ public class ReconTypeFileInfo {
     private int exchangeRateIdx;
     private int finResponseCodeIdx;
     private int tranStatusIdx;
+    
+    /**
+     * Helper method to check if position-based parsing is enabled
+     */
+    public boolean isPositionBasedParsing() {
+        return "position_based".equalsIgnoreCase(parsingMethod) || 
+               "fixed_width".equalsIgnoreCase(parsingMethod);
+    }
+    
+    /**
+     * Helper method to check if column-based (index) parsing is enabled
+     */
+    public boolean isColumnBasedParsing() {
+        return "column_based".equalsIgnoreCase(parsingMethod) || 
+               "index_based".equalsIgnoreCase(parsingMethod) ||
+               parsingMethod == null || parsingMethod.trim().isEmpty();
+    }
 
 
 }
