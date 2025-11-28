@@ -371,23 +371,28 @@ public class GlobalFileTypeReaders {
     private BigDecimal extractAmountWithColumnConfig(String line, String[] values,
                                                      ReconTypeFileInfo fileInfo,
                                                      Map<String, ColumnConfig> columnConfigs) {
-        switch (fileInfo.getAmountFormat()) {
-            case "split_columns":
-                BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
-                BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+        if (fileInfo.isColumnBasedParsing()){
+            switch (fileInfo.getAmountFormat()) {
+                case "split_columns":
+                    BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
+                    BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
 
-                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
-                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
+                    if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
+                    if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
 
-                return BigDecimal.ZERO;
+                    return BigDecimal.ZERO;
 
-            case "single_column":
-                BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
-                return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                case "single_column":
+                    BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
+                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
 
-            default:
-                throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
+                default:
+                    throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
+            }
+        } else if (fileInfo.isPositionBasedParsing()) {
+            return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
         }
+        throw new FileReaderException("Could not extract amount from transaction records. Please check on your (Parsing method and Amount Structure) configurations and try again");
     }
 
     /**

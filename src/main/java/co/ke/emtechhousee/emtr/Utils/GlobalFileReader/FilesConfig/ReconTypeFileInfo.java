@@ -87,10 +87,6 @@ public class ReconTypeFileInfo {
     /**
      * Helper method to check if position-based parsing is enabled
      */
-    public boolean isDelimitedBasedParsing() {
-        return "delimited".equalsIgnoreCase(parsingMethod);
-    }
-
     public boolean isPositionBasedParsing() {
         return "fixed_width".equalsIgnoreCase(parsingMethod);
     }
