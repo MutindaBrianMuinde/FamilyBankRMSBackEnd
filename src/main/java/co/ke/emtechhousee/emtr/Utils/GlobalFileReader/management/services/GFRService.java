@@ -227,8 +227,6 @@ public class GFRService {
         pipeline.setRules(rules);
         existingFiletype.setReferencePipeline(pipeline);
 
-        log.info("Ze pipeline");
-
         return pipeline;
     }
 
