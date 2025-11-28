@@ -65,6 +65,22 @@ public class ReconTypeConfigProcessor {
             int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
             int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
 
+            // Extract TrantypeFilter configuration
+            String trantypeIdentifier = null;
+            String trantypeIdentifierValue = null;
+            String trantypeColName = null;
+            String debitIdentifier = null;
+            String creditIdentifier = null;
+            
+            if (matchedFileTypeConfig.getTrantypeFilter() != null) {
+                ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
+                trantypeIdentifier = trantypeFilter.getTranTypeIdentifier();
+                trantypeIdentifierValue = trantypeFilter.getTranTypeIdentifierValue();
+                trantypeColName = trantypeFilter.getColName();
+                debitIdentifier = trantypeFilter.getDebitIdentifier();
+                creditIdentifier = trantypeFilter.getCreditIdentifier();
+            }
+
             // Build ColumnConfig map for flexible parsing (supports both index and position-based)
             Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
 
@@ -188,6 +204,13 @@ public class ReconTypeConfigProcessor {
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
+                    
+                    // TrantypeFilter configuration
+                    .trantypeIdentifier(trantypeIdentifier)
+                    .trantypeIdentifierValue(trantypeIdentifierValue)
+                    .trantypeColName(trantypeColName)
+                    .debitIdentifier(debitIdentifier)
+                    .creditIdentifier(creditIdentifier)
                     
                     // Legacy fields for backward compatibility
                     .tranDateIdx(dateIndex)

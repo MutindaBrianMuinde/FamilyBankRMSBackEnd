@@ -77,12 +77,22 @@ public class ReconTypeFileInfo {
     private int finResponseCodeIdx;
     private int tranStatusIdx;
     
+    // TrantypeFilter configuration for dynamic transaction type identification
+    private String trantypeIdentifier; // amount_columns, column, contains, starts_with, ends_with, regex
+    private String trantypeIdentifierValue;
+    private String trantypeColName;
+    private String debitIdentifier;
+    private String creditIdentifier;
+    
     /**
      * Helper method to check if position-based parsing is enabled
      */
+    public boolean isDelimitedBasedParsing() {
+        return "delimited".equalsIgnoreCase(parsingMethod);
+    }
+
     public boolean isPositionBasedParsing() {
-        return "position_based".equalsIgnoreCase(parsingMethod) || 
-               "fixed_width".equalsIgnoreCase(parsingMethod);
+        return "fixed_width".equalsIgnoreCase(parsingMethod);
     }
     
     /**
