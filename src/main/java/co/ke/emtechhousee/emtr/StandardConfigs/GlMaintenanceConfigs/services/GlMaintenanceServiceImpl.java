@@ -10,17 +10,17 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Reposito
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.*;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import lombok.RequiredArgsConstructor;
+import java.util.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-
-
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -33,15 +33,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     private final CurrencyRepository currencyRepository;
     private final ModuleTypeRepo moduleTypeRepository;
     private final UserRepository userRepo;
-    
-
+    private final AuditTrailProvider audit;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepo.findByEmail(email)
                 .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
     }
-
 
     @Override
     @Transactional
@@ -57,12 +55,14 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
         GlMaintenance entity = mapToEntity(dto, subsidiary, currency, moduleType);
         GlMaintenance saved = glMaintenanceRepository.save(entity);
+        audit.log("GL Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("creating Account number", dto), "Created By: " + getFullNameOrEmail());
         return mapToDTO(saved);
     }
 
     @Override
     @Transactional
     public GlMaintenanceDTO updateGlMaintenance(Long id, GlMaintenanceDTO dto) {
+
         GlMaintenance existing = glMaintenanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + id));
 
@@ -92,6 +92,9 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setUpdatedBy(getFullNameOrEmail());
 
         GlMaintenance updated = glMaintenanceRepository.save(existing);
+
+        audit.log("GL Maintenance", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating GL Account number ID " + id + " to:", dto), "Updated By " + getFullNameOrEmail());
+
         return mapToDTO(updated);
     }
 
@@ -112,6 +115,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     @Override
     public Page<GlMaintenanceDTO> search(String keyword, Pageable pageable) {
         Page<GlMaintenance> results = glMaintenanceRepository.search(keyword, pageable);
+        audit.log("GL Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching GL account ", keyword), "Searched By " + getFullNameOrEmail());
         return results.map(this::mapToDTO);
     }
 
@@ -121,6 +125,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         if (!glMaintenanceRepository.existsById(id)) {
             throw new ResourceNotFoundException("GL Maintenance not found with id: " + id);
         }
+        audit.log("GL Maintenance", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleting GL Account number ID " , id), "Updated By " + getFullNameOrEmail());
         glMaintenanceRepository.deleteById(id);
     }
 

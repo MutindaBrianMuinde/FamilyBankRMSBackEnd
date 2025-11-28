@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -19,9 +18,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import lombok.*;
 import lombok.extern.slf4j.Slf4j;
-import java.util.List;
+import java.util.*;
+
 
 
 @RestController
@@ -32,12 +31,12 @@ public class GlMaintenanceController {
 
     private final GlMaintenanceService service;
     private final ExcelService excelService;
-    private final GlMaintenanceRepository glMaintenanceRepository;
-
+   
     @PostMapping
     public ResponseEntity<GlMaintenanceDTO> createGlMaintenance(@Valid @RequestBody GlMaintenanceDTO dto) {
         GlMaintenanceDTO created = service.createGlMaintenance(dto);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
+
     }
 
     @PutMapping("/{id}")

@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.HelperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ExceptionRecord;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.MatchedPair;
@@ -16,18 +19,25 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
+import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+
 
 
 @Service
@@ -42,9 +52,17 @@ public class ReconciliationEngine {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final UserRepository userRepo;
+    private final AuditTrailProvider audit;
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    public String getFullNameOrEmail() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepo.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+    }
 
     @Transactional(rollbackOn = Exception.class)
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
@@ -56,6 +74,7 @@ public class ReconciliationEngine {
 
         try {
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, processingDateStr);
+            audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + getFullNameOrEmail());
 
             Date processingDate = helperMethods.parseProcessingDate(processingDateStr);
             String executionTs = helperMethods.now();

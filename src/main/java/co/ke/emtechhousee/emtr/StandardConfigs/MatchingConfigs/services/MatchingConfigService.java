@@ -6,7 +6,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingCo
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
-
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import lombok.RequiredArgsConstructor;
@@ -17,8 +19,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
+
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +30,7 @@ public class MatchingConfigService {
     private final MatchingConfigRepository repository;
     private final ModuleTypeRepo moduleTypeRepo;
     private final UserRepository userRepo;
+    private final AuditTrailProvider audit;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -57,6 +61,8 @@ public class MatchingConfigService {
         entity.setCreatedBy(getFullNameOrEmail());
         
         MatchingConfig saved = repository.save(entity);
+        audit.log("Matching Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating Matching Configs " , dto), "Created By " + getFullNameOrEmail());
+
         return mapToDTO(saved);
     }
     
@@ -78,6 +84,7 @@ public class MatchingConfigService {
 
     public Page<MatchingConfigResponseDto> search(String keyword, Pageable pageable) {
         Page<MatchingConfig> results = repository.search(keyword, pageable);
+        audit.log("Matching Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching matching configs " , keyword), "Searced By " + getFullNameOrEmail());
         return results.map(this::mapToDTO);
     }
     
@@ -130,6 +137,8 @@ public class MatchingConfigService {
             entity.setStatus(dto.getStatus());
         }
         entity.setUpdatedBy(getFullNameOrEmail());
+
+        audit.log("Matching Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Configs with id: " + id + " to: " , dto), "Updated By " + getFullNameOrEmail());
         
         MatchingConfig updated = repository.save(entity);
         return mapToDTO(updated);
@@ -147,6 +156,9 @@ public class MatchingConfigService {
         // Soft delete
         entity.setDeletedBy(getFullNameOrEmail());
         entity.setUpdatedAt(LocalDateTime.now());
+        audit.log("Matching Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleting matching config with ID " , id), "Deleted By:  " + getFullNameOrEmail());
+
+
         repository.save(entity);
     }
     
