@@ -5,7 +5,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -13,12 +15,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+
 
 @Service
 @RequiredArgsConstructor
@@ -27,7 +28,7 @@ public class FileConfigService {
     private final FileConfigRepository fileConfigRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final UserRepository userRepo;
-
+    private final AuditTrailProvider audit;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -57,6 +58,9 @@ public class FileConfigService {
         fileConfig.setCreatedBy(getFullNameOrEmail());
         
         FileConfig saved = fileConfigRepository.save(fileConfig);
+        audit.log("File Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating File Configs " , dto), "Created By " + getFullNameOrEmail());
+
+
         return mapToDTO(saved);
     }
     
@@ -73,6 +77,8 @@ public class FileConfigService {
 
     public Page<FileConfigDTO> search(String keyword, Pageable pageable) {
         Page<FileConfig> results = fileConfigRepository.search(keyword, pageable);
+        audit.log("File Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching File Configs " , keyword), "Searched By " + getFullNameOrEmail());
+
         return results.map(this::mapToDTO);
     }
     
@@ -103,7 +109,7 @@ public class FileConfigService {
                 throw new ResourceNotFoundException(
                     "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
             }
-            
+
             fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
         }
         
@@ -115,6 +121,8 @@ public class FileConfigService {
         fileConfig.setUpdatedBy(getFullNameOrEmail());
         
         FileConfig updated = fileConfigRepository.save(fileConfig);
+        audit.log("File Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Configs with ID " + id + " to ", dto), "Updated By " + getFullNameOrEmail());
+
         return mapToDTO(updated);
     }
     
@@ -126,6 +134,8 @@ public class FileConfigService {
         // Soft delete
         fileConfig.setDeletedBy(getFullNameOrEmail());
         fileConfig.setUpdatedAt(LocalDateTime.now());
+        audit.log("File Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleteing File Configs with ID:", id), "Deleted By " + getFullNameOrEmail());
+
         fileConfigRepository.save(fileConfig);
     }
     

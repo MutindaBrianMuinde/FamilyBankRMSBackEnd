@@ -8,16 +8,20 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingCo
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
+import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,8 @@ public class MatchingRuleConfigService {
     private final MatchingRuleConfigRepository repository;
     private final MatchingConfigRepository matchingConfigRepository;
     private final UserRepository userRepo;
+    private final AuditTrailProvider audit;
+
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -63,6 +69,10 @@ public class MatchingRuleConfigService {
         entity.setCreatedBy(getFullNameOrEmail());
         
         MatchingRuleConfig saved = repository.save(entity);
+
+        audit.log("Matching Rule Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating Matching Rule Configs " , dto), "Created By " + getFullNameOrEmail());
+
+
         return mapToDTO(saved);
     }
     
@@ -158,6 +168,8 @@ public class MatchingRuleConfigService {
         entity.setUpdatedBy(getFullNameOrEmail());
         
         MatchingRuleConfig updated = repository.save(entity);
+        audit.log("Matching Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Rule Configs with id: " + id + " to: " , dto), "Updated By " + getFullNameOrEmail());
+
         return mapToDTO(updated);
     }
     
@@ -169,6 +181,9 @@ public class MatchingRuleConfigService {
         // Soft delete
         entity.setDeletedBy(getFullNameOrEmail());
         entity.setUpdatedAt(LocalDateTime.now());
+        audit.log("Matching Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleting matching config with ID " , id), "Deleted By:  " + getFullNameOrEmail());
+
+
         repository.save(entity);
     }
     
