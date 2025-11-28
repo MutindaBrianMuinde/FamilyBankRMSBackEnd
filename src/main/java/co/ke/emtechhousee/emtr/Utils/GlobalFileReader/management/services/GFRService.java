@@ -478,6 +478,7 @@ public class GFRService {
         GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
         filetypeConfig.setFileType(req.getFileType());
         filetypeConfig.setDelimiter(req.getDelimiter());
+        filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setSkipLines(req.getSkipLines());
         filetypeConfig.setSheetIndex(req.getSheetIndex());
         filetypeConfig.setTotalColumns(req.getTotalColumns());

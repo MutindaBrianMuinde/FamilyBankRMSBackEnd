@@ -382,7 +382,7 @@ public class GlobalFileTypeReaders {
                 return BigDecimal.ZERO;
 
             case "single_column":
-                BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
                 return tranAmount != null ? tranAmount : BigDecimal.ZERO;
 
             default:
@@ -482,26 +482,32 @@ public class GlobalFileTypeReaders {
      * Supports both column-based and position-based extraction
      */
     private String extractTranTypeFromColumn(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        log.info("Extracting trantype using column based rule");
         String colName = fileInfo.getTrantypeColName();
+        String parsingMethod = fileInfo.getParsingMethod();
+        log.info("reconfile Info {}", fileInfo);
 
-        if (colName == null || colName.trim().isEmpty()) {
-            // Fallback to legacy extraction
-            return extractTranTypeLegacy(line, values, fileInfo, columnConfigs);
+        if(!ObjectUtils.isEmpty(parsingMethod)) {
+            if (parsingMethod.trim().equalsIgnoreCase("delimited")){
+                String tranType = getStringValue(values, fileInfo.getTranTypeIdx());
+                log.info("TranType {}", tranType);
+                log.info("");
+                if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                    return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "C" :
+                            !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "D" : "N/A";
+                }
+            }
+            if (parsingMethod.trim().toLowerCase().equalsIgnoreCase("fixed_width")){
+                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                    String tranType = extractValue(line, values, columnConfigs.get(colName));
+                    if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                        return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "C" :
+                                !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "D" : "N/A";
+                    }
+                }
+            }
         }
-
-        // Try to find column by name from columnConfigs (supports both column and position-based)
-        if (columnConfigs != null && columnConfigs.containsKey(colName)) {
-            return extractValue(line, values, columnConfigs.get(colName));
-        }
-
-        // Try to find in fileInfo's columnConfigs (if different from parameter)
-        if (fileInfo.getColumnConfigs() != null && fileInfo.getColumnConfigs().containsKey(colName)) {
-            ColumnConfig columnConfig = fileInfo.getColumnConfigs().get(colName);
-            return fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        }
-
-        // Fallback to legacy tranTypeIdx
-        return getStringValue(values, fileInfo.getTranTypeIdx());
+        return "N/A";
     }
 
     /**

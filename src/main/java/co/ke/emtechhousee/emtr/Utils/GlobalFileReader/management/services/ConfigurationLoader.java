@@ -73,6 +73,7 @@ public class ConfigurationLoader {
         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setDelimiter(fileType.getDelimiter());
+        fileTypeConfig.setParsingMethod(fileType.getParsingMethod());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
 
         // setup Linefilters
@@ -124,6 +125,7 @@ public class ConfigurationLoader {
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setType(request.getFileType());
         fileTypeConfig.setDelimiter(request.getDelimiter());
+        fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());
 

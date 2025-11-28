@@ -99,9 +99,7 @@ public class ReconTypeFileInfo {
      * Helper method to check if column-based (index) parsing is enabled
      */
     public boolean isColumnBasedParsing() {
-        return "column_based".equalsIgnoreCase(parsingMethod) || 
-               "index_based".equalsIgnoreCase(parsingMethod) ||
-               parsingMethod == null || parsingMethod.trim().isEmpty();
+        return "delimited".equalsIgnoreCase(parsingMethod);
     }
 
 
