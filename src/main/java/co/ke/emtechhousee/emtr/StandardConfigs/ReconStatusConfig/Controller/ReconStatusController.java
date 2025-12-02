@@ -63,4 +63,10 @@ public class ReconStatusController {
         EntityResponse<Map<String, Object>> response = reconStatusService.search(pageable, searchValue);
         return ResponseEntity.ok().body(response);
     }
+
+    @DeleteMapping(path = "/permanent-delete")
+    public ResponseEntity<EntityResponse<?>> permanentlyDeleteReconStatus(@RequestParam Long id) {
+        EntityResponse<?> response = reconStatusService.permanentlyDeleteReconStatus(id);
+        return ResponseEntity.ok(response);
+    }
 }
