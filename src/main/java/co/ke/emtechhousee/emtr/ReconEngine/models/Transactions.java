@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
 import co.ke.emtechhousee.emtr.ReconEngine.enums.ExceptionReason;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
@@ -39,7 +40,7 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
-    private String source;
+    private SourceType source;
     private String statementAccount;
     private String glAccount;
     private String customerAccount;
