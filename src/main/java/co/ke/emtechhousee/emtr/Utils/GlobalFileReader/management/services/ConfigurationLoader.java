@@ -147,14 +147,14 @@ public class ConfigurationLoader {
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);
 
-        //TODO 1. setup rrn config builder
+        // Setup RRN reference pipeline configuration
         ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
         if (!ObjectUtils.isEmpty(request.getReferencePipeline()) && !ObjectUtils.isEmpty(request.getReferencePipeline().getRules())) {
             referencePipeline.setRules(mapReferenceRules(request.getReferencePipeline().getRules()));
             fileTypeConfig.setReferencePipeline(referencePipeline);
         }
 
-        //TODO 2. setup balance config builder
+        // Setup balance extraction configuration
         if (!ObjectUtils.isEmpty(request.getBalanceConfig())) {
             ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
             balanceConfig.setEnabled(request.getBalanceConfig().getEnabled());

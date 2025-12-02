@@ -37,6 +37,8 @@ public class ReferencePipeline {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    private String globalFallback;
+
     // CORRECT MAPPING — uses mappedBy
     @OneToMany(
             targetEntity = ReferenceRule.class,           // ← This tells Hibernate: "ReferenceRule has the FK"

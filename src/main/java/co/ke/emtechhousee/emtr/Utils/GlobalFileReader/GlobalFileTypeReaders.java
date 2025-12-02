@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 public class GlobalFileTypeReaders {
 
     private final GlobalFileReaderUtilities fileReaderUtilities;
+    private final RRNBuilderService rrnBuilderService;
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
@@ -282,7 +284,12 @@ public class GlobalFileTypeReaders {
         BigDecimal amount = extractAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
         String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, columnConfigs);
 
+        // Extract RRN using the configured reference pipeline
+        String rrn = extractRRN(fileInfo, values, line);
+//        log.info("Transaction RRN ColumnsConfig {}", rrn);
+
         return TransactionRecord.builder()
+                .rrn(rrn)
                 .solId(extractValue(line, values, columnConfigs.get("solId")))
                 .account(extractValue(line, values, columnConfigs.get("accountNumber")))
                 .tranId(extractValue(line, values, columnConfigs.get("tranId")))
@@ -318,7 +325,13 @@ public class GlobalFileTypeReaders {
         BigDecimal amount = extractAmount(values, fileInfo);
         String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, null);
 
+        // Extract RRN using the configured reference pipeline
+        String rrn = extractRRN(fileInfo, values, line);
+
+        log.info("Transaction RRN Legacy config{}", rrn);
+
         return TransactionRecord.builder()
+                .rrn(rrn)
                 .solId(getStringValue(values, fileInfo.getSolIdIdx()))
                 .account(getStringValue(values, fileInfo.getAccountNumberIdx()))
                 .tranId(getStringValue(values, fileInfo.getTranIdIdx()))
@@ -371,7 +384,7 @@ public class GlobalFileTypeReaders {
     private BigDecimal extractAmountWithColumnConfig(String line, String[] values,
                                                      ReconTypeFileInfo fileInfo,
                                                      Map<String, ColumnConfig> columnConfigs) {
-        if (fileInfo.isColumnBasedParsing()){
+        if (fileInfo.isColumnBasedParsing()) {
             switch (fileInfo.getAmountFormat()) {
                 case "split_columns":
                     BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
@@ -487,27 +500,23 @@ public class GlobalFileTypeReaders {
      * Supports both column-based and position-based extraction
      */
     private String extractTranTypeFromColumn(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        log.info("Extracting trantype using column based rule");
         String colName = fileInfo.getTrantypeColName();
         String parsingMethod = fileInfo.getParsingMethod();
-        log.info("reconfile Info {}", fileInfo);
 
-        if(!ObjectUtils.isEmpty(parsingMethod)) {
-            if (parsingMethod.trim().equalsIgnoreCase("delimited")){
+        if (!ObjectUtils.isEmpty(parsingMethod)) {
+            if (parsingMethod.trim().equalsIgnoreCase("delimited")) {
                 String tranType = getStringValue(values, fileInfo.getTranTypeIdx());
-                log.info("TranType {}", tranType);
-                log.info("");
                 if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
-                    return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "C" :
-                            !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "D" : "N/A";
+                    return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
+                            !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
                 }
             }
-            if (parsingMethod.trim().toLowerCase().equalsIgnoreCase("fixed_width")){
+            if (parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
                 if (columnConfigs != null && columnConfigs.containsKey(colName)) {
                     String tranType = extractValue(line, values, columnConfigs.get(colName));
                     if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
-                        return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "C" :
-                                !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().toLowerCase().equalsIgnoreCase(tranType.toLowerCase()) ? "D" : "N/A";
+                        return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
+                                !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
                     }
                 }
             }
@@ -698,6 +707,36 @@ public class GlobalFileTypeReaders {
             return new BigDecimal(value.trim());
         } catch (NumberFormatException e) {
             return BigDecimal.ZERO;
+        }
+    }
+
+    /**
+     * Extract RRN (Reference Number) from transaction data using the configured pipeline.
+     * This method delegates to the RRNBuilderService to apply extraction rules.
+     *
+     * @param fileInfo Configuration containing the reference pipeline
+     * @param values   The parsed transaction row values
+     * @param line
+     * @return The extracted RRN, or null if extraction fails or no pipeline configured
+     */
+    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
+        log.info("Trying to extract with RRN");
+        log.info("Reference pipeline {}", fileInfo.getReferencePipeline());
+        if (fileInfo.getReferencePipeline() == null) {
+            log.debug("No RRN extraction pipeline configured for this file type");
+            return null;
+        }
+
+        try {
+            log.info("Trying to extract with RRN serious");
+            String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
+            log.info("Trying to extract with RRN serious 2 {}", extractedRRN);
+            log.debug("Successfully extracted RRN: {}", extractedRRN);
+            return extractedRRN;
+        } catch (Exception e) {
+            log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
+            // Return null or fallback value instead of throwing to allow transaction processing to continue
+            return fileInfo.getReferencePipeline().getGlobalFallback();
         }
     }
 

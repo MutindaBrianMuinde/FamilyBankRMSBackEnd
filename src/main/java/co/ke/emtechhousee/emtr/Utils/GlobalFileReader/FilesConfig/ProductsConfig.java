@@ -77,6 +77,7 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ReferencePipeline{
+        private String globalFallback;
         private List<ReferenceRule> rules;
     }
 

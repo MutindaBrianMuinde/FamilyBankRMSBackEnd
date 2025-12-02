@@ -62,9 +62,6 @@ public class TransactionFilePreview {
             throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
         }
 
-        log.info("Found {} matching file(s): {}", reconFiles.size(),
-                reconFiles.stream().map(File::getName).collect(Collectors.joining(", ")));
-
         var transactions = globalFileReader.readTransactionsFile(
                 previewRequest.getReconType(),
                 previewRequest.getFileType(),
@@ -90,21 +87,16 @@ public class TransactionFilePreview {
 
 //        String regex = "^" + Pattern.quote(prefix) + ".*" + Pattern.quote(extension) + "$";
         String regex = "^" + Pattern.quote(prefix) + ".*";
-
         Pattern pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
-
-        log.info("Looking for file {}", prefix);
 
         return Arrays.stream(Objects.requireNonNull(directory.listFiles()))
                 .filter(File::isFile)
                 .filter(file -> {
-                    log.info("file name {}, found {}", file.getName(), file.getName().contains(prefix));
-                    return file.getName().contains(prefix);
+                     return file.getName().contains(prefix);
                 })
                 .filter(f -> {
                     boolean matches = pattern.matcher(f.getName()).matches();
-                    log.info("{}: {}", matches ? "MATCH  " : "IGNORED", f.getName());
-                    return matches;
+                     return matches;
                 })
                 .collect(Collectors.toList());
     }

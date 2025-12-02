@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -83,6 +84,12 @@ public class ReconTypeFileInfo {
     private String trantypeColName;
     private String debitIdentifier;
     private String creditIdentifier;
+    
+    /**
+     * Reference pipeline for RRN extraction.
+     * Contains ordered rules for extracting reference numbers from transaction data.
+     */
+    private ReferencePipeline referencePipeline;
     
     /**
      * Helper method to check if position-based parsing is enabled
