@@ -17,24 +17,32 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId ORDER BY r.id DESC")
     Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId);
 
-    @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
+    @Query(value = "SELECT DISTINCT r FROM ReconStatus r LEFT JOIN FETCH r.conditions WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
     List<ReconStatus> findActiveReconStatuses(Long moduleTypeId);
 
-    @Query(value = "SELECT r FROM ReconStatus r " +
-            "WHERE (:searchValue IS NULL OR :searchValue = '' " +
-            "OR r.statusName LIKE CONCAT('%', :searchValue, '%') " +
-            "OR CAST(r.operationType AS string) LIKE CONCAT('%', :searchValue, '%') " +
-            "OR CAST(r.ruleCategory AS string) LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.fieldA LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.operator LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.fieldB LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.literalValue LIKE CONCAT('%', :searchValue, '%') " +
-            "OR CAST(r.priority AS string) LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.createdBy LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.updatedBy LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.deletedBy LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.restoredBy LIKE CONCAT('%', :searchValue, '%') " +
-            "OR r.moduleType.moduleName LIKE CONCAT('%', :searchValue, '%')) " +
-            "ORDER BY r.id DESC")
+    @Query(value = "SELECT r.statusName FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId AND r.isCarriedForward = true AND r.isActive = true")
+    List<String> findReconStatusesToBeCarriedForward(Long moduleTypeId);
+
+    @Query("""
+    SELECT DISTINCT r FROM ReconStatus r
+    LEFT JOIN r.conditions c
+    WHERE (:searchValue IS NULL OR :searchValue = ''
+        OR r.statusName LIKE CONCAT('%', :searchValue, '%')
+        OR r.reason LIKE CONCAT('%', :searchValue, '%')
+        OR CAST(r.priority AS string) LIKE CONCAT('%', :searchValue, '%')
+        OR r.createdBy LIKE CONCAT('%', :searchValue, '%')
+        OR r.updatedBy LIKE CONCAT('%', :searchValue, '%')
+        OR r.deletedBy LIKE CONCAT('%', :searchValue, '%')
+        OR r.restoredBy LIKE CONCAT('%', :searchValue, '%')
+        OR r.moduleType.moduleName LIKE CONCAT('%', :searchValue, '%')
+        OR c.fieldA LIKE CONCAT('%', :searchValue, '%')
+        OR c.operator LIKE CONCAT('%', :searchValue, '%')
+        OR c.fieldB LIKE CONCAT('%', :searchValue, '%')
+        OR c.literalValue LIKE CONCAT('%', :searchValue, '%')
+        OR CAST(c.operationType AS string) LIKE CONCAT('%', :searchValue, '%')
+        OR CAST(c.conditionCategory AS string) LIKE CONCAT('%', :searchValue, '%')
+        OR CAST(c.sequenceOrder AS string) LIKE CONCAT('%', :searchValue, '%'))
+    ORDER BY r.id DESC
+    """)
     Page<ReconStatus> search(Pageable pageable, String searchValue);
 }

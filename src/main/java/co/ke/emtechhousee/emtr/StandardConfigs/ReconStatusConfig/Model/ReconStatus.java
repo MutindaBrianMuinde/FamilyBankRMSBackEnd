@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -15,7 +15,8 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
-import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @Entity
@@ -34,28 +35,11 @@ public class ReconStatus {
     @Column(name = "reason", nullable = false)
     private String reason;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "rule_type", nullable = false, length = 50)
-    private OperationType operationType;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "transaction_category", nullable = false, length = 50)
-    private RuleCategory ruleCategory;
-
-    @Column(name = "field_a", nullable = false)
-    private String fieldA;
-
-    @Column(name = "operator", nullable = false)
-    private String operator;
-
-    @Column(name = "field_b")
-    private String fieldB;
-
-    @Column(name = "literal_value")
-    private String literalValue;
-
     @Column(name = "priority", nullable = false)
     private Integer priority;
+
+    @Column(name = "is_carried_forward")
+    private Boolean isCarriedForward = false;
 
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
@@ -63,16 +47,10 @@ public class ReconStatus {
     @JsonBackReference
     private ModuleType moduleType;
 
-    @Transient
-    @JsonIgnore
-    private Pattern cachedPattern;
-
-    public Pattern getCachedPattern() {
-        if (this.cachedPattern == null && this.operator != null) {
-            this.cachedPattern = Pattern.compile(this.operator);
-        }
-        return this.cachedPattern;
-    }
+    @OneToMany(mappedBy = "reconStatus", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sequenceOrder ASC")
+    @JsonManagedReference
+    private List<StatusCondition> conditions = new ArrayList<>();
 
 
 
@@ -109,23 +87,14 @@ public class ReconStatus {
     private Boolean isActive = true;
 
 
-    public enum OperationType {
-        DATE_COMPARISON,
-        TEXT_PREFIX,
-        TEXT_SUFFIX,
-        TEXT_CONTAINS,
-        TEXT_EQUALS,
-        TEXT_NOT_EQUALS,
-        REGEX_PATTERN_MATCH,
-        NUMERIC_COMPARISON,
+    public void addCondition(StatusCondition condition) {
+        conditions.add(condition);
+        condition.setReconStatus(this);
     }
 
-    public enum RuleCategory {
-        SOURCE,
-        DESTINATION,
-        SOURCE_VS_SOURCE,
-        DESTINATION_VS_DESTINATION,
-        SOURCE_VS_DESTINATION
+    public void removeCondition(StatusCondition condition) {
+        conditions.remove(condition);
+        condition.setReconStatus(null);
     }
 
 
@@ -147,6 +116,27 @@ public class ReconStatus {
 
         this.restoredAt = LocalDateTime.now();
         this.restoredBy = username;
+    }
+
+
+
+    public enum OperationType {
+        DATE_COMPARISON,
+        TEXT_PREFIX,
+        TEXT_SUFFIX,
+        TEXT_CONTAINS,
+        TEXT_EQUALS,
+        TEXT_NOT_EQUALS,
+        REGEX_PATTERN_MATCH,
+        NUMERIC_COMPARISON
+    }
+
+    public enum ConditionCategory {
+        SOURCE,
+        DESTINATION,
+        SOURCE_VS_SOURCE,
+        DESTINATION_VS_DESTINATION,
+        SOURCE_VS_DESTINATION
     }
 
 }
