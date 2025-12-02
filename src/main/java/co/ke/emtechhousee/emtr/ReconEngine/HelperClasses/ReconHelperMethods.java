@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.HelperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -33,8 +34,7 @@ public class ReconHelperMethods {
     }
 
     public Validator validator(Transactions transaction1, Transactions transaction2,
-                               GlMaintenance gl1, GlMaintenance gl2, boolean strictMode) {
-        if (!strictMode) return Validator.valid();
+                               GlMaintenance gl1, GlMaintenance gl2) {
         List<String> errors = new ArrayList<>();
 
         if (!Objects.equals(gl1.getId(), gl2.getId())) {
@@ -242,7 +242,7 @@ public class ReconHelperMethods {
         return null;
     }
 
-    public void markUnmatched(Transactions transaction, GlMaintenance gl, String source, Date processingDate, String errorDescription) {
+    public void markUnmatched(Transactions transaction, GlMaintenance gl, SourceType source, Date processingDate, String errorDescription) {
         transaction.setStatus("Exception");
         transaction.setExceptionReason("Wrong Account Completion");
         transaction.setDescription("Completed in wrong account: " + errorDescription);
