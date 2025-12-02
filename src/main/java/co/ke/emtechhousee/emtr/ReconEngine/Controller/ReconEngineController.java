@@ -17,7 +17,7 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequest reconRequest) throws Exception {
             return ResponseEntity.ok(
-                    reconciliationEngine.executeReconciliation(reconRequest.getGlId(), reconRequest.getProcessingDate())
+                    reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate())
             );
         }
 

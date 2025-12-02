@@ -4,6 +4,6 @@ import lombok.Data;
 
 @Data
 public class ReconRequest {
-    private Long glId;
+    private Long moduleTypeId;
     private String processingDate;
 }
