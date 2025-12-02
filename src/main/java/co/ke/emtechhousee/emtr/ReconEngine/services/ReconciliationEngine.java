@@ -25,7 +25,6 @@ import jakarta.transaction.Transactional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.xwpf.usermodel.TableRowHeightRule;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -758,11 +757,11 @@ public class ReconciliationEngine {
                 break;
             }
 
-            if (matchedTp != null && matchedBi != null) {
+            if (matchedTp != null) {
                 GlMaintenance coreGl = coreGlMap.get(aIndex);
                 GlMaintenance thirdPartyGl = thirdPartyGlMap.get(matchedBi);
                 matchResult.sourceAToB.putIfAbsent(aIndex, matchedBi);
-                matchResult.matchedByRule.computeIfAbsent(aIndex, k -> "MANY_TO_MANY_RRN_MATCH");
+                matchResult.matchedByRule.putIfAbsent(aIndex, "MANY_TO_MANY_RRN_MATCH");
                 if (coreGl != null) matchResult.coreGlMap.putIfAbsent(aIndex, coreGl);
                 if (thirdPartyGl != null) matchResult.thirdPartyGlMap.putIfAbsent(matchedBi, thirdPartyGl);
                 matchedB.add(matchedBi);
@@ -809,6 +808,5 @@ public class ReconciliationEngine {
 
         return tranType;
     }
-
 
 }

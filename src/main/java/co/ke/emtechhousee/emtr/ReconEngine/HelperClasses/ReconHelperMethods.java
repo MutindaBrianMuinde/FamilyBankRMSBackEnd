@@ -29,8 +29,8 @@ public class ReconHelperMethods {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
 
 
-    public static String buildLockKey(Long glId, String processingDate) {
-        return glId + "_" + processingDate;
+    public static String buildLockKey(Long moduleTypeId, String processingDate) {
+        return moduleTypeId + "_" + processingDate;
     }
 
     public Validator validator(Transactions transaction1, Transactions transaction2,
@@ -263,9 +263,6 @@ public class ReconHelperMethods {
             this.errorDescription = errorDescription;
         }
 
-        public static Validator valid() {
-            return new Validator(true, null);
-        }
     }
 
 }
