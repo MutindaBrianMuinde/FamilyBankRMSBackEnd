@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Matchi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.repository.MatchingRuleConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
@@ -24,6 +25,7 @@ import jakarta.transaction.Transactional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.xwpf.usermodel.TableRowHeightRule;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -46,6 +48,7 @@ public class ReconciliationEngine {
     private final ModuleTypeRepo moduleTypeRepo;
     private final UserRepository userRepo;
     private final AuditTrailProvider audit;
+    private final ReconStatusService reconStatusService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -409,10 +412,29 @@ public class ReconciliationEngine {
         List<Transactions> transactionsToPersist = new ArrayList<>();
         List<ExceptionRecord> coreExceptions = new ArrayList<>();
         List<ExceptionRecord> thirdPartyExceptions = new ArrayList<>();
-        List<ExceptionRecord> allCombinedExceptions = new ArrayList<>();
 
         Map<Long, GlStatistics> glStats = new HashMap<>();
         gls.forEach(gl -> glStats.put(gl.getId(), new GlStatistics()));
+
+        List<Transactions> unmatchedCore = new ArrayList<>();
+        List<Transactions> unmatchedThirdParty = new ArrayList<>();
+        Set<Integer> matchedBIndices = new HashSet<>(matchResult.sourceAToB.values());
+
+        for (int i = 0; i < allCoreRecords.size(); i++) {
+            if (!matchResult.sourceAToB.containsKey(i)){
+                unmatchedCore.add(allCoreRecords.get(i));
+            }
+        }
+
+        for (int i = 0; i <allThirdPartyRecords.size(); i++) {
+            if (!matchedBIndices.contains(i)){
+                unmatchedThirdParty.add(allThirdPartyRecords.get(i));
+            }
+        }
+
+        if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
+            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
+        }
 
         int BATCH_SIZE = 10000;
         for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
@@ -441,45 +463,35 @@ public class ReconciliationEngine {
             }
         }
 
-        Set<Integer> matchedBIndices = new HashSet<>(matchResult.sourceAToB.values());
 
-        for (int i = 0; i < allCoreRecords.size(); i++) {
-            if (!matchResult.sourceAToB.containsKey(i)) {
-                Transactions exceptionTransaction = allCoreRecords.get(i);
-                int index = allCoreRecords.indexOf(exceptionTransaction);
-                GlMaintenance gl = coreGlMap.get(index);
-                buildExceptionTransaction(exceptionTransaction, gl, SourceType.SOURCE, processingDate, "No match in Third party");
+        for (Transactions exceptionTransaction : unmatchedCore) {
+            int index = allCoreRecords.indexOf(exceptionTransaction);
+            GlMaintenance gl = coreGlMap.get(index);
 
-                transactionsToPersist.add(exceptionTransaction);
-                ExceptionRecord coreException = ExceptionRecord.from(exceptionTransaction,SourceType.SOURCE, gl);
-                coreExceptions.add(coreException);
-                allCombinedExceptions.add(coreException);
-                glStats.get(gl.getId()).incrementExceptions();
+            buildExceptionTransaction(exceptionTransaction, gl, SourceType.SOURCE, processingDate);
+            transactionsToPersist.add(exceptionTransaction);
+            ExceptionRecord coreException = ExceptionRecord.from(exceptionTransaction, SourceType.SOURCE, gl);
+            coreExceptions.add(coreException);
+            glStats.get(gl.getId()).incrementExceptions();
 
-                if (transactionsToPersist.size() >= BATCH_SIZE) {
-                    saveBatchTransactions(transactionsToPersist);
-                    transactionsToPersist.clear();
-                }
+            if (transactionsToPersist.size() >= BATCH_SIZE) {
+                saveBatchTransactions(transactionsToPersist);
+                transactionsToPersist.clear();
             }
         }
 
-        for (int i = 0; i < allThirdPartyRecords.size(); i++) {
-            if (!matchedBIndices.contains(i)) {
-                Transactions exceptionTransaction = allThirdPartyRecords.get(i);
-                int index = allThirdPartyRecords.indexOf(exceptionTransaction);
-                GlMaintenance gl = thirdPartyGlMap.get(index);
-                buildExceptionTransaction(exceptionTransaction, gl, SourceType.DESTINATION, processingDate, "No match in Core");
+        for (Transactions exceptionTransaction : unmatchedThirdParty) {
+            int index = allThirdPartyRecords.indexOf(exceptionTransaction);
+            GlMaintenance gl = thirdPartyGlMap.get(index);
 
-                transactionsToPersist.add(exceptionTransaction);
-                ExceptionRecord exceptionRecord = ExceptionRecord.from(exceptionTransaction, SourceType.DESTINATION, gl);
-                thirdPartyExceptions.add(exceptionRecord);
-                allCombinedExceptions.add(exceptionRecord);
-                glStats.get(gl.getId()).incrementExceptions();
-
-                if (transactionsToPersist.size() >= BATCH_SIZE) {
-                    saveBatchTransactions(transactionsToPersist);
-                    transactionsToPersist.clear();
-                }
+            buildExceptionTransaction(exceptionTransaction, gl, SourceType.DESTINATION, processingDate);
+            transactionsToPersist.add(exceptionTransaction);
+            ExceptionRecord exceptionRecord = ExceptionRecord.from(exceptionTransaction, SourceType.DESTINATION, gl);
+            thirdPartyExceptions.add(exceptionRecord);
+            glStats.get(gl.getId()).incrementExceptions();
+            if (transactionsToPersist.size() >= BATCH_SIZE) {
+                saveBatchTransactions(transactionsToPersist);
+                transactionsToPersist.clear();
             }
         }
 
@@ -501,9 +513,8 @@ public class ReconciliationEngine {
                 allCoreRecords.size(),
                 allThirdPartyRecords.size(),
                 matchResult.sourceAToB.size(),
-                allCombinedExceptions.size(),
+                coreExceptions.size() + thirdPartyExceptions.size(),
                 matchedPairs,
-                allCombinedExceptions,
                 coreExceptions,
                 thirdPartyExceptions,
                 coreDuplicatesIndices,
@@ -531,12 +542,16 @@ public class ReconciliationEngine {
         original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
-    private void buildExceptionTransaction(Transactions original, GlMaintenance gl, SourceType side, Date reconDate, String reason) {
+    private void buildExceptionTransaction(Transactions original, GlMaintenance gl, SourceType side, Date reconDate) {
         original.setGlMaintenance(gl);
         original.setSource(side);
         original.setReconDate(reconDate);
-        original.setStatus("Exception");
-        original.setDescription(String.format("UNMATCHED: %s | Original RRN: %s", reason, original.getRrn()));
+        if (original.getDescription() == null || original.getDescription().isEmpty()) {
+            String reason = original.getExceptionReason() != null ?
+                    original.getExceptionReason() : "No match found";
+            original.setDescription(String.format("UNMATCHED: %s | Original RRN: %s",
+                    reason, original.getRrn()));
+        }
         original.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
 
     }

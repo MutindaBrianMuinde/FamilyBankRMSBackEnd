@@ -61,7 +61,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult moduleSuccess(Long moduleTypeId, String date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> allExceptions, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
+    public static ReconciliationResult moduleSuccess(Long moduleTypeId, String date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
         double rate = totalCore == 0 ? 0.0 : (totalMatched * 100.0 / totalCore);
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
@@ -77,7 +77,6 @@ public class ReconciliationResult {
                 .summaryMessage(String.format("Processed %d GLs: %d matched, %d exceptions", glsProcessed, totalMatched, totalExceptions))
                 .requiresManualReview(totalExceptions>0)
                 .matchedPairs(allMatchedPairs)
-                .exceptions(allExceptions)
                 .coreExceptions(coreExceptions)
                 .thirdPartyExceptions(thirdPartyExceptions)
                 .duplicateCoreIndices(allCoreDuplicates)
