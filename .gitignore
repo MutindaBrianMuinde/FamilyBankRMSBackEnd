@@ -3,6 +3,9 @@ HELP.md
 .log
 build/
 resources/logs/
+**/logs/**
+src/main/resources/logs/**
+src/test/resources/logs/**
 !resources/**/*.json
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
