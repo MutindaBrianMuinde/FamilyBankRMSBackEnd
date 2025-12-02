@@ -27,6 +27,11 @@ public class PreviewCacheService {
         return id;
     }
 
+    public void put(String previewId, List<Object> headers, List<List<Object>> rows) {
+        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        cache.put(previewId, new CachedPreview(headers, rows, expiresAt));
+    }
+
     public Optional<CachedPreview> get(String previewId) {
         CachedPreview p = cache.get(previewId);
         if (p == null) return Optional.empty();

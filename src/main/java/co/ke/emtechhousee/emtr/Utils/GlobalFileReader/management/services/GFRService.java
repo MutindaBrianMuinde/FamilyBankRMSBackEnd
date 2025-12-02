@@ -747,4 +747,139 @@ public class GFRService {
         }
         return a.toString().compareToIgnoreCase(b.toString());
     }
+
+    /**
+     * Preview RRN extraction by re-reading the file with RRN extraction enabled.
+     * This method re-runs the entire file reading process (like /preview) but now extracts RRNs.
+     * The cache is updated with the same previewId, now containing extracted RRNs.
+     *
+     * @param configRequest The full GFR configuration (must include referencePipeline)
+     * @param reconDate The reconciliation date
+     * @param previewId The existing preview ID to update
+     * @param page Page number for pagination
+     * @param size Page size for pagination
+     * @param sort Sort parameter (optional)
+     * @param searchValue Search filter (optional)
+     * @return Paginated preview with extracted RRNs
+     */
+    public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
+                                      Integer page, Integer size, String sort, String searchValue) throws FileNotFoundException, FilerException {
+        final int safePage = (page == null || page < 0) ? 0 : page;
+        final int safeSize = (size == null || size <= 0) ? 25 : size;
+
+        // Step 1: Verify the preview exists (to confirm it's a valid previewId)
+        Optional<CachedPreview> existingPreview = previewCacheService.get(previewId);
+        if (existingPreview.isEmpty()) {
+            throw new FileReaderException("Preview not found or expired. Please recreate the preview using /preview endpoint first.");
+        }else {
+            log.info("Pre-existing cache found {}");
+        }
+
+        // Step 2: Validate that referencePipeline is provided (but allow empty rules)
+        if (configRequest.getReferencePipeline() == null) {
+            log.warn("No referencePipeline provided, RRNs will not be extracted");
+            // Create an empty pipeline so extraction continues but returns null RRNs
+            configRequest.setReferencePipeline(new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest());
+        } else if (configRequest.getReferencePipeline().getRules() == null || configRequest.getReferencePipeline().getRules().isEmpty()) {
+            log.warn("ReferencePipeline has no rules, RRNs will not be extracted (or will use globalFallback)");
+        }
+
+        log.info("Re-reading file with RRN extraction for preview ID: {}", previewId);
+
+        // Step 3: Re-read the file and extract transactions (same as /preview does)
+        Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+
+        if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
+            throw new PreviewTransactionsNotFoundException("Transactions not found");
+        }
+
+        List<TransactionRecord> fileTransactions = transactions.getSecond();
+        log.info("Re-read {} transactions from file", fileTransactions.size());
+
+        // Step 4: Filter transactions to get headers and data rows (RRNs are now included from extraction)
+        List<List<Object>> table = transactionUtils.filterTransactions(fileTransactions);
+        List<Object> headers;
+        List<List<Object>> dataRows;
+
+        if (table == null || table.isEmpty()) {
+            headers = Collections.emptyList();
+            dataRows = Collections.emptyList();
+        } else {
+            headers = new ArrayList<>(table.get(0));
+            dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
+        }
+
+        // Step 5: Update cache with the SAME previewId but now with RRN data
+        previewCacheService.evict(previewId);
+        previewCacheService.put(previewId, headers, dataRows);
+
+        log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
+
+        // Step 6: Apply search, sort, and pagination
+        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+        dto.setPreviewId(previewId);
+
+        return dto;
+    }
+
+    /**
+     * Maps ReferencePipelineRequest DTO to ReferencePipeline entity for RRN extraction.
+     * This is used during preview mode to test RRN extraction rules.
+     */
+    private ReferencePipeline mapToReferencePipeline(ReferencePipelineRequest request) {
+        if (request == null) {
+            return null;
+        }
+
+        List<ReferenceRule> rules = new ArrayList<>();
+        if (request.getRules() != null) {
+            for (ReferenceRuleRequest ruleReq : request.getRules()) {
+                ReferenceRule rule = ReferenceRule.builder()
+                        .id(ruleReq.getId())
+                        .name(ruleReq.getName())
+                        .type(ruleReq.getType())
+                        .fallbackValue(ruleReq.getFallbackValue())
+                        .priorityOrder(ruleReq.getPriorityOrder() != null ? ruleReq.getPriorityOrder() : 0)
+                        .colIndex(ruleReq.getColIndex())
+                        .conditionLogic(ruleReq.getConditionLogic())
+                        .regex(ruleReq.getRegex())
+                        .flags(ruleReq.getFlags())
+                        .captureGroup(ruleReq.getCaptureGroup())
+                        .substrStart(ruleReq.getSubstrStart())
+                        .substrLen(ruleReq.getSubstrLen())
+                        .trimResult(ruleReq.getTrimResult())
+                        .cols(ruleReq.getCols() != null ? new ArrayList<>(ruleReq.getCols()) : new ArrayList<>())
+                        .valueSeparator(ruleReq.getSeparator())
+                        .prefix(ruleReq.getPrefix())
+                        .suffix(ruleReq.getSuffix())
+                        .build();
+
+                // Map conditions
+                if (ruleReq.getConditions() != null) {
+                    List<RuleCondition> conditions = ruleReq.getConditions().stream()
+                            .map(condReq -> RuleCondition.builder()
+                                    .col(condReq.getCol())
+                                    .operator(condReq.getOperator())
+                                    .value(condReq.getValue())
+                                    .caseSensitive(condReq.getCaseSensitive() != null ? condReq.getCaseSensitive() : false)
+                                    .build())
+                            .collect(Collectors.toList());
+                    rule.setConditions(conditions);
+                }
+
+                rules.add(rule);
+            }
+        }
+
+        return ReferencePipeline.builder()
+                .id(request.getId())
+                .globalFallback(request.getGlobalFallback())
+                .rules(rules)
+                .createdBy(request.getCreatedBy())
+                .createdAt(request.getCreatedAt())
+                .updatedAt(request.getUpdatedAt())
+                .updatedBy(request.getUpdatedBy())
+                .build();
+    }
 }
