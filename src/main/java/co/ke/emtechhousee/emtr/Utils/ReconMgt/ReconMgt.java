@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.Authentication;
@@ -23,92 +25,47 @@ public class ReconMgt {
     private Long id;
     @Temporal(TemporalType.DATE)
     private Date reconDate;
-
     @Temporal(TemporalType.DATE)
     @Builder.Default
     private Date loadingDate = new Date();
-    private Integer totalFetchedRecords;
-    @Lob
-    private String atmFetchedIds; //stores the ids of matched ATMs as a comma separated string
-    @Lob
-    private String atmsNotFetched; //atms that were not fetched in a comma separated string
     private String type;
-    private String mgtType;
     private Boolean status;
-
-    private Boolean isArchived = false;
     private Integer mpesaRecords;
-    private Integer investigateRecords;
-    private Integer eBankingRecords;
-    private Integer autoReversedRecords;
-    private Integer matchedRecords;
-    private Integer exceptionRecords;
+    private Integer autoReversals;
+    private Integer matches;
+    private Integer totalOutstandings;
+    private Integer exceptions;
     private Integer manualRecords;
-    private Integer spillOversRecords;
-    private Integer autoLienRecords;
-    private Integer finItems;
-    private Integer otherItems;
+    private Integer spillOvers;
     @Builder.Default
     private String initiatedBy = initUser();
-    private Integer settledFloats;
-    private Integer unsettledFloats;
-    private Integer spillOverWeb;
-    private String progress;
-    private Integer floats;
+    private String summaryMessage;
     private Integer manualCompletions;
-    private Integer manualValidations;
+    private Integer manualMatched;
     private Integer manualVerifications;
     private Integer allRecords;
     private Date startDate;
     private Date endDate;
-    private Integer disputes;
-    private String subsidiary;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Subsidiary subsidiary;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private GlMaintenance glMaintenance;
     private Integer commissionRecords;
-
-    private String glNumber;
-    private String currency;
-    private Integer charges;
-    private Integer failedRecords;
-    private Integer processedRecords;
-
-    private Integer refund;
-    private Integer customerReversal;
-    private Integer autoReversal;
-
-    private Integer systemCompleted;
-
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date completionTime;
-
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Currency currency;
+    private String reconType;
+    private Integer paidIns;
     private Date updatedOn;
-    private Integer autoReversalAnomalyRecords;
-    private Integer rtgsRecords;
-
     private Integer allDebits;
     private Integer allCredits;
+    private Long timeTaken;
+    private Integer sourceDuplicates;
+    private Integer destinationDuplicates;
+    private Long retryCount = 0L;
+    private String rollbackStatus = "N";
+    private String rollbackInitiatedBy;
+    private String rollbackCompletedBy;
 
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date timeStarted;
-
-    private String timeTaken;
-    private Integer floatRecords;
-    private Integer foreignMatchedRecords;
-
-    private Integer finacleDuplicates;
-    private Integer thirdPartyDuplicates;
-    private Integer retryCount;
-    private Integer manualRev;
-    private Integer otherTransactions;
-
-    private String select_currency;
-
-    private String session;
-    private Integer reconCount;
-    private String rolebackStatus = "N";
-    private String rollebackInitiatedBy;
-    private String rollebackCompletedBy;
-    private Integer interCompanyData;
-    private Integer agentTranData;
 
     private static String initUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -119,14 +76,11 @@ public class ReconMgt {
     }
 
     @PrePersist
-    @PreUpdate
-    private void calculateTimeTaken() {
-        if (this.timeStarted != null && this.completionTime != null) {
-            long timeDifferenceMillis = completionTime.getTime() - timeStarted.getTime();
-            long minutes = (timeDifferenceMillis / (1000 * 60)) % 60;
-            long seconds = (timeDifferenceMillis / 1000) % 60;
-            this.timeTaken = minutes + " minutes " + seconds + " seconds";
+    public void prePersist() {
+        if(retryCount == null) {
+            retryCount = 0L;
         }
     }
+
 
 }

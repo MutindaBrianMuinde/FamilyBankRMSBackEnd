@@ -195,5 +195,15 @@ public class ReconciliationResult {
                 .requiresManualReview(stats.getExceptions() > 0)
                 .build();
     }
+
+    public static ReconciliationResult alreadyReconciled(GlMaintenance glMaintenance, String date, String error) {
+        return ReconciliationResult.builder()
+                .glMaintenanceId(glMaintenance.getId())
+                .glName(glMaintenance.getGlName())
+                .processingDate(date)
+                .summaryMessage(error)
+                .build();
+    }
+
 }
 

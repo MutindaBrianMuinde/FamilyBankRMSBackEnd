@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.Controller;
+package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;

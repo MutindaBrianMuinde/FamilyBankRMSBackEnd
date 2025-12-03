@@ -1,114 +1,122 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.Data.Http.Response.ReconMgtRecords;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.Data.ReconMgt.ReconMgtData;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ReconMgtService {
 
-    private final ReconMgtRepo atmReconMgtRepo;
+    private final ReconMgtRepo reconMgtRepo;
 
-    public ReconMgtService(ReconMgtRepo atmReconMgtRepo) {
-        this.atmReconMgtRepo = atmReconMgtRepo;
-    }
 
-    public ReconMgtRecords getAllReconciliationsByName(@NonNull String type) {
-        AtomicReference<ReconMgtRecords> response = new AtomicReference<>();
+    public ReconMgt getAllReconciliationsByName(@NonNull String type) {
+        AtomicReference<ReconMgt> response = new AtomicReference<>();
 
-        List<ReconMgtData> reconMgtDataRecords = new ArrayList<>();
+        List<ReconMgt> reconMgtDataRecords = new ArrayList<>();
         List<ReconMgt> reconMgts;
-        reconMgts = atmReconMgtRepo.findAllByType(type);
+        reconMgts = reconMgtRepo.findAllByType(type);
         if (!reconMgts.isEmpty()) {
             reconMgts.forEach(reconMgt -> {
-                ReconMgtData reconMgtData = ReconMgtData
+                ReconMgt reconMgtData = ReconMgt
                         .builder()
                         .id(reconMgt.getId())
                         .type(reconMgt.getType())
                         .status(reconMgt.getStatus())
-                        .glNumber(reconMgt.getGlNumber())
                         .currency(reconMgt.getCurrency())
                         .subsidiary(reconMgt.getSubsidiary())
                         .initiatedBy(reconMgt.getInitiatedBy())
                         .loadingDate(reconMgt.getLoadingDate())
-                        .atmFetchedIds(reconMgt.getAtmFetchedIds())
-                        .totalFetchedRecords(reconMgt.getTotalFetchedRecords())
-                        .atmsNotFetched(reconMgt.getAtmsNotFetched())
                         .reconDate(reconMgt.getReconDate())
-                        .airtimeExceptionsRecords(reconMgt.getExceptionRecords())
-                        .airtimeMpesaRecords(reconMgt.getMpesaRecords())
-                        .airtimeMatchedRecords(reconMgt.getMatchedRecords())
-                        .matchedRecords(Objects.requireNonNullElse(reconMgt.getMatchedRecords(), 0))
-                        .manualReversals(Objects.requireNonNullElse(reconMgt.getManualRev(), 0))
-                        .spillOversRecords(Objects.requireNonNullElse(reconMgt.getSpillOversRecords(), 0))
-                        .reversedRecords(Objects.requireNonNullElse(reconMgt.getAutoReversedRecords(), 0))
+                        .matches(Objects.requireNonNullElse(reconMgt.getMatches(), 0))
+                        .spillOvers(Objects.requireNonNullElse(reconMgt.getSpillOvers(), 0))
+                        .autoReversals(Objects.requireNonNullElse(reconMgt.getAutoReversals(), 0))
                         .manualRecords(Objects.requireNonNullElse(reconMgt.getManualRecords(), 0))
-                        .exceptionRecords(Objects.requireNonNullElse(reconMgt.getExceptionRecords(), 0))
-                        .floatRecords(Objects.requireNonNullElse(reconMgt.getFloats(), 0))
-                        .chargesRecords(Objects.requireNonNullElse(reconMgt.getCharges(), 0))
-                        .failedRecords(Objects.requireNonNullElse(reconMgt.getFailedRecords(), 0))
-                        .processedRecords(Objects.requireNonNullElse(reconMgt.getProcessedRecords(), 0))
-                        .autoLienRecords(Objects.requireNonNullElse(reconMgt.getAutoLienRecords(), 0))
+                        .exceptions(Objects.requireNonNullElse(reconMgt.getExceptions(), 0))
                         .manualCompletions(Objects.requireNonNullElse(reconMgt.getManualCompletions(), 0))
                         .allRecords(Objects.requireNonNullElse(reconMgt.getAllRecords(), 0))
-                        .manualValidations(Objects.requireNonNullElse(reconMgt.getManualValidations(), 0))
                         .manualVerifications(Objects.requireNonNullElse(reconMgt.getManualVerifications(), 0))
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
             });
 
-            response.set(ReconMgtRecords.builder().message(type + " reconciliations records found").status(HttpStatus.OK.value()).data(reconMgtDataRecords).build());
+//            response.set(ReconMgt.builder().message(type + " reconciliations records found").status(HttpStatus.OK.value()).data(reconMgtDataRecords).build());
         } else {
-            response.set(ReconMgtRecords.builder().message("\"Airtime reconciliation records not found").status(HttpStatus.NO_CONTENT.value()).build());
+//            response.set(ReconMgt.builder().message("\"Airtime reconciliation records not found").status(HttpStatus.NO_CONTENT.value()).build());
         }
 
         return response.get();
     }
 
-    public ReconMgtRecords getAllRecords() {
-        AtomicReference<ReconMgtRecords> response = new AtomicReference<>();
+    public ReconMgt getAllRecords() {
+        AtomicReference<ReconMgt> response = new AtomicReference<>();
 
-        List<ReconMgtData> reconMgtDataRecords = new ArrayList<>();
+        List<ReconMgt> reconMgtDataRecords = new ArrayList<>();
         List<ReconMgt> reconMgts = new ArrayList<>();
-        reconMgts = atmReconMgtRepo.findAll();
+        reconMgts = reconMgtRepo.findAll();
 
         if (!reconMgts.isEmpty()) {
             reconMgts.forEach(reconMgt -> {
-                ReconMgtData reconMgtData = ReconMgtData
+                ReconMgt reconMgtData = ReconMgt
                         .builder()
                         .id(reconMgt.getId())
                         .type(reconMgt.getType())
                         .status(reconMgt.getStatus())
-                        .atmFetchedIds(reconMgt.getAtmFetchedIds())
-                        .totalFetchedRecords(reconMgt.getTotalFetchedRecords())
-                        .atmsNotFetched(reconMgt.getAtmsNotFetched())
                         .reconDate(reconMgt.getReconDate())
-                        .airtimeExceptionsRecords(reconMgt.getExceptionRecords())
-                        .airtimeMpesaRecords(reconMgt.getMpesaRecords())
-                        .airtimeMatchedRecords(reconMgt.getMatchedRecords())
-                        .spillOversRecords(reconMgt.getSpillOversRecords())
-                        .matchedRecords(reconMgt.getMatchedRecords())
-                        .exceptionRecords(reconMgt.getExceptionRecords())
+                        .spillOvers(reconMgt.getSpillOvers())
+                        .matches(reconMgt.getMatches())
+                        .exceptions(reconMgt.getExceptions())
                         .build();
 
                 reconMgtDataRecords.add(reconMgtData);
             });
 
-            response.set(ReconMgtRecords.builder().message("Airtime reconciliations records found").status(HttpStatus.OK.value()).data(reconMgtDataRecords).build());
+            //response.set(ReconMgt.builder().message("Airtime reconciliations records found").status(HttpStatus.OK.value()).data(reconMgtDataRecords).build());
         } else {
-            response.set(ReconMgtRecords.builder().message("\"Airtime reconciliation records not found").status(HttpStatus.NO_CONTENT.value()).build());
+            //response.set(ReconMgtRecords.builder().message("\"Airtime reconciliation records not found").status(HttpStatus.NO_CONTENT.value()).build());
         }
 
         return response.get();
     }
 
+    public void saveExecutionDetails(GlMaintenance gl, Date reconDate, long executionDuration, boolean isSuccess, String message) {
+        ReconMgt existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate).orElse(null);
+
+        if (existingRecon != null) {
+            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
+            existingRecon.setTimeTaken(executionDuration/1000);
+            if (isSuccess) {
+                existingRecon.setStatus(true);
+                existingRecon.setSummaryMessage(null); // Clear error on success
+            } else {
+                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
+                    existingRecon.setStatus(false);
+                }
+                existingRecon.setSummaryMessage(message);
+            }
+            existingRecon.setUpdatedOn(new Date());
+            reconMgtRepo.save(existingRecon);
+        } else {
+            ReconMgt reconMgt = new ReconMgt();
+            reconMgt.setReconDate(reconDate);
+            reconMgt.setGlMaintenance(gl);
+            reconMgt.setReconType(" ");// TODO: figure out a way to get recontype per gl
+            reconMgt.setStatus(isSuccess);
+            reconMgt.setTimeTaken(executionDuration/1000);
+            reconMgt.setLoadingDate(new Date());
+            reconMgt.setUpdatedOn(new Date());
+            reconMgt.setRetryCount(1L);
+            reconMgtRepo.save(reconMgt);
+        }
+    }
 }
