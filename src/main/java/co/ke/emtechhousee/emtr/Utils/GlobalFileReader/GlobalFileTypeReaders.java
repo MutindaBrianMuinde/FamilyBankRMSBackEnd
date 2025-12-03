@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
@@ -31,6 +32,11 @@ public class GlobalFileTypeReaders {
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
+        FileReadResult result = processedTXTTransactionsFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedTXTTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) throws IOException {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
@@ -43,13 +49,21 @@ public class GlobalFileTypeReaders {
             for (String line : filteredLines) {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
-        }
 
-        return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLines)  // Return ALL lines for balance extraction
+                    .build();
+        }
     }
 
 
     public List<TransactionRecord> processedXLSXTransactionsFile(ReconTypeFileInfo fileInfo, File file) {
+        FileReadResult result = processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedXLSXTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
@@ -70,13 +84,21 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
+                    .build();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
     public List<TransactionRecord> processedCSVFinacleFile(ReconTypeFileInfo fileInfo, File file) {
+        FileReadResult result = processedCSVFinacleFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedCSVFinacleFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
@@ -95,7 +117,10 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
+                    .build();
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -286,7 +311,6 @@ public class GlobalFileTypeReaders {
 
         // Extract RRN using the configured reference pipeline
         String rrn = extractRRN(fileInfo, values, line);
-//        log.info("Transaction RRN ColumnsConfig {}", rrn);
 
         return TransactionRecord.builder()
                 .rrn(rrn)
@@ -327,8 +351,6 @@ public class GlobalFileTypeReaders {
 
         // Extract RRN using the configured reference pipeline
         String rrn = extractRRN(fileInfo, values, line);
-
-        log.info("Transaction RRN Legacy config{}", rrn);
 
         return TransactionRecord.builder()
                 .rrn(rrn)
@@ -720,23 +742,17 @@ public class GlobalFileTypeReaders {
      * @return The extracted RRN, or null if extraction fails or no pipeline configured
      */
     private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
-        log.info("Trying to extract with RRN");
-        log.info("Reference pipeline {}", fileInfo.getReferencePipeline());
         if (fileInfo.getReferencePipeline() == null) {
             log.debug("No RRN extraction pipeline configured for this file type");
             return null;
         }
 
         try {
-            log.info("Trying to extract with RRN serious");
-            String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
-            log.info("Trying to extract with RRN serious 2 {}", extractedRRN);
-            log.debug("Successfully extracted RRN: {}", extractedRRN);
+             String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
             return extractedRRN;
         } catch (Exception e) {
             log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
-            // Return null or fallback value instead of throwing to allow transaction processing to continue
-            return fileInfo.getReferencePipeline().getGlobalFallback();
+             return fileInfo.getReferencePipeline().getGlobalFallback();
         }
     }
 

@@ -27,9 +27,21 @@ public class PreviewCacheService {
         return id;
     }
 
+    public String put(List<Object> headers, List<List<Object>> rows, List<String> rawFileLines) {
+        String id = UUID.randomUUID().toString();
+        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        cache.put(id, new CachedPreview(headers, rows, rawFileLines, expiresAt));
+        return id;
+    }
+
     public void put(String previewId, List<Object> headers, List<List<Object>> rows) {
         long expiresAt = System.currentTimeMillis() + ttlMillis;
         cache.put(previewId, new CachedPreview(headers, rows, expiresAt));
+    }
+
+    public void put(String previewId, List<Object> headers, List<List<Object>> rows, List<String> rawFileLines) {
+        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        cache.put(previewId, new CachedPreview(headers, rows, rawFileLines, expiresAt));
     }
 
     public Optional<CachedPreview> get(String previewId) {

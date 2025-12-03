@@ -50,8 +50,6 @@ public class RRNBuilderService {
                     continue;
                 }
 
-                log.info("Rule to apply {}", rule.getName());
-
                 // Step 2: Apply the rule to extract RRN
                 String extractedRRN = applyRule(rule, row);
 
@@ -230,8 +228,6 @@ public class RRNBuilderService {
 
     private String applyRegexRule(ReferenceRule rule, String[] row) {
 
-        log.info("Applying regex rules {}", rule.getName());
-
         Integer colIndex = rule.getColIndex();
         if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
             log.warn("Invalid column index {} for RegexRule '{}'", colIndex, rule.getName());
@@ -258,11 +254,6 @@ public class RRNBuilderService {
                 if (flagsStr.contains("m")) flags |= Pattern.MULTILINE;
                 if (flagsStr.contains("s")) flags |= Pattern.DOTALL;
             }
-
-            log.info("Regex rule PATTERN {}", regexPattern);
-            log.info("Regex rule FLAGS {}", rule.getFlags());
-            log.info("Column index {}", colIndex);
-            log.info("Source values {}", sourceValue);
 
             Pattern pattern = Pattern.compile(regexPattern, flags);
             Matcher matcher = pattern.matcher(sourceValue);

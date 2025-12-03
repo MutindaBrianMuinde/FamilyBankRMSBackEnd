@@ -77,4 +77,12 @@ public class GFRController {
         return ResponseEntity.ok(gfrService.previewGFRRN(configRequest, reconDate, previewId, page, size, sort, searchValue));
     }
 
+    @PostMapping("preview/balance")
+    public ResponseEntity<?> previewGFRBalance(
+            @RequestBody GFRProductConfigRequest configRequest,
+            @Parameter(description = "YYYY-MM-dd") @RequestParam String reconDate,
+            @RequestParam String previewId) throws IOException {
+        return ResponseEntity.ok(gfrService.previewGFRBalance(configRequest, reconDate, previewId));
+    }
+
 }

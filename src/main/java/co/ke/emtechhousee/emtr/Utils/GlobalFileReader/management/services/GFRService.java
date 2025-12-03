@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.ba
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.BalanceExtractionResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.GFRFileReconTypeResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.PreviewPageDTO;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
@@ -75,6 +76,7 @@ public class GFRService {
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionUtils transactionUtils;
     private final PreviewCacheService previewCacheService;
+    private final BalanceBuilderService balanceBuilderService;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
@@ -631,6 +633,7 @@ public class GFRService {
             }
 
             List<TransactionRecord> fileTransactions = transactions.getSecond();
+            ReconTypeFileInfo fileInfo = transactions.getFirst();
 
             List<List<Object>> table = transactionUtils.filterTransactions(fileTransactions);
             if (table == null || table.isEmpty()) {
@@ -641,7 +644,9 @@ public class GFRService {
                 dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
             }
 
-            String newPreviewId = previewCacheService.put(headers, dataRows);
+            // Store raw file lines from fileInfo if available
+            List<String> rawFileLines = fileInfo.getRawFileLines();
+            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
             PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, searchValue);
             dto.setPreviewId(newPreviewId);
             return dto;
@@ -795,6 +800,7 @@ public class GFRService {
         }
 
         List<TransactionRecord> fileTransactions = transactions.getSecond();
+        ReconTypeFileInfo fileInfo = transactions.getFirst();
         log.info("Re-read {} transactions from file", fileTransactions.size());
 
         // Step 4: Filter transactions to get headers and data rows (RRNs are now included from extraction)
@@ -810,9 +816,10 @@ public class GFRService {
             dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
         }
 
-        // Step 5: Update cache with the SAME previewId but now with RRN data
+        // Step 5: Update cache with the SAME previewId but now with RRN data and raw file lines
+        List<String> rawFileLines = fileInfo.getRawFileLines();
         previewCacheService.evict(previewId);
-        previewCacheService.put(previewId, headers, dataRows);
+        previewCacheService.put(previewId, headers, dataRows, rawFileLines);
 
         log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
 
@@ -821,6 +828,124 @@ public class GFRService {
         dto.setPreviewId(previewId);
 
         return dto;
+    }
+
+    /**
+     * Preview balance extraction using configured balance rules.
+     * Extracts a SINGLE Balances object (one opening + one closing balance) for the file.
+     *
+     * @param configRequest Configuration including balance rules
+     * @param reconDate Reconciliation date
+     * @param previewId Existing preview ID to update
+     * @return Balance extraction results with opening/closing balances
+     */
+    public BalanceExtractionResult previewGFRBalance(GFRProductConfigRequest configRequest, String reconDate, String previewId)
+            throws FileNotFoundException, FilerException {
+
+        // Step 1: Verify the preview exists
+        Optional<CachedPreview> existingPreview = previewCacheService.get(previewId);
+        if (existingPreview.isEmpty()) {
+            log.info("There's no preexisting cache found");
+            throw new FileReaderException("Preview not found or expired. Please recreate the preview using /preview endpoint first.");
+        } else {
+            log.info("Pre-existing cache found for preview ID: {}", previewId);
+        }
+
+        // Step 2: Validate balance configuration
+        BalanceConfigRequest balanceConfigRequest = configRequest.getBalanceConfig();
+        if (balanceConfigRequest == null || !balanceConfigRequest.getEnabled()) {
+            log.warn("Balance extraction is not enabled");
+            BalanceExtractionResult result = new BalanceExtractionResult();
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.FAILED);
+            result.addError("Balance extraction is not enabled");
+            result.setOpeningSource("Not configured");
+            result.setClosingSource("Not configured");
+            return result;
+        }
+
+        log.info("Re-reading file with balance extraction for preview ID: {}", previewId);
+
+        // Step 3: Re-read the file and extract transactions
+        Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+
+        if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
+            throw new PreviewTransactionsNotFoundException("Transactions not found");
+        }
+
+        List<TransactionRecord> fileTransactions = transactions.getSecond();
+        ReconTypeFileInfo fileInfo = transactions.getFirst();
+        log.info("Re-read {} transactions from file", fileTransactions.size());
+
+        // Step 4: Map balance configuration
+        BalanceConfigMapper balanceConfigMapper = new BalanceConfigMapper();
+        BalanceConfig balanceConfig = balanceConfigMapper.toEntity(balanceConfigRequest);
+        log.info("Balance config {}", balanceConfig.getOpeningBalanceRule().getRegexPattern().toString());
+
+        // Step 5: Get raw file lines from fileInfo (captured during file reading for Preview action)
+        List<String> rawFileLines = fileInfo.getRawFileLines();
+        if (rawFileLines == null) {
+            rawFileLines = new ArrayList<>();
+            log.warn("Raw file lines not available in fileInfo - balance extraction may be limited");
+        } else {
+            log.info("Using {} raw file lines from preview", rawFileLines.size());
+        }
+        
+        String account = configRequest.getReconType(); // Use recon type as account identifier
+        
+        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances = 
+                balanceBuilderService.extractBalances(balanceConfig, fileTransactions, rawFileLines, account);
+
+        // Step 6: Build result
+        BalanceExtractionResult result = new BalanceExtractionResult();
+        List<String> errors = new ArrayList<>();
+
+        result.setOpeningBalance(extractedBalances.getOpeningBalance());
+        result.setClosingBalance(extractedBalances.getClosingBalance());
+
+        // Set source descriptions
+        if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
+            result.setOpeningSource(balanceBuilderService.getBalanceSource(balanceConfig.getOpeningBalanceRule()));
+            if (extractedBalances.getOpeningBalance() == 0.0 && 
+                    balanceConfig.getOpeningBalanceRule().getFallbackValue() == null) {
+                errors.add("Failed to extract opening balance - using default 0.0");
+            }
+        } else {
+            result.setOpeningSource("Not configured");
+        }
+
+        if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
+            result.setClosingSource(balanceBuilderService.getBalanceSource(balanceConfig.getClosingBalanceRule()));
+            if (extractedBalances.getClosingBalance() == 0.0 && 
+                    balanceConfig.getClosingBalanceRule().getFallbackValue() == null) {
+                errors.add("Failed to extract closing balance - using default 0.0");
+            }
+        } else {
+            result.setClosingSource("Not configured");
+        }
+
+        result.setErrors(errors);
+
+        // Determine status
+        boolean hasOpening = balanceConfig.getOpeningBalanceRule() == null 
+                || !balanceConfig.getOpeningBalanceRule().getEnabled() 
+                || extractedBalances.getOpeningBalance() != 0.0;
+        boolean hasClosing = balanceConfig.getClosingBalanceRule() == null 
+                || !balanceConfig.getClosingBalanceRule().getEnabled() 
+                || extractedBalances.getClosingBalance() != 0.0;
+
+        if (hasOpening && hasClosing) {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.SUCCESS);
+        } else if (hasOpening || hasClosing) {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.PARTIAL);
+        } else {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.FAILED);
+        }
+
+        log.info("Balance extraction completed - Status: {}, Opening: {}, Closing: {}", 
+                result.getStatus(), result.getOpeningBalance(), result.getClosingBalance());
+
+        return result;
     }
 
     /**

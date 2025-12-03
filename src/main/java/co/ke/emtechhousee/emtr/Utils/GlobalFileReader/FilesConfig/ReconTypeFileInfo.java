@@ -92,6 +92,12 @@ public class ReconTypeFileInfo {
     private ReferencePipeline referencePipeline;
     
     /**
+     * Raw file lines captured during preview operations.
+     * Used for balance extraction and other operations that need raw file data.
+     */
+    private java.util.List<String> rawFileLines;
+    
+    /**
      * Helper method to check if position-based parsing is enabled
      */
     public boolean isPositionBasedParsing() {

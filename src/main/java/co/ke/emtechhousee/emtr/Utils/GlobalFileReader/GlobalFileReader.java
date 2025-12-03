@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileCon
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeConfigProcessor;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
@@ -50,14 +51,14 @@ public class GlobalFileReader {
 
 
             List<TransactionRecord> transactionRecords =  reconFileRepository.findByReconTypeAndFileType(reconType, fileType)
-                    .map(reconFileConfig -> processTransactionsFiles(fileInfo, reconFileConfig, files))
+                    .map(reconFileConfig -> processTransactionsFiles(fileInfo, reconFileConfig, files, action))
                     .orElseThrow(() -> new FileReaderException("Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
             return Pair.of(fileInfo, transactionRecords);
     }
 
     @SneakyThrows
-    private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, ReconFileConfig reconFileConfig, List<File> files) {
+    private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, ReconFileConfig reconFileConfig, List<File> files, String action) {
             if (CollectionUtils.isEmpty(files)) {
                 throw new FileNotFoundException("Files for selected date not available");
             }
@@ -65,22 +66,49 @@ public class GlobalFileReader {
             log.info("[Reading]- {} file for {}", reconFileConfig.getFileExtension(), reconFileConfig.getFileName());
             //TODO confirm on text files or generally files with quotes eg "Debit","200","087676900","2025-05-08"
 
+            boolean isPreview = "Preview".equalsIgnoreCase(action);
             List<TransactionRecord> transactionRecordList = new ArrayList<>();
+            List<String> allRawLines = new ArrayList<>();
+            
             for(File file: files){
                 switch (reconFileConfig.getFileExtension().toLowerCase().replace(".", "")) {
                     case "txt" -> {
-                        transactionRecordList.addAll(fileTypeReaders.processedTXTTransactionsFile(fileInfo, file));
+                        if (isPreview) {
+                            FileReadResult result = fileTypeReaders.processedTXTTransactionsFileWithRawLines(fileInfo, file);
+                            transactionRecordList.addAll(result.getTransactions());
+                            allRawLines.addAll(result.getRawFileLines());
+                        } else {
+                            transactionRecordList.addAll(fileTypeReaders.processedTXTTransactionsFile(fileInfo, file));
+                        }
                     }
                     case "xlsx" -> {
-                        transactionRecordList.addAll(fileTypeReaders.processedXLSXTransactionsFile(fileInfo, file));
+                        if (isPreview) {
+                            FileReadResult result = fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+                            transactionRecordList.addAll(result.getTransactions());
+                            allRawLines.addAll(result.getRawFileLines());
+                        } else {
+                            transactionRecordList.addAll(fileTypeReaders.processedXLSXTransactionsFile(fileInfo, file));
+                        }
                     }
                     case "csv" -> {
-                        transactionRecordList.addAll(fileTypeReaders.processedCSVFinacleFile(fileInfo, file));
+                        if (isPreview) {
+                            FileReadResult result = fileTypeReaders.processedCSVFinacleFileWithRawLines(fileInfo, file);
+                            transactionRecordList.addAll(result.getTransactions());
+                            allRawLines.addAll(result.getRawFileLines());
+                        } else {
+                            transactionRecordList.addAll(fileTypeReaders.processedCSVFinacleFile(fileInfo, file));
+                        }
                     }
                     default -> {
                         throw new FileReaderException("Unsupported file extension: " + reconFileConfig.getFileExtension());
                     }
                 }
+            }
+
+            // Store raw lines in fileInfo for preview operations
+            if (isPreview && !allRawLines.isEmpty()) {
+                fileInfo.setRawFileLines(allRawLines);
+                log.info("Captured {} raw file lines for preview", allRawLines.size());
             }
 
             return transactionRecordList;
