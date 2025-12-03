@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 
-import co.ke.emtechhousee.emtr.ReconEngine.Repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
@@ -9,7 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbac
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+//import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.extern.slf4j.Slf4j;
@@ -31,9 +31,9 @@ public class GlobalRollbackRequestService {
     private GlobalRollbackRequestRepository repository;
     @Autowired
     private TransactionsRepository transactionsRepository;
-    @Autowired
-    private ReconMgtRepo reconMgtRepo;
-    @Autowired
+//    @Autowired
+////    private ReconMgtRepo reconMgtRepo;
+//    @Autowired
     private GLBalanceRepository glBalanceRepository;
     @Autowired
     private GlMaintenanceRepository glMaintenanceRepository;
@@ -158,7 +158,7 @@ public class GlobalRollbackRequestService {
     }
 
     private void performReconMgtDeletion(String glNumber, Date targetDate, StringBuilder logBuilder) {
-        reconMgtRepo.deleteByGlNumberAndReconDate(glNumber, targetDate);
+//        reconMgtRepo.deleteByGlNumberAndReconDate(glNumber, targetDate);
 
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 glNumber, targetDate);

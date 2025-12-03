@@ -1,0 +1,34 @@
+package co.ke.emtechhousee.emtr.ReconEngine.repositories;
+
+import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+
+@Repository
+public interface TransactionsRepository extends JpaRepository<Transactions, Long> {
+    @Modifying
+    @Query("DELETE FROM Transactions t WHERE t.glMaintenance.id >= :glId AND DATE(t.reconDate) = DATE(:reconDate)")
+    void deleteByGlMaintenanceIdAndReconDate(Long glId, java.util.Date reconDate);
+
+
+    @Query("SELECT t FROM Transactions t " +
+            "JOIN t.glMaintenance gl " +
+            "JOIN gl.moduleType mt " +
+            "WHERE t.source = :sourceType " +
+            "AND t.status IN :statuses " +
+            "AND t.reconDate < :processingDate " +
+            "AND t.matchDate IS NULL " +
+            "AND mt.id = :moduleTypeId")
+    List<Transactions> findOutstandingItemsByModuleAndStatuses(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("statuses") List<String> statuses,
+            @Param("processingDate") Date processingDate);
+}

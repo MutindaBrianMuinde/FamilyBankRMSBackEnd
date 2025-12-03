@@ -1,9 +1,11 @@
-package co.ke.emtechhousee.emtr.ReconEngine.HelperClasses;
+package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import lombok.Getter;
@@ -27,10 +29,12 @@ public class ReconHelperMethods {
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
     private final MockService mockService;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
+    private final ReconStatusRepo reconStatusRepo;
+    private final TransactionsRepository transactionsRepository;
 
 
-    public static String buildLockKey(Long glId, String processingDate) {
-        return glId + "_" + processingDate;
+    public static String buildLockKey(Long moduleTypeId, String processingDate) {
+        return moduleTypeId + "_" + processingDate;
     }
 
     public Validator validator(Transactions transaction1, Transactions transaction2,
@@ -160,7 +164,24 @@ public class ReconHelperMethods {
         }
     }
 
-    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined) {
+    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
+
+        List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
+        List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
+
+        log.info("Found {} out standing core items and {} outstanding thirdparty items", outStandingCoreItems.size(), outstandingThirdPartyItems.size());
+
+        int currentIndex = 0;
+        for (Transactions item : outStandingCoreItems) {
+            allCoreRecords.add(item);
+            coreGlMap.put(currentIndex++, item.getGlMaintenance());
+        }
+
+        currentIndex = 0;
+        for (Transactions item : outstandingThirdPartyItems) {
+            allThirdPartyRecords.add(item);
+            thirdPartyGlMap.put(currentIndex++, item.getGlMaintenance());
+        }
         Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
         if (isCoreCombined || isThirdPartyCombined) {
             for (GlMaintenance gl : validatedGls) {
@@ -172,8 +193,9 @@ public class ReconHelperMethods {
         if (isCoreCombined) {
             List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
                     .orElse(Collections.emptyList());
-            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE");
-            log.info("Combined Core files: {} records", combinedCoreRecords.size());
+            int startIndex = allCoreRecords.size();
+            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE", startIndex);
+            log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
@@ -190,8 +212,9 @@ public class ReconHelperMethods {
         if (isThirdPartyCombined) {
             List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
                     .orElse(Collections.emptyList());
-            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY");
-            log.info("Combined ThirdParty files: {} records", combinedThirdPartyRecords.size());
+            int startIndex = allThirdPartyRecords.size();
+            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY", startIndex);
+            log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
 
         } else {
             for (GlMaintenance gl : validatedGls) {
@@ -212,13 +235,13 @@ public class ReconHelperMethods {
                                      Map<String, GlMaintenance> glNoStatementAccMap,
                                      List<Transactions> targetList,
                                      Map<Integer, GlMaintenance> glMap,  // Now index-based
-                                     String source) {
+                                     String source,
+                                     int startIndex) {
         for (Transactions t : transactions) {
             GlMaintenance mappedGl = findMatchingGl(t, glNoStatementAccMap);
             if (mappedGl != null) {
-                int index = targetList.size();
                 targetList.add(t);
-                glMap.put(index, mappedGl);
+                glMap.put(startIndex++, mappedGl);
             } else {
                 log.warn("Could not map {} transaction RRN {} to any GL. GL Account: {}, Statement Account: {}",
                         source, t.getRrn(), t.getGlAccount(), t.getStatementAccount());
@@ -263,9 +286,14 @@ public class ReconHelperMethods {
             this.errorDescription = errorDescription;
         }
 
-        public static Validator valid() {
-            return new Validator(true, null);
+    }
+
+    private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, SourceType sourceType) {
+        List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
+        if(outstandingStatuses.isEmpty()) {
+            return Collections.emptyList();
         }
+        return transactionsRepository.findOutstandingItemsByModuleAndStatuses(moduleTypeId, sourceType, outstandingStatuses, processingDate);
     }
 
 }
