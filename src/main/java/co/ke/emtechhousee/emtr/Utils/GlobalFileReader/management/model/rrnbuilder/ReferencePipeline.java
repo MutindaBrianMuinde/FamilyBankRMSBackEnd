@@ -39,14 +39,12 @@ public class ReferencePipeline {
 
     private String globalFallback;
 
-    // CORRECT MAPPING — uses mappedBy
     @OneToMany(
-            targetEntity = ReferenceRule.class,           // ← This tells Hibernate: "ReferenceRule has the FK"
+            mappedBy = "pipeline",
             cascade = CascadeType.ALL,
             orphanRemoval = true,
             fetch = FetchType.LAZY
     )
-    @JoinColumn(name = "pipeline_id", referencedColumnName = "id")
     @OrderBy("priorityOrder ASC")
     private List<ReferenceRule> rules = new ArrayList<>();
 

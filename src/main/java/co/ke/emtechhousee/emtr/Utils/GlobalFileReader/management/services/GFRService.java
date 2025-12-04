@@ -166,7 +166,7 @@ public class GFRService {
 
     private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig existingFiletype) {
         ReferencePipelineRequest pipelineReq = req.getReferencePipeline();
-        if (pipelineReq == null || pipelineReq.getRules() == null || pipelineReq.getRules().isEmpty()) {
+        if (pipelineReq == null) {
             return null;
         }
 
@@ -186,9 +186,7 @@ public class GFRService {
                     .filter(r -> r.getId() != null)
                     .collect(Collectors.toMap(ReferenceRule::getId, Function.identity()));
 
-            // Update existing rules and add new ones. We intentionally DO NOT remove
-            // existing rules that are not present in the incoming request to avoid
-            // issues with orphanRemoval and collection instance replacement.
+            // Update existing rules and add new ones.
             for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
                 if (ruleReq.getId() != null && currentById.containsKey(ruleReq.getId())) {
                     ReferenceRule existingRule = currentById.get(ruleReq.getId());
@@ -200,6 +198,13 @@ public class GFRService {
                     currentRules.add(newRule);
                 }
             }
+
+            // Remove rules not present in the request (sync to match request exactly)
+            Set<Long> incomingRuleIds = pipelineReq.getRules().stream()
+                    .map(ReferenceRuleRequest::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            currentRules.removeIf(rule -> rule.getId() != null && !incomingRuleIds.contains(rule.getId()));
 
             // ensure the pipeline retains the persistent collection instance
             if (existingPipeline.getRules() == null) {
