@@ -4,9 +4,15 @@ import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ProcessType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ReconType;
-
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Repository.CurrencyRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -22,9 +28,8 @@ import org.apache.poi.ss.usermodel.DataValidationHelper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 import java.math.BigDecimal;
 
 
@@ -33,10 +38,13 @@ import java.math.BigDecimal;
 public class ExcelServiceImpl implements ExcelService {
 
     private final GlMaintenanceService glMaintenanceService;
+    private final SubsidiaryConfigRepo subsidiaryRepository;
+    private final CurrencyRepository currencyRepository;
+    private final ModuleTypeRepo moduleTypeRepository;
 
     private static final List<String> TEMPLATE_HEADERS = Arrays.asList(
             "GL Name", "GL Number", "Statement Account Number", 
-            "Subsidiary ID", "Currency ID", "Module Type ID",
+            "Subsidiary", "Currency", "Module Type",
             "Process Type", "Recon Type", "Variance Check", "Auto Posting",
             "Posting File", "Tolerance", "Access Fee", "Status"
     );
@@ -47,6 +55,11 @@ public class ExcelServiceImpl implements ExcelService {
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
             Sheet sheet = workbook.createSheet("GL Maintenance");
+
+            // Fetch data from database
+            List<Subsidiary> subsidiaries = subsidiaryRepository.findAll();
+            List<Currency> currencies = currencyRepository.findAll();
+            List<ModuleType> moduleTypes = moduleTypeRepository.findAll();
 
             // ============================
             // HEADER STYLING
@@ -84,8 +97,8 @@ public class ExcelServiceImpl implements ExcelService {
 
             String[] instructions = {
                     "Required", "Required", "Optional",
-                    "Required (number)", "Required (number)", "Required (number)",
-                    "SETTLEMENT or RECONCILIATION", "CARDS/MOBILE/NOSTROS/IMTS",
+                    "Select from dropdown", "Select from dropdown", "Select from dropdown",
+                    "SETTLEMENT or RECONCILIATION", "CARDS/MOBILE/NOSTROS/IMTS/ATM/CONTROLLED",
                     "true/false", "true/false", "true/false",
                     "number", "number", "true/false"
             };
@@ -102,7 +115,9 @@ public class ExcelServiceImpl implements ExcelService {
             Row sampleRow = sheet.createRow(2);
             Object[] sampleData = {
                     "Mastercard/Visa", "0001234567", "ACC-12345",
-                    1L, 1L, 1L,
+                    !subsidiaries.isEmpty() ? subsidiaries.get(0).getSubsidiaryName() : "Subsidiary Name",
+                    !currencies.isEmpty() ? currencies.get(0).getCurrencyName() : "Currency Name",
+                    !moduleTypes.isEmpty() ? moduleTypes.get(0).getModuleName() : "Module Name",
                     "SETTLEMENT", "CARDS", false, true,
                     false, 100, 50, true
             };
@@ -125,39 +140,94 @@ public class ExcelServiceImpl implements ExcelService {
             DataValidationHelper helper = sheet.getDataValidationHelper();
 
             /* ================================
-             * ENUM DROPDOWNS (already added)
+             * DATABASE DROPDOWNS
              * ================================ */
 
-            // ProcessType dropdown
+            // Subsidiary dropdown (Column 3)
+            if (!subsidiaries.isEmpty()) {
+                String[] subsidiaryNames = subsidiaries.stream()
+                        .filter(s -> s.getStatus() != null && s.getStatus())
+                        .map(Subsidiary::getSubsidiaryName)
+                        .toArray(String[]::new);
+
+                if (subsidiaryNames.length > 0) {
+                    DataValidationConstraint subsidiaryConstraint =
+                            helper.createExplicitListConstraint(subsidiaryNames);
+                    CellRangeAddressList subsidiaryRange =
+                            new CellRangeAddressList(3, 5000, 3, 3);
+                    DataValidation subsidiaryValidation =
+                            helper.createValidation(subsidiaryConstraint, subsidiaryRange);
+                    subsidiaryValidation.setShowErrorBox(true);
+                    sheet.addValidationData(subsidiaryValidation);
+                }
+            }
+
+            // Currency dropdown (Column 4)
+            if (!currencies.isEmpty()) {
+                String[] currencyNames = currencies.stream()
+                        .filter(c -> c.getStatus() != null && c.getStatus())
+                        .map(Currency::getCurrencyName)
+                        .toArray(String[]::new);
+
+                if (currencyNames.length > 0) {
+                    DataValidationConstraint currencyConstraint =
+                            helper.createExplicitListConstraint(currencyNames);
+                    CellRangeAddressList currencyRange =
+                            new CellRangeAddressList(3, 5000, 4, 4);
+                    DataValidation currencyValidation =
+                            helper.createValidation(currencyConstraint, currencyRange);
+                    currencyValidation.setShowErrorBox(true);
+                    sheet.addValidationData(currencyValidation);
+                }
+            }
+
+            // ModuleType dropdown (Column 5)
+            if (!moduleTypes.isEmpty()) {
+                String[] moduleNames = moduleTypes.stream()
+                        .filter(m -> m.getStatus() != null && m.getStatus())
+                        .map(ModuleType::getModuleName)
+                        .toArray(String[]::new);
+
+                if (moduleNames.length > 0) {
+                    DataValidationConstraint moduleConstraint =
+                            helper.createExplicitListConstraint(moduleNames);
+                    CellRangeAddressList moduleRange =
+                            new CellRangeAddressList(3, 5000, 5, 5);
+                    DataValidation moduleValidation =
+                            helper.createValidation(moduleConstraint, moduleRange);
+                    moduleValidation.setShowErrorBox(true);
+                    sheet.addValidationData(moduleValidation);
+                }
+            }
+
+            /* ================================
+             * ENUM DROPDOWNS
+             * ================================ */
+
+            // ProcessType dropdown (Column 6)
             String[] processTypes = Arrays.stream(ProcessType.values())
                     .map(Enum::name)
                     .toArray(String[]::new);
 
             DataValidationConstraint processConstraint =
                     helper.createExplicitListConstraint(processTypes);
-
             CellRangeAddressList processRange =
                     new CellRangeAddressList(3, 5000, 6, 6);
-
             DataValidation processValidation =
                     helper.createValidation(processConstraint, processRange);
-
             sheet.addValidationData(processValidation);
 
-            // ReconType dropdown
+            // ReconType dropdown (Column 7)
             String[] reconTypes = Arrays.stream(ReconType.values())
                     .map(Enum::name)
                     .toArray(String[]::new);
 
             DataValidationConstraint reconConstraint =
                     helper.createExplicitListConstraint(reconTypes);
-
             CellRangeAddressList reconRange =
                     new CellRangeAddressList(3, 5000, 7, 7);
-
             DataValidation reconValidation =
                     helper.createValidation(reconConstraint, reconRange);
-
             sheet.addValidationData(reconValidation);
 
             /* ================================
@@ -174,10 +244,8 @@ public class ExcelServiceImpl implements ExcelService {
             for (int col : booleanColumns) {
                 CellRangeAddressList boolRange =
                         new CellRangeAddressList(3, 5000, col, col);
-
                 DataValidation boolValidation =
                         helper.createValidation(booleanConstraint, boolRange);
-
                 boolValidation.setShowErrorBox(true);
                 sheet.addValidationData(boolValidation);
             }
@@ -199,6 +267,16 @@ public class ExcelServiceImpl implements ExcelService {
         ExcelImportResponse response = new ExcelImportResponse();
         List<GlMaintenanceDTO> validRecords = new ArrayList<>();
 
+        // Fetch lookup data once for all rows
+        Map<String, Long> subsidiaryMap = subsidiaryRepository.findAll().stream()
+                .collect(Collectors.toMap(Subsidiary::getSubsidiaryName, Subsidiary::getId));
+        
+        Map<String, Long> currencyMap = currencyRepository.findAll().stream()
+                .collect(Collectors.toMap(Currency::getCurrencyName, Currency::getId));
+        
+        Map<String, Long> moduleTypeMap = moduleTypeRepository.findAll().stream()
+                .collect(Collectors.toMap(ModuleType::getModuleName, ModuleType::getId));
+
         try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
             Sheet sheet = workbook.getSheetAt(0);
 
@@ -213,7 +291,7 @@ public class ExcelServiceImpl implements ExcelService {
             int totalRows = sheet.getLastRowNum();
             response.setTotalRecords(totalRows - 2); // Exclude header and instruction rows
 
-            // Start from row 2 (skip header, instruction, and sample rows)
+            // Start from row 3 (skip header, instruction, and sample rows)
             for (int i = 2; i <= totalRows; i++) {
                 Row row = sheet.getRow(i);
                 if (row == null || isEmptyRow(row)) {
@@ -221,7 +299,7 @@ public class ExcelServiceImpl implements ExcelService {
                 }
 
                 try {
-                    GlMaintenanceDTO dto = parseRowToDTO(row);
+                    GlMaintenanceDTO dto = parseRowToDTO(row, subsidiaryMap, currencyMap, moduleTypeMap);
                     validRecords.add(dto);
                 } catch (Exception e) {
                     response.getErrors().add("Row " + (i + 1) + ": " + e.getMessage());
@@ -278,16 +356,32 @@ public class ExcelServiceImpl implements ExcelService {
         return true;
     }
 
-    private GlMaintenanceDTO parseRowToDTO(Row row) {
+    private GlMaintenanceDTO parseRowToDTO(Row row, Map<String, Long> subsidiaryMap, Map<String, Long> currencyMap, Map<String, Long> moduleTypeMap) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
 
         try {
             dto.setGlName(getCellValueAsString(row.getCell(0)));
             dto.setGlNumber(getCellValueAsString(row.getCell(1)));
             dto.setStatementAccountNumber(getCellValueAsString(row.getCell(2)));
-            dto.setSubsidiaryId(getCellValueAsLong(row.getCell(3)));
-            dto.setCurrencyId(getCellValueAsLong(row.getCell(4)));
-            dto.setModuleTypeId(getCellValueAsLong(row.getCell(5)));
+            
+            // Lookup IDs from names
+            String subsidiaryName = getCellValueAsString(row.getCell(3));
+            if (subsidiaryName == null || !subsidiaryMap.containsKey(subsidiaryName)) {
+                throw new RuntimeException("Invalid Subsidiary: " + subsidiaryName);
+            }
+            dto.setSubsidiaryId(subsidiaryMap.get(subsidiaryName));
+            
+            String currencyName = getCellValueAsString(row.getCell(4));
+            if (currencyName == null || !currencyMap.containsKey(currencyName)) {
+                throw new RuntimeException("Invalid Currency: " + currencyName);
+            }
+            dto.setCurrencyId(currencyMap.get(currencyName));
+            
+            String moduleName = getCellValueAsString(row.getCell(5));
+            if (moduleName == null || !moduleTypeMap.containsKey(moduleName)) {
+                throw new RuntimeException("Invalid Module Type: " + moduleName);
+            }
+            dto.setModuleTypeId(moduleTypeMap.get(moduleName));
             
             String processTypeStr = getCellValueAsString(row.getCell(6));
             dto.setProcessType(ProcessType.valueOf(processTypeStr.toUpperCase()));
@@ -302,6 +396,8 @@ public class ExcelServiceImpl implements ExcelService {
             dto.setAccessFee(getCellValueAsInteger(row.getCell(12)));
             dto.setStatus(getCellValueAsBoolean(row.getCell(13)));
 
+        } catch (IllegalArgumentException e) {
+            throw new RuntimeException("Invalid enum value: " + e.getMessage());
         } catch (Exception e) {
             throw new RuntimeException("Error parsing row data: " + e.getMessage());
         }
@@ -314,7 +410,7 @@ public class ExcelServiceImpl implements ExcelService {
         
         switch (cell.getCellType()) {
             case STRING:
-                return cell.getStringCellValue();
+                return cell.getStringCellValue().trim();
             case NUMERIC:
                 return String.valueOf((long) cell.getNumericCellValue());
             case BOOLEAN:
