@@ -245,6 +245,10 @@ public class GFRService {
         existingRule.setPriorityOrder(req.getPriorityOrder());
         existingRule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
         existingRule.setColIndex(req.getColIndex());
+        
+        // Position-based extraction fields (for fixed-width files)
+        existingRule.setStartPosition(req.getStartPosition());
+        existingRule.setEndPosition(req.getEndPosition());
 
         existingRule.setRegex(req.getRegex());
         existingRule.setFlags(req.getFlags());
@@ -285,6 +289,10 @@ public class GFRService {
         rule.setConditions(conditions);
         rule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
         rule.setColIndex(req.getColIndex());
+        
+        // Position-based extraction fields (for fixed-width files)
+        rule.setStartPosition(req.getStartPosition());
+        rule.setEndPosition(req.getEndPosition());
 
         //regex
         rule.setRegex(req.getRegex());
