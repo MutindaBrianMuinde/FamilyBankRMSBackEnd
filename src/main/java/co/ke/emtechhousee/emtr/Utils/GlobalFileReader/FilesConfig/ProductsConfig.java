@@ -93,6 +93,8 @@ public class ProductsConfig {
         private List<RuleCondition> conditions;
         private ConditionLogic conditionLogic;
         private Integer colIndex;
+        private Integer startPosition;
+        private Integer endPosition;
 
         //Regex
         private String regex;

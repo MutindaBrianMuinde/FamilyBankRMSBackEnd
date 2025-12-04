@@ -209,6 +209,8 @@ public class ConfigurationLoader {
             rule.setConditionLogic(req.getConditionLogic() != null ? ProductsConfig.ConditionLogic.valueOf(req.getConditionLogic().name()) : null);
             rule.setConditions(mapRuleConditions(req.getConditions()));
             rule.setColIndex(req.getColIndex());
+            rule.setStartPosition(req.getStartPosition());
+            rule.setEndPosition(req.getEndPosition());
             //Regex
             rule.setRegex(req.getRegex());
             rule.setFlags(req.getFlags());

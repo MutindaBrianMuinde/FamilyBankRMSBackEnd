@@ -20,6 +20,10 @@ public class ReferenceRuleRequest {
     private Integer colIndex; // single rule column pick
     private ConditionLogic conditionLogic;
 
+    // Position-based extraction (for fixed-width files)
+    private Integer startPosition;  // Start character position (0-based)
+    private Integer endPosition;    // End character position (exclusive)
+
     //General for contains and mapping column
     private String value; // for contains, not_contains
 

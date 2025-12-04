@@ -52,6 +52,10 @@ public class ReferenceRule {
     @Column(nullable = false)
     private Integer colIndex;
 
+    // Position-based extraction (for fixed-width files)
+    private Integer startPosition;  // Start character position (0-based)
+    private Integer endPosition;    // End character position (exclusive)
+
     //Regex
     private String regex;
     private String flags;

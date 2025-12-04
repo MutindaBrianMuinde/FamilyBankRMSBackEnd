@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
  * This service implements a priority-based rule engine that:
  * - Evaluates rules in order of priority
  * - Supports multiple extraction strategies (direct mapping, regex, substring, combine columns, etc.)
+ * - Supports both column-based (delimited) and position-based (fixed-width) parsing
  * - Allows conditional rule application based on row data
  * - Provides fallback values when extraction fails
  */
@@ -37,21 +38,42 @@ public class RRNBuilderService {
             return pipeline != null ? pipeline.getGlobalFallback() : null;
         }
 
-        if (row == null || row.length == 0) {
-            log.warn("Empty transaction row provided for RRN extraction");
+        // For position-based extraction, we only need the line, not the row array
+        boolean hasRow = row != null && row.length > 0;
+        boolean hasLine = line != null && !line.isEmpty();
+        
+        if (!hasRow && !hasLine) {
+            log.warn("Both row and line are empty - cannot extract RRN");
             return pipeline.getGlobalFallback();
         }
 
+        log.debug("Extracting RRN with {} rules. Line length: {}, Row columns: {}", 
+                pipeline.getRules().size(), 
+                line != null ? line.length() : 0, 
+                hasRow ? row.length : 0);
+
         for (ReferenceRule rule : pipeline.getRules()) {
             try {
-                // Step 1: Check if rule conditions are met
-                if (!evaluateConditions(rule, row)) {
+                log.debug("Evaluating rule '{}' (type: {}, priority: {})", 
+                        rule.getName(), rule.getType(), rule.getPriorityOrder());
+                
+                // Check if this is a position-based rule
+                boolean isPositionBased = rule.getStartPosition() != null && rule.getEndPosition() != null;
+                
+                // Skip column-based rules if we don't have a row array
+                if (!isPositionBased && !hasRow) {
+                    log.debug("Rule '{}' requires column index but row is empty, skipping", rule.getName());
+                    continue;
+                }
+                
+                // Step 1: Check if rule conditions are met (skip for position-based when no row)
+                if (hasRow && !evaluateConditions(rule, row)) {
                     log.debug("Rule '{}' conditions not met, skipping", rule.getName());
                     continue;
                 }
 
-                // Step 2: Apply the rule to extract RRN
-                String extractedRRN = applyRule(rule, row);
+                // Step 2: Apply the rule to extract RRN (pass both row and line for position-based extraction)
+                String extractedRRN = applyRule(rule, row, line);
 
                 // Step 3: If extraction successful, return it
                 if (StringUtils.hasText(extractedRRN)) {
@@ -191,7 +213,7 @@ public class RRNBuilderService {
         };
     }
 
-    private String applyRule(ReferenceRule rule, String[] row) {
+    private String applyRule(ReferenceRule rule, String[] row, String line) {
         RuleType ruleType = rule.getType();
         if (ruleType == null) {
             log.warn("Rule '{}' has no type specified", rule.getName());
@@ -199,10 +221,10 @@ public class RRNBuilderService {
         }
 
         return switch (ruleType) {
-            case DIRECT -> applyDirectRule(rule, row);
-            case REGEX -> applyRegexRule(rule, row);
-            case SUBSTRING -> applySubstringRule(rule, row);
-            case COMBINE -> applyCombineRule(rule, row);
+            case DIRECT -> applyDirectRule(rule, row, line);
+            case REGEX -> applyRegexRule(rule, row, line);
+            case SUBSTRING -> applySubstringRule(rule, row, line);
+            case COMBINE -> applyCombineRule(rule, row, line);
             case DB_LOOKUP, CROSS_REFERENCE -> {
                 log.warn("Rule type {} not yet implemented for rule '{}'", ruleType, rule.getName());
                 yield null;
@@ -215,7 +237,25 @@ public class RRNBuilderService {
     }
 
 
-    private String applyDirectRule(ReferenceRule rule, String[] row) {
+    private String applyDirectRule(ReferenceRule rule, String[] row, String line) {
+        // Check if using position-based extraction
+        if (rule.getStartPosition() != null && rule.getEndPosition() != null) {
+            log.debug("Using position-based extraction for rule '{}': positions {}-{}", 
+                    rule.getName(), rule.getStartPosition(), rule.getEndPosition());
+            log.debug("Raw line length: {}, line preview: {}", 
+                    line != null ? line.length() : 0, 
+                    line != null && line.length() > 50 ? line.substring(0, 50) + "..." : line);
+            return extractByPosition(line, rule.getStartPosition(), rule.getEndPosition());
+        }
+        
+        // Otherwise use column index (requires row array)
+        if (row == null || row.length == 0) {
+            log.warn("Column-based extraction requires row array for rule '{}'", rule.getName());
+            return null;
+        }
+        
+        log.debug("Using column-based extraction for rule '{}': column {}", 
+                rule.getName(), rule.getColIndex());
         Integer colIndex = rule.getColIndex();
         if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
             log.warn("Invalid column index {} for DirectRule '{}'", colIndex, rule.getName());
@@ -226,15 +266,26 @@ public class RRNBuilderService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
-    private String applyRegexRule(ReferenceRule rule, String[] row) {
-
-        Integer colIndex = rule.getColIndex();
-        if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
-            log.warn("Invalid column index {} for RegexRule '{}'", colIndex, rule.getName());
-            return null;
+    private String applyRegexRule(ReferenceRule rule, String[] row, String line) {
+        // Get source value - either from position or column
+        String sourceValue;
+        
+        if (rule.getStartPosition() != null && rule.getEndPosition() != null) {
+            sourceValue = extractByPosition(line, rule.getStartPosition(), rule.getEndPosition());
+        } else {
+            if (row == null || row.length == 0) {
+                log.warn("Column-based regex extraction requires row array for rule '{}'", rule.getName());
+                return null;
+            }
+            
+            Integer colIndex = rule.getColIndex();
+            if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
+                log.warn("Invalid column index {} for RegexRule '{}'", colIndex, rule.getName());
+                return null;
+            }
+            sourceValue = row[colIndex];
         }
 
-        String sourceValue = row[colIndex];
         if (!StringUtils.hasText(sourceValue)) {
             return null;
         }
@@ -288,14 +339,26 @@ public class RRNBuilderService {
         }
     }
 
-    private String applySubstringRule(ReferenceRule rule, String[] row) {
-        Integer colIndex = rule.getColIndex();
-        if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
-            log.warn("Invalid column index {} for SubstringRule '{}'", colIndex, rule.getName());
-            return null;
+    private String applySubstringRule(ReferenceRule rule, String[] row, String line) {
+        // Get source value - either from position or column
+        String sourceValue;
+        
+        if (rule.getStartPosition() != null && rule.getEndPosition() != null) {
+            sourceValue = extractByPosition(line, rule.getStartPosition(), rule.getEndPosition());
+        } else {
+            if (row == null || row.length == 0) {
+                log.warn("Column-based substring extraction requires row array for rule '{}'", rule.getName());
+                return null;
+            }
+            
+            Integer colIndex = rule.getColIndex();
+            if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
+                log.warn("Invalid column index {} for SubstringRule '{}'", colIndex, rule.getName());
+                return null;
+            }
+            sourceValue = row[colIndex];
         }
 
-        String sourceValue = row[colIndex];
         if (!StringUtils.hasText(sourceValue)) {
             return null;
         }
@@ -343,7 +406,13 @@ public class RRNBuilderService {
         }
     }
 
-    private String applyCombineRule(ReferenceRule rule, String[] row) {
+    private String applyCombineRule(ReferenceRule rule, String[] row, String line) {
+        // Combine rule currently only supports column-based extraction
+        if (row == null || row.length == 0) {
+            log.warn("Combine rule requires row array for rule '{}'", rule.getName());
+            return null;
+        }
+        
         List<Integer> columns = rule.getCols();
         if (columns == null || columns.isEmpty()) {
             log.warn("No columns specified for CombineRule '{}'", rule.getName());
@@ -393,5 +462,44 @@ public class RRNBuilderService {
         }
 
         return StringUtils.hasText(result) ? result : null;
+    }
+
+    /**
+     * Extract value from a fixed-width line using start and end positions
+     * 
+     * @param line The raw line from the file
+     * @param startPos Start position (0-based, inclusive)
+     * @param endPos End position (exclusive)
+     * @return Extracted and trimmed value, or null if extraction fails
+     */
+    private String extractByPosition(String line, Integer startPos, Integer endPos) {
+        if (line == null || line.isEmpty()) {
+            log.warn("Cannot extract from null or empty line");
+            return null;
+        }
+
+        if (startPos == null || endPos == null || startPos < 0 || endPos <= startPos) {
+            log.warn("Invalid position range: start={}, end={}", startPos, endPos);
+            return null;
+        }
+
+        try {
+            // Handle case where positions exceed line length
+            int actualStart = Math.min(startPos, line.length());
+            int actualEnd = Math.min(endPos, line.length());
+
+            if (actualStart >= line.length()) {
+                log.debug("Start position {} exceeds line length {}", startPos, line.length());
+                return null;
+            }
+
+            String extracted = line.substring(actualStart, actualEnd).trim();
+            log.debug("Extracted from position {}-{}: '{}'", startPos, endPos, extracted);
+            return StringUtils.hasText(extracted) ? extracted : null;
+
+        } catch (Exception e) {
+            log.error("Error extracting from position {}-{}: {}", startPos, endPos, e.getMessage());
+            return null;
+        }
     }
 }

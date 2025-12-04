@@ -325,6 +325,8 @@ public class ReconTypeConfigProcessor {
                 .fallbackValue(configRule.getFallbackValue())
                 .conditionLogic(ConditionLogic.valueOf(configRule.getConditionLogic().name()))
                 .colIndex(configRule.getColIndex())
+                .startPosition(configRule.getStartPosition())
+                .endPosition(configRule.getEndPosition())
                 .regex(configRule.getRegex())
                 .flags(configRule.getFlags())
                 .captureGroup(configRule.getCaptureGroup())
