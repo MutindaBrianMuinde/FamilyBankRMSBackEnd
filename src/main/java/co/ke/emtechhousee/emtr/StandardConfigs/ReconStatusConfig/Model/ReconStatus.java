@@ -41,6 +41,9 @@ public class ReconStatus {
     @Column(name = "is_carried_forward")
     private Boolean isCarriedForward = false;
 
+    @Column(name = "has_manual_matching")
+    private Boolean hasManualMatching = false;
+
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", referencedColumnName = "id", nullable = false)
@@ -128,6 +131,7 @@ public class ReconStatus {
         TEXT_EQUALS,
         TEXT_NOT_EQUALS,
         REGEX_PATTERN_MATCH,
+        AMOUNT_DIFF,
         NUMERIC_COMPARISON
     }
 

@@ -15,6 +15,6 @@ public interface ColumnRepository extends JpaRepository<Column, Long> {
 
     boolean existsByColumnName(String columnName);
 
-    @Query(value = "SELECT c.headerName FROM Column c")
-    List<String> findAllHeaderNames();
+    @Query(value = "SELECT c.columnName FROM Column c")
+    List<String> findAllColumnNames();
 }

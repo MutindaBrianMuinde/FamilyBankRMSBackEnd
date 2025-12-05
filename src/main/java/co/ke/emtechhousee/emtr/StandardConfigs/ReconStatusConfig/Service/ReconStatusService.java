@@ -48,64 +48,65 @@ public class ReconStatusService {
         List<Transactions> destRecords;
         Boolean sourceRecordsProcessed;
         Boolean destRecordsProcessed;
+        Map<Integer, Set<Integer>> matchPairs;
     }
 
     private final ReconStatusRepo reconStatusRepo;
     private final ModuleTypeRepo moduleTypeRepo;
     private final AuditTrailProvider audit;
     private final ColumnRepository columnRepository;
-    private volatile List<String> cachedColumnHeaderNames;
+    private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
             Map.ofEntries(
-                    entry("Rrn", Transactions::getRrn),
-                    entry("Tran Amount", Transactions::getTranAmount),
-                    entry("Debit Amount", Transactions::getDebitAmount),
-                    entry("Credit Amount", Transactions::getCreditAmount),
-                    entry("Fee Amount", Transactions::getFeeAmount),
-                    entry("Tran Type", Transactions::getTranType),
-                    entry("Tran Id", Transactions::getTranId),
-                    entry("Tran Date", Transactions::getTranDate),
-                    entry("Value Date", Transactions::getValueDate),
-                    entry("Recon Date", Transactions::getReconDate),
-                    entry("Match Date", Transactions::getMatchDate),
-                    entry("Tran Remarks", Transactions::getTranRemarks),
-                    entry("Exception Reason", Transactions::getExceptionReason),
-                    entry("Tran Particular", Transactions::getTranParticular),
-                    entry("Source", Transactions::getSource),
-                    entry("Statement Account", Transactions::getStatementAccount),
-                    entry("Gl Account", Transactions::getGlAccount),
-                    entry("Customer Account", Transactions::getCustomerAccount),
-                    entry("Phone Number", Transactions::getPhoneNumber),
-                    entry("Card Number", Transactions::getCardNumber),
-                    entry("Status", Transactions::getStatus),
-                    entry("Description", Transactions::getDescription),
+                    entry("rrn", Transactions::getRrn),
+                    entry("tranAmount", Transactions::getTranAmount),
+                    entry("debitAmount", Transactions::getDebitAmount),
+                    entry("creditAmount", Transactions::getCreditAmount),
+                    entry("feeAmount", Transactions::getFeeAmount),
+                    entry("tranType", Transactions::getTranType),
+                    entry("tranId", Transactions::getTranId),
+                    entry("tranDate", Transactions::getTranDate),
+                    entry("valueDate", Transactions::getValueDate),
+                    entry("reconDate", Transactions::getReconDate),
+                    entry("matchDate", Transactions::getMatchDate),
+                    entry("tranRemarks", Transactions::getTranRemarks),
+                    entry("exceptionReason", Transactions::getExceptionReason),
+                    entry("tranParticular", Transactions::getTranParticular),
+                    entry("source", Transactions::getSource),
+                    entry("statementAccount", Transactions::getStatementAccount),
+                    entry("glAccount", Transactions::getGlAccount),
+                    entry("customerAccount", Transactions::getCustomerAccount),
+                    entry("phoneNumber", Transactions::getPhoneNumber),
+                    entry("cardNumber", Transactions::getCardNumber),
+                    entry("status", Transactions::getStatus),
+                    entry("description", Transactions::getDescription),
 
-                    entry("Column A", Transactions::getColumnA),
-                    entry("Column B", Transactions::getColumnB),
-                    entry("Column C", Transactions::getColumnC),
-                    entry("Column D", Transactions::getColumnD),
-                    entry("Column E", Transactions::getColumnE),
-                    entry("Column F", Transactions::getColumnF),
-                    entry("Column G", Transactions::getColumnG),
-                    entry("Column H", Transactions::getColumnH),
-                    entry("Column I", Transactions::getColumnI),
-                    entry("Column J", Transactions::getColumnJ),
-                    entry("Column K", Transactions::getColumnK),
-                    entry("Column L", Transactions::getColumnL),
-                    entry("Column M", Transactions::getColumnM),
-                    entry("Column N", Transactions::getColumnN),
-                    entry("Column O", Transactions::getColumnO),
-                    entry("Column P", Transactions::getColumnP),
-                    entry("Column Q", Transactions::getColumnQ),
-                    entry("Column R", Transactions::getColumnR),
-                    entry("Column S", Transactions::getColumnS),
-                    entry("Column T", Transactions::getColumnT),
-                    entry("Column U", Transactions::getColumnU),
-                    entry("Column V", Transactions::getColumnV),
-                    entry("Column W", Transactions::getColumnW),
-                    entry("Column X", Transactions::getColumnX),
-                    entry("Column Y", Transactions::getColumnY),
-                    entry("Column Z", Transactions::getColumnZ)
+                    entry("columnA", Transactions::getColumnA),
+                    entry("columnB", Transactions::getColumnB),
+                    entry("columnC", Transactions::getColumnC),
+                    entry("columnD", Transactions::getColumnD),
+                    entry("columnE", Transactions::getColumnE),
+                    entry("columnF", Transactions::getColumnF),
+                    entry("columnG", Transactions::getColumnG),
+                    entry("columnH", Transactions::getColumnH),
+                    entry("columnI", Transactions::getColumnI),
+                    entry("columnJ", Transactions::getColumnJ),
+                    entry("columnK", Transactions::getColumnK),
+                    entry("columnL", Transactions::getColumnL),
+                    entry("columnM", Transactions::getColumnM),
+                    entry("columnN", Transactions::getColumnN),
+                    entry("columnO", Transactions::getColumnO),
+                    entry("columnP", Transactions::getColumnP),
+                    entry("columnQ", Transactions::getColumnQ),
+                    entry("columnR", Transactions::getColumnR),
+                    entry("columnS", Transactions::getColumnS),
+                    entry("columnT", Transactions::getColumnT),
+                    entry("columnU", Transactions::getColumnU),
+                    entry("columnV", Transactions::getColumnV),
+                    entry("columnW", Transactions::getColumnW),
+                    entry("columnX", Transactions::getColumnX),
+                    entry("columnY", Transactions::getColumnY),
+                    entry("columnZ", Transactions::getColumnZ)
             );
 
 
@@ -124,6 +125,7 @@ public class ReconStatusService {
         reconStatus.setReason(reconStatusDTO.getReason());
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
+        reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
 
         for (StatusConditionDTO conditionDTO : reconStatusDTO.getConditions()) {
             StatusCondition newCondition = new StatusCondition();
@@ -193,6 +195,7 @@ public class ReconStatusService {
         reconStatus.setReason(reconStatusDTO.getReason());
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
+        reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
 
         updateStatusConditions(reconStatusDTO, reconStatus);
 
@@ -396,7 +399,8 @@ public class ReconStatusService {
                     sourceRecords,
                     destinationRecords,
                     false,
-                    false
+                    false,
+                    new HashMap<>()
             );
 
             for (int i = 0; i < sourceRecords.size(); i++) {
@@ -435,7 +439,6 @@ public class ReconStatusService {
             }
 
             log.info("----- Done Processing ReconStatus: {} -----", reconStatus.getStatusName());
-
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
@@ -444,6 +447,7 @@ public class ReconStatusService {
     private CandidateSet processCondition(CandidateSet candidates, StatusCondition condition) {
         Set<Integer> newSourceIndices = new HashSet<>();
         Set<Integer> newDestIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
         Boolean sourceRecordsProcessed = candidates.getSourceRecordsProcessed();
         Boolean destRecordsProcessed = candidates.getDestRecordsProcessed();
 
@@ -455,6 +459,7 @@ public class ReconStatusService {
                         condition
                 );
                 newDestIndices = candidates.getDestIndices();
+                newMatchPairs = candidates.getMatchPairs();
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
             }
@@ -465,43 +470,52 @@ public class ReconStatusService {
                         condition
                 );
                 newSourceIndices = candidates.getSourceIndices();
+                newMatchPairs = candidates.getMatchPairs();
 
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_SOURCE -> {
-                newSourceIndices = filterByComparison(
+                var result = filterByComparisonWithPairs(
                         candidates.getSourceRecords(),
                         candidates.getSourceRecords(),
                         candidates.getSourceIndices(),
                         candidates.getSourceIndices(),
+                        candidates.getMatchPairs(),
                         condition
                 );
+                newSourceIndices = result.getKey();
+                newMatchPairs = result.getValue();
                 newDestIndices = candidates.getDestIndices();
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
             }
             case DESTINATION_VS_DESTINATION -> {
-                newDestIndices = filterByComparison(
+                var result = filterByComparisonWithPairs(
                         candidates.getDestRecords(),
                         candidates.getDestRecords(),
                         candidates.getDestIndices(),
                         candidates.getDestIndices(),
+                        candidates.getMatchPairs(),
                         condition
                 );
+                newDestIndices = result.getKey();
+                newMatchPairs = result.getValue();
                 newSourceIndices = candidates.getSourceIndices();
 
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_DESTINATION -> {
-                var result = filterSourceVsDestComparison(
+                var result = filterSourceVsDestComparisonWithPairs(
                         candidates.getSourceRecords(),
                         candidates.getDestRecords(),
                         candidates.getSourceIndices(),
                         candidates.getDestIndices(),
+                        candidates.getMatchPairs(),
                         condition
                 );
                 newSourceIndices = result.getSourceIndices();
                 newDestIndices = result.getDestIndices();
+                newMatchPairs = result.getMatchPairs();
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
                 if (!destRecordsProcessed) destRecordsProcessed = true;
@@ -510,7 +524,7 @@ public class ReconStatusService {
 
         return new CandidateSet(newSourceIndices, newDestIndices,
                 candidates.getSourceRecords(), candidates.getDestRecords(),
-                sourceRecordsProcessed, destRecordsProcessed);
+                sourceRecordsProcessed, destRecordsProcessed, newMatchPairs);
     }
 
     private Set<Integer> filterByCondition(
@@ -519,11 +533,11 @@ public class ReconStatusService {
             StatusCondition condition
     ) {
         Set<Integer> matching = new HashSet<>();
-        List<String> columnHeaderNames = getColumnHeaderNames();
+        List<String> columnNames = getColumnNames();
         Map<String, Object> transactionDetails = new HashMap<>();
 
         for (Integer i : candidateIndices) {
-            populateTransactionDetailsMap(records.get(i), transactionDetails, columnHeaderNames);
+            populateTransactionDetailsMap(records.get(i), transactionDetails, columnNames);
 
             if (evaluateSingleCondition(transactionDetails, condition)) {
                 matching.add(i);
@@ -535,7 +549,120 @@ public class ReconStatusService {
         return matching;
     }
 
-    private Set<Integer> filterByComparison(
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByComparisonWithPairs(
+            List<Transactions> recordsA,
+            List<Transactions> recordsB,
+            Set<Integer> candidateIndicesA,
+            Set<Integer> candidateIndicesB,
+            Map<Integer, Set<Integer>> existingPairs,
+            StatusCondition condition
+    ) {
+        Set<Integer> matchingIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
+
+        if (existingPairs.isEmpty()) {
+            //First Status Condition
+            if (isEqualityCheck(condition)) {
+                return filterByMapBasedEqualityWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition);
+            } else {
+                return filterByPairwiseComparisonWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition);
+            }
+        }
+
+        filterForExistingPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, existingPairs, condition, matchingIndices, matchingIndices, newMatchPairs);
+
+        return Map.entry(matchingIndices, newMatchPairs);
+    }
+
+    private CandidateSet filterSourceVsDestComparisonWithPairs(
+            List<Transactions> sourceRecords,
+            List<Transactions> destRecords,
+            Set<Integer> candidateSourceIndices,
+            Set<Integer> candidateDestIndices,
+            Map<Integer, Set<Integer>> existingPairs,
+            StatusCondition condition
+    ) {
+        Set<Integer> matchingSourceIndices;
+        Set<Integer> matchingDestIndices;
+        Map<Integer, Set<Integer>> newMatchPairs;
+
+        if (existingPairs.isEmpty()) {
+            //First Condition
+            if (isEqualityCheck(condition)) {
+                var result = filterSourceVsDestMapBasedWithPairs(sourceRecords, destRecords,
+                        candidateSourceIndices, candidateDestIndices, condition);
+                matchingSourceIndices = result.getSourceIndices();
+                matchingDestIndices = result.getDestIndices();
+                newMatchPairs = result.getMatchPairs();
+            } else {
+                var result = filterSourceVsDestPairwiseWithPairs(sourceRecords, destRecords,
+                        candidateSourceIndices, candidateDestIndices, condition);
+                matchingSourceIndices = result.getSourceIndices();
+                matchingDestIndices = result.getDestIndices();
+                newMatchPairs = result.getMatchPairs();
+            }
+
+        } else {
+            matchingSourceIndices = new HashSet<>();
+            matchingDestIndices = new HashSet<>();
+            newMatchPairs = new HashMap<>();
+
+            filterForExistingPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, existingPairs, condition, matchingSourceIndices, matchingDestIndices, newMatchPairs);
+        }
+
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
+                sourceRecords, destRecords, true, true, newMatchPairs);
+    }
+
+    private void filterForExistingPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> newMatchPairs) {
+        for (Map.Entry<Integer, Set<Integer>> entry : existingPairs.entrySet()) {
+            Integer sourceIndex = entry.getKey();
+            Set<Integer> matchedDestIndices = entry.getValue();
+
+            if (!candidateSourceIndices.contains(sourceIndex)) continue;
+
+            Set<Integer> stillMatchingDest = new HashSet<>();
+
+            for (Integer destIndex : matchedDestIndices) {
+                if (!candidateDestIndices.contains(destIndex)) continue;
+
+                Transactions sourceTx = sourceRecords.get(sourceIndex);
+                Transactions destTx = destRecords.get(destIndex);
+
+                Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
+                Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
+
+                if (valueA != null && valueB != null) {
+                    boolean matches;
+                    if (isEqualityCheck(condition)) {
+                        matches = Objects.equals(valueA.toString().trim(), valueB.toString().trim());
+                    } else {
+                        matches = evaluatePairwiseCondition(valueA, valueB, condition);
+                    }
+
+                    if (matches) {
+                        stillMatchingDest.add(destIndex);
+                    }
+                }
+            }
+
+            if (!stillMatchingDest.isEmpty()) {
+                matchingSourceIndices.add(sourceIndex);
+                matchingDestIndices.addAll(stillMatchingDest);
+                newMatchPairs.put(sourceIndex, stillMatchingDest);
+            }
+        }
+    }
+
+    private boolean isEqualityCheck(StatusCondition condition) {
+        return switch (condition.getOperationType()) {
+            case TEXT_EQUALS -> true;
+            case NUMERIC_COMPARISON, DATE_COMPARISON -> "==".equals(condition.getOperator());
+            default -> false;
+        };
+    }
+
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByMapBasedEqualityWithPairs(
             List<Transactions> recordsA,
             List<Transactions> recordsB,
             Set<Integer> candidateIndicesA,
@@ -554,6 +681,7 @@ public class ReconStatusService {
         }
 
         Set<Integer> matchingIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapA.entrySet()) {
             Object key = entry.getKey();
@@ -564,16 +692,43 @@ public class ReconStatusService {
 
                 if (valueA.size() > 1 || valueB.size() > 1 ||
                         !Objects.equals(valueA.values().iterator().next(), valueB.values().iterator().next())) {
-                    matchingIndices.addAll(valueA.keySet());
-                    matchingIndices.addAll(valueB.keySet());
+
+                    Set<Integer> indicesA = valueA.keySet();
+                    Set<Integer> indicesB = valueB.keySet();
+
+                    matchingIndices.addAll(indicesA);
+                    matchingIndices.addAll(indicesB);
+
+                    for (Integer indexA : indicesA) {
+                        matchPairs.put(indexA, new HashSet<>(
+                                indicesB.stream()
+                                        .filter(idx -> !Objects.equals(idx, indexA))
+                                        .collect(Collectors.toSet()))
+                        );
+                    }
                 }
             }
         }
 
-        return matchingIndices;
+        return Map.entry(matchingIndices, matchPairs);
     }
 
-    private CandidateSet filterSourceVsDestComparison(
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByPairwiseComparisonWithPairs(
+            List<Transactions> recordsA,
+            List<Transactions> recordsB,
+            Set<Integer> candidateIndicesA,
+            Set<Integer> candidateIndicesB,
+            StatusCondition condition
+    ) {
+        Set<Integer> matchingIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
+
+        performPairwiseCheck(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, matchingIndices, matchingIndices, matchPairs);
+
+        return Map.entry(matchingIndices, matchPairs);
+    }
+
+    private CandidateSet filterSourceVsDestMapBasedWithPairs(
             List<Transactions> sourceRecords,
             List<Transactions> destRecords,
             Set<Integer> candidateSourceIndices,
@@ -593,6 +748,7 @@ public class ReconStatusService {
 
         Set<Integer> matchingSourceIndices = new HashSet<>();
         Set<Integer> matchingDestIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapSource.entrySet()) {
             Object key = entry.getKey();
@@ -603,14 +759,163 @@ public class ReconStatusService {
 
                 if (valueSource.size() > 1 || valueDest.size() > 1 ||
                         !Objects.equals(valueSource.values().iterator().next(), valueDest.values().iterator().next())) {
-                    matchingSourceIndices.addAll(valueSource.keySet());
-                    matchingDestIndices.addAll(valueDest.keySet());
+
+                    Set<Integer> sourceIndices = valueSource.keySet();
+                    Set<Integer> destIndices = valueDest.keySet();
+
+                    matchingSourceIndices.addAll(sourceIndices);
+                    matchingDestIndices.addAll(destIndices);
+
+                    for (Integer sourceIdx : sourceIndices) {
+                        matchPairs.put(sourceIdx, new HashSet<>(destIndices));
+                    }
                 }
             }
         }
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
+                sourceRecords, destRecords, true, true, matchPairs);
     }
+
+    private CandidateSet filterSourceVsDestPairwiseWithPairs(
+            List<Transactions> sourceRecords,
+            List<Transactions> destRecords,
+            Set<Integer> candidateSourceIndices,
+            Set<Integer> candidateDestIndices,
+            StatusCondition condition
+    ) {
+        Set<Integer> matchingSourceIndices = new HashSet<>();
+        Set<Integer> matchingDestIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
+
+        performPairwiseCheck(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs);
+
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
+                sourceRecords, destRecords, true, true, matchPairs);
+    }
+
+    private void performPairwiseCheck(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> matchPairs) {
+        for (Integer i : candidateSourceIndices) {
+            Transactions sourceTx = sourceRecords.get(i);
+            Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
+
+            if (valueA == null) continue;
+
+            for (Integer j : candidateDestIndices) {
+                Transactions destTx = destRecords.get(j);
+                Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
+
+                if (valueB == null) continue;
+
+                if (evaluatePairwiseCondition(valueA, valueB, condition) && !Objects.equals(sourceTx, destTx)) {
+                    matchPairs.computeIfAbsent(i, k -> new HashSet<>()).add(j);
+                }
+            }
+        }
+
+        for (Map.Entry<Integer, Set<Integer>> entry : matchPairs.entrySet()) {
+            Integer sourceIndex = entry.getKey();
+            Set<Integer> destIndices = entry.getValue();
+
+            if (destIndices.size() > 1) {
+                matchingSourceIndices.add(sourceIndex);
+                matchingDestIndices.addAll(destIndices);
+            } else {
+                Integer destIndex = destIndices.iterator().next();
+                long countMatchesForDest = matchPairs.values().stream()
+                        .filter(set -> set.contains(destIndex))
+                        .count();
+
+                if (countMatchesForDest > 1 || !sourceRecords.get(sourceIndex).equals(destRecords.get(destIndex))) {
+                    matchingSourceIndices.add(sourceIndex);
+                    matchingDestIndices.add(destIndex);
+                }
+            }
+        }
+    }
+
+    private boolean evaluatePairwiseCondition(Object valueA, Object valueB, StatusCondition condition) {
+        try {
+            return switch (condition.getOperationType()) {
+                case DATE_COMPARISON -> evalDatePairwise(valueA, valueB, condition.getOperator());
+                case TEXT_PREFIX -> valueA.toString().trim().startsWith(valueB.toString().trim());
+                case TEXT_SUFFIX -> valueA.toString().trim().endsWith(valueB.toString().trim());
+                case TEXT_CONTAINS -> valueA.toString().trim().contains(valueB.toString().trim());
+                case TEXT_NOT_EQUALS -> !Objects.equals(valueA.toString().trim(), valueB.toString().trim());
+                case AMOUNT_DIFF -> !Objects.isNull(condition.getLiteralValue()) && evalAmountDiffPairwise(valueA, valueB, condition.getOperator(), condition.getLiteralValue());
+                case NUMERIC_COMPARISON -> evalNumericPairwise(valueA, valueB, condition.getOperator());
+                default -> false;
+            };
+        } catch (Exception e) {
+            log.error("Error evaluating pairwise condition: {}", e.getLocalizedMessage(), e);
+            return false;
+        }
+    }
+
+    private boolean evalDatePairwise(Object a, Object b, String operator) {
+        try {
+            LocalDate dateA = LocalDate.parse(a.toString().trim().split("\\s+")[0].trim());
+            LocalDate dateB = LocalDate.parse(b.toString().trim().split("\\s+")[0].trim());
+
+            return switch (operator) {
+                case ">" -> dateA.isAfter(dateB);
+                case ">=" -> dateA.isAfter(dateB) || dateA.isEqual(dateB);
+                case "<" -> dateA.isBefore(dateB);
+                case "<=" -> dateA.isBefore(dateB) || dateA.isEqual(dateB);
+                case "!=" -> !dateA.isEqual(dateB);
+                default -> false;
+            };
+        } catch (Exception e) {
+            log.error("Error evaluating date pairwise: {}", e.getLocalizedMessage(), e);
+            return false;
+        }
+    }
+
+    private boolean evalAmountDiffPairwise(Object a, Object b, String operator, String diff) {
+        try {
+            BigDecimal numA = toBigDecimal(a);
+            BigDecimal numB = toBigDecimal(b);
+            BigDecimal diffNum = toBigDecimal(diff);
+
+            BigDecimal difference = numA.subtract(numB).abs();
+
+            return switch (operator) {
+                case ">" -> difference.compareTo(diffNum) > 0;
+                case ">=" -> difference.compareTo(diffNum) >= 0;
+                case "<" -> difference.compareTo(diffNum) < 0;
+                case "<=" -> difference.compareTo(diffNum) <= 0;
+                case "==" -> difference.compareTo(diffNum) == 0;
+                case "!=" -> difference.compareTo(diffNum) != 0;
+                default -> false;
+            };
+
+        } catch (Exception e) {
+            log.error("Error evaluating numeric pairwise: {}", e.getLocalizedMessage(), e);
+            return false;
+        }
+    }
+
+    private boolean evalNumericPairwise(Object a, Object b, String operator) {
+        try {
+            BigDecimal numA = toBigDecimal(a);
+            BigDecimal numB = toBigDecimal(b);
+
+            return switch (operator) {
+                case ">" -> numA.compareTo(numB) > 0;
+                case ">=" -> numA.compareTo(numB) >= 0;
+                case "<" -> numA.compareTo(numB) < 0;
+                case "<=" -> numA.compareTo(numB) <= 0;
+                case "!=" -> numA.compareTo(numB) != 0;
+                default -> false;
+            };
+
+        } catch (Exception e) {
+            log.error("Error evaluating numeric pairwise: {}", e.getLocalizedMessage(), e);
+            return false;
+        }
+    }
+
+
 
     private boolean evaluateSingleCondition(Map<String, Object> record, StatusCondition condition) {
         try {
@@ -670,10 +975,8 @@ public class ReconStatusService {
 
     private boolean evalNumeric(Object a, Object b, String operator) {
         try {
-            BigDecimal numA = new BigDecimal(a.toString()
-                    .replaceAll("[^0-9.-]", ""));
-            BigDecimal numB = new BigDecimal(b.toString()
-                    .replaceAll("[^0-9.-]", ""));
+            BigDecimal numA = toBigDecimal(a);
+            BigDecimal numB = toBigDecimal(b);
             return switch (operator) {
                 case ">" -> numA.compareTo(numB) > 0;
                 case ">=" -> numA.compareTo(numB) >= 0;
@@ -688,6 +991,10 @@ public class ReconStatusService {
             return false;
         }
 
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        return new BigDecimal(value.toString().replaceAll("[^0-9.-]", ""));
     }
 
     private void populateMap(
@@ -705,18 +1012,18 @@ public class ReconStatusService {
     }
 
     private void populateTransactionDetailsMap(Transactions transaction, Map<String, Object> transactionDetails,
-                                               List<String> columnHeaderNames) {
-        for (String headerName : columnHeaderNames) {
-            Object value = FIELD_EXTRACTORS.getOrDefault(headerName, tx -> null).apply(transaction);
-            transactionDetails.put(headerName, value);
+                                               List<String> columnNames) {
+        for (String columnName : columnNames) {
+            Object value = FIELD_EXTRACTORS.getOrDefault(columnName, tx -> null).apply(transaction);
+            transactionDetails.put(columnName, value);
         }
     }
 
-    public List<String> getColumnHeaderNames() {
-        if (cachedColumnHeaderNames == null) {
-            cachedColumnHeaderNames = columnRepository.findAllHeaderNames();
+    public List<String> getColumnNames() {
+        if (cachedColumnNames == null) {
+            cachedColumnNames = columnRepository.findAllColumnNames();
         }
-        return cachedColumnHeaderNames;
+        return cachedColumnNames;
     }
 
 }
