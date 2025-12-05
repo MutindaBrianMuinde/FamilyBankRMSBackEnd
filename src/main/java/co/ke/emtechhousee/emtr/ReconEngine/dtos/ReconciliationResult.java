@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 
@@ -51,7 +52,7 @@ public class ReconciliationResult {
                 .totalThirdPartyRecords(tp)
                 .matchedCount(matched)
                 .exceptionCount(exceptions)
-                .matchRatePercentage(round(rate, 2))
+                .matchRatePercentage(round(rate))
                 .summaryMessage(String.format("GL %s: %d matched, %d exceptions", gl.getGlName(), matched, exceptions))
                 .requiresManualReview(exceptions > 0)
                 .matchedPairs(pairs)
@@ -73,7 +74,7 @@ public class ReconciliationResult {
                 .matchedCount(totalMatched)
                 .exceptionCount(totalExceptions)
                 .glsProcessed(glsProcessed)
-                .matchRatePercentage(round(rate, 2))
+                .matchRatePercentage(round(rate))
                 .summaryMessage(String.format("Processed %d GLs: %d matched, %d exceptions", glsProcessed, totalMatched, totalExceptions))
                 .requiresManualReview(totalExceptions>0)
                 .matchedPairs(allMatchedPairs)
@@ -174,8 +175,8 @@ public class ReconciliationResult {
                 .build();
     }
 
-    private static double round(double value, int places) {
-        return BigDecimal.valueOf(value).setScale(places, BigDecimal.ROUND_HALF_UP).doubleValue();
+    private static double round(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
     private static String now() {

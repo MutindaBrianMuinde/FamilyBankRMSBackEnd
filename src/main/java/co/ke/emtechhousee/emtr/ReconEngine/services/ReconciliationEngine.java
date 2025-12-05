@@ -88,18 +88,12 @@ public class ReconciliationEngine {
             }
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
-            for (GlMaintenance glMaintenance : gls) {
-                Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(glMaintenance, processingDate);
-                if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
-                    return ReconciliationResult.alreadyReconciled(glMaintenance, processingDateStr, "Reconciliation for GL " + glMaintenance.getGlName() + " has already been done for date " + processingDateStr);
-                }
-            }
             List<MatchingRuleConfig> rules = matchingRuleConfigRepository.findActiveRulesByModuleTypeOrderByPriorityAsc(moduleTypeId);
             if (rules.isEmpty()) {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No rules configured");
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No rules configured", gl.getReconType());
                 }
                 return ReconciliationResult.noRulesConfigured(moduleTypeId,processingDateStr, executionTs);
             }
@@ -107,11 +101,15 @@ public class ReconciliationEngine {
 
             validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
+                    Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, processingDate);
+                    if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
+                        return ReconciliationResult.alreadyReconciled(gl, processingDateStr, "Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDateStr);
+                    }
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
                     long executionEndTime = System.currentTimeMillis();
                     long executionDuration = executionEndTime - executionStartTime;
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "GL not eligible");
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "GL not eligible", gl.getReconType());
                     return ReconciliationResult.glNotEligible(gl.getId(), processingDateStr);
                 }
                 validatedGls.add(validatedGl);
@@ -131,7 +129,7 @@ public class ReconciliationEngine {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, true, "No data found");
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, true, "No data found", gl.getReconType());
                 }
                 return ReconciliationResult.noDataFound(moduleTypeId, processingDateStr);
             }
@@ -148,14 +146,25 @@ public class ReconciliationEngine {
             }
 
         } finally {
+            log.info("Starting finally block");
             long executionEndTime = System.currentTimeMillis();
             long executionDuration = executionEndTime - executionStartTime;
+            log.info("Execution duration calculated: {} ms", executionDuration);
             if (processingDate != null && validatedGls != null && !validatedGls.isEmpty()){
+                log.info("Saving execution details for {} GLs", validatedGls.size());
+                long saveStartTime = System.currentTimeMillis();
                 for (GlMaintenance gl: validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, reconciliationSuccess, reconciliationSuccess ? "Success" : "Failed");
+                    long glStartTime = System.currentTimeMillis();
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, reconciliationSuccess, reconciliationSuccess ? "Success" : "Failed", gl.getReconType());
+                    long glTime = System.currentTimeMillis() - glStartTime;
+                    log.debug("Saved GL {} in {} ms", gl.getGlName(), glTime);
                 }
+                long saveTime = System.currentTimeMillis() - saveStartTime;
+                log.info("Total save time: {} ms for {} GLs", saveTime, validatedGls.size());
             }
-                lockRegistry.release(lockKey);
+            log.info("Releasing lock");
+            lockRegistry.release(lockKey);
+            log.info("Finally block completed");
         }
 
     }
