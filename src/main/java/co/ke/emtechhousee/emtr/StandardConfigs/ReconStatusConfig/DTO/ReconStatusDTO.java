@@ -27,6 +27,8 @@ public class ReconStatusDTO {
 
     private Boolean isCarriedForward = false;
 
+    private Boolean hasManualMatching = false;
+
     @NotNull(message = "Module Type Id is required")
     private Long moduleTypeId;
 
