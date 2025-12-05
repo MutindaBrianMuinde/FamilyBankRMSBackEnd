@@ -46,14 +46,24 @@ public class ReconMgt {
     private Integer allRecords;
     private Date startDate;
     private Date endDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subsidiary_id", foreignKey = @ForeignKey(name = "fk_subsidiary"))
     private Subsidiary subsidiary;
+
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "foreignKey_gl_maintenance"))
     private GlMaintenance glMaintenance;
+
     private Integer commissionRecords;
+
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "currency_id", foreignKey = @ForeignKey(name = "fk_currency"))
     private Currency currency;
-    private String reconType;
+
+    @Enumerated(EnumType.STRING)
+    private GlMaintenance.ReconType reconType;
+
     private Integer paidIns;
     private Date updatedOn;
     private Integer allDebits;

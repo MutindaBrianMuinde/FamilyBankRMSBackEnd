@@ -4,9 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.event.PullTriggerEvent;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.models.ScheduleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
-import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Service.SftpService;
-import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SftpFolderDownloadRequest;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,8 +60,7 @@ public class SftpSchedulerListener {
     private void retryFilePull(ScheduleConfig config, String sessionName) throws Exception {
         SourceLocation location = config.getSourceLocation();
         LocalDate date = getDateForSession(config, sessionName);
-        String fileType = String.valueOf(location.getReconFileConfig().getFileType());
-        sftpService.processSftpFiles(location, java.sql.Date.valueOf(date), fileType);
+        sftpService.processSftpFiles(location, java.sql.Date.valueOf(date));
         log.info("FILE PULL SUCCESS → {}", config.getHandlerKey());
     }
 
@@ -83,14 +80,7 @@ public class SftpSchedulerListener {
             folderName += "_" + sessionName.trim();
         }
 
-        SftpFolderDownloadRequest request = SftpFolderDownloadRequest.builder()
-                .sourceLocationId(location.getId())
-                .dateStr(today.format(DateTimeFormatter.ISO_LOCAL_DATE))
-                .fileType(String.valueOf(fileConfig.getFileType()))
-                .predefinedFolder(folderName)
-                .build();
-
-        sftpService.processSftpFolder(location, request);
+        sftpService.processSftpFolder(location, formattedDate);
     }
 
     private LocalDate getDateForSession(ScheduleConfig config, String sessionName) {

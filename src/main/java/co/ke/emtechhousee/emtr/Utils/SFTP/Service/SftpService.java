@@ -3,8 +3,6 @@ package co.ke.emtechhousee.emtr.Utils.SFTP.Service;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
-import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
-import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SftpFolderDownloadRequest;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SourceHandlerFactory;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
@@ -27,13 +25,12 @@ public class SftpService {
 
     private final SourceHandlerFactory handlerFactory;
 
-    public void processSftpFiles(SourceLocation location, Date date, String fileType) throws Exception {
+    public void processSftpFiles(SourceLocation location, Date date) throws Exception {
         validateSourceType(location);
         validateSftpConfig(location);
 
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
-        validateFileType(fileConfig, fileType);
 
         String fileName = buildExpectedFileName(fileConfig, date);
         SourceHandler handler = handlerFactory.getHandler("SFTP");
@@ -46,31 +43,27 @@ public class SftpService {
         log.info("Downloaded file: {}", fileName);
     }
 
-    public void processSftpFolder(SourceLocation location, SftpFolderDownloadRequest request) throws Exception {
+    public void processSftpFolder(SourceLocation location, String dateStr) throws Exception {
         validateSourceType(location);
         validateSftpConfig(location);
 
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
-        validateFileType(fileConfig, request.getFileType());
+        Date date = parseDate(dateStr);
 
-        Date date = parseDate(request.getDateStr());
 
-        String monthFolder = null;
-        if (request.isIncludeMonth() && request.getMonthFormat() != null && date != null) {
-            monthFolder = formatDate(date, request.getMonthFormat());
-        }
-
-        String dateFolder = null;
-        if (request.isIncludeDateFolder() && fileConfig.getFileDateFormat() != null && date != null) {
-            dateFolder = formatDate(date, fileConfig.getFileDateFormat());
-        }
-
-        String remoteFolder = buildDynamicPath(location.getRemotePath(), request.getFolderOrder(), monthFolder, request.getPredefinedFolder(), dateFolder);
-        String localFolder = buildDynamicPath(location.getLocalPath(), request.getFolderOrder(), monthFolder, request.getPredefinedFolder(), dateFolder);
+        String dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(date);
+        String remoteFolder = location.getRemotePath() + File.separator + dateSuffix;
+        String localFolder = location.getLocalPath() + File.separator + dateSuffix;
 
         log.info("Remote: {}", remoteFolder);
         log.info("Local: {}", localFolder);
+
+        if(location.getReconFileConfig() != null) {
+            FileConfig currentFileConfig = location.getReconFileConfig();
+            remoteFolder = location.getRemotePath() + File.separator + currentFileConfig.getFileName() + dateSuffix;
+            localFolder = location.getLocalPath() + File.separator + currentFileConfig.getFileName() + dateSuffix;
+        }
 
         File localDir = new File(localFolder);
         if (localDir.exists()) {
@@ -106,16 +99,6 @@ public class SftpService {
         }
     }
 
-    private void validateFileType(FileConfig config, String requested) {
-        if (requested == null || requested.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "File type required", "FILE_TYPE_MISSING");
-        }
-        if (!config.getFileType().equals(requested)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "File type mismatch! Expected: " + config.getFileType() + ", got: " + requested,
-                    "FILE_TYPE_MISMATCH");
-        }
-    }
 
     private String buildExpectedFileName(FileConfig config, Date date) {
         String ext = config.getFileExtension();
@@ -128,20 +111,6 @@ public class SftpService {
         return config.getFileName() + ext;
     }
 
-    private String buildDynamicPath(String base, List<String> order,
-                                    String month, String predefined, String dateFolder) {
-        StringBuilder path = new StringBuilder(base);
-        List<String> parts = order != null && !order.isEmpty() ? order : Arrays.asList("month", "predefined", "date");
-
-        for (String part : parts) {
-            switch (part.toLowerCase()) {
-                case "month" -> { if (month != null) path.append(File.separator).append(month); }
-                case "predefined" -> { if (predefined != null && !predefined.isEmpty()) path.append(File.separator).append(predefined); }
-                case "date" -> { if (dateFolder != null) path.append(File.separator).append(dateFolder); }
-            }
-        }
-        return path.toString();
-    }
 
     private Date parseDate(String dateStr) throws Exception {
         if (dateStr == null || dateStr.isEmpty()) return null;
@@ -150,17 +119,4 @@ public class SftpService {
         return sdf.parse(dateStr);
     }
 
-    private String formatDate(Date date, String pattern) {
-        return new SimpleDateFormat(pattern, Locale.ENGLISH).format(date).toUpperCase(Locale.ENGLISH);
-    }
-
-    public boolean downloadByExactPath(SourceLocation loc, String remote, String local, SftpFolderDownloadRequest req) {
-        try {
-            new File(local).mkdirs();
-            return handlerFactory.getHandler("SFTP").downloadFolder(loc, remote, local);
-        } catch (Exception e) {
-            log.error("Download failed: {}", e.getMessage());
-            return false;
-        }
-    }
 }

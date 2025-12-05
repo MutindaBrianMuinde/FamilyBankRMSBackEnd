@@ -3,7 +3,6 @@ package co.ke.emtechhousee.emtr.Utils.SFTP.Controller;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.SFTP.Service.SftpService;
-import co.ke.emtechhousee.emtr.Utils.SFTP.Strategy.SftpFolderDownloadRequest;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -24,8 +23,7 @@ public class SftpfilesController {
     @GetMapping("/download-file")
     public ResponseEntity<String> downloadFileFromSFTP(
             @RequestParam Long sourceLocationId,
-            @RequestParam String dateStr,
-            @RequestParam String fileType) throws Exception {
+            @RequestParam String dateStr) throws Exception {
 
         SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
@@ -34,19 +32,20 @@ public class SftpfilesController {
         sdf.setLenient(false);
         Date date = sdf.parse(dateStr);
 
-        sftpService.processSftpFiles(location, date, fileType);
+        sftpService.processSftpFiles(location, date);
 
         return ResponseEntity.ok("SFTP Download Triggered Successfully!");
     }
 
-    @PostMapping("/download-folder")
+    @GetMapping("/download-folder")
     public ResponseEntity<?> downloadFolderFromSFTP(
-            @RequestBody SftpFolderDownloadRequest request) throws Exception {
+            @RequestParam Long sourceLocationId,
+            @RequestParam String dateStr) throws Exception {
 
-        SourceLocation location = sourceLocationRepository.findById(request.getSourceLocationId())
+        SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
 
-        sftpService.processSftpFolder(location, request);
+        sftpService.processSftpFolder(location, dateStr);
 
         return ResponseEntity.ok("Folder download triggered!");
     }
