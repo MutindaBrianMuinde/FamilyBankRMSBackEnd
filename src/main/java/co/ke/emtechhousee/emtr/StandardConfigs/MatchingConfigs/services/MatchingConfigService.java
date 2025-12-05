@@ -169,6 +169,8 @@ public class MatchingConfigService {
         dto.setMatchingConfigName(entity.getMatchingConfigName());
         dto.setModuleTypeId(entity.getModuleType().getId());
         dto.setModuleName(entity.getModuleType().getModuleName());
+        dto.setStatus(entity.getModuleType().getStatus());
+
         return dto;
     }
 
