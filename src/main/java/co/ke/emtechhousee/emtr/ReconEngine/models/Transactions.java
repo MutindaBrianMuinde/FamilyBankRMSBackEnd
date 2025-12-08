@@ -1,8 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
-import co.ke.emtechhousee.emtr.ReconEngine.enums.ExceptionReason;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
-import co.ke.emtechhousee.emtr.ReconEngine.enums.Status;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
 import lombok.Data;

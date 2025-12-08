@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ExceptionRecord;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.MatchedPair;
@@ -28,7 +27,6 @@ import jakarta.transaction.Transactional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.lang.reflect.Field;
@@ -45,23 +43,16 @@ public class ReconciliationEngine {
     private final ReconLockRegistry lockRegistry;
     private final ReconHelperMethods helperMethods;
     private final MatchingRuleConfigRepository matchingRuleConfigRepository;
-    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleTypeRepo moduleTypeRepo;
-    private final UserRepository userRepo;
     private final AuditTrailProvider audit;
     private final ReconStatusService reconStatusService;
     private final ReconMgtService reconMgtService;
     private final ReconMgtRepo reconMgtRepo;
-
+    private final VarianceTracking varianceTracking;
+    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     @PersistenceContext
     private EntityManager entityManager;
-
-    public String getFullNameOrEmail() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepo.findByEmail(email)
-                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
-    }
 
     @Transactional(rollbackOn = Exception.class)
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
@@ -141,30 +132,20 @@ public class ReconciliationEngine {
                 return result;
             } catch (Exception e) {
                 reconciliationSuccess = false;
-                audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + getFullNameOrEmail());
+                audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
                 return ReconciliationResult.glReconciliationFailed(validatedGls.get(0), processingDateStr, "Engine failed... " /*+ e.getMessage()*/);
             }
 
         } finally {
-            log.info("Starting finally block");
             long executionEndTime = System.currentTimeMillis();
             long executionDuration = executionEndTime - executionStartTime;
-            log.info("Execution duration calculated: {} ms", executionDuration);
             if (processingDate != null && validatedGls != null && !validatedGls.isEmpty()){
-                log.info("Saving execution details for {} GLs", validatedGls.size());
-                long saveStartTime = System.currentTimeMillis();
                 for (GlMaintenance gl: validatedGls) {
-                    long glStartTime = System.currentTimeMillis();
                     reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, reconciliationSuccess, reconciliationSuccess ? "Success" : "Failed", gl.getReconType());
-                    long glTime = System.currentTimeMillis() - glStartTime;
-                    log.debug("Saved GL {} in {} ms", gl.getGlName(), glTime);
                 }
-                long saveTime = System.currentTimeMillis() - saveStartTime;
-                log.info("Total save time: {} ms for {} GLs", saveTime, validatedGls.size());
             }
-            log.info("Releasing lock");
+            varianceTracking.cleanUp();
             lockRegistry.release(lockKey);
-            log.info("Finally block completed");
         }
 
     }
@@ -179,6 +160,9 @@ public class ReconciliationEngine {
                                             Date processingDate,
                                             String processingDateStr,
                                             String executionTs) {
+        for (GlMaintenance gl : gls) {
+            varianceTracking.trackPerGl(gl);
+        }
         boolean hasManyToManyMatching = Boolean.TRUE.equals(moduleType.getHasManyToManyMatching());
         boolean glNumberMatchWithStatementAccount = Boolean.TRUE.equals(moduleType.getGlNumberMatchWithStatementAccount());
         long duplicateDetectionStartTime = System.currentTimeMillis();
@@ -202,7 +186,8 @@ public class ReconciliationEngine {
         } else {
             matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, coreGlMap, thirdPartyGlMap, glNumberMatchWithStatementAccount, processingDate);
         }
-        audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + getFullNameOrEmail());
+        keepVariance(matchResult, allCoreRecords, allThirdPartyRecords, coreGlMap,thirdPartyGlMap);
+        audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
         return persistResults(moduleType, gls, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, matchResult, processingDate, processingDateStr, executionTs, coreDuplicateIndices, thirdPartyDuplicateIndices);
 
@@ -332,6 +317,12 @@ public class ReconciliationEngine {
                     GlMaintenance thirdPartyGl = thirdPartyGlMap.get(bi);
                     BigDecimal tolerance = rule.getTolerance() != null ? rule.getTolerance() : coreGl.getTolerance();
                     if (isWithinTolerance(sourceA.get(ai), sourceB.get(bi), rule, tolerance)) {
+                        if (coreGl != null && sourceA.get(ai).getTranAmount() != null && sourceA.get(ai).getTranType() != null) {
+                            varianceTracking.recordMatchedTxn(coreGl, sourceA.get(ai).getTranType(), sourceA.get(ai).getTranAmount());
+                        }
+                        if (thirdPartyGl != null && sourceB.get(bi).getTranAmount() != null && sourceB.get(bi).getTranType() != null) {
+                            varianceTracking.recordMatchedTxn(thirdPartyGl, sourceB.get(bi).getTranType(), sourceB.get(bi).getTranAmount());
+                        }
                         result.sourceAToB.put(ai, bi);
                         result.matchedByRule.put(ai, rule.getMatchingRuleName());
                         result.coreGlMap.put(ai, coreGl);
@@ -546,6 +537,8 @@ public class ReconciliationEngine {
         if (!transactionsToPersist.isEmpty()) {
             saveBatchTransactions(transactionsToPersist);
         }
+
+        varianceTracking.persistAllVariances(gls, processingDate);
         long persistenceEndTime = System.currentTimeMillis();
         long persistenceTime = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms", persistenceTime);
@@ -810,6 +803,12 @@ public class ReconciliationEngine {
             if (matchedTp != null) {
                 GlMaintenance coreGl = coreGlMap.get(aIndex);
                 GlMaintenance thirdPartyGl = thirdPartyGlMap.get(matchedBi);
+                if (coreGl != null && core.getTranAmount() != null && core.getTranType() != null) {
+                    varianceTracking.recordMatchedTxn(coreGl, core.getTranType(), core.getTranAmount());
+                }
+                if (thirdPartyGl != null && matchedTp.getTranAmount() != null && matchedTp.getTranType() != null) {
+                    varianceTracking.recordMatchedTxn(thirdPartyGl, matchedTp.getTranType(), matchedTp.getTranAmount());
+                }
                 matchResult.sourceAToB.putIfAbsent(aIndex, matchedBi);
                 matchResult.matchedByRule.putIfAbsent(aIndex, "MANY_TO_MANY_RRN_MATCH");
                 if (coreGl != null) matchResult.coreGlMap.putIfAbsent(aIndex, coreGl);
@@ -857,6 +856,21 @@ public class ReconciliationEngine {
         }
 
         return tranType;
+    }
+
+    private void keepVariance(MatchResult matchResult, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreMap, Map<Integer, GlMaintenance> thirdPartyMap) {
+        if (matchResult == null || matchResult.sourceAToB == null) return;
+        for (Map.Entry<Integer, Integer> entry : matchResult.sourceAToB.entrySet()) {
+            int ai = entry.getKey();
+            int bi = entry.getValue();
+            if (coreMap.get(ai) != null && allCoreRecords.get(ai).getTranAmount() != null) {
+                varianceTracking.recordMatchedTxn(coreMap.get(ai), allCoreRecords.get(ai).getTranType(), allCoreRecords.get(ai).getTranAmount());
+            }
+
+            if (thirdPartyMap.get(bi) != null && allThirdPartyRecords.get(bi).getTranAmount() != null) {
+                varianceTracking.recordMatchedTxn(thirdPartyMap.get(bi), allThirdPartyRecords.get(bi).getTranType(), allThirdPartyRecords.get(bi).getTranAmount());
+            }
+        }
     }
 
 }
