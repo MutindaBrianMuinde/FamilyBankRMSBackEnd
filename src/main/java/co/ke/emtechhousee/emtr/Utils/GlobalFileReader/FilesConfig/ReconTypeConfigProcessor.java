@@ -61,6 +61,11 @@ public class ReconTypeConfigProcessor {
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
+            
+            // XML parsing configuration
+            String recordPath = matchedFileTypeConfig.getRecordPath();
+            String namespace = matchedFileTypeConfig.getNamespace();
+            Boolean useNamespace = matchedFileTypeConfig.getUseNamespace();
 
             String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getLineIdentifierType();
             String lineFilterValue = matchedFileTypeConfig.getLineFilter().getLineIdentifierValue();
@@ -203,6 +208,11 @@ public class ReconTypeConfigProcessor {
                     .delimiter(delimiter)
                     .parsingMethod(parsingMethod)
                     .columnConfigs(columnConfigs)
+                    
+                    // XML configuration
+                    .recordPath(recordPath)
+                    .namespace(namespace)
+                    .useNamespace(useNamespace)
 
                     .lineFilterIdentifier(lineFilterIdentifier)
                     .lineFilterValue(lineFilterValue)
@@ -269,13 +279,18 @@ public class ReconTypeConfigProcessor {
         
         columns.forEach((fieldName, column) -> {
             ColumnConfig config = ColumnConfig.builder()
-                    .name(fieldName)
+                    .colName(fieldName)
                     .index(column.getIndex())
                     .startPosition(column.getStartPosition())
                     .endPosition(column.getEndPosition())
                     .format(column.getFormat())
                     .type(column.getType())
                     .mandatory(column.isMandatory())
+                    // XML fields
+                    .xmlPath(column.getXmlPath())
+                    .extractionType(column.getExtractionType())
+                    .attributeName(column.getAttributeName())
+                    .defaultValue(column.getDefaultValue())
                     .build();
             
             columnConfigs.put(fieldName, config);

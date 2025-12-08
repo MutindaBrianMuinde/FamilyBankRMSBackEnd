@@ -1,0 +1,129 @@
+{
+  "reconType": "KE_MT950_NOSTRO_FOLDER",
+  "fileType": "MT",
+  "mgtType": "Reconciliation",
+  "parsingMethod": "xml",
+  "amountFormat": "split_columns",
+  "recordPath": "Document.BkToCstmrStmt.Stmt.Ntry",
+  "namespace": "",
+  "useNamespace": false,
+  
+  "CRITICAL_FIXES": {
+    "issue1": "Column 'tranAmount' should be 'amount' - code expects columnConfigs.get('amount')",
+    "issue2": "Nested XML paths missing - must include full path from <Ntry> element",
+    "issue3": "tranParticular has 'InstrId' but should be 'NtryDtls.TxDtls.Refs.InstrId'"
+  },
+  
+  "columns": [
+    {
+      "colName": "amount",
+      "xmlPath": "Amt",
+      "extractionType": "element",
+      "mandatory": true,
+      "type": "number",
+      "format": "0.00",
+      "header": "Transaction amount",
+      "FIXED": "Changed from 'tranAmount' to 'amount'"
+    },
+    {
+      "colName": "tranType",
+      "xmlPath": "CdtDbtInd",
+      "extractionType": "element",
+      "mandatory": true,
+      "type": "text",
+      "header": "Transaction Type",
+      "STATUS": "✅ ALREADY WORKING"
+    },
+    {
+      "colName": "tranDate",
+      "xmlPath": "ValDt.Dt",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "date",
+      "format": "yyyy-MM-dd",
+      "header": "Transaction date",
+      "FIXED": "Added nested path ValDt.Dt"
+    },
+    {
+      "colName": "tranId",
+      "xmlPath": "NtryDtls.TxDtls.Refs.UETR",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "text",
+      "header": "Transaction identifier(ID)",
+      "FIXED": "Added full nested path"
+    },
+    {
+      "colName": "tranParticular",
+      "xmlPath": "NtryDtls.TxDtls.Refs.InstrId",
+      "extractionType": "element",
+      "mandatory": true,
+      "type": "text",
+      "header": "Transaction particular",
+      "FIXED": "Changed from 'InstrId' to full path 'NtryDtls.TxDtls.Refs.InstrId'"
+    },
+    {
+      "colName": "refNum",
+      "xmlPath": "NtryDtls.TxDtls.Refs.MsgId",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "text",
+      "header": "Reference number for tracking",
+      "FIXED": "Added nested path"
+    },
+    {
+      "colName": "tranParticular2",
+      "xmlPath": "NtryDtls.TxDtls.Refs.EndToEndId",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "text",
+      "header": "Transaction particular 2",
+      "FIXED": "Added nested path for EndToEndId"
+    },
+    {
+      "colName": "tranStatus",
+      "xmlPath": "Sts.Cd",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "text",
+      "header": "Status of the transaction",
+      "FIXED": "Added nested path Sts.Cd"
+    },
+    {
+      "colName": "tranEventCode",
+      "xmlPath": "BkTxCd.Prtry.Cd",
+      "extractionType": "element",
+      "mandatory": false,
+      "type": "text",
+      "header": "Code representing the transaction event",
+      "FIXED": "Added nested path BkTxCd.Prtry.Cd"
+    },
+    {
+      "colName": "transactionCurrency",
+      "xmlPath": "Amt@Ccy",
+      "extractionType": "attribute",
+      "mandatory": false,
+      "type": "text",
+      "header": "Transaction currency",
+      "FIXED": "Changed to attribute extraction Amt@Ccy"
+    }
+  ],
+  
+  "COLUMNS_WITHOUT_XML_MAPPING": [
+    "glAccount - Not in Ntry, requires custom logic",
+    "accountNumber - In parent Stmt element: Acct.Id.Othr.Id",
+    "valueDate - Could map to ValDt.Dt if different from tranDate",
+    "debitAmount - Use amountFormat='dual' if needed",
+    "creditAmount - Use amountFormat='dual' if needed",
+    "accountCurrency - In parent Stmt element: Acct.Ccy",
+    "rate - Not present in this XML structure",
+    "solId - Not present in this XML structure",
+    "invoiceId - Not present in this XML structure",
+    "consumerId - Not present in this XML structure",
+    "paymentTrackingId - Not present in this XML structure",
+    "channel - Not present in this XML structure",
+    "refCurrency - Not present in this XML structure",
+    "branchCode - Not present in this XML structure",
+    "finResponseCode - Not present in this XML structure"
+  ]
+}

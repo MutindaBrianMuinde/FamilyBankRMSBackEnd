@@ -77,6 +77,7 @@ public class GFRService {
     private final TransactionUtils transactionUtils;
     private final PreviewCacheService previewCacheService;
     private final BalanceBuilderService balanceBuilderService;
+    private final co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlFileReader;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
@@ -98,6 +99,10 @@ public class GFRService {
             filetypeConfig.setAmountFormat(req.getAmountFormat());
             filetypeConfig.setCustomDelimiter(req.getDelimiter());
             filetypeConfig.setParsingMethod(req.getParsingMethod());
+            // XML fields
+            filetypeConfig.setRecordPath(req.getRecordPath());
+            filetypeConfig.setNamespace(req.getNamespace());
+            filetypeConfig.setUseNamespace(req.getUseNamespace());
             
             for (GFRColumnConfigRequest configRequest : req.getColumns()) {
                 GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
@@ -109,6 +114,11 @@ public class GFRService {
                 columnConfig.setHeader(configRequest.getHeader());
                 columnConfig.setStartPosition(configRequest.getStartPosition());
                 columnConfig.setEndPosition(configRequest.getEndPosition());
+                // XML fields
+                columnConfig.setXmlPath(configRequest.getXmlPath());
+                columnConfig.setExtractionType(configRequest.getExtractionType());
+                columnConfig.setAttributeName(configRequest.getAttributeName());
+                columnConfig.setDefaultValue(configRequest.getDefaultValue());
                 columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
                 columnConfigs.add(columnConfig);
             }
@@ -263,6 +273,10 @@ public class GFRService {
         existingRule.setPrefix(req.getPrefix());
         existingRule.setSuffix(req.getSuffix());
 
+        // XML-based extraction fields
+        existingRule.setXmlPath(req.getXmlPath());
+        existingRule.setAttributeName(req.getAttributeName());
+
         // update conditions
         List<RuleCondition> conditions = req.getConditions() != null
                 ? req.getConditions().stream().map(this::toEntityCondition).collect(Collectors.toList())
@@ -307,6 +321,9 @@ public class GFRService {
         rule.setValueSeparator(req.getSeparator());
         rule.setPrefix(req.getPrefix());
         rule.setSuffix(req.getSuffix());
+        //xml
+        rule.setXmlPath(req.getXmlPath());
+        rule.setAttributeName(req.getAttributeName());
 
         return rule;
     }
@@ -359,6 +376,11 @@ public class GFRService {
                 .regexFlags(ruleReq.getRegexFlags())
                 .regexColumnIndex(ruleReq.getRegexColumnIndex())
                 .regexCaptureGroup(ruleReq.getRegexCaptureGroup())
+                // XML extraction fields
+                .xmlRecordPath(ruleReq.getXmlRecordPath())
+                .xmlValuePath(ruleReq.getXmlValuePath())
+                .xmlConditionPath(ruleReq.getXmlConditionPath())
+                .xmlConditionValue(ruleReq.getXmlConditionValue())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
                 .build();
@@ -410,6 +432,10 @@ public class GFRService {
         existingFiletype.setParsingMethod(req.getParsingMethod());
         existingFiletype.setTotalColumns(req.getTotalColumns());
         existingFiletype.setAmountFormat(req.getAmountFormat());
+        // XML fields
+        existingFiletype.setRecordPath(req.getRecordPath());
+        existingFiletype.setNamespace(req.getNamespace());
+        existingFiletype.setUseNamespace(req.getUseNamespace());
     }
 
     private void updateColumnConfigs(GFRFiletypeConfig filetypeConfig, List<GFRColumnConfigRequest> columnRequests) {
@@ -431,6 +457,11 @@ public class GFRService {
                 columnConfig.setHeader(columnReq.getHeader());
                 columnConfig.setStartPosition(columnReq.getStartPosition());
                 columnConfig.setEndPosition(columnReq.getEndPosition());
+                // XML fields
+                columnConfig.setXmlPath(columnReq.getXmlPath());
+                columnConfig.setExtractionType(columnReq.getExtractionType());
+                columnConfig.setAttributeName(columnReq.getAttributeName());
+                columnConfig.setDefaultValue(columnReq.getDefaultValue());
                 existingColumnsMap.remove(columnReq.getId());
             } else {
                 columnConfig = new GFRFileColumnConfig();
@@ -442,6 +473,11 @@ public class GFRService {
                 columnConfig.setHeader(columnReq.getHeader());
                 columnConfig.setStartPosition(columnReq.getStartPosition());
                 columnConfig.setEndPosition(columnReq.getEndPosition());
+                // XML fields
+                columnConfig.setXmlPath(columnReq.getXmlPath());
+                columnConfig.setExtractionType(columnReq.getExtractionType());
+                columnConfig.setAttributeName(columnReq.getAttributeName());
+                columnConfig.setDefaultValue(columnReq.getDefaultValue());
                 columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference for new columns
             }
             updatedColumns.add(columnConfig);
@@ -498,6 +534,10 @@ public class GFRService {
         filetypeConfig.setSheetIndex(req.getSheetIndex());
         filetypeConfig.setTotalColumns(req.getTotalColumns());
         filetypeConfig.setAmountFormat(req.getAmountFormat());
+        // XML fields
+        filetypeConfig.setRecordPath(req.getRecordPath());
+        filetypeConfig.setNamespace(req.getNamespace());
+        filetypeConfig.setUseNamespace(req.getUseNamespace());
 
         List<GFRFileColumnConfig> columnConfigs = req.getColumns().stream()
                 .map(columnReq -> {
@@ -510,6 +550,11 @@ public class GFRService {
                     columnConfig.setHeader(columnReq.getHeader());
                     columnConfig.setStartPosition(columnReq.getStartPosition());
                     columnConfig.setEndPosition(columnReq.getEndPosition());
+                    // XML fields
+                    columnConfig.setXmlPath(columnReq.getXmlPath());
+                    columnConfig.setExtractionType(columnReq.getExtractionType());
+                    columnConfig.setAttributeName(columnReq.getAttributeName());
+                    columnConfig.setDefaultValue(columnReq.getDefaultValue());
                     columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
                     return columnConfig;
                 })
@@ -895,19 +940,35 @@ public class GFRService {
         BalanceConfig balanceConfig = balanceConfigMapper.toEntity(balanceConfigRequest);
         log.info("Balance config {}", balanceConfig.getOpeningBalanceRule().getRegexPattern().toString());
 
-        // Step 5: Get raw file lines from fileInfo (captured during file reading for Preview action)
+        // Step 5: Get raw file data from fileInfo (captured during file reading for Preview action)
         List<String> rawFileLines = fileInfo.getRawFileLines();
+        List<org.w3c.dom.Element> xmlElements = fileInfo.getXmlElements();
+        
         if (rawFileLines == null) {
             rawFileLines = new ArrayList<>();
-            log.warn("Raw file lines not available in fileInfo - balance extraction may be limited");
+        }
+        
+        if (rawFileLines.isEmpty() && (xmlElements == null || xmlElements.isEmpty())) {
+            log.warn("No raw file data available in fileInfo - balance extraction may be limited");
+        } else if (xmlElements != null && !xmlElements.isEmpty()) {
+            log.info("Using {} XML elements from preview for balance extraction", xmlElements.size());
         } else {
-            log.info("Using {} raw file lines from preview", rawFileLines.size());
+            log.info("Using {} raw file lines from preview for balance extraction", rawFileLines.size());
         }
         
         String account = configRequest.getReconType(); // Use recon type as account identifier
         
-        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances = 
-                balanceBuilderService.extractBalances(balanceConfig, fileTransactions, rawFileLines, account);
+        // Choose extraction method based on file type
+        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances;
+        if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
+            // XML balance extraction
+            extractedBalances = balanceBuilderService.extractBalancesFromXML(
+                balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
+        } else {
+            // Standard text-based balance extraction
+            extractedBalances = balanceBuilderService.extractBalances(
+                balanceConfig, fileTransactions, rawFileLines, account);
+        }
 
         // Step 6: Build result
         BalanceExtractionResult result = new BalanceExtractionResult();

@@ -33,13 +33,17 @@ public class ProductsConfig {
         private int totalColumns;
         private String delimiter;
         private String customDelimiter;
-        private String parsingMethod;
-        private String amountFormat; // "single_with_type", "dual"
+        private String parsingMethod;  // "delimited", "fixed_width", "xml"
+        private String amountFormat; // "single_with_type", "dual", "signed"
         private Map<String, Column> columns;
         private LineFilter lineFilter;
         private TrantypeFilter trantypeFilter;
         private ReferencePipeline referencePipeline;
         private BalanceConfig balanceConfig;
+        // XML configuration
+        private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
+        private String namespace;
+        private Boolean useNamespace;
     }
 
     @Data
@@ -53,6 +57,11 @@ public class ProductsConfig {
         private String format;
         private boolean mandatory = true;
         private String type;
+        // XML fields
+        private String xmlPath;
+        private String extractionType;
+        private String attributeName;
+        private String defaultValue;
     }
 
     @Data
@@ -111,6 +120,10 @@ public class ProductsConfig {
         private String valueSeparator = "";
         private String prefix;
         private String suffix;
+        
+        //XML extraction
+        private String xmlPath;
+        private String attributeName;
     }
 
     @Data
@@ -175,6 +188,12 @@ public class ProductsConfig {
         private String regexFlags;
         private Integer regexColumnIndex;
         private Integer regexCaptureGroup;
+        
+        // XML_EXTRACTION fields
+        private String xmlRecordPath;
+        private String xmlValuePath;
+        private String xmlConditionPath;
+        private String xmlConditionValue;
 
         // Common fields
         private Double fallbackValue;
@@ -197,7 +216,8 @@ public class ProductsConfig {
         STATIC_VALUE("STATIC_VALUE"),
         ROW_IDENTIFIER("ROW_IDENTIFIER"),
         CALCULATION("CALCULATION"),
-        REGEX_EXTRACTION("REGEX_EXTRACTION");
+        REGEX_EXTRACTION("REGEX_EXTRACTION"),
+        XML_EXTRACTION("XML_EXTRACTION");
 
         private final String value;
     }

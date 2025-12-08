@@ -43,6 +43,10 @@ public class ReferenceRuleRequest {
     private Integer substrLen;
     private Boolean trimResult;
 
+    //XML extraction
+    private String xmlPath;
+    private String attributeName;
+
     //rule conditions
     private List<RuleConditionRequest> conditions;
 
