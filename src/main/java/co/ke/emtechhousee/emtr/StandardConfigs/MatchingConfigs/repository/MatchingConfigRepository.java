@@ -24,7 +24,12 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
 
     List<MatchingConfig> findByModuleTypeIdAndStatus(Long moduleTypeId, Boolean status);
 
+    Page<MatchingConfig> findByDeletedByIsNull(Pageable pageable);
+
     boolean existsByMatchingConfigName(String matchingConfigName);
+
+    @Query("SELECT mc FROM MatchingConfig mc WHERE mc.id = :id AND mc.deletedBy IS NULL")
+    Optional<MatchingConfig> findByIdAndNotDeleted(@Param("id") Long id);
 
     @Query("""
        SELECT mc FROM MatchingConfig mc 

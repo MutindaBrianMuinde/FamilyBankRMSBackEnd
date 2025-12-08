@@ -23,7 +23,9 @@ public interface MatchingRuleConfigRepository extends JpaRepository<MatchingRule
     Optional<MatchingRuleConfig> findByMatchingRuleName(String matchingRuleName);
     
     boolean existsByMatchingRuleName(String matchingRuleName);
-    
+
+    Page<MatchingRuleConfig> findByDeletedByIsNull(Pageable pageable);
+
     @Query("SELECT mrc FROM MatchingRuleConfig mrc WHERE " +
            "mrc.deletedBy IS NULL AND (" +
            "LOWER(mrc.matchingRuleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
