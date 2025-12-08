@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.BodyType;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -53,6 +54,12 @@ public class SourceLocation {
 
     @Column(name = "password", length = 255)
     private String password;
+
+    @Column(name = "client_id", length = 255)
+    private String clientId;
+
+    @Column(name = "client_secret", length = 255)
+    private String clientSecret;
 
     @Column(name = "api_key", length = 500)
     private String apiKey;
@@ -141,4 +148,15 @@ public class SourceLocation {
 
     @Column(name = "auth_database", length = 255)
     private String authDatabase = "admin"; // MongoDB authentication database, usually "admin"
+
+    @Lob
+    @Column(name = "response_format")
+    private String responseFormat;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "body_type", nullable = false, length = 50)
+    private BodyType bodyType;
+
+
+
 }

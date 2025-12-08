@@ -83,7 +83,7 @@ public class MatchingRuleConfigService {
     }
     
     public Page<MatchingRuleConfigResponseDto> getAllMatchingRuleConfigs(Pageable pageable) {
-        Page<MatchingRuleConfig> entityPage = repository.findAll(pageable);
+        Page<MatchingRuleConfig> entityPage = repository.findByDeletedByIsNull(pageable);
         return entityPage.map(this::mapToDTO);
     }
     
@@ -177,8 +177,13 @@ public class MatchingRuleConfigService {
     public void delete(Long id) {
         MatchingRuleConfig entity = repository.findByIdAndNotDeleted(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
+
+        if (entity.getDeletedBy() != null) {
+            throw new ResourceNotFoundException("Matching rule config with id " + id + " has already been deleted");
+        }
         
         // Soft delete
+        entity.setStatus(false);
         entity.setDeletedBy(getFullNameOrEmail());
         entity.setUpdatedAt(LocalDateTime.now());
         audit.log("Matching Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleting matching config with ID " , id), "Deleted By:  " + getFullNameOrEmail());
