@@ -169,8 +169,10 @@ public class GFRService {
             productConfig.setReconTypes(List.of(reconTypeConfig));
 
             productConfigRepo.save(productConfig);
-        }catch (Exception e) {
+        } catch (Exception e) {
             e.printStackTrace();
+            log.error("Error saving GFR configuration: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to save GFR configuration: " + e.getMessage(), e);
         }
     }
 
@@ -276,6 +278,7 @@ public class GFRService {
         // XML-based extraction fields
         existingRule.setXmlPath(req.getXmlPath());
         existingRule.setAttributeName(req.getAttributeName());
+        existingRule.setXmlPaths(req.getXmlPaths());
 
         // update conditions
         List<RuleCondition> conditions = req.getConditions() != null
@@ -324,6 +327,7 @@ public class GFRService {
         //xml
         rule.setXmlPath(req.getXmlPath());
         rule.setAttributeName(req.getAttributeName());
+        rule.setXmlPaths(req.getXmlPaths());
 
         return rule;
     }
