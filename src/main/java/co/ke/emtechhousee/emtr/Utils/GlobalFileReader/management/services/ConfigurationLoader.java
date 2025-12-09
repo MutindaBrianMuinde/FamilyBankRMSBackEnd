@@ -247,6 +247,7 @@ public class ConfigurationLoader {
             //xml
             rule.setXmlPath(req.getXmlPath());
             rule.setAttributeName(req.getAttributeName());
+            rule.setXmlPaths(req.getXmlPaths());
             return rule;
         }).toList();
     }

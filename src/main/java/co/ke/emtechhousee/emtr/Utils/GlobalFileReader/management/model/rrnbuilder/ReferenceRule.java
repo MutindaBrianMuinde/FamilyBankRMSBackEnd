@@ -58,6 +58,7 @@ public class ReferenceRule {
     
     // XML path extraction (for XML files)
     @Column(name = "xml_path", length = 500)
+    @com.fasterxml.jackson.annotation.JsonProperty("xmlPath")
     private String xmlPath;  // e.g., "BkTxCd.Prtry.Cd" or "Amount@currency"
     
     @Column(name = "attribute_name", length = 100)

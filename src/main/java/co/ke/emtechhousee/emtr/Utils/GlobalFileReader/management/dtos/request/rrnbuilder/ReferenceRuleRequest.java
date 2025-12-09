@@ -46,6 +46,7 @@ public class ReferenceRuleRequest {
     //XML extraction
     private String xmlPath;
     private String attributeName;
+    private List<String> xmlPaths;  // For COMBINE rules with multiple XML paths
 
     //rule conditions
     private List<RuleConditionRequest> conditions;

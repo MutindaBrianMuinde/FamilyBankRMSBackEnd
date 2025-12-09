@@ -124,6 +124,7 @@ public class ProductsConfig {
         //XML extraction
         private String xmlPath;
         private String attributeName;
+        private List<String> xmlPaths;  // For COMBINE rules with multiple XML paths
     }
 
     @Data

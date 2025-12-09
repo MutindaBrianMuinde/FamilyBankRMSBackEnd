@@ -527,8 +527,9 @@ public class RRNBuilderService {
 
         for (ReferenceRule rule : pipeline.getRules()) {
             try {
-                log.debug("Evaluating XML rule '{}' (type: {}, priority: {})", 
-                        rule.getName(), rule.getType(), rule.getPriorityOrder());
+                log.debug("Evaluating XML rule '{}' (type: {}, priority: {}, xmlPath: '{}', colIndex: {})", 
+                        rule.getName(), rule.getType(), rule.getPriorityOrder(), 
+                        rule.getXmlPath(), rule.getColIndex());
                 
                 // For XML, conditions are evaluated using XML paths
                 if (!evaluateXMLConditions(rule, element, xmlReader)) {
