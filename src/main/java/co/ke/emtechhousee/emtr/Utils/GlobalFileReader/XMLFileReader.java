@@ -406,56 +406,25 @@ public class XMLFileReader {
     }
 
     /**
-     * Extract transaction type from XML with tranType filter support
-     * Applies the same filtering logic as delimited/fixed-width files
+     * Extract transaction type from XML using tranType filter configuration
+     * Applies the same filtering logic as delimited/fixed-width files for consistency
      */
     private String extractTranTypeFromXML(ReconTypeFileInfo fileInfo, Element recordElement, 
                                           Map<String, ColumnConfig> columnConfigs) {
-        String amountFormat = fileInfo.getAmountFormat();
         String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
         
-        // Check if we should use trantype filter rules
+        // Always use trantype filter configuration if available
         if (trantypeIdentifier != null && !trantypeIdentifier.isEmpty()) {
             return applyTranTypeFilter(fileInfo, recordElement, columnConfigs);
         }
         
-        // Fallback to legacy amountFormat-based logic
-        if ("dual".equalsIgnoreCase(amountFormat) || "split_columns".equalsIgnoreCase(amountFormat)) {
-            // For dual format, determine type based on which column has a value
-            ColumnConfig debitConfig = columnConfigs.get("debitAmount");
-            ColumnConfig creditConfig = columnConfigs.get("creditAmount");
-            
-            String debitValue = extractXMLValue(recordElement, debitConfig);
-            String creditValue = extractXMLValue(recordElement, creditConfig);
-            
-            if (debitValue != null && !debitValue.trim().isEmpty() && 
-                !"0".equals(debitValue) && !"0.00".equals(debitValue)) {
-                return "D";
-            } else if (creditValue != null && !creditValue.trim().isEmpty() && 
-                      !"0".equals(creditValue) && !"0.00".equals(creditValue)) {
-                return "C";
-            }
-            return null;
-            
-        } else if ("signed".equalsIgnoreCase(amountFormat)) {
-            // For signed format, determine based on amount sign
-            ColumnConfig amountConfig = columnConfigs.get("tranAmount");
-            if (amountConfig == null) {
-                amountConfig = columnConfigs.get("amount");
-            }
-            String amountValue = extractXMLValue(recordElement, amountConfig);
-            BigDecimal amount = toBigDecimal(amountValue);
-            
-            if (amount != null) {
-                return amount.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
-            }
-            return null;
-            
-        } else {
-            // Default: extract from tranType column
-            ColumnConfig tranTypeConfig = columnConfigs.get("tranType");
+        // No trantype filter configured - extract from tranType column if available
+        ColumnConfig tranTypeConfig = columnConfigs.get("tranType");
+        if (tranTypeConfig != null) {
             return extractXMLValue(recordElement, tranTypeConfig);
         }
+        
+        return null;
     }
     
     /**
