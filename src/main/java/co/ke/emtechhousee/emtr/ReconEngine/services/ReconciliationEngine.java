@@ -194,7 +194,7 @@ public class ReconciliationEngine {
     }
 
     private MatchResult processManyToMany(List<Transactions> sourceA, List<Transactions> sourceB, List<MatchingRuleConfig> rules, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, Map<String, List<Integer>> coreDuplicateIndices, Map<String, List<Integer>> thirdPartyDuplicateIndices, boolean glNumberMatchWithStatementAccount, Date processingDate) {
-        Set<Integer> coreDuplicates = findDuplicates(coreDuplicateIndices);// Get duplicates so as to exclude them
+        Set<Integer> coreDuplicates = findDuplicates(coreDuplicateIndices);// Get duplicates to exclude them
         Set<Integer> thirdPartyDuplicates = findDuplicates(thirdPartyDuplicateIndices);
         MatchResult normalResult = matchRecords(sourceA, sourceB, rules, coreGlMap, thirdPartyGlMap, coreDuplicates, thirdPartyDuplicates);// perform matching without the duplicates
         Set<Integer> matchedAIndices = new HashSet<>(normalResult.sourceAToB.keySet()); // Collect the unmatched indices after matching
