@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.dtos;
+package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;

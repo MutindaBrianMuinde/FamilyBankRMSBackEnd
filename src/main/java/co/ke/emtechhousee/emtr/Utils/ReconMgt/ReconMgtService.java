@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconciliationResult;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.dtos;
+package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;

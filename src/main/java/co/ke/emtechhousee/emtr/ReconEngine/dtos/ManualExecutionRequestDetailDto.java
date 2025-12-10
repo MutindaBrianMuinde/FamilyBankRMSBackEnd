@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
-import co.ke.emtechhousee.emtr.ReconEngine.models.ManualMatchRequest;
+import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,13 +14,14 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ManualMatchRequestDetailDto {
+public class ManualExecutionRequestDetailDto {
     private Long id;
     private Long glId;
     private String glName;
     private String glNumber;
     private Date reconDate;
-    private ManualMatchRequest.ManualMatchStatus status;
+    private ManualExecutionRequest.ActionType action;
+    private ManualExecutionRequest.ManualMatchStatus status;
     private String reason;
     private String createdBy;
     private Date createdAt;
@@ -31,7 +32,7 @@ public class ManualMatchRequestDetailDto {
     private BigDecimal thirdPartyTotal;
     private BigDecimal variance;
     private BigDecimal tolerance;
-    private ManualMatchRequest.MatchingType matchingType;
+    private ManualExecutionRequest.MatchingType matchingType;
     private Integer coreTransactionCount;
     private Integer thirdPartyTransactionCount;
     private List<TransactionDetailDto> transactions;

@@ -3,9 +3,9 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ExceptionRecord;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.MatchedPair;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconciliationResult;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ExceptionRecord;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.MatchedPair;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -270,13 +270,13 @@ public class ReconciliationEngine {
                             if (!validCheck.isValid()) {
                                 sourceA.get(ai).setStatus("Exception");
                                 sourceA.get(ai).setExceptionReason("Wrong Account Completion");
-                                sourceA.get(ai).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
+                                sourceA.get(ai).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.errorDescription());
                                 sourceA.get(ai).setGlMaintenance(coreGl);
                                 sourceA.get(ai).setSource(SourceType.SOURCE);
                                 sourceA.get(ai).setReconDate(processingDate);
                                 sourceB.get(bi).setStatus("Exception");
                                 sourceB.get(bi).setExceptionReason("Wrong Account Completion");
-                                sourceB.get(bi).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.getErrorDescription());
+                                sourceB.get(bi).setDescription("MATCHED BUT WRONG ACCOUNT: " + validCheck.errorDescription());
                                 sourceB.get(bi).setGlMaintenance(thirdPartyGl);
                                 sourceB.get(bi).setSource(SourceType.DESTINATION);
                                 sourceB.get(bi).setReconDate(processingDate);
@@ -787,8 +787,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl !=null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        helperMethods.markUnmatched(core, coreGl, SourceType.SOURCE, processingDate, validator.getErrorDescription());
-                        helperMethods.markUnmatched(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.getErrorDescription());
+                        helperMethods.markUnmatched(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription());
+                        helperMethods.markUnmatched(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription());
                         thirdPartyIterator.remove(); // remove this tp from available
                         matchedTp = null;
                         matchedBi = null;
