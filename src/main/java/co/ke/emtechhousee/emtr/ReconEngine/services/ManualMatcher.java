@@ -77,6 +77,8 @@ public class ManualMatcher {
                 .createdBy(subsidiaryConfigImpl.getFullNameOrEmail())
                 .coreTotal(validationResult.getCoreTotal())
                 .thirdPartyTotal(validationResult.getThirdPartyTotal())
+                .coreTransactionsCount(coreTxs.size())
+                .thirdPartyTransactionsCount(thirdPartyTxs.size())
                 .variance(validationResult.getVariance())
                 .tolerance(validationResult.getTolerance())
                 .matchingType(matchingType)
@@ -84,9 +86,10 @@ public class ManualMatcher {
 
         manualMatchRequest = manualMatchRequestRepository.save(manualMatchRequest);
 
+        final ManualMatchRequest finalRequest = manualMatchRequest;
         List<ManualMatchTransaction> manualMatchTransactions = unmatchedTransactions.stream()
                 .map(tx -> ManualMatchTransaction.builder()
-                        .manualMatchRequest(manualMatchRequest)
+                        .manualMatchRequest(finalRequest)
                         .transaction(tx)
                         .build())
                 .collect(Collectors.toList());
@@ -252,6 +255,8 @@ public class ManualMatcher {
                 .reviewComments(manualMatchRequest.getReviewComments())
                 .coreTotal(manualMatchRequest.getCoreTotal())
                 .thirdPartyTotal(manualMatchRequest.getThirdPartyTotal())
+                .coreTransactionCount(manualMatchRequest.getCoreTransactionsCount())
+                .thirdPartyTransactionCount(manualMatchRequest.getThirdPartyTransactionsCount())
                 .variance(manualMatchRequest.getVariance())
                 .tolerance(manualMatchRequest.getTolerance())
                 .matchingType(manualMatchRequest.getMatchingType())
