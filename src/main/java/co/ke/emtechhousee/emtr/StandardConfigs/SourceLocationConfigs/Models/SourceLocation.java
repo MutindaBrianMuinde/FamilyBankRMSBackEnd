@@ -67,6 +67,9 @@ public class SourceLocation {
     @Column(name = "http_method", length = 500)
     private String httpMethod;
 
+    @Column(name = "protocol", length = 255)
+    private String protocol;
+
     @Lob
     @Column(name = "query")
     private String query;
@@ -157,6 +160,7 @@ public class SourceLocation {
     @Column(name = "body_type", nullable = false, length = 50)
     private BodyType bodyType;
 
-
+    @Column(name = "schedule_cron", length = 100)
+    private String scheduleCron;
 
 }
