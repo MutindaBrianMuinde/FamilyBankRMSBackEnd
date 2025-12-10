@@ -110,7 +110,7 @@ public class ApiTransactionExportService {
     }
 
     private String buildApiUrl(SourceLocation sourceLocation) {
-        String protocol = (sourceLocation.getPort() == 443) ? "https" : "http";
+        String protocol = sourceLocation.getProtocol();
         String portStr = (sourceLocation.getPort() != null) ? ":" + sourceLocation.getPort() : "";
         return protocol + "://" + sourceLocation.getHostname() + portStr + sourceLocation.getRemotePath();
     }
@@ -229,9 +229,9 @@ public class ApiTransactionExportService {
             LocalDate localDate = LocalDate.parse(date);
             LocalDateTime parsedDate = localDate.atStartOfDay();
             String dateStr = parsedDate.format(formatter);
-            filename.append("_").append(dateStr);
+            filename.append(dateStr);
         }
-        filename.append(".").append(extension);
+        filename.append(extension);
         return filename.toString();
     }
 
