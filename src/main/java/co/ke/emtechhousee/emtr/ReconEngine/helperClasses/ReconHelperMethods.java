@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
@@ -8,7 +9,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -276,17 +276,7 @@ public class ReconHelperMethods {
     }
 
 
-    @Getter
-    public static class Validator {
-        private final boolean isValid;
-        private final String errorDescription;
-
-        public Validator(boolean isValid, String errorDescription) {
-            this.isValid = isValid;
-            this.errorDescription = errorDescription;
-        }
-
-    }
+    public record Validator(boolean isValid, String errorDescription) {}
 
     private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, SourceType sourceType) {
         List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
@@ -295,5 +285,30 @@ public class ReconHelperMethods {
         }
         return transactionsRepository.findOutstandingItemsByModuleAndStatuses(moduleTypeId, sourceType, outstandingStatuses, processingDate);
     }
+
+    public ManualExecutionRequest.ManualMatchStatus validateAndConvertStatus(String status) {
+            ManualExecutionRequest.ManualMatchStatus statusEnum =
+                    ManualExecutionRequest.ManualMatchStatus.valueOf(status.toUpperCase());
+            if (!isValidStatus(statusEnum)) {
+                throw new IllegalArgumentException(
+                        "Invalid status: " + status +
+                                ". Must be one of: PENDING_APPROVAL, APPROVED, REJECTED, EXECUTED");
+
+            }
+        return statusEnum;
+    }
+
+    public ManualExecutionRequest.ActionType validateAndConvertAction(String action) {
+        if (action == null || action.isBlank()) return null;
+        return ManualExecutionRequest.ActionType.valueOf(action.toUpperCase());
+    }
+
+    private boolean isValidStatus(ManualExecutionRequest.ManualMatchStatus status) {
+        return status == ManualExecutionRequest.ManualMatchStatus.PENDING_APPROVAL ||
+                status == ManualExecutionRequest.ManualMatchStatus.APPROVED ||
+                status == ManualExecutionRequest.ManualMatchStatus.REJECTED ||
+                status == ManualExecutionRequest.ManualMatchStatus.EXECUTED;
+    }
+
 
 }

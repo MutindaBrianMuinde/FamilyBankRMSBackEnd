@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
-import co.ke.emtechhousee.emtr.ReconEngine.models.ManualMatchRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,30 +11,31 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 
 @Repository
-public interface ManualMatchRequestRepository extends JpaRepository<ManualMatchRequest, Long> {
-    List<ManualMatchRequest> findByStatus(ManualMatchRequest.ManualMatchStatus status);
+public interface ManualMatchRequestRepository extends JpaRepository<ManualExecutionRequest, Long> {
+    List<ManualExecutionRequest> findByStatus(ManualExecutionRequest.ManualMatchStatus status);
 
-    List<ManualMatchRequest> findByGlMaintenanceAndReconDate(GlMaintenance gl, Date reconDate);
+    @Query("SELECT mmr FROM ManualExecutionRequest mmr " +
+            "WHERE (:glId IS NULL OR mmr.glMaintenance.id = :glId) " +
+            "AND (:reconDate IS NULL OR mmr.reconDate = :reconDate) " +
+            "AND (:status IS NULL OR mmr.status = :status) " +
+            "AND (:action IS NULL OR mmr.action = :action)")
+    Page<ManualExecutionRequest> findByFilters(
+            @Param("glId") Long glId,
+            @Param("reconDate") Date reconDate,
+            @Param("status") ManualExecutionRequest.ManualMatchStatus status,
+            @Param("action") ManualExecutionRequest.ActionType action,
+            Pageable pageable);
 
-    Page<ManualMatchRequest> findByCreatedByAndStatus(String createdBy, ManualMatchRequest.ManualMatchStatus status, Pageable pageable);
-
-    @Query("SELECT mmr FROM ManualMatchRequest mmr WHERE mmr.status IN :statuses")
-    Page<ManualMatchRequest> findByStatusIn(@Param("statuses") List<ManualMatchRequest.ManualMatchStatus> statuses, Pageable pageable);
-
-    @Query("SELECT mmr FROM ManualMatchRequest mmr WHERE mmr.glMaintenance = :gl AND mmr.reconDate = :date AND mmr.status = :status")
-    Optional<ManualMatchRequest> findPendingByGlAndDate(
-            @Param("gl") GlMaintenance gl,
-            @Param("date") Date reconDate,
-            @Param("status") ManualMatchRequest.ManualMatchStatus status);
-
-    @Query("SELECT COUNT(mmt) > 0 FROM ManualMatchTransaction mmt " +
+    @Query("SELECT COUNT(mmt) > 0 FROM ManualExecutionTransaction mmt " +
             "JOIN mmt.manualMatchRequest mmr " +
             "WHERE mmt.transaction.id IN :transactionIds " +
             "AND mmr.status <> :excludedStatus")
     boolean existsByTransactionIdsAndStatusNot(
             @Param("transactionIds") List<Long> transactionIds,
-            @Param("excludedStatus") ManualMatchRequest.ManualMatchStatus excludedStatus);
+            @Param("excludedStatus") ManualExecutionRequest.ManualMatchStatus excludedStatus);
+
+    long countByGlMaintenanceIdAndReconDateAndStatusAndAction(Long glMaintenanceId, Date reconDate, ManualExecutionRequest.ManualMatchStatus status, ManualExecutionRequest.ActionType actionType);
+
 }

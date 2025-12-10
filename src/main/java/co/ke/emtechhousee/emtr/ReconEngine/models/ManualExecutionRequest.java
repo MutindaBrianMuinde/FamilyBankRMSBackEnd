@@ -17,7 +17,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ManualMatchRequest {
+public class ManualExecutionRequest {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,6 +28,9 @@ public class ManualMatchRequest {
     private GlMaintenance glMaintenance;
 
     private Date reconDate;
+
+    @Enumerated(EnumType.STRING)
+    private ActionType action;
 
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus status;
@@ -51,13 +54,16 @@ public class ManualMatchRequest {
     private Integer thirdPartyTransactionsCount;
 
     @OneToMany(mappedBy = "manualMatchRequest", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<ManualMatchTransaction> transactions;
+    private List<ManualExecutionTransaction> transactions;
 
     @PrePersist
     protected void onCreate() {
         createdAt =new Date();
         if (status == null) {
             status = ManualMatchStatus.PENDING_APPROVAL;
+        }
+        if (action == null) {
+            action = ActionType.MATCH;
         }
     }
 
@@ -66,9 +72,7 @@ public class ManualMatchRequest {
             PENDING_APPROVAL,
         APPROVED,
         REJECTED,
-        EXECUTED,
-        FAILED,
-        CANCELLED
+        EXECUTED
     }
 
     public enum MatchingType {
@@ -77,4 +81,6 @@ public class ManualMatchRequest {
         CROSS_SOURCE,
         MIXED
     }
+
+    public enum ActionType {MATCH, UNMATCH, VERIFY}
 }

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.dtos;
+package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
