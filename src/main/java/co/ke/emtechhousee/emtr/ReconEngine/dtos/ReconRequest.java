@@ -7,3 +7,4 @@ public class ReconRequest {
     private Long moduleTypeId;
     private String processingDate;
 }
+

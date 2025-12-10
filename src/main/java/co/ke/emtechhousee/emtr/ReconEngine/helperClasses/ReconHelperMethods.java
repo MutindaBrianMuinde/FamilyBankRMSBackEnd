@@ -234,7 +234,7 @@ public class ReconHelperMethods {
     private void mapTransactionsToGl(List<Transactions> transactions,
                                      Map<String, GlMaintenance> glNoStatementAccMap,
                                      List<Transactions> targetList,
-                                     Map<Integer, GlMaintenance> glMap,  // Now index-based
+                                     Map<Integer, GlMaintenance> glMap,
                                      String source,
                                      int startIndex) {
         for (Transactions t : transactions) {
