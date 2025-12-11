@@ -5,12 +5,14 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 @RequiredArgsConstructor
@@ -18,6 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class SourceLocationService {
 
     private final SourceLocationRepository sourceLocationRepository;
+    private final UserRepository userRepo;
+
+
+    public String getFullNameOrEmail() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepo.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+    }
 
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
@@ -37,14 +47,22 @@ public class SourceLocationService {
                 .password(request.getPassword())
                 .apiKey(request.getApiKey())
                 .query(request.getQuery())
-
+                .bodyType(request.getBodyType())
+                .clientId(request.getClientId())
                 .databaseType(request.getDatabaseType())
                 .databaseName(request.getDatabaseName())
                 .collectionName(request.getCollectionName())
                 .authDatabase(request.getAuthDatabase())
-
+                .clientSecret(request.getClientSecret())
+                .httpMethod(request.getHttpMethod())
+                .protocol(request.getProtocol())
+                .scheduleCron(request.getScheduleCron())
+                .responseFormat(request.getResponseFormat())
+                .responseDataPath(request.getResponseDataPath())
+                .tokenPath(request.getTokenPath())
+                .authType(request.getAuthType())
                 .status(request.getStatus() != null ? request.getStatus() : true)
-                .createdBy(createdBy)
+                .createdBy(getFullNameOrEmail())
                 .reconFileConfig(reconFileConfig)
                 .build();
 
@@ -72,16 +90,25 @@ public class SourceLocationService {
         sourceLocation.setPassword(request.getPassword());
         sourceLocation.setApiKey(request.getApiKey());
         sourceLocation.setQuery(request.getQuery());
-
+        sourceLocation.setBodyType(request.getBodyType());
+        sourceLocation.setClientId(request.getClientId());
+        sourceLocation.setClientSecret(request.getClientSecret());
+        sourceLocation.setHttpMethod(request.getHttpMethod());
+        sourceLocation.setProtocol(request.getProtocol());
+        sourceLocation.setResponseFormat(request.getResponseFormat());
+        sourceLocation.setResponseDataPath(request.getResponseDataPath());
+        sourceLocation.setScheduleCron(request.getScheduleCron());
         sourceLocation.setDatabaseType(request.getDatabaseType());
         sourceLocation.setDatabaseName(request.getDatabaseName());
         sourceLocation.setCollectionName(request.getCollectionName());
         sourceLocation.setAuthDatabase(request.getAuthDatabase());
+        sourceLocation.setTokenPath(request.getTokenPath());
+        sourceLocation.setAuthType(request.getAuthType());
 
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
         }
-        sourceLocation.setUpdatedBy(updatedBy);
+        sourceLocation.setUpdatedBy(getFullNameOrEmail());
         sourceLocation.setReconFileConfig(reconFileConfig);
 
         SourceLocation updated = sourceLocationRepository.save(sourceLocation);
