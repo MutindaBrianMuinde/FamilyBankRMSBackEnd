@@ -151,7 +151,7 @@ public class SourceLocationController {
 
     @GetMapping("/db-export/{id}/{date}")
     public String dbExport(@PathVariable Long id, @PathVariable String date) {
-        dbExportService.processAndExportTransactions(id, date);
+        dbExportService.processAndExportDatabaseTransactions(id, date);
         return "Export done!";
     } 
 }

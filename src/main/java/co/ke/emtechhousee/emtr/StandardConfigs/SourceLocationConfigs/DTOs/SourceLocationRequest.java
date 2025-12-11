@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs;
 import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AttributeType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.BodyType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AuthType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -25,10 +27,13 @@ public class SourceLocationRequest {
 
     @Sanitize
     private String localPath;
+
     @Sanitize
     private String remotePath;
+    
     @Sanitize
     private String hostname;
+
     private Integer port;
     @Sanitize
     private String username;
@@ -36,6 +41,7 @@ public class SourceLocationRequest {
     private String password;
     @Sanitize
     private String apiKey;
+
     private String query;
 
     private Boolean status;
@@ -45,10 +51,34 @@ public class SourceLocationRequest {
 
     @Sanitize
     private String databaseType;
+
     @Sanitize
     private String databaseName;
+
     @Sanitize
     private String collectionName;
+
     @Sanitize
     private String authDatabase;
+
+    private BodyType bodyType;
+
+    private String clientId;
+
+    private String clientSecret;
+
+    private String httpMethod;
+
+    private String protocol;
+
+    private String responseFormat;
+
+    private String responseDataPath;
+
+    private String scheduleCron;
+
+    private String tokenPath;
+
+    private AuthType authType;
+
 }

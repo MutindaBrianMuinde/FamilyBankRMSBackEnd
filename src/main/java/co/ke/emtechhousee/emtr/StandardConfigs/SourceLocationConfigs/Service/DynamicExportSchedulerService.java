@@ -18,26 +18,50 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import org.springframework.scheduling.annotation.Scheduled;
+
 @Slf4j
 @Component
 @EnableScheduling
 @RequiredArgsConstructor
 public class DynamicExportSchedulerService {
+    
+
 
     private final SourceLocationRepository sourceLocationRepository;
     private final DatabaseTransactionExportService databaseService;
     private final ApiTransactionExportService apiService;
     private final TaskScheduler taskScheduler;
 
-    @EventListener(ContextRefreshedEvent.class)
-    public void initializeSchedules() {
-        log.info("Initializing dynamic schedules for exports");
+    private Map<Long, ScheduledFuture<?>> scheduledTasks = new ConcurrentHashMap<>();  // Track active schedules
+
+    // @EventListener(ContextRefreshedEvent.class)
+    // public void initializeSchedules() {
+    //     refreshAllSchedules();
+    // }
+
+    
+    @Scheduled(fixedRate = 60000)  // Every 1 minute
+    public void periodicRefresh() {
+        refreshAllSchedules();
+    }
+
+    public void refreshAllSchedules() {
+        log.info("Refreshing all dynamic schedules");
+
+        // Cancel existing
+        scheduledTasks.values().forEach(future -> future.cancel(false));
+        scheduledTasks.clear();
+
         List<SourceLocation> schedulableSources = sourceLocationRepository.findBySourceTypeInAndStatus(
                 List.of(SourceType.DATABASE, SourceType.API), true);
 
         for (SourceLocation source : schedulableSources) {
             if (source.getScheduleCron() == null || source.getScheduleCron().trim().isEmpty()) {
-                continue;  // Skip if no cron
+                continue;
             }
 
             try {
@@ -46,16 +70,17 @@ public class DynamicExportSchedulerService {
                     log.info("Scheduled export for source ID: {} with date: {}", source.getId(), currentDate);
                     try {
                         if (SourceType.DATABASE.equals(source.getSourceType())) {
-                            databaseService.processAndExportTransactions(source.getId(), currentDate);
+                            databaseService.processAndExportDatabaseTransactions(source.getId(), currentDate);
                         } else if (SourceType.API.equals(source.getSourceType())) {
-                            apiService.processAndExportTransactions(source.getId(), currentDate);
+                            apiService.processAndExportApiTransactions(source.getId(), currentDate);
                         }
                     } catch (Exception e) {
                         log.error("Scheduled export failed for source ID: {}: {}", source.getId(), e.getMessage(), e);
                     }
                 };
 
-                taskScheduler.schedule(task, new CronTrigger(source.getScheduleCron()));
+                ScheduledFuture<?> future = taskScheduler.schedule(task, new CronTrigger(source.getScheduleCron()));
+                scheduledTasks.put(source.getId(), future);
                 log.info("Scheduled export for source ID: {} with cron: {}", source.getId(), source.getScheduleCron());
             } catch (Exception e) {
                 log.error("Failed to schedule source ID: {} with cron: {}: {}", 
