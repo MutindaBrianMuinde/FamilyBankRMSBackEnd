@@ -36,7 +36,7 @@ public class DatabaseTransactionExportService {
      * Main method to process DATABASE source type configurations
      */
     @Transactional
-    public void processAndExportTransactions(Long sourceLocationId, String date) {
+    public void processAndExportDatabaseTransactions(Long sourceLocationId, String date) {
         try {
             // Fetch source location configuration
             SourceLocation sourceLocation = sourceLocationRepository.findById(sourceLocationId)
