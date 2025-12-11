@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.BodyType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AuthType;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -156,11 +157,22 @@ public class SourceLocation {
     @Column(name = "response_format")
     private String responseFormat;
 
+    @Column(name = "response_data_path")
+    private String responseDataPath;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "body_type", nullable = false, length = 50)
     private BodyType bodyType;
 
     @Column(name = "schedule_cron", length = 100)
     private String scheduleCron;
+
+    @Column(name = "token_path")
+    private String tokenPath;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_type", nullable = false, length = 50)
+    private AuthType authType;
+
 
 }

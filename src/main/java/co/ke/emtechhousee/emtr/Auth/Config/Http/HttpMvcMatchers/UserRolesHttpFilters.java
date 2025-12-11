@@ -16,6 +16,8 @@ public class UserRolesHttpFilters extends AbstractHttpConfigurer<UserRolesHttpFi
                 .requestMatchers("/users/update-user/{id}", "/users/update-user-role", "/users/lock-user/{email}", "/users/restore-user/{email}", "/users/unlock-user-account/{email}", "/users/reset-password").hasAuthority("UPDATE_USER")
                 .requestMatchers("/users/update-user-password").authenticated()
 
+
+
                 // -------------------------------------------------------------------------------------------------------------
                 //                                              ROLES
                 // -------------------------------------------------------------------------------------------------------------
