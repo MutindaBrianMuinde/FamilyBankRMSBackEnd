@@ -45,6 +45,7 @@ public class Transactions {
     private String phoneNumber;
     private String cardNumber;
     private String status;
+    private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -112,6 +113,35 @@ public class Transactions {
     private String createdBy;
     private String updatedBy;
 
+    @PrePersist
+    @PreUpdate
+    private void prePersistUpdate() {
+        if ("Exception".equalsIgnoreCase(this.status)) {
+            if (this.isVerified == null) {
+                this.isVerified = false;
+            }
+        } else {
+            this.isVerified = null;
+        }
+    }
 
+    public void verifyException(String verifiedBy) {
+        if (!"Exception".equalsIgnoreCase(this.status)) {
+            throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be verified. ", this.tranId, this.status));
+        }
+        this.isVerified = true;
+        this.updatedBy = verifiedBy;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void unverifyException(String unverifiedBy) {
+        if (!"Exception".equalsIgnoreCase(this.status)) {
+            throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be unverified. ", this.tranId, this.status));
+        }
+
+        this.isVerified = false;
+        this.updatedBy = unverifiedBy;
+        this.updatedAt = LocalDateTime.now();
+    }
 
 }

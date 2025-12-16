@@ -13,7 +13,7 @@ import java.util.Date;
 import java.util.List;
 
 @Repository
-public interface ManualMatchRequestRepository extends JpaRepository<ManualExecutionRequest, Long> {
+public interface ManualExecutionRequestRepository extends JpaRepository<ManualExecutionRequest, Long> {
     List<ManualExecutionRequest> findByStatus(ManualExecutionRequest.ManualMatchStatus status);
 
     @Query("SELECT mmr FROM ManualExecutionRequest mmr " +
