@@ -1,10 +1,10 @@
-package co.ke.emtechhousee.emtr.Utils.SFTP.Listeners;
+package co.ke.emtechhousee.emtr.Utils.SFTP.listeners;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.event.PullTriggerEvent;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileSchedulingConfigs.models.ScheduleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
-import co.ke.emtechhousee.emtr.Utils.SFTP.Service.SftpService;
+import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +80,7 @@ public class SftpSchedulerListener {
             folderName += "_" + sessionName.trim();
         }
 
-        sftpService.processSftpFolder(location, formattedDate);
+//        sftpService.processSftpFolder(location, formattedDate);
     }
 
     private LocalDate getDateForSession(ScheduleConfig config, String sessionName) {
