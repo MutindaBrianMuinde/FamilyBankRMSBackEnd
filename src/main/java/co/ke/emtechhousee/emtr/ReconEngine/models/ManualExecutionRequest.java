@@ -82,5 +82,5 @@ public class ManualExecutionRequest {
         MIXED
     }
 
-    public enum ActionType {MATCH, UNMATCH, VERIFY}
+    public enum ActionType {MATCH, UNMATCH, VERIFY, UNVERIFY}
 }

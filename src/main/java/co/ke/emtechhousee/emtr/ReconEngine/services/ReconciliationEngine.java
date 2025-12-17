@@ -132,7 +132,7 @@ public class ReconciliationEngine {
                 return result;
             } catch (Exception e) {
                 reconciliationSuccess = false;
-                audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
+                audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("Initiating reconciliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
                 return ReconciliationResult.glReconciliationFailed(validatedGls.get(0), processingDateStr, "Engine failed... " /*+ e.getMessage()*/);
             }
 
@@ -187,7 +187,7 @@ public class ReconciliationEngine {
             matchResult = matchRecords(allCoreRecords, allThirdPartyRecords, rules, coreGlMap, thirdPartyGlMap, glNumberMatchWithStatementAccount, processingDate);
         }
         keepVariance(matchResult, allCoreRecords, allThirdPartyRecords, coreGlMap,thirdPartyGlMap);
-        audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Initiating recociliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
+        audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Initiating reconciliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
         return persistResults(moduleType, gls, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, matchResult, processingDate, processingDateStr, executionTs, coreDuplicateIndices, thirdPartyDuplicateIndices);
 
@@ -210,7 +210,6 @@ public class ReconciliationEngine {
             tolerance = ruleConfig.getTolerance() != null ? ruleConfig.getTolerance() : coreGlMap.isEmpty() ? BigDecimal.ZERO : coreGlMap.values().iterator().next().getTolerance();
         }
 
-        // Find many to many matches
         MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, sourceA, sourceB, coreGlMap, thirdPartyGlMap, glNumberMatchWithStatementAccount, processingDate, tolerance);
         return combineMatchResults(normalResult, manyToManyResult);
 
@@ -247,7 +246,7 @@ public class ReconciliationEngine {
             validateRuleColumns(rule);
             log.info("Applying rules [priority {}]: {}", rule.getPriority(), rule.getMatchingRuleName());
 
-            Map<String, List<Integer>> lookupB = buildLookup(sourceB, rule, matchedBIndices);// Create a map for thirdparty transactions, use that key to look up for same in core.
+            Map<String, List<Integer>> lookupB = buildLookup(sourceB, rule, matchedBIndices);// Create a map for third party transactions, use that key to look up for the same in core.
 
             for (int ai = 0; ai < sourceA.size(); ai++) {
                 if (result.sourceAToB.containsKey(ai)) continue;

@@ -8,7 +8,6 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Lightweight in-memory lock registry keyed by "glId_yyyy-MM-dd".
  * - tryAcquire returns immediately (non-blocking). If lock not available, caller must fail fast.
- * - This is per JVM only.
  */
 @Component
 public class ReconLockRegistry {
@@ -23,6 +22,7 @@ public class ReconLockRegistry {
         }
         return true;
     }
+
      public void release(String key) {
         ReentrantLock lock = locks.get(key);
         if (lock == null) {

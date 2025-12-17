@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.SFTP.Strategy;
+package co.ke.emtechhousee.emtr.Utils.SFTP.strategy;
 
 import org.springframework.stereotype.Component;
 
