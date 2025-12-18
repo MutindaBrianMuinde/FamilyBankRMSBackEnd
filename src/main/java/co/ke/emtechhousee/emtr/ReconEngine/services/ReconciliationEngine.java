@@ -614,7 +614,7 @@ public class ReconciliationEngine {
         return duplicatesMap;
     }
 
-    private Object getFieldValue(Transactions transaction, String fieldName) {
+    public Object getFieldValue(Transactions transaction, String fieldName) {
         try {
             return switch (fieldName.toLowerCase()) {
                 case "rrn" -> transaction.getRrn();
