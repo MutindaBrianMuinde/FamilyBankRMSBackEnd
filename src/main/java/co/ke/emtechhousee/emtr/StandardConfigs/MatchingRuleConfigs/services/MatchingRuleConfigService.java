@@ -80,6 +80,11 @@ public class MatchingRuleConfigService {
                 .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
         return mapToDTO(entity);
     }
+    public MatchingRuleConfig getByIdInternal(Long id) {
+       return repository.findByIdAndNotDeleted(id)
+               .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
+
+    }
     
     public Page<MatchingRuleConfigResponseDto> getAllMatchingRuleConfigs(Pageable pageable) {
         Page<MatchingRuleConfig> entityPage = repository.findByDeletedByIsNull(pageable);

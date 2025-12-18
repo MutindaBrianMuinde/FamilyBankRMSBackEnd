@@ -15,7 +15,7 @@ public record PairIdentifieRequestDTO (
 
          Long matchingRuleConfigId
 ){
-    public TransactionPairIdentifier toTransactionPairIdentifier(PairIdentifieRequestDTO pairIdentifieRequestDTO, MatchingRuleConfig matchingRuleConfig) {
+    public static TransactionPairIdentifier toTransactionPairIdentifier(PairIdentifieRequestDTO pairIdentifieRequestDTO, MatchingRuleConfig matchingRuleConfig) {
         return TransactionPairIdentifier.builder()
                 .matchingRuleConfig(matchingRuleConfig)
                 .operator(pairIdentifieRequestDTO.operator)
@@ -23,7 +23,7 @@ public record PairIdentifieRequestDTO (
                 .destinationColumn(pairIdentifieRequestDTO.destinationColumn).build();
     }
 
-    public PairIdentifieRequestDTO toResponse(TransactionPairIdentifier identifierEntity, MatchingRuleConfig matchingRuleConfig) {
+    public static PairIdentifieRequestDTO toResponse(TransactionPairIdentifier identifierEntity, MatchingRuleConfig matchingRuleConfig) {
         return new PairIdentifieRequestDTO(identifierEntity.getId(),
                 identifierEntity.getOperator(),
                 identifierEntity.getSourceColumn(),

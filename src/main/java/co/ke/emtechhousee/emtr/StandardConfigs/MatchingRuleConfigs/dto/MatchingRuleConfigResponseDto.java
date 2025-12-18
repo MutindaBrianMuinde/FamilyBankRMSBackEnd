@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -22,4 +23,5 @@ public class MatchingRuleConfigResponseDto{
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;
+
 }
