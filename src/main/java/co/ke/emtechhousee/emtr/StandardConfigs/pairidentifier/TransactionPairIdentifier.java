@@ -5,8 +5,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operat
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.time.LocalDateTime;
-
 @Entity
 @Table(name = "matching_rule_config")
 @NoArgsConstructor
@@ -24,15 +22,11 @@ public class TransactionPairIdentifier {
 
     private String destinationColumn;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     private MatchingRuleConfig matchingRuleConfig;
 
-    private LocalDateTime createdAt;
+    private Integer priority;
 
-    private LocalDateTime updatedAt;
 
-    @PrePersist
-    public void prePersist() {
-        createdAt = LocalDateTime.now();
-    }
+
 }
