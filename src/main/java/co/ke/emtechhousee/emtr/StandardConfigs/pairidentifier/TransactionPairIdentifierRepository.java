@@ -14,8 +14,7 @@ public interface TransactionPairIdentifierRepository extends JpaRepository<Trans
     @Query("""
         SELECT t
         FROM TransactionPairIdentifier t
-        WHERE (:id IS NULL OR t.id = :id)
-          AND (:operator IS NULL OR t.operator = :operator)
+        WHERE (:operator IS NULL OR t.operator = :operator)
           AND (:sourceColumn IS NULL OR t.sourceColumn = :sourceColumn)
           AND (:destinationColumn IS NULL OR t.destinationColumn = :destinationColumn)
           AND (:matchingConfigRuleId IS NULL OR t.matchingRuleConfig.id = :matchingConfigRuleId)
@@ -25,7 +24,6 @@ public interface TransactionPairIdentifierRepository extends JpaRepository<Trans
           ) ORDER BY t.createdAt
         """)
     Page<TransactionPairIdentifier> search(
-            @Param("id") Long id,
             @Param("operator") Operator operator,
             @Param("sourceColumn") String sourceColumn,
             @Param("destinationColumn") String destinationColumn,

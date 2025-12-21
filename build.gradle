@@ -33,6 +33,22 @@ repositories {
 }
 
 dependencies {
+	// Google API Client
+	implementation 'com.google.api-client:google-api-client:2.2.0'
+
+	// OAuth Client
+	implementation 'com.google.oauth-client:google-oauth-client:1.34.1'
+
+	// OAuth Client Jetty (for LocalServerReceiver)
+	implementation 'com.google.oauth-client:google-oauth-client-jetty:1.34.1'
+
+	// Gmail API - Use this version that exists on Maven Central
+	implementation 'com.google.apis:google-api-services-gmail:v1-rev20220404-2.0.0'
+
+	// HTTP Clients
+	implementation 'com.google.http-client:google-http-client-jackson2:1.43.3'
+	implementation 'com.google.http-client:google-http-client-apache-v2:1.43.3'
+
 	implementation 'com.itextpdf:kernel:7.2.3'
 	implementation 'com.itextpdf:io:7.2.3'
 	implementation 'com.itextpdf:pdfa:7.2.3'

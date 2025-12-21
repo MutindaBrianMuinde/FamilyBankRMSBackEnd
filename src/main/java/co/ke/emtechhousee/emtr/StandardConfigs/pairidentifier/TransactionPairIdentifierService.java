@@ -19,5 +19,5 @@ public interface TransactionPairIdentifierService {
     PairIdentifieRequestDTO getById(Long id);
 
 
-    PairIdentifierSearchResponseDTO searchPairIdentifiers(Long id, Operator operator, String sourceColumn, String destinationColumn, String matchingConfigRuleId, LocalDate dateFrom, LocalDate dateTo, Pageable pageable);
+    PairIdentifierSearchResponseDTO searchPairIdentifiers( Operator operator, String sourceColumn, String destinationColumn, String matchingConfigRuleId, LocalDate dateFrom, LocalDate dateTo, Pageable pageable);
 }

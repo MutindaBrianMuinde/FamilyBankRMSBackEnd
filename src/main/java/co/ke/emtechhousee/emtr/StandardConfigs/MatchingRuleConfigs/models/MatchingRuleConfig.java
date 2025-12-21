@@ -3,11 +3,9 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.*;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
+import lombok.*;
 import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -17,7 +15,8 @@ import java.util.List;
 
 @Entity
 @Table(name = "matching_rule_config")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class MatchingRuleConfig {

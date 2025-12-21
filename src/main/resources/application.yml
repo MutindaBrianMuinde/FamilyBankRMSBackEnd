@@ -1,4 +1,4 @@
-project-dir: /home/kennyweche/DevApps/Springboot/fam-recon-data
+project-dir: /home/gathu
 
 production: false
 
@@ -46,9 +46,9 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false
-    username: root
-    password: admin
+    url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    username: gathu
+    password: Gathu@2030
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -155,3 +155,12 @@ mm:
     body5: "\">Reset Password"
     body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
     subject1: "PASSWORD RESET."
+
+mail:
+  client-id: 1033793777206-nke9s8be7dnr3rpu2c01f05ca2g180i8.apps.googleusercontent.com
+  client-secret: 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
+  redirect-uri: http://localhost:3324/oauth2/callback/google
+  scopes:
+    - https://www.googleapis.com/auth/gmail.readonly
+  tokens-dir: tokens
+  download-directory: /home/gathu/Downloads

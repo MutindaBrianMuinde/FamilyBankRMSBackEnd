@@ -6,7 +6,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.pairidentifier.records.PairIdenti
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -39,17 +38,17 @@ public class TransactionPairController {
     }
 
     @GetMapping("/search-pair-identifiers")
-    public ResponseEntity<ApiResponse<PairIdentifierSearchResponseDTO>> searchBy(@RequestParam Long id,
-                                                                                 @RequestParam Operator operator,
-                                                                                 @RequestParam String sourceColumn,
-                                                                                 @RequestParam String destinationColumn,
-                                                                                 @RequestParam String matchingConfigRuleId,
-                                                                                 @RequestParam LocalDate dateFrom,
-                                                                                 @RequestParam LocalDate dateTo,
-                                                                                 @RequestParam Integer pageNumber,
-                                                                                 @RequestParam Integer pageSize){
+    public ResponseEntity<ApiResponse<PairIdentifierSearchResponseDTO>> searchBy(
+                                                                                 @RequestParam(required = false) Operator operator,
+                                                                                 @RequestParam(required = false) String sourceColumn,
+                                                                                 @RequestParam(required = false) String destinationColumn,
+                                                                                 @RequestParam(required = false) String matchingConfigRuleId,
+                                                                                 @RequestParam(required = false) LocalDate dateFrom,
+                                                                                 @RequestParam(required = false) LocalDate dateTo,
+                                                                                 @RequestParam(required = false) Integer pageNumber,
+                                                                                 @RequestParam(required = false) Integer pageSize){
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,
-                transactionPairIdentifierService.searchPairIdentifiers(id, operator,sourceColumn,destinationColumn,
+                transactionPairIdentifierService.searchPairIdentifiers(operator,sourceColumn,destinationColumn,
                         matchingConfigRuleId,dateFrom,dateTo,PageRequest.of(pageNumber,pageSize)),
                 HttpStatus.OK.value(),"Success",LocalDateTime.now().toString()));
     }

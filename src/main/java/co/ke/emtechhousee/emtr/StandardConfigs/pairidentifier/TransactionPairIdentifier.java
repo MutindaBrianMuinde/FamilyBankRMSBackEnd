@@ -8,7 +8,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "matching_rule_config")
+@Table
 @NoArgsConstructor
 @AllArgsConstructor
 @Getter
