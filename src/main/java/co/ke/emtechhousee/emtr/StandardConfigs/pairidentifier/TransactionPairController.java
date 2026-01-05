@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/v1/gl-maintenance")
+@RequestMapping("/api/v1/gl-maintenances")
 public class TransactionPairController {
     private final  TransactionPairIdentifierService transactionPairIdentifierService;
     @PostMapping("/create-transaction-pair-identifier")
@@ -39,10 +39,10 @@ public class TransactionPairController {
 
     @GetMapping("/search-pair-identifiers")
     public ResponseEntity<ApiResponse<PairIdentifierSearchResponseDTO>> searchBy(
-                                                                                 @RequestParam(required = false) Operator operator,
+                                                                                 @RequestParam Operator operator,
                                                                                  @RequestParam(required = false) String sourceColumn,
                                                                                  @RequestParam(required = false) String destinationColumn,
-                                                                                 @RequestParam(required = false) String matchingConfigRuleId,
+                                                                                 @RequestParam(required = false) Long matchingConfigRuleId,
                                                                                  @RequestParam(required = false) LocalDate dateFrom,
                                                                                  @RequestParam(required = false) LocalDate dateTo,
                                                                                  @RequestParam(defaultValue = "0") Integer pageNumber,

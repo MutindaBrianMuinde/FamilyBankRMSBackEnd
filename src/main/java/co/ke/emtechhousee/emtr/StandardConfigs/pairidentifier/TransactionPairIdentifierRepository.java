@@ -6,9 +6,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+@Repository
 
 public interface TransactionPairIdentifierRepository extends JpaRepository<TransactionPairIdentifier, Long> {
     @Query("""
@@ -27,7 +29,7 @@ public interface TransactionPairIdentifierRepository extends JpaRepository<Trans
             @Param("operator") Operator operator,
             @Param("sourceColumn") String sourceColumn,
             @Param("destinationColumn") String destinationColumn,
-            @Param("matchingConfigRuleId") String matchingConfigRuleId,
+            @Param("matchingConfigRuleId") Long matchingConfigRuleId,
             @Param("dateFrom") LocalDateTime dateFrom,
             @Param("dateTo") LocalDateTime dateTo,
             Pageable pageable

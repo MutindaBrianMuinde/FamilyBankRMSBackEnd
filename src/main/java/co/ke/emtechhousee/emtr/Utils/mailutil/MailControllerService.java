@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.mailutil;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -17,8 +18,9 @@ public class MailControllerService {
 
     // Step 1: Redirect user to Google login
     @GetMapping("/login")
-    public void login(HttpServletResponse response) throws IOException {
+    public String login(HttpServletResponse response) throws IOException {
         response.sendRedirect(mailService.getAuthorizationUrl());
+        return "success";
     }
 
     // Step 2: Google redirects here with code

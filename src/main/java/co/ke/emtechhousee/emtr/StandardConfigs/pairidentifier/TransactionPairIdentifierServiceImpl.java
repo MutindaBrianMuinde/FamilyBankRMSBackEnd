@@ -16,8 +16,8 @@ import java.time.LocalTime;
 @Service
 @RequiredArgsConstructor
 public class TransactionPairIdentifierServiceImpl implements TransactionPairIdentifierService {
-    private TransactionPairIdentifierRepository transactionPairIdentifierRepository;
-    private MatchingRuleConfigService matchingRuleConfigService;
+    private final TransactionPairIdentifierRepository transactionPairIdentifierRepository;
+    private final MatchingRuleConfigService matchingRuleConfigService;
 
     @Override
     public String createPairIdentifier(PairIdentifieRequestDTO pairIdentifieRequestDTO) {
@@ -50,7 +50,7 @@ public class TransactionPairIdentifierServiceImpl implements TransactionPairIden
     }
 
     @Override
-    public PairIdentifierSearchResponseDTO searchPairIdentifiers( Operator operator, String sourceColumn, String destinationColumn, String matchingConfigRuleId, LocalDate dateFrom, LocalDate dateTo, Pageable pageable) {
+    public PairIdentifierSearchResponseDTO searchPairIdentifiers( Operator operator, String sourceColumn, String destinationColumn, Long matchingConfigRuleId, LocalDate dateFrom, LocalDate dateTo, Pageable pageable) {
         transactionPairIdentifierRepository.search(operator,sourceColumn,destinationColumn,matchingConfigRuleId,dateFrom.atStartOfDay(),LocalDate.now().atTime(LocalTime.MAX), pageable);
         return null;
     }
