@@ -157,10 +157,8 @@ mm:
     subject1: "PASSWORD RESET."
 
 mail:
-  client-id: 1033793777206-nke9s8be7dnr3rpu2c01f05ca2g180i8.apps.googleusercontent.com
-  client-secret: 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
-  redirect-uri: http://localhost:3324/oauth2/callback/google
-  scopes:
-    - https://www.googleapis.com/auth/gmail.readonly
+  scopes: https://www.googleapis.com/auth/gmail.readonly
   tokens-dir: tokens
   download-directory: /home/gathu/Downloads
+
+

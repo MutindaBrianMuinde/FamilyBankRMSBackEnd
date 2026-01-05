@@ -45,8 +45,8 @@ public class TransactionPairController {
                                                                                  @RequestParam(required = false) String matchingConfigRuleId,
                                                                                  @RequestParam(required = false) LocalDate dateFrom,
                                                                                  @RequestParam(required = false) LocalDate dateTo,
-                                                                                 @RequestParam(required = false) Integer pageNumber,
-                                                                                 @RequestParam(required = false) Integer pageSize){
+                                                                                 @RequestParam(defaultValue = "0") Integer pageNumber,
+                                                                                 @RequestParam(defaultValue ="50") Integer pageSize){
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,
                 transactionPairIdentifierService.searchPairIdentifiers(operator,sourceColumn,destinationColumn,
                         matchingConfigRuleId,dateFrom,dateTo,PageRequest.of(pageNumber,pageSize)),
