@@ -46,7 +46,9 @@ public class GlMaintenanceDTO {
     @NotNull(message = "Recon Type is required")
     private ReconType reconType;
 
-    private Boolean varianceCheck = false;
+    private Boolean varianceCheck = true;
+    private Boolean hasSourceBalance = true;
+    private Boolean hasDestBalance = true;
     private Boolean autoPosting = false;
     private Boolean postingFile = false;
     private BigDecimal tolerance;

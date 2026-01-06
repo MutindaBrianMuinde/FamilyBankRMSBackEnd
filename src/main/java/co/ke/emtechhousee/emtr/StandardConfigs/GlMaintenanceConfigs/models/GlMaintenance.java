@@ -55,7 +55,13 @@ public class GlMaintenance {
     private ProcessType processType;
 
     @Column(name = "variance_check", nullable = false)
-    private Boolean varianceCheck = false;
+    private Boolean varianceCheck = true;
+
+    @Column(name = "has_source_balance", nullable = false)
+    private Boolean hasSourceBalance = true;
+
+    @Column(name = "has_dest_balance", nullable = false)
+    private Boolean hasDestBalance = true;
 
     @Column(name = "auto_posting", nullable = false)
     private Boolean autoPosting = false;

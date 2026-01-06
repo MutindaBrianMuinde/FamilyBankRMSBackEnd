@@ -12,18 +12,14 @@ import java.util.concurrent.locks.ReentrantLock;
 @Component
 public class ReconLockRegistry {
 
-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, ReentrantLock> locks = new ConcurrentHashMap<>();
 
-    public boolean tryAcquire(String key) {
+    public boolean tryAcquire(Long key) {
         ReentrantLock lock = locks.computeIfAbsent(key, k -> new ReentrantLock());
-        boolean acquired = lock.tryLock();
-        if(!acquired) {
-            return false;
-        }
-        return true;
+        return lock.tryLock();
     }
 
-     public void release(String key) {
+     public void release(Long key) {
         ReentrantLock lock = locks.get(key);
         if (lock == null) {
             return;
