@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.*;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
 import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
@@ -32,22 +33,22 @@ public class MatchingRuleConfig {
     @Column(name = "matching_rule_name", nullable = false)
     private String matchingRuleName;
     
-    @Type(value = JsonType.class)
-    @Column(name = "source_columns", nullable = false, columnDefinition = "json")
-    private List<String> sourceColumns;
+    @Column(name = "source_column", nullable = false)
+    private String sourceColumn;
 
-    @Type(value = JsonType.class)
-    @Column(name = "destination_columns", nullable = false, columnDefinition = "json")
-    private List<String> destinationColumns;
+    @Column(name = "destination_column", nullable = false)
+    private String destinationColumn;
 
-    @Type(value = JsonType.class)
-    @Column(name = "source_columns_tran_type", nullable = true, columnDefinition = "json")
-    private List<String> sourceColumnsTranType;
+    @Column(name = "value")
+    private String value;
 
-    @Type(value = JsonType.class)
-    @Column(name = "destination_columns_tran_type", nullable = true, columnDefinition = "json")
-    private List<String> destinationColumnsTranType;
-    
+    @Column(name = "group")
+    private String group;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "operator", nullable = false, length = 50)
+    private Operator operator;
+
     @Column(name = "tolerance", precision = 18, scale = 4)
     private BigDecimal tolerance;
     

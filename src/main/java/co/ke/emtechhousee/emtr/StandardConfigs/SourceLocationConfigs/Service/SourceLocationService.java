@@ -31,9 +31,7 @@ public class SourceLocationService {
 
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
-        log.info("Creating source location: {}", request.getSourceType());
 
-        // Create reference to ReconFileConfig without fetching it
         FileConfig reconFileConfig = new FileConfig();
         reconFileConfig.setId(request.getReconFileConfigId());
 
@@ -56,28 +54,56 @@ public class SourceLocationService {
                 .clientSecret(request.getClientSecret())
                 .httpMethod(request.getHttpMethod())
                 .protocol(request.getProtocol())
-                .scheduleCron(request.getScheduleCron())
                 .responseFormat(request.getResponseFormat())
                 .responseDataPath(request.getResponseDataPath())
                 .tokenPath(request.getTokenPath())
                 .authType(request.getAuthType())
+                .targetType(request.getTargetType())
                 .status(request.getStatus() != null ? request.getStatus() : true)
                 .createdBy(getFullNameOrEmail())
+                .createdAt(LocalDateTime.now())
                 .reconFileConfig(reconFileConfig)
                 .build();
 
-        SourceLocation saved = sourceLocationRepository.save(sourceLocation);
-        return mapToResponse(saved);
+        SourceLocation savedSource = sourceLocationRepository.save(sourceLocation);
+
+        if (request.getApiHeaders() != null && !request.getApiHeaders().isEmpty()) {
+            List<ApiHeader> headers = request.getApiHeaders().stream()
+                    .map(h -> ApiHeader.builder()
+                            .headerName(h.getHeaderName())
+                            .headerValue(h.getHeaderValue())
+                            .sourceLocation(savedSource)
+                            .build())
+                    .toList();
+
+            apiHeaderRepository.saveAll(headers);
+        }
+
+        if (request.getApiAttributes() != null && !request.getApiAttributes().isEmpty()) {
+            List<ApiAttribute> attributes = request.getApiAttributes().stream()
+                    .map(a -> ApiAttribute.builder()
+                            .attributeName(a.getAttributeName())
+                            .attributeValue(a.getAttributeValue())
+                            .type(a.getType())
+                            .sourceLocation(savedSource)
+                            .build())
+                    .toList();
+
+            apiAttributeRepository.saveAll(attributes);
+        }
+
+        return mapToResponse(savedSource);
     }
+
 
     @Transactional
     public SourceLocationResponse updateSourceLocation(Long id, SourceLocationRequest request, String updatedBy) {
+
         log.info("Updating source location with id: {}", id);
 
-        SourceLocation sourceLocation = sourceLocationRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
+        SourceLocation sourceLocation = sourceLocationRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
 
-        // Create reference to ReconFileConfig without fetching it
+        // Reference only (no fetch)
         FileConfig reconFileConfig = new FileConfig();
         reconFileConfig.setId(request.getReconFileConfigId());
 
@@ -104,16 +130,52 @@ public class SourceLocationService {
         sourceLocation.setAuthDatabase(request.getAuthDatabase());
         sourceLocation.setTokenPath(request.getTokenPath());
         sourceLocation.setAuthType(request.getAuthType());
+        sourceLocation.setTargetType(request.getTargetType());
 
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
         }
+
         sourceLocation.setUpdatedBy(getFullNameOrEmail());
+        sourceLocation.setUpdatedAt(LocalDateTime.now());
         sourceLocation.setReconFileConfig(reconFileConfig);
 
-        SourceLocation updated = sourceLocationRepository.save(sourceLocation);
-        return mapToResponse(updated);
+        SourceLocation updatedSource = sourceLocationRepository.save(sourceLocation);
+
+    
+        apiHeaderRepository.deleteBySourceLocationId(id);
+
+        if (request.getApiHeaders() != null && !request.getApiHeaders().isEmpty()) {
+            List<ApiHeader> headers = request.getApiHeaders().stream()
+                    .map(h -> ApiHeader.builder()
+                            .headerName(h.getHeaderName())
+                            .headerValue(h.getHeaderValue())
+                            .sourceLocation(updatedSource)
+                            .build())
+                    .toList();
+
+            apiHeaderRepository.saveAll(headers);
+        }
+
+
+        apiAttributeRepository.deleteBySourceLocationId(id);
+
+        if (request.getApiAttributes() != null && !request.getApiAttributes().isEmpty()) {
+            List<ApiAttribute> attributes = request.getApiAttributes().stream()
+                    .map(a -> ApiAttribute.builder()
+                            .attributeName(a.getAttributeName())
+                            .attributeValue(a.getAttributeValue())
+                            .type(a.getType())
+                            .sourceLocation(updatedSource)
+                            .build())
+                    .toList();
+
+            apiAttributeRepository.saveAll(attributes);
+        }
+
+        return mapToResponse(updatedSource);
     }
+
 
     @Transactional(readOnly = true)
     public Page<SourceLocationResponse> getAllSourceLocations(Pageable pageable) {
