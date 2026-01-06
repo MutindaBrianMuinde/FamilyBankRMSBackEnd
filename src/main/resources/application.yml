@@ -166,6 +166,7 @@ mail:
     - "Gathu CV Document.pdf"
     - KIDS.pdf
   intervals: 86400
+  download-intervals: "0 0 * * * *"
 
   configurable: false
 
