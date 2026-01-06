@@ -91,10 +91,10 @@ public class ReconciliationEngine {
 
             validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
-                    Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, processingDate);
-                    if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
-                        return ReconciliationResult.alreadyReconciled(gl, processingDateStr, "Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDateStr);
-                    }
+                Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, processingDate);
+                if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
+                    return ReconciliationResult.alreadyReconciled(gl, processingDateStr, "Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDateStr);
+                }
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
                     long executionEndTime = System.currentTimeMillis();
@@ -392,6 +392,12 @@ public class ReconciliationEngine {
                 normalized = helperMethods.safeString(value);
                 if (normalized == null) return null;
                 normalized = normalized.toUpperCase().trim();
+
+                List<String>sourceTranTypes = rule.getSourceColumnsTranType();
+                List<String>destinationTranTypes = rule.getDestinationColumnsTranType();
+                if ((isSourceA && sourceTranTypes != null && sourceTranTypes.contains(normalized)) || (!isSourceA && destinationTranTypes != null && destinationTranTypes.contains(normalized))) {
+                    normalized = normalizeTranType(normalized, isSourceA, rule);
+                }
             }
 
             stringBuilder.append(normalized).append("|||");
@@ -402,7 +408,7 @@ public class ReconciliationEngine {
     private boolean isWithinTolerance(Transactions transaction1, Transactions transaction2, MatchingRuleConfig rule, BigDecimal tolerance) {
         if (tolerance == null || tolerance.compareTo(BigDecimal.ZERO) <= 0) return true;
 
-        List<String> sourceColumns =rule.getSourceColumns();
+        List<String> sourceColumns = rule.getSourceColumns();
         List<String> destinationColumns = rule.getDestinationColumns();
 
         for (int i = 0; i < sourceColumns.size(); i++) {
@@ -753,12 +759,12 @@ public class ReconciliationEngine {
         //Create Reverse lookups
         Map<Transactions, Integer> coreIndexMap = new IdentityHashMap<>();
         Map<Transactions, Integer> thirdPartyIndexMap = new IdentityHashMap<>();
-         for (int i = 0; i < sourceA.size(); i++) coreIndexMap.put(sourceA.get(i), i);
-         for (int i = 0; i < sourceB.size(); i++) thirdPartyIndexMap.put(sourceB.get(i), i);
+        for (int i = 0; i < sourceA.size(); i++) coreIndexMap.put(sourceA.get(i), i);
+        for (int i = 0; i < sourceB.size(); i++) thirdPartyIndexMap.put(sourceB.get(i), i);
 
-         Set<Integer> matchedB = new HashSet<>(matchResult.sourceAToB.values());
+        Set<Integer> matchedB = new HashSet<>(matchResult.sourceAToB.values());
 
-         //Track the available thirdparty txns.
+        //Track the available thirdparty txns.
         List<Transactions> availableThirdPartyGroup = new ArrayList<>(thirdPartyGroup);
         Iterator<Transactions> coreIterator = coreGroup.iterator();
         while (coreIterator.hasNext()) {
@@ -823,6 +829,31 @@ public class ReconciliationEngine {
         matchResult2.coreGlMap.forEach(combined.coreGlMap::putIfAbsent);
         matchResult2.thirdPartyGlMap.forEach(combined.thirdPartyGlMap::putIfAbsent);
         return combined;
+    }
+
+    private String normalizeTranType(String tranType, boolean isSourceA, MatchingRuleConfig rule) {
+        List<String> sourceTranTypes = rule.getSourceColumnsTranType();
+        List<String> destTranTypes = rule.getDestinationColumnsTranType();
+
+        if (sourceTranTypes == null || destTranTypes == null) return tranType;
+
+        boolean sameToDifferent = false;
+        for (int i = 0; i < Math.min(sourceTranTypes.size(), destTranTypes.size()); i++) {
+            if (!sourceTranTypes.get(i).equalsIgnoreCase(destTranTypes.get(i))) {
+                sameToDifferent = true;
+                break;
+            }
+        }
+
+        if (!sameToDifferent || isSourceA) return tranType;
+
+        for (int i = 0; i < destTranTypes.size(); i++) {
+            if (tranType.equalsIgnoreCase(destTranTypes.get(i))) {
+                return sourceTranTypes.get(i);
+            }
+        }
+
+        return tranType;
     }
 
     private void keepVariance(MatchResult matchResult, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreMap, Map<Integer, GlMaintenance> thirdPartyMap) {
