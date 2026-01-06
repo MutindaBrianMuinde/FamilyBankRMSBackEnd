@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.lang.reflect.Field;
+
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -613,15 +613,7 @@ public class ReconciliationEngine {
 
     }
 
-    private GlMaintenance validateAndLoadGl(Long glId, ModuleType moduleType) {
-        GlMaintenance gl = entityManager.find(GlMaintenance.class, glId);
-        if (Boolean.TRUE.equals(moduleType.getGlNumberMatchWithStatementAccount())) {
-            if(gl.getGlNumber() == null || gl.getGlNumber().trim().isEmpty() || gl.getStatementAccountNumber() == null || gl.getStatementAccountNumber().trim().isEmpty()) {
-                return null;
-            }
-        }
-        return gl;
-    }
+
 
     private Map<String, Set<Integer>> findDuplicates(List<Transactions> records,
                                                      MatchingRuleConfig rule,
@@ -636,73 +628,6 @@ public class ReconciliationEngine {
         return duplicatesMap;
     }
 
-    public Object getFieldValue(Transactions transaction, String fieldName) {
-        try {
-            return switch (fieldName.toLowerCase()) {
-                case "rrn" -> transaction.getRrn();
-                case "tranamount" -> transaction.getTranAmount();
-                case "debitamount" -> transaction.getDebitAmount();
-                case "creditamount" -> transaction.getCreditAmount();
-                case "trantype" -> transaction.getTranType();
-                case "tranid" -> transaction.getTranId();
-                case "trandate" -> transaction.getTranDate();
-                case "valuedate" -> transaction.getValueDate();
-                case "statementaccount" -> transaction.getStatementAccount();
-                case "glaccount" -> transaction.getGlAccount();
-                case "customeraccount" -> transaction.getCustomerAccount();
-                case "phonenumber" -> transaction.getPhoneNumber();
-                case "cardnumber" -> transaction.getCardNumber();
-                case "tranremarks" -> transaction.getTranRemarks();
-                default -> {
-                    if (fieldName.toLowerCase().startsWith("column")) {
-                        yield getDynamicColumnValue(transaction, fieldName);
-                    }
-                    yield null;
-                }
-            };
-        } catch (Exception e) {
-            log.warn("Error accessing field {}: {}", fieldName, e.getMessage());
-            return null;
-        }
-    }
-
-    private Object getDynamicColumnValue(Transactions transaction, String fieldName) {
-        try {
-            Field field = Transactions.class.getDeclaredField(fieldName.toLowerCase());
-            field.setAccessible(true);
-            return field.get(transaction);
-        }  catch (Exception e) {
-            return switch (fieldName.toUpperCase()) {
-                case "COLUMNA" -> transaction.getColumnA();
-                case "COLUMNB" -> transaction.getColumnB();
-                case "COLUMNC" -> transaction.getColumnC();
-                case "COLUMND" -> transaction.getColumnD();
-                case "COLUMNE" -> transaction.getColumnE();
-                case "COLUMNF" -> transaction.getColumnF();
-                case "COLUMNG" -> transaction.getColumnG();
-                case "COLUMNH" -> transaction.getColumnH();
-                case "COLUMNI" -> transaction.getColumnI();
-                case "COLUMNJ" -> transaction.getColumnJ();
-                case "COLUMNK" -> transaction.getColumnK();
-                case "COLUMNL" -> transaction.getColumnL();
-                case "COLUMNM" -> transaction.getColumnM();
-                case "COLUMNN" -> transaction.getColumnN();
-                case "COLUMNO" -> transaction.getColumnO();
-                case "COLUMNP" -> transaction.getColumnP();
-                case "COLUMNQ" -> transaction.getColumnQ();
-                case "COLUMNR" -> transaction.getColumnR();
-                case "COLUMNS" -> transaction.getColumnS();
-                case "COLUMNT" -> transaction.getColumnT();
-                case "COLUMNU" -> transaction.getColumnU();
-                case "COLUMNV" -> transaction.getColumnV();
-                case "COLUMNW" -> transaction.getColumnW();
-                case "COLUMNX" -> transaction.getColumnX();
-                case "COLUMNY" -> transaction.getColumnY();
-                case "COLUMNZ" -> transaction.getColumnZ();
-                default -> null;
-            };
-        }
-    }
 
     private void validateRuleColumns(MatchingRuleConfig ruleConfig) {
         List<String> sourceColumns =  ruleConfig.getSourceColumns();

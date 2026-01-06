@@ -34,7 +34,7 @@ public class MatchingRuleConfig {
     private String value;
 
     @Column(name = "group")
-    private String group;
+    private Integer group;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "operator", nullable = false, length = 50)
