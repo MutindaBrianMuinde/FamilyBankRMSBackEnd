@@ -164,7 +164,10 @@ mail:
     - resume
     - invoices
     - "Gathu CV Document.pdf"
+    - KIDS.pdf
   intervals: 86400
+
+  configurable: false
 
 
 

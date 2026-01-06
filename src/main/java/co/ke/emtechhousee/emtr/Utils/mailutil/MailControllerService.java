@@ -1,7 +1,11 @@
 package co.ke.emtechhousee.emtr.Utils.mailutil;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.DTOs.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,10 +18,35 @@ public class MailControllerService {
 
     private final MailService mailService;
 
-   @PostMapping("/clear-credentials")
-   public void clearCredentials() {
-       mailService.resetCredential();
-   }
+    @PostMapping("/create-email-configurations")
+    public ResponseEntity<ApiResponse> createEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
+        mailService.createConfiguration(mailConfigRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
+    }
+
+    @PutMapping("/update-configurations")
+    public ResponseEntity<ApiResponse> updateEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
+        mailService.updateConfiguration(mailConfigRequestDTO);
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
+    }
+
+    @GetMapping("/get-all-configuraions")
+    public ResponseEntity<ApiResponse> getAllConfigurations(@RequestParam(defaultValue = "0") int pageNumber,
+                                                            @RequestParam(defaultValue = "50") int pageSize) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
+                mailService.getConfigurations(PageRequest.of(pageNumber, pageSize))));
+    }
+
+    @GetMapping("get-configurations-by-id")
+    public ResponseEntity<ApiResponse> getConfigurationById(@RequestParam Long id) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
+                mailService.getConfigurationById(id)));
+    }
+
+    @PostMapping("/clear-credentials")
+    public void clearCredentials() {
+        mailService.resetCredential();
+    }
 
 
     // Step 1: Redirect user to Google login

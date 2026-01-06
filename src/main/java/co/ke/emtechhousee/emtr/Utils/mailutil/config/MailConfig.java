@@ -1,5 +1,6 @@
-package co.ke.emtechhousee.emtr.Utils.mailutil;
+package co.ke.emtechhousee.emtr.Utils.mailutil.config;
 
+import co.ke.emtechhousee.emtr.Utils.mailutil.MailConfigRepository;
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
@@ -18,12 +19,11 @@ import java.util.List;
 @Getter
 @Setter
 public class MailConfig {
-
     private static final String APPLICATION_NAME = "EMTR Gmail Service";
     private static final JacksonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
 
 //    @Value("${mail.scopes}")
-    private String scopes;
+    private List<String> scopes;
 
 //    @Value("${mail.tokens-dir}")
     private String tokensDir;
@@ -34,27 +34,10 @@ public class MailConfig {
 //    @Value("${mail.intervals}")
     private int intervals;
 
+    private Boolean configurable;
 
-    @Bean
-    public GoogleClientSecrets googleClientSecrets() throws Exception {
-        return GoogleClientSecrets.load(
-                JSON_FACTORY,
-                new InputStreamReader(new ClassPathResource("client7.json").getInputStream())
-        );
-    }
 
-    @Bean
-    public GoogleAuthorizationCodeFlow googleAuthorizationCodeFlow(GoogleClientSecrets clientSecrets) throws Exception {
-        return new GoogleAuthorizationCodeFlow.Builder(
-                GoogleNetHttpTransport.newTrustedTransport(),
-                JSON_FACTORY,
-                clientSecrets,
-                List.of(scopes)
-        )
-                .setDataStoreFactory(new com.google.api.client.util.store.FileDataStoreFactory(new java.io.File(tokensDir)))
-                .setAccessType("offline")
-                .build();
-    }
+
 }
 
 
