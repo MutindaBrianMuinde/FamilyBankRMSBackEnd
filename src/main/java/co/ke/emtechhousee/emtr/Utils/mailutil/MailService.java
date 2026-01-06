@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public interface MailService {
-    String getAuthorizationUrl(); // returns Google OAuth URL for login
-    void handleAuthorizationCode(String code) throws Exception; // exchange code for token
+    String getAuthorizationUrl();
+    void handleAuthorizationCode(String code) throws Exception;
     void readInboxAndDownloadAttachments() throws Exception;
 }

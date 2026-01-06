@@ -51,7 +51,7 @@ public class TransactionPairIdentifierServiceImpl implements TransactionPairIden
 
     @Override
     public PairIdentifierSearchResponseDTO searchPairIdentifiers( Operator operator, String sourceColumn, String destinationColumn, Long matchingConfigRuleId, LocalDate dateFrom, LocalDate dateTo, Pageable pageable) {
-        transactionPairIdentifierRepository.search(operator,sourceColumn,destinationColumn,matchingConfigRuleId,dateFrom.atStartOfDay(),LocalDate.now().atTime(LocalTime.MAX), pageable);
+        transactionPairIdentifierRepository.search(operator,sourceColumn,destinationColumn,matchingConfigRuleId,dateFrom==null?null:dateFrom.atStartOfDay(),dateTo==null?null:dateTo.atTime(LocalTime.MAX), pageable);
         return null;
     }
 }
