@@ -39,51 +39,47 @@ public class MatchingRuleConfigService {
                 .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
     }
     
-    @Transactional
-    public MatchingRuleConfigResponseDto create(MatchingRuleConfigRequestDto dto) {
-        // Validate Matching Config exists and is not deleted
-        MatchingConfig matchingConfig = matchingConfigRepository.findById(dto.getMatchingConfigId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Matching Config not found with id: " + dto.getMatchingConfigId()));
+    // @Transactional
+    // public MatchingRuleConfigResponseDto create(MatchingRuleConfigRequestDto dto) {
+    //     // Validate Matching Config exists and is not deleted
+    //     // MatchingConfig matchingConfig = matchingConfigRepository.findById(dto.getMatchingConfigId())
+    //     //         .orElseThrow(() -> new ResourceNotFoundException(
+    //     //                 "Matching Config not found with id: " + dto.getMatchingConfigId()));
         
-        if (matchingConfig.getDeletedBy() != null) {
-            throw new ResourceNotFoundException(
-                    "Matching Config with id " + dto.getMatchingConfigId() + " has been deleted");
-        }
+    //     if (matchingConfig.getDeletedBy() != null) {
+    //         throw new ResourceNotFoundException(
+    //                 "Matching Config with id " + dto.getMatchingConfigId() + " has been deleted");
+    //     }
         
-        // Check for duplicate name
-        if (repository.existsByMatchingRuleName(dto.getMatchingRuleName())) {
-            throw new DuplicateKeyException("Matching rule config with name '" + dto.getMatchingRuleName() + "' already exists");
-        }
+    //     // Check for duplicate name
+    //     if (repository.existsByMatchingRuleName(dto.getMatchingRuleName())) {
+    //         throw new DuplicateKeyException("Matching rule config with name '" + dto.getMatchingRuleName() + "' already exists");
+    //     }
         
-        MatchingRuleConfig entity = new MatchingRuleConfig();
-        entity.setMatchingConfig(matchingConfig);
-        entity.setMatchingRuleName(dto.getMatchingRuleName());
-        entity.setSourceColumn(dto.getSourceColumn());
-        entity.setDestinationColumn(dto.getDestinationColumn());
-        entity.setOperator(dto.getOperator());
-        entity.setTolerance(dto.getTolerance());
-        entity.setPriority(dto.getPriority());
-        entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
-        entity.setCreatedBy(getFullNameOrEmail());
+    //     MatchingRuleConfig entity = new MatchingRuleConfig();
+    //     entity.setMatchingConfig(matchingConfig);
+    //     entity.setMatchingRuleName(dto.getMatchingRuleName());
+    //     entity.setSourceColumns(dto.getSourceColumns());
+    //     entity.setDestinationColumns(dto.getDestinationColumns());
+    //     entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
+    //     entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
+    //     entity.setTolerance(dto.getTolerance());
+    //     entity.setPriority(dto.getPriority());
+    //     entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
+    //     entity.setCreatedBy(getFullNameOrEmail());
         
-        MatchingRuleConfig saved = repository.save(entity);
+    //     MatchingRuleConfig saved = repository.save(entity);
 
-        audit.log("Matching Rule Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating Matching Rule Configs " , dto), "Created By " + getFullNameOrEmail());
+    //     audit.log("Matching Rule Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating Matching Rule Configs " , dto), "Created By " + getFullNameOrEmail());
 
 
-        return mapToDTO(saved);
-    }
+    //     return mapToDTO(saved);
+    // }
     
     public MatchingRuleConfigResponseDto getById(Long id) {
         MatchingRuleConfig entity = repository.findByIdAndNotDeleted(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
         return mapToDTO(entity);
-    }
-    public MatchingRuleConfig getByIdInternal(Long id) {
-       return repository.findByIdAndNotDeleted(id)
-               .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
-
     }
     
     public Page<MatchingRuleConfigResponseDto> getAllMatchingRuleConfigs(Pageable pageable) {
@@ -126,53 +122,56 @@ public class MatchingRuleConfigService {
                 .collect(Collectors.toList());
     }
     
-    @Transactional
-    public MatchingRuleConfigResponseDto update(Long id, MatchingRuleConfigRequestDto dto) {
-        MatchingRuleConfig entity = repository.findByIdAndNotDeleted(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
+    // @Transactional
+    // public MatchingRuleConfigResponseDto update(Long id, MatchingRuleConfigRequestDto dto) {
+    //     MatchingRuleConfig entity = repository.findByIdAndNotDeleted(id)
+    //             .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
         
-        // Validate Matching Config if changed
-        if (dto.getMatchingConfigId() != null && !entity.getMatchingConfig().getId().equals(dto.getMatchingConfigId())) {
-            MatchingConfig matchingConfig = matchingConfigRepository.findById(dto.getMatchingConfigId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Matching Config not found with id: " + dto.getMatchingConfigId()));
+    //     // Validate Matching Config if changed
+    //     if (dto.getMatchingConfigId() != null && !entity.getMatchingConfig().getId().equals(dto.getMatchingConfigId())) {
+    //         MatchingConfig matchingConfig = matchingConfigRepository.findById(dto.getMatchingConfigId())
+    //                 .orElseThrow(() -> new ResourceNotFoundException(
+    //                         "Matching Config not found with id: " + dto.getMatchingConfigId()));
             
-            if (matchingConfig.getDeletedBy() != null) {
-                throw new ResourceNotFoundException(
-                        "Matching Config with id " + dto.getMatchingConfigId() + " has been deleted");
-            }
+    //         if (matchingConfig.getDeletedBy() != null) {
+    //             throw new ResourceNotFoundException(
+    //                     "Matching Config with id " + dto.getMatchingConfigId() + " has been deleted");
+    //         }
             
-            entity.setMatchingConfig(matchingConfig);
-        }
+    //         entity.setMatchingConfig(matchingConfig);
+    //     }
         
-        if (dto.getMatchingRuleName() != null) {
-            entity.setMatchingRuleName(dto.getMatchingRuleName());
-        }
-        if (dto.getSourceColumn() != null) {
-            entity.setSourceColumn(dto.getSourceColumn());
-        }
-        if (dto.getDestinationColumn() != null) {
-            entity.setDestinationColumn(dto.getDestinationColumn());
-        }
-        if (dto.getOperator() != null) {
-            entity.setOperator(dto.getOperator());
-        }
-        if (dto.getTolerance() != null) {
-            entity.setTolerance(dto.getTolerance());
-        }
-        if (dto.getPriority() != null) {
-            entity.setPriority(dto.getPriority());
-        }
-        if (dto.getStatus() != null) {
-            entity.setStatus(dto.getStatus());
-        }
-        entity.setUpdatedBy(getFullNameOrEmail());
+    //     if (dto.getMatchingRuleName() != null) {
+    //         entity.setMatchingRuleName(dto.getMatchingRuleName());
+    //     }
+    //     if (dto.getSourceColumns() != null) {
+    //         entity.setSourceColumns(dto.getSourceColumns());
+    //     }
+    //     if (dto.getDestinationColumns() != null) {
+    //         entity.setDestinationColumns(dto.getDestinationColumns());
+    //     }
+    //     if (dto.getSourceColumnsTranType() != null) {
+    //         entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
+    //     }
+    //     if (dto.getDestinationColumnsTranType() != null) {
+    //         entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
+    //     }
+    //     if (dto.getTolerance() != null) {
+    //         entity.setTolerance(dto.getTolerance());
+    //     }
+    //     if (dto.getPriority() != null) {
+    //         entity.setPriority(dto.getPriority());
+    //     }
+    //     if (dto.getStatus() != null) {
+    //         entity.setStatus(dto.getStatus());
+    //     }
+    //     entity.setUpdatedBy(getFullNameOrEmail());
         
-        MatchingRuleConfig updated = repository.save(entity);
-        audit.log("Matching Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Rule Configs with id: " + id + " to: " , dto), "Updated By " + getFullNameOrEmail());
+    //     MatchingRuleConfig updated = repository.save(entity);
+    //     audit.log("Matching Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Rule Configs with id: " + id + " to: " , dto), "Updated By " + getFullNameOrEmail());
 
-        return mapToDTO(updated);
-    }
+    //     return mapToDTO(updated);
+    // }
     
     @Transactional
     public void delete(Long id) {
@@ -196,15 +195,16 @@ public class MatchingRuleConfigService {
     private MatchingRuleConfigResponseDto mapToDTO(MatchingRuleConfig entity) {
         MatchingRuleConfigResponseDto dto = new MatchingRuleConfigResponseDto();
         dto.setId(entity.getId());
-        dto.setMatchingConfigId(entity.getMatchingConfig().getId());
-        dto.setMatchingConfigName(entity.getMatchingConfig().getMatchingConfigName());
         dto.setMatchingRuleName(entity.getMatchingRuleName());
         dto.setSourceColumn(entity.getSourceColumn());
         dto.setDestinationColumn(entity.getDestinationColumn());
         dto.setOperator(entity.getOperator());
+        dto.setGroup(entity.getPairGroup());
+        dto.setValue(entity.getValue());
         dto.setTolerance(entity.getTolerance());
         dto.setPriority(entity.getPriority());
         dto.setStatus(entity.getStatus());
         return dto;
     }
+
 }

@@ -13,7 +13,7 @@ import java.util.*;
 public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Long> {
 
     List<GlMaintenance> findByStatus(Boolean status);
-    List<GlMaintenance> findBySubsidiaryId(Long subsidiaryId);
+
 
     @Query("SELECT gl FROM GlMaintenance gl WHERE " +
             "LOWER(gl.glName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
@@ -24,9 +24,7 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
     @Query("""
     select g from GlMaintenance g
     where g.moduleType.id = :moduleTypeId
-    and g.status = true
-    and g.processType = co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ProcessType.RECONCILIATION
-""")
+    and g.status = true""")
     List<GlMaintenance> findActiveReconciliationGlsManagedUnderModuleType(Long moduleTypeId);
 
 

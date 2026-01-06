@@ -1,4 +1,4 @@
-project-dir: /home/kennyweche/DevApps/Springboot/fam-recon-data
+project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
 
 production: false
 
@@ -48,7 +48,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false
     username: root
-    password: admin
+    password:
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20

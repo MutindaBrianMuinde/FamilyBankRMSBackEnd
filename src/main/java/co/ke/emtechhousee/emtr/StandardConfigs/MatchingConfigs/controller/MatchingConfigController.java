@@ -1,7 +1,8 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.controller;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services.MatchingConfigService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -26,15 +27,13 @@ public class MatchingConfigController {
     private final MatchingConfigService service;
     
     @PostMapping
-    public ResponseEntity<MatchingConfigResponseDto> create(@Valid @RequestBody MatchingConfigRequestDto dto) {
-        MatchingConfigResponseDto created = service.create(dto);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+    public ResponseEntity<?> create(@RequestBody MatchingConfigCreateRequest request) {
+        return ResponseEntity.ok(service.create(request));
     }
-    
+
     @GetMapping("/{id}")
     public ResponseEntity<MatchingConfigResponseDto> getById(@PathVariable Long id) {
-        MatchingConfigResponseDto dto = service.getById(id);
-        return ResponseEntity.ok(dto);
+        return ResponseEntity.ok(service.getById(id));
     }
     
     @GetMapping
@@ -81,7 +80,7 @@ public class MatchingConfigController {
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<MatchingConfigResponseDto> update(@PathVariable Long id, @Valid @RequestBody MatchingConfigRequestDto dto) {
+    public ResponseEntity<MatchingConfigResponseDto> update(@PathVariable Long id, @Valid @RequestBody MatchingConfigUpdateRequest dto) {
         MatchingConfigResponseDto updated = service.update(id, dto);
         return ResponseEntity.ok(updated);
     }

@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -185,19 +184,6 @@ public class ReconciliationResult {
         return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
     }
 
-    public static ReconciliationResult fromGlStatistics(GlMaintenance gl, ReconciliationEngine.GlStatistics stats, Date date) {
-        return ReconciliationResult.builder()
-                .glMaintenanceId(gl.getId())
-                .glName(gl.getGlName())
-                .processingDate(date)
-                .executedAt(now())
-                .status(stats.getExceptions() == 0 ? "SUCCESS" : "PARTIAL")
-                .matchedCount(stats.getMatches())
-                .exceptionCount(stats.getExceptions())
-                .summaryMessage(String.format("GL %s: %d matched, %d exceptions", gl.getGlName(), stats.getMatches(), stats.getExceptions()))
-                .requiresManualReview(stats.getExceptions() > 0)
-                .build();
-    }
 
     public static ReconciliationResult alreadyReconciled(GlMaintenance glMaintenance, Date date, String error) {
         return ReconciliationResult.builder()
@@ -208,5 +194,15 @@ public class ReconciliationResult {
                 .build();
     }
 
+    public static ReconciliationResult moduleSuccess(Long id, Date processingDate) {
+        return ReconciliationResult.builder()
+                .moduleTypeId(id)
+                .processingDate(processingDate)
+                .executedAt(now())
+                .status("MODULE_SUCCESS")
+                .summaryMessage("Module reconciliation completed successfully with no GLs to process")
+                .requiresManualReview(false)
+                .build();
+    }
 }
 

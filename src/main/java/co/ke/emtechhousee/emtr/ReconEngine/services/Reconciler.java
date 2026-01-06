@@ -12,10 +12,10 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingCo
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
-import co.ke.emtechhousee.emtr.StandardConfigs.pairidentifier.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
@@ -75,15 +75,22 @@ public class Reconciler {
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
             Optional<MatchingConfig> rules = matchingConfigRepository.findById(moduleTypeId);
+
+            List<MatchingRuleConfig> matchingRuleConfigs = rules
+                    .map(MatchingConfig::getMatchingRuleConfigs)
+                    .orElse(Collections.emptyList())
+                    .stream()
+                    .filter(MatchingRuleConfig::getStatus)
+                    .collect(Collectors.toList());
             if (rules.isEmpty()) {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, false, "No rules configured", gl.getReconType());
+                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, false, "No rules configured");
                 }
                 return ReconciliationResult.noRulesConfigured(moduleTypeId, reconDate, executionTs);
             }
-            log.info("Found {} GLs and {} rules for module", gls.size(), rules.size());
+            log.info("Found {} GLs and {} rules for module", gls.size(), matchingRuleConfigs.size());
             validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
                 Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate);
@@ -95,7 +102,7 @@ public class Reconciler {
                 if (validatedGl == null) {
                     long executionEndTime = System.currentTimeMillis();
                     long executionDuration = executionEndTime - executionStartTime;
-                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, false, "GL not eligible", gl.getReconType());
+                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, false, "GL not eligible");
                     return ReconciliationResult.glNotEligible(gl.getId(), reconDate);
                 }
                 validatedGls.add(validatedGl);
@@ -113,7 +120,7 @@ public class Reconciler {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, true, "No data found", gl.getReconType());
+                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, true, "No data found");
                 }
                 return ReconciliationResult.noDataFound(moduleTypeId, reconDate);
             }
@@ -133,7 +140,7 @@ public class Reconciler {
             long executionDuration = executionEndTime - executionStartTime;
             if (reconDate != null && validatedGls != null && !validatedGls.isEmpty()) {
                 for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, reconciliationSuccess, reconciliationSuccess ? "Success" : "Failed", gl.getReconType());
+                    reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, reconciliationSuccess, reconciliationSuccess ? "Success" : "Failed");
                 }
             }
             varianceTracking.cleanUp();
@@ -284,7 +291,7 @@ public class Reconciler {
                     .filter(thirdPartyTxn -> {
                         Object coreValue = getFieldValue(coreTxn, tpi.getSourceColumn());
                         Object thirdPartyValue = getFieldValue(thirdPartyTxn, tpi.getDestinationColumn());
-                        return applyOperator(tpi.getOperator(), coreValue, thirdPartyValue, tpi.getValue(), tpi.getGroup());
+                        return applyOperator(tpi.getOperator(), coreValue, thirdPartyValue, tpi.getValue(), tpi.getPairGroup());
                     })
                     .findFirst();
 
@@ -306,7 +313,7 @@ public class Reconciler {
                 return false;
             }
 
-            BigDecimal tolerance = mrc.getTolerance() != null ? mrc.getTolerance() : coreGl.getTolerance();
+            BigDecimal tolerance = mrc.getTolerance() != null ? mrc.getTolerance() : BigDecimal.ZERO;
             if (!isWithinTolerance(coreTxn, thirdPartyTxn, mrc, tolerance)) {
                 return false;
             }

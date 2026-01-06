@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
+
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -9,6 +12,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+
 
 @Entity
 @Table(name = "matching_rule_config")
@@ -21,32 +25,26 @@ public class MatchingRuleConfig {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "matching_rule_name", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "matching_config_fk", nullable = false)
+    private MatchingConfig matchingConfig;
+
+    @Column(nullable = false)
     private String matchingRuleName;
 
-    @Column(name = "source_column", nullable = false)
     private String sourceColumn;
-
-    @Column(name = "destination_column", nullable = false)
     private String destinationColumn;
 
-    @Column(name = "value")
-    private String value;
-
-    @Column(name = "group")
-    private Integer group;
-
     @Enumerated(EnumType.STRING)
-    @Column(name = "operator", nullable = false, length = 50)
     private Operator operator;
 
-    @Column(name = "tolerance", precision = 18, scale = 4)
-    private BigDecimal tolerance;
+    private String value;
 
-    @Column(name = "priority", nullable = false)
+    private Integer pairGroup;
+
+    private BigDecimal tolerance;
     private Integer priority;
 
-    @Column(name = "status", nullable = false)
     private Boolean status = true;
 
     @CreationTimestamp

@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.*;
-import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
+
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.*;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -35,33 +34,8 @@ public class GlMaintenance {
     private String statementAccountNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "subsidiary_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_subsidiary"))
-    private Subsidiary subsidiary;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "currency_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_currency"))
-    private Currency currency;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_module_type"))
     private ModuleType moduleType;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "recon_type", nullable = false, length = 50)
-    private ReconType reconType;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "process_type", nullable = false, length = 50)
-    private ProcessType processType;
-
-    @Column(name = "variance_check", nullable = false)
-    private Boolean varianceCheck = false;
-
-    @Column(name = "auto_posting", nullable = false)
-    private Boolean autoPosting = false;
-
-    @Column(name = "posting_file", nullable = false)
-    private Boolean postingFile = false;
 
     @Column(name = "tolerance")
     private BigDecimal tolerance;
@@ -89,17 +63,4 @@ public class GlMaintenance {
     @Column(name = "deleted_by")
     private String deletedBy;
 
-    public enum ProcessType {
-        SETTLEMENT,
-        RECONCILIATION
-    }
-
-    public enum ReconType {
-        MOBILE,
-        NOSTROS,
-        CARDS,
-        IMTS,
-        ATM,
-        CONTROLLED
-    }
 }
