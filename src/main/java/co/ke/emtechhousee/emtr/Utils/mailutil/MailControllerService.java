@@ -14,6 +14,10 @@ public class MailControllerService {
 
     private final MailService mailService;
 
+   @PostMapping("/clear-credentials")
+   public void clearCredentials() {
+       mailService.resetCredential();
+   }
 
 
     // Step 1: Redirect user to Google login

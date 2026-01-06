@@ -30,9 +30,15 @@ public class MailServiceImpl implements MailService {
 
     private Credential credential;
 
+
     public MailServiceImpl(GoogleAuthorizationCodeFlow flow, GoogleClientSecrets clientSecrets) {
         this.flow = flow;
         this.clientSecrets = clientSecrets;
+    }
+
+    @Override
+    public void resetCredential() {
+        this.credential = null;
     }
 
     // Generate login URL

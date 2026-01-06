@@ -159,6 +159,12 @@ mm:
 mail:
   scopes: https://www.googleapis.com/auth/gmail.readonly
   tokens-dir: tokens
-  download-directory: /home/gathu/Downloads
+  download-directory: /home/gathu/Documents/recon/mail
+  filenames:
+    - resume
+    - invoices
+    - "Gathu CV Document.pdf"
+  intervals: 86400
+
 
 
