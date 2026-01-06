@@ -5,17 +5,23 @@ import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRep
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.GlobalFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
+ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
+ import javax.annotation.processing.FilerException;
+ import java.io.File;
+ import java.io.FileNotFoundException;
+ import java.io.IOException;
+ import java.text.ParseException;
+ import java.text.SimpleDateFormat;
+ import java.util.*;
+ import java.util.regex.Pattern;
+ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -27,38 +33,88 @@ public class TransactionFilePreview {
     private final GlobalFileReaderUtilities fileReaderUtilities;
 
 
-    public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(String reconDate, GFRProductConfigRequest previewRequest) throws IOException {
-        // Fetch recon config
+    public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
+            String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
+
         ReconFileConfig reconFileConfig = reconFileRepository
                 .findByReconTypeAndFileType(previewRequest.getReconType(), previewRequest.getFileType())
-                .orElseThrow(() -> new RuntimeException(previewRequest.getFileType() + " file for selected date not available for processing"));
-
-        Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions = null;
+                .orElseThrow(() -> new RuntimeException(
+                        previewRequest.getFileType() + " file for selected date not available for processing"));
 
         File fileDir = new File(reconFileConfig.getLocalFilePath());
-        if (fileDir.isDirectory() && fileDir.exists()) {
-            File[] files;
-            switch (reconFileConfig.getFileExtension()) {
-                case ".txt" -> {
-                    files = fileDir.listFiles(file -> file.getName()
-                            .equals(reconFileConfig.getFileName() + reconDate.replace("-", "")
-                                    .toLowerCase() + reconFileConfig.getFileExtension()));
-
-                }
-                case ".CSV" -> {
-                    log.info("File directory {}", fileDir.getAbsolutePath());
-                    files = fileDir.listFiles(file -> file.getName().contains(reconFileConfig.getFileName() + reconDate.replace("-", "")));
-                }
-                default -> {
-                    throw new RuntimeException("Unknown file extension");
-                }
-            }
-            List<File> reconFiles = Arrays.asList(files);
-            transactions = globalFileReader.readTransactionsFile(previewRequest.getReconType(), previewRequest.getFileType(), previewRequest.getMgtType(), reconFiles, "Preview", previewRequest);
+        if (!fileDir.isDirectory() || !fileDir.exists()) {
+            throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
 
-        return transactions;
+        List<File> reconFiles;
 
+        switch (reconFileConfig.getFileExtension().toLowerCase()) {
+            case ".txt", ".csv" -> {
+                reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+            }
+            default -> throw new FilerException(
+                    "Unsupported file extension: " + reconFileConfig.getFileExtension());
+        }
+
+        if (reconFiles.isEmpty()) {
+            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
+                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+            throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+        }
+
+        var transactions = globalFileReader.readTransactionsFile(
+                previewRequest.getReconType(),
+                previewRequest.getFileType(),
+                previewRequest.getMgtType(),
+                reconFiles,
+                "Preview",
+                previewRequest);
+
+        return transactions;
+    }
+
+    public List<File> listMatchingFiles(File directory, ReconFileConfig config, String reconDate) {
+        if (directory == null || !directory.exists() || !directory.isDirectory()) {
+            return Collections.emptyList();
+        }
+
+        String dateStr = formatFileDate(reconDate, config.getFileDateFormat());  // e.g., "20250513"
+        log.info("Recon date: {}", reconDate);
+        log.info("Parsed Recon date: {}", dateStr);
+        String fileNameBase = config.getFileName();   // Should be "0543000104350_54_"
+        String prefix = fileNameBase + dateStr;       // Should become "0543000104350_54_20250513"
+        String extension = config.getFileExtension(); // ".txt"
+
+//        String regex = "^" + Pattern.quote(prefix) + ".*" + Pattern.quote(extension) + "$";
+        String regex = "^" + Pattern.quote(prefix) + ".*";
+        Pattern pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+
+        return Arrays.stream(Objects.requireNonNull(directory.listFiles()))
+                .filter(File::isFile)
+                .filter(file -> {
+                     return file.getName().contains(prefix);
+                })
+                .filter(f -> {
+                    boolean matches = pattern.matcher(f.getName()).matches();
+                     return matches;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private String formatFileDate(String dateStr, String dateFormat) {
+        try {
+
+            // Use yyyy (calendar year), NOT YYYY (week year)
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
+            SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat);
+
+            Date date = inputFormat.parse(dateStr);
+
+            return outputFormat.format(date);
+
+        } catch (ParseException e) {
+            throw new FileDateFormatException("Error parsing date: " + dateStr + " with format yyyy-MM-dd" + e.getMessage());
+        }
     }
 
 }

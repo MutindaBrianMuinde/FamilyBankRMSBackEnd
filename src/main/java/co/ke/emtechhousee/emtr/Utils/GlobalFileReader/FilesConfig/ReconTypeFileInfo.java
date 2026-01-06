@@ -1,9 +1,12 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.util.Map;
 
 @Data
 @Builder
@@ -11,20 +14,36 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ReconTypeFileInfo {
     private int sheetIndex;
-    private String delimiter;
     private int totalColumns;
 
     private String lineFilterIdentifier;
     private String lineFilterValue;
     private int skipHeaderLines;
     private int skipFooterLines;
+
+    private int skipLines;
+    private String delimiter;
+    
+    /**
+     * Map of field name to ColumnConfig for flexible field extraction
+     * This supports both index-based and position-based parsing
+     */
+    private Map<String, ColumnConfig> columnConfigs;
+    /**
+     * Parsing method determines how to extract field values:
+     * - "column_based" or "index_based": Use column index after splitting by delimiter
+     * - "position_based" or "fixed_width": Extract from specific character positions in the line
+     */
+    private String parsingMethod;
+    
     /**
      * single_with_type data with single column for amount and a column for trantype
      * dual means we have both debit and credit amounts column, the reader will extract accordingly
-     * singed means we have a single column for amounts but they dont have a column for trantype hence we have -ve amounts for debits
+     * signed means we have a single column for amounts but they dont have a column for trantype hence we have -ve amounts for debits
      * */
     private String amountFormat; // "single_with_type", "dual", "signed"
 
+    // LEGACY: Keep these for backward compatibility, but prefer using columnConfigs
     private int tranDateIdx;
     private String tranDateFormat;
 
@@ -58,6 +77,39 @@ public class ReconTypeFileInfo {
     private int exchangeRateIdx;
     private int finResponseCodeIdx;
     private int tranStatusIdx;
+    
+    // TrantypeFilter configuration for dynamic transaction type identification
+    private String trantypeIdentifier; // amount_columns, column, contains, starts_with, ends_with, regex
+    private String trantypeIdentifierValue;
+    private String trantypeColName;
+    private String debitIdentifier;
+    private String creditIdentifier;
+    
+    /**
+     * Reference pipeline for RRN extraction.
+     * Contains ordered rules for extracting reference numbers from transaction data.
+     */
+    private ReferencePipeline referencePipeline;
+    
+    /**
+     * Raw file lines captured during preview operations.
+     * Used for balance extraction and other operations that need raw file data.
+     */
+    private java.util.List<String> rawFileLines;
+    
+    /**
+     * Helper method to check if position-based parsing is enabled
+     */
+    public boolean isPositionBasedParsing() {
+        return "fixed_width".equalsIgnoreCase(parsingMethod);
+    }
+    
+    /**
+     * Helper method to check if column-based (index) parsing is enabled
+     */
+    public boolean isColumnBasedParsing() {
+        return "delimited".equalsIgnoreCase(parsingMethod);
+    }
 
 
 }

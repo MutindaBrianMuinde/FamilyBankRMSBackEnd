@@ -58,9 +58,8 @@ public class ReconciliationEngine {
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        String lockKey = ReconHelperMethods.buildLockKey(moduleTypeId, processingDateStr);
-        if (!lockRegistry.tryAcquire(lockKey)) {
-            throw new IllegalStateException("Reconciliation already running for Module " + moduleTypeId + " and date " + processingDateStr);
+        if (!lockRegistry.tryAcquire(moduleTypeId)) {
+            throw new IllegalStateException("A similar request is currently being processed. Kindly give it a few minutes to complete");
         }
 
         List<GlMaintenance> validatedGls = null;
@@ -145,7 +144,7 @@ public class ReconciliationEngine {
                 }
             }
             varianceTracking.cleanUp();
-            lockRegistry.release(lockKey);
+            lockRegistry.release(moduleTypeId);
         }
 
     }

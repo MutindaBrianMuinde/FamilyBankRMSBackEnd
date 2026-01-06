@@ -1,10 +1,10 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums;
 
 public enum ConditionOperator {
-    contains, not_contains,
-    equals, not_equals,
-    matches, not_matches,
-    is_empty, not_empty,
-    starts_with, ends_with,
-    in, not_in
+    CONTAINS, NOT_CONTAINS,
+    EQUALS, NOT_EQUALS,
+    MATCHES, NOT_MATCHES,
+    IS_EMPTY, NOT_EMPTY,
+    STARTS_WITH, ENDSS_WITH,
+    IN, NOT_IN,
 }

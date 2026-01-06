@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -16,13 +18,19 @@ public class GFRProductConfigRequest {
     private String reconType;
     private String fileType;
     private String mgtType;
+
     private int skipLines;
     private String delimiter;
+    private String customDelimiter;
+    private String parsingMethod;
     private String configName;
     private int sheetIndex;
     private int totalColumns;
     private String amountFormat;
+
     private List<GFRColumnConfigRequest> columns;
     private GFRLineFilterRequest lineFilter;
     private GFRTrantypeFilterRequest trantypeFilter;
+    private ReferencePipelineRequest referencePipeline;
+    private BalanceConfigRequest balanceConfig;
 }

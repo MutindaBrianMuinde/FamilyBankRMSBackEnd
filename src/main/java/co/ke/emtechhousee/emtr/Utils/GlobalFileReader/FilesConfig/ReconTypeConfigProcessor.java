@@ -2,11 +2,16 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionOperator;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.RuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.ConfigurationLoader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.util.ObjectUtils;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
@@ -32,15 +37,12 @@ public class ReconTypeConfigProcessor {
                 config = configurationLoader.loadFromDatabase(configName, reconType, fileType, mgtType);
             } else if (action.equalsIgnoreCase("Preview")){
                 config = configurationLoader.mapPreviewToProductsConfig(request);
-                log.info("Transactions config {}", config.toString());
-            }else {
+             }else {
                 throw new ProductConfigNotFoundException("GFR action not found. Please ensure you're either processing or performing a preview");
             }
 
             // 2. Find fileType config dynamically
             ProductsConfig.RecontypeConfig recontypeConfig = config.getProducts().get(configName).get(reconType);
-            log.info(recontypeConfig.toString());
-
             ProductsConfig.FileTypeConfig matchedFileTypeConfig = recontypeConfig.getFileTypes().stream()
                     .filter(ft -> ft.getType().equalsIgnoreCase(fileType))
                     .findFirst()
@@ -53,17 +55,36 @@ public class ReconTypeConfigProcessor {
             // 4. Retrieve columns for processing
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();
 
-            //Retrieve delimiter and skiplines count
+            //Retrieve delimiter, parsing method and skiplines count
             String delimiter = matchedFileTypeConfig.getDelimiter();
+            String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
 
-            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getIdentifier();
-            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getValue();
+            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getLineIdentifierType();
+            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getLineIdentifierValue();
             int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
             int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
 
+            // Extract TrantypeFilter configuration
+            String trantypeIdentifier = null;
+            String trantypeIdentifierValue = null;
+            String trantypeColName = null;
+            String debitIdentifier = null;
+            String creditIdentifier = null;
+            
+            if (matchedFileTypeConfig.getTrantypeFilter() != null) {
+                ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
+                trantypeIdentifier = trantypeFilter.getTranTypeIdentifier();
+                trantypeIdentifierValue = trantypeFilter.getTranTypeIdentifierValue();
+                trantypeColName = trantypeFilter.getColName();
+                debitIdentifier = trantypeFilter.getDebitIdentifier();
+                creditIdentifier = trantypeFilter.getCreditIdentifier();
+            }
+
+            // Build ColumnConfig map for flexible parsing (supports both index and position-based)
+            Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
 
             //Account col
             ProductsConfig.Column glAccountCol = columns.get("glAccount");
@@ -170,9 +191,18 @@ public class ReconTypeConfigProcessor {
             ProductsConfig.Column tranStatusCol = columns.get("tranStatus");
             int tranStatusIndex = tranStatusCol.getIndex() != null ? tranStatusCol.getIndex() : -1;
 
+            // Map reference pipeline from ProductsConfig to entity model
+            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline referencePipeline = null;
+            if (matchedFileTypeConfig.getReferencePipeline() != null && 
+                matchedFileTypeConfig.getReferencePipeline().getRules() != null &&
+                !matchedFileTypeConfig.getReferencePipeline().getRules().isEmpty()) {
+                referencePipeline = convertToEntityPipeline(matchedFileTypeConfig.getReferencePipeline());
+            }
 
             return ReconTypeFileInfo.builder()
                     .delimiter(delimiter)
+                    .parsingMethod(parsingMethod)
+                    .columnConfigs(columnConfigs)
 
                     .lineFilterIdentifier(lineFilterIdentifier)
                     .lineFilterValue(lineFilterValue)
@@ -183,6 +213,18 @@ public class ReconTypeConfigProcessor {
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
+                    
+                    // Reference pipeline for RRN extraction
+                    .referencePipeline(referencePipeline)
+                    
+                    // TrantypeFilter configuration
+                    .trantypeIdentifier(trantypeIdentifier)
+                    .trantypeIdentifierValue(trantypeIdentifierValue)
+                    .trantypeColName(trantypeColName)
+                    .debitIdentifier(debitIdentifier)
+                    .creditIdentifier(creditIdentifier)
+                    
+                    // Legacy fields for backward compatibility
                     .tranDateIdx(dateIndex)
                     .tranDateFormat(dateFormat)
                     .valueDateIdx(valueDateIndex)
@@ -216,5 +258,111 @@ public class ReconTypeConfigProcessor {
             e.printStackTrace();
             throw e;
         }
+    }
+    
+    /**
+     * Build ColumnConfig map from ProductsConfig.Column map
+     * Supports both index-based and position-based configurations
+     */
+    private Map<String, ColumnConfig> buildColumnConfigs(Map<String, ProductsConfig.Column> columns) {
+        Map<String, ColumnConfig> columnConfigs = new HashMap<>();
+        
+        columns.forEach((fieldName, column) -> {
+            ColumnConfig config = ColumnConfig.builder()
+                    .name(fieldName)
+                    .index(column.getIndex())
+                    .startPosition(column.getStartPosition())
+                    .endPosition(column.getEndPosition())
+                    .format(column.getFormat())
+                    .type(column.getType())
+                    .mandatory(column.isMandatory())
+                    .build();
+            
+            columnConfigs.put(fieldName, config);
+        });
+        
+        return columnConfigs;
+    }
+
+    /**
+     * Convert ProductsConfig.ReferencePipeline to entity ReferencePipeline
+     * This creates a transient entity instance (not persisted) for use in RRN extraction
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline convertToEntityPipeline(
+            ProductsConfig.ReferencePipeline configPipeline) {
+        
+        if (configPipeline == null || configPipeline.getRules() == null) {
+            return null;
+        }
+
+        // Create transient pipeline instance
+        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline entityPipeline = 
+            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline.builder()
+                .globalFallback(configPipeline.getGlobalFallback())
+                .rules(new ArrayList<>())
+                .build();
+
+        // Convert each rule
+        for (ProductsConfig.ReferenceRule configRule : configPipeline.getRules()) {
+            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule entityRule = 
+                convertToEntityRule(configRule);
+            entityPipeline.getRules().add(entityRule);
+        }
+
+        return entityPipeline;
+    }
+
+    /**
+     * Convert ProductsConfig.ReferenceRule to entity ReferenceRule
+     */
+    private ReferenceRule convertToEntityRule(
+            ProductsConfig.ReferenceRule configRule) {
+        
+        ReferenceRule entityRule =  ReferenceRule.builder()
+                .name(configRule.getName())
+                .type(RuleType.valueOf(configRule.getType().name()))
+                .priorityOrder(configRule.getPriorityOrder())
+                .fallbackValue(configRule.getFallbackValue())
+                .conditionLogic(ConditionLogic.valueOf(configRule.getConditionLogic().name()))
+                .colIndex(configRule.getColIndex())
+                .startPosition(configRule.getStartPosition())
+                .endPosition(configRule.getEndPosition())
+                .regex(configRule.getRegex())
+                .flags(configRule.getFlags())
+                .captureGroup(configRule.getCaptureGroup())
+                .substrStart(configRule.getSubstrStart())
+                .substrLen(configRule.getSubstrLen())
+                .trimResult(configRule.getTrimResult())
+                .cols(configRule.getCols())
+                .valueSeparator(configRule.getValueSeparator())
+                .prefix(configRule.getPrefix())
+                .suffix(configRule.getSuffix())
+                .conditions(new ArrayList<>())
+                .build();
+
+        // Convert conditions if present
+        if (configRule.getConditions() != null) {
+            for (ProductsConfig.RuleCondition configCondition : configRule.getConditions()) {
+                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition entityCondition = 
+                    convertToEntityCondition(configCondition);
+                entityRule.getConditions().add(entityCondition);
+            }
+        }
+
+        return entityRule;
+    }
+
+    /**
+     * Convert ProductsConfig.RuleCondition to entity RuleCondition
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition convertToEntityCondition(
+            ProductsConfig.RuleCondition configCondition) {
+        
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition.builder()
+            .col(configCondition.getCol())
+            .operator(ConditionOperator.valueOf(configCondition.getOperator().name()))
+            .value(configCondition.getValue())
+            .caseSensitive(configCondition.getCaseSensitive())
+            .build();
     }
 }
