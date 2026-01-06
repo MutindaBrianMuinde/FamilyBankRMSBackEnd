@@ -84,6 +84,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setProcessType(dto.getProcessType());
         existing.setReconType(dto.getReconType());
         existing.setVarianceCheck(dto.getVarianceCheck());
+        existing.setHasSourceBalance(dto.getHasSourceBalance());
+        existing.setHasDestBalance(dto.getHasDestBalance());
         existing.setAutoPosting(dto.getAutoPosting());
         existing.setPostingFile(dto.getPostingFile());
         existing.setTolerance(dto.getTolerance());
@@ -151,6 +153,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setProcessType(entity.getProcessType());
         dto.setReconType(entity.getReconType());
         dto.setVarianceCheck(entity.getVarianceCheck());
+        dto.setHasSourceBalance(entity.getHasSourceBalance());
+        dto.setHasDestBalance(entity.getHasDestBalance());
         dto.setAutoPosting(entity.getAutoPosting());
         dto.setPostingFile(entity.getPostingFile());
         dto.setTolerance(entity.getTolerance());
@@ -171,6 +175,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         entity.setProcessType(dto.getProcessType());
         entity.setReconType(dto.getReconType());
         entity.setVarianceCheck(dto.getVarianceCheck());
+        entity.setHasSourceBalance(dto.getHasSourceBalance());
+        entity.setHasDestBalance(dto.getHasDestBalance());
         entity.setAutoPosting(dto.getAutoPosting());
         entity.setPostingFile(dto.getPostingFile());
         entity.setTolerance(dto.getTolerance());
