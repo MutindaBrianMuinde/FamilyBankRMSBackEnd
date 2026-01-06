@@ -1,7 +1,10 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.pairidentifier.TransactionPairIdentifier;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -11,6 +14,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "matching_config")
@@ -19,17 +23,25 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Builder
 public class MatchingConfig {
-    
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
+
     @Column(name = "matching_config_name", nullable = false)
     private String matchingConfigName;
-        
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "module_type_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_config_module_type"))
+
+    @OneToOne
+    @MapsId
+    @JoinColumn(name = "id")
+    @JsonIgnore
     private ModuleType moduleType;
+
+    @OneToMany(targetEntity = MatchingRuleConfig.class, fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "matching_config_fk", referencedColumnName = "id")
+    private List<MatchingRuleConfig> matchingRuleConfigs;
+
+    @OneToMany(targetEntity = TransactionPairIdentifier.class, fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "matching_config_fk", referencedColumnName = "id")
+    private List<TransactionPairIdentifier> transactionPairIdentifiers;
     
     @Column(name = "status", nullable = false)
     private Boolean status = true;

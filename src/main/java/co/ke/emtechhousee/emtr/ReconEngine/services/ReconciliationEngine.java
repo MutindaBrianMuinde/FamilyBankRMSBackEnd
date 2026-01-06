@@ -178,7 +178,8 @@ public class ReconciliationEngine {
         Map<String, List<Integer>> thirdPartyDuplicateIndices = new HashMap<>();
         sourceBDuplicates.values().forEach(ruleMap -> ruleMap.forEach((compositeKey, duplicateIndices) -> thirdPartyDuplicateIndices.computeIfAbsent(compositeKey, k -> new ArrayList<>()).addAll(duplicateIndices)));
         long duplicateDetectionEndTime = System.currentTimeMillis();
-        log.info("Duplicates detected in {} ms", duplicateDetectionEndTime - duplicateDetectionStartTime);
+        long duplicateDetectionDuration = duplicateDetectionEndTime - duplicateDetectionStartTime;
+        log.info("Duplicates detected in {} ms", duplicateDetectionDuration);
 
         MatchResult matchResult;
         if(hasManyToManyMatching) {
@@ -290,6 +291,27 @@ public class ReconciliationEngine {
                         break;
                     }
                 }
+
+                List<Transactions> coreTransactions = new ArrayList<>();
+                List<Transactions> tpTransactions = new ArrayList<>();
+
+                //sort unique against duplicates
+                List<Transactions> coreDuplicates = new ArrayList<>();
+                Map<String, Transactions> uniqueTrans = new HashMap<>();
+
+                Map<String, Transactions> uniquetpTrans = new HashMap<>();
+
+                for (Transactions tr: coreTransactions){
+                    if (uniqueTrans.containsKey(tr.getRrn())) {
+                        Transactions existingTr = uniqueTrans.get(tr.getRrn());
+                        coreDuplicates.add(tr);
+                        coreDuplicates.add(existingTr);
+                        uniqueTrans.remove(tr.getRrn());
+                    } else {
+                        uniqueTrans.put(tr.getRrn(), tr);
+                    }
+                }
+
 
             }
         }

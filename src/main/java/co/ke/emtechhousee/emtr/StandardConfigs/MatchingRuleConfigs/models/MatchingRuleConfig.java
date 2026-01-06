@@ -21,23 +21,25 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class MatchingRuleConfig {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "matching_config_id", nullable = false, foreignKey = @ForeignKey(name = "fk_matching_rule_config_matching_config"))
-    private MatchingConfig matchingConfig;
-    
+
     @Column(name = "matching_rule_name", nullable = false)
     private String matchingRuleName;
-    
+
     @Column(name = "source_column", nullable = false)
     private String sourceColumn;
 
     @Column(name = "destination_column", nullable = false)
     private String destinationColumn;
+
+    @Column(name = "value")
+    private String value;
+
+    @Column(name = "group")
+    private String group;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "operator", nullable = false, length = 50)
@@ -45,27 +47,27 @@ public class MatchingRuleConfig {
 
     @Column(name = "tolerance", precision = 18, scale = 4)
     private BigDecimal tolerance;
-    
+
     @Column(name = "priority", nullable = false)
     private Integer priority;
-    
+
     @Column(name = "status", nullable = false)
     private Boolean status = true;
-    
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
-    
+
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-    
+
     @Column(name = "created_by", nullable = false)
     private String createdBy;
-    
+
     @Column(name = "updated_by")
     private String updatedBy;
-    
+
     @Column(name = "deleted_by")
     private String deletedBy;
 }
