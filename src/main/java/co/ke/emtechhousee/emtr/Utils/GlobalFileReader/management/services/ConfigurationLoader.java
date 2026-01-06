@@ -4,16 +4,17 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ObjectUtils;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -28,7 +29,7 @@ public class ConfigurationLoader {
 
     public ProductsConfig loadFromDatabase(String configName, String reconType, String fileType, String mgtType) {
         try {
-            log.info("Loading product config from database {}", (reconType + "_"+ fileType + "_" +mgtType+"_CONFIG").toUpperCase());
+            log.info("Loading product config from database {}", (reconType + "_" + fileType + "_" + mgtType + "_CONFIG").toUpperCase());
             Optional<GFRProductConfig> product = productRepository.findByConfigName(configName);
             if (product.isEmpty()) {
                 log.info("File not found for provessing");
@@ -49,7 +50,7 @@ public class ConfigurationLoader {
                     .orElseThrow(() -> new ProductConfigNotFoundException("Transaction type filters for GFR configuration not found"));
 
             return mapToProductsConfig(product.get(), gfrReconType, gfileType, lineFilter, trantypeFilter);
-        }catch (Exception e){
+        } catch (Exception e) {
             throw new ProductConfigNotFoundException("Product GFR configurations not found");
         }
     }
@@ -59,7 +60,7 @@ public class ConfigurationLoader {
                                                GFRFiletypeConfig fileType,
                                                GFRLineFilter lineFilter,
                                                GFRTrantypeFilter trantypeFilter
-                                               ) {
+    ) {
         ProductsConfig config = new ProductsConfig();
         Map<String, Map<String, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
 
@@ -69,25 +70,26 @@ public class ConfigurationLoader {
         // Create FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setType(fileType.getFileType());
-         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
+        fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setDelimiter(fileType.getDelimiter());
+        fileTypeConfig.setParsingMethod(fileType.getParsingMethod());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
 
         // setup Linefilters
         ProductsConfig.LineFilter lineFilterConfig = new ProductsConfig.LineFilter();
-        lineFilter.setLineIdentifierType(lineFilter.getLineIdentifierType());
-        lineFilter.setLineIdentifierValue(lineFilter.getLineIdentifierValue());
-        lineFilter.setSkipHeaderLines(lineFilter.getSkipHeaderLines());
-        lineFilter.setSkipFooterLines(lineFilter.getSkipFooterLines());
+        lineFilterConfig.setLineIdentifierType(lineFilter.getLineIdentifierType());
+        lineFilterConfig.setLineIdentifierValue(lineFilter.getLineIdentifierValue());
+        lineFilterConfig.setSkipHeaderLines(lineFilter.getSkipHeaderLines());
+        lineFilterConfig.setSkipFooterLines(lineFilter.getSkipFooterLines());
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilterConfig = new ProductsConfig.TrantypeFilter();
-        trantypeFilter.setTranTypeIdentifier(trantypeFilter.getTranTypeIdentifier());
-        trantypeFilter.setTranTypeIdentifierValue(trantypeFilter.getTranTypeIdentifierValue());
-        trantypeFilter.setColName(trantypeFilter.getColName());
-        trantypeFilter.setDebitIdentifier(trantypeFilter.getDebitIdentifier());
-        trantypeFilter.setCreditIdentifier(trantypeFilter.getCreditIdentifier());
+        trantypeFilterConfig.setTranTypeIdentifier(trantypeFilter.getTranTypeIdentifier());
+        trantypeFilterConfig.setTranTypeIdentifierValue(trantypeFilter.getTranTypeIdentifierValue());
+        trantypeFilterConfig.setColName(trantypeFilter.getColName());
+        trantypeFilterConfig.setDebitIdentifier(trantypeFilter.getDebitIdentifier());
+        trantypeFilterConfig.setCreditIdentifier(trantypeFilter.getCreditIdentifier());
 
         fileTypeConfig.setLineFilter(lineFilterConfig);
         fileTypeConfig.setTrantypeFilter(trantypeFilterConfig);
@@ -123,20 +125,21 @@ public class ConfigurationLoader {
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setType(request.getFileType());
         fileTypeConfig.setDelimiter(request.getDelimiter());
+        fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());
 
         // setup Linefilters
         ProductsConfig.LineFilter lineFilter = new ProductsConfig.LineFilter();
-        lineFilter.setIdentifier(request.getLineFilter().getLineIdentifierType());
-        lineFilter.setValue(request.getLineFilter().getLineIdentifierValue());
+        lineFilter.setLineIdentifierType(request.getLineFilter().getLineIdentifierType());
+        lineFilter.setLineIdentifierValue(request.getLineFilter().getLineIdentifierValue());
         lineFilter.setSkipHeaderLines(request.getLineFilter().getSkipHeaderLines());
         lineFilter.setSkipFooterLines(request.getLineFilter().getSkipFooterLines());
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilter = new ProductsConfig.TrantypeFilter();
-        trantypeFilter.setIdentifier(request.getTrantypeFilter().getTranTypeIdentifier());
-        trantypeFilter.setIdentifierValue(request.getTrantypeFilter().getTranTypeIdentifierValue());
+        trantypeFilter.setTranTypeIdentifier(request.getTrantypeFilter().getTranTypeIdentifier());
+        trantypeFilter.setTranTypeIdentifierValue(request.getTrantypeFilter().getTranTypeIdentifierValue());
         trantypeFilter.setColName(request.getTrantypeFilter().getColName());
         trantypeFilter.setDebitIdentifier(request.getTrantypeFilter().getDebitIdentifier());
         trantypeFilter.setCreditIdentifier(request.getTrantypeFilter().getCreditIdentifier());
@@ -144,7 +147,30 @@ public class ConfigurationLoader {
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);
 
-        // Convert List → Map
+        // Setup RRN reference pipeline configuration
+        ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
+        if (!ObjectUtils.isEmpty(request.getReferencePipeline()) && !ObjectUtils.isEmpty(request.getReferencePipeline().getRules())) {
+            referencePipeline.setRules(mapReferenceRules(request.getReferencePipeline().getRules()));
+            fileTypeConfig.setReferencePipeline(referencePipeline);
+        }
+
+        // Setup balance extraction configuration
+        if (!ObjectUtils.isEmpty(request.getBalanceConfig())) {
+            ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
+            balanceConfig.setEnabled(request.getBalanceConfig().getEnabled());
+
+            if (!ObjectUtils.isEmpty(request.getBalanceConfig().getOpeningBalanceRule())) {
+                balanceConfig.setOpeningBalanceRule(mapBalanceRules(request.getBalanceConfig().getOpeningBalanceRule()));
+            }
+
+            if (!ObjectUtils.isEmpty(request.getBalanceConfig().getClosingBalanceRule())) {
+                balanceConfig.setClosingBalanceRule(mapBalanceRules(request.getBalanceConfig().getClosingBalanceRule()));
+            }
+
+            fileTypeConfig.setBalanceConfig(balanceConfig);
+        }
+
+        // Convert the cols List 2 Map
         Map<String, ProductsConfig.Column> columnMap = new HashMap<>();
         for (GFRColumnConfigRequest col : request.getColumns()) {
             ProductsConfig.Column column = new ProductsConfig.Column();
@@ -173,5 +199,81 @@ public class ConfigurationLoader {
         return config;
     }
 
+    private List<ProductsConfig.ReferenceRule> mapReferenceRules(List<ReferenceRuleRequest> rules) {
+        return rules.stream().map(req-> {
+            ProductsConfig.ReferenceRule rule = new ProductsConfig.ReferenceRule();
+            rule.setName(req.getName());
+            rule.setFallbackValue(req.getFallbackValue());
+            rule.setPriorityOrder(req.getPriorityOrder());
+            rule.setType(req.getType() != null ? ProductsConfig.RuleType.valueOf(req.getType().name()) : null);
+            rule.setConditionLogic(req.getConditionLogic() != null ? ProductsConfig.ConditionLogic.valueOf(req.getConditionLogic().name()) : null);
+            rule.setConditions(mapRuleConditions(req.getConditions()));
+            rule.setColIndex(req.getColIndex());
+            rule.setStartPosition(req.getStartPosition());
+            rule.setEndPosition(req.getEndPosition());
+            //Regex
+            rule.setRegex(req.getRegex());
+            rule.setFlags(req.getFlags());
+            rule.setCaptureGroup(req.getCaptureGroup());
+            //Substring
+            rule.setSubstrStart(req.getSubstrStart());
+            rule.setSubstrLen(req.getSubstrLen());
+            rule.setTrimResult(req.getTrimResult());
+            //combine cols
+            rule.setCols(req.getCols());
+            rule.setValueSeparator(req.getSeparator());
+            rule.setPrefix(req.getPrefix());
+            rule.setSuffix(req.getSuffix());
+            return rule;
+        }).toList();
+    }
 
+    private ProductsConfig.BalanceRule mapBalanceRules(BalanceRuleRequest request){
+        ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
+        balanceRule.setBalanceType(ProductsConfig.BalanceType.valueOf(request.getBalanceType().name()));
+        balanceRule.setEnabled(request.getEnabled());
+        balanceRule.setExtractionMethod(ProductsConfig.BalanceExtractionMethod.valueOf(request.getExtractionMethod().name()));
+        //Running Balance
+        balanceRule.setBalanceColumnIndex(request.getBalanceColumnIndex());
+        //Static value fields
+        balanceRule.setStaticColumnIndex(request.getStaticColumnIndex());
+        if (request.getStaticRowPosition() != null) {
+            balanceRule.setStaticRowPosition(ProductsConfig.StaticRowPosition.valueOf(request.getStaticRowPosition().name()));
+        }
+        balanceRule.setStaticRowNumber(request.getStaticRowNumber());
+        //Row Identifier fields
+        balanceRule.setIdentifierColumnIndex(request.getIdentifierColumnIndex());
+        // FIX: Use closingBalanceRule's identifierValue, not openingBalanceRule's
+        balanceRule.setIdentifierValue(request.getIdentifierValue());
+        if (request.getIdentifierMatchType() != null) {
+            balanceRule.setIdentifierMatchType(ProductsConfig.IdentifierMatchType.valueOf(request.getIdentifierMatchType().name()));
+        }
+        balanceRule.setValueColumnIndex(request.getValueColumnIndex());
+        //calculation fields
+        balanceRule.setCalculationExpression(request.getCalculationExpression());
+        balanceRule.setCalculationColumns(request.getCalculationColumns());
+        //Regex extraction fields
+        balanceRule.setRegexPattern(request.getRegexPattern());
+        balanceRule.setRegexColumnIndex(request.getRegexColumnIndex());
+        balanceRule.setRegexCaptureGroup(request.getRegexCaptureGroup());
+        balanceRule.setRegexFlags(request.getRegexFlags());
+        //common fields
+        balanceRule.setFallbackValue(request.getFallbackValue());
+
+        return balanceRule;
+    }
+
+    private List<ProductsConfig.RuleCondition> mapRuleConditions(List<RuleConditionRequest> ruleConditions) {
+        if (!ObjectUtils.isEmpty(ruleConditions)) {
+            return ruleConditions.stream().map(c -> {
+                ProductsConfig.RuleCondition condition = new ProductsConfig.RuleCondition();
+                condition.setCaseSensitive(c.getCaseSensitive());
+                condition.setCol(c.getCol());
+                condition.setOperator(ProductsConfig.ConditionOperator.valueOf(c.getOperator().name()));
+                condition.setValue(c.getValue());
+                return condition;
+            }).toList();
+        }
+        return new ArrayList<>();
+    }
 }

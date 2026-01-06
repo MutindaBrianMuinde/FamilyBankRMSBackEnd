@@ -1,0 +1,26 @@
+package co.ke.emtechhousee.emtr.Utils.mailutil;
+
+import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+
+@Service
+public interface MailService {
+    void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
+
+    void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
+
+    MailConfigRequestDTO getConfigurationById(Long id);
+
+    Page<MailConfigRequestDTO> getConfigurations(Pageable pageable);
+    MailConfigRequestDTO getConfigurationsSet();
+
+    void resetCredential();
+
+    String getAuthorizationUrl();
+
+    void handleAuthorizationCode(String code) throws Exception;
+
+    void readInboxAndDownloadAttachments() throws Exception;
+}
