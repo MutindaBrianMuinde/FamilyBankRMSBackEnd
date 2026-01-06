@@ -16,6 +16,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -61,29 +62,33 @@ public class Reconciler {
         //1. Match unique transactions
         List<Transactions> pairedTransactions = new ArrayList<>();
         MatchingConfig matchingConfig = matchingConfigRepository.findById(moduleType.getId()).orElseThrow(() -> new RuntimeException("No matching rule configured for " + moduleType.getModuleName()));
-        List<TransactionPairIdentifier> transactionPairIdentifiers = matchingConfig.getTransactionPairIdentifiers();
+        List<TransactionPairIdentifier> transactionPairIdentifiers = matchingConfig.getTransactionPairIdentifiers().stream().filter(tpi -> tpi.getStatus()).collect(Collectors.toList());
+        List<MatchingRuleConfig> matchingRuleConfigs = matchingConfig.getMatchingRuleConfigs().stream().filter(mrc -> mrc.getStatus()).sorted(Comparator.comparingInt(MatchingRuleConfig::getPriority)).collect(Collectors.toList());
+
 
         Iterator<Transactions> coreIterator = uniqueCoreTransactions.values().iterator();
         while (coreIterator.hasNext()) {
             Transactions coreTxn = coreIterator.next();
             AtomicBoolean isPaired = new AtomicBoolean(false);
 
-            for (TransactionPairIdentifier tpi : transactionPairIdentifiers) {
-                if(isPaired.get()) break;
-                Optional<Transactions> matchedThirdParty = uniqueThirdPartyTransactions.values().stream()
-                        .filter(thirdPartyTxn -> {
-                            Object coreValue = reconciliationEngine.getFieldValue(coreTxn, tpi.getSourceColumn());
-                            Object thirdPartyValue = reconciliationEngine.getFieldValue(thirdPartyTxn, tpi.getDestinationColumn());
-                            return applyOperator(tpi.getOperator(), coreValue, thirdPartyValue, tpi.getValue(), tpi.getGroup());
-                        })
-                        .findFirst();
+            Optional<Transactions> matchedThirdparty = findPairer(coreTxn, uniqueThirdPartyTransactions, transactionPairIdentifiers);
 
-                matchedThirdParty.ifPresent(thirdPartyTxn -> {
+            if (matchedThirdparty.isPresent()) {
+                Transactions thirdPartyTxn = matchedThirdparty.get();
+
+                boolean isMatch = applyRules(coreTxn, thirdPartyTxn, matchingRuleConfigs);
+
+                if(isMatch) {
                     pairedTransactions.add(coreTxn);
                     pairedTransactions.add(thirdPartyTxn);
                     uniqueThirdPartyTransactions.remove(thirdPartyTxn.getRrn());
                     isPaired.set(true);
-                });
+                }
+            }
+
+            if (!isPaired.get()) {
+                //Pass to exceptions classifier.
+                // thirdPartyTxn.setStatus("Unmatched");
             }
         }
 
@@ -91,47 +96,9 @@ public class Reconciler {
         List<Transactions> unmatchedCoreTransactions = new ArrayList<>(uniqueCoreTransactions.values());
         List<Transactions> unmatchedThirdPartyTransactions = new ArrayList<>(uniqueThirdPartyTransactions.values());
 
-        ReconciliationResult reconciliationResult = new ReconciliationResult();
+        return ReconciliationResult.moduleSuccess(moduleType.getId(), processingDate);
 
 
-    }
-
-
-    private List<Transactions> pairTransactions(Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, ModuleType moduleType) {
-
-        List<Transactions> pairedTransactions = new ArrayList<>();
-
-        MatchingConfig matchingConfig = matchingConfigRepository.findById(moduleType.getId())
-                .orElseThrow(() -> new RuntimeException("No matching rule configured for " + moduleType.getModuleName()));
-
-        List<TransactionPairIdentifier> transactionPairIdentifiers = matchingConfig.getTransactionPairIdentifiers();
-
-        Iterator<Transactions> coreIterator = uniqueCoreTransactions.values().iterator();
-        while (coreIterator.hasNext()) {
-            Transactions coreTxn = coreIterator.next();
-            AtomicBoolean isPaired = new AtomicBoolean(false);
-
-            for (TransactionPairIdentifier tpi: transactionPairIdentifiers) {
-                if(isPaired.get()) break;
-
-                Optional<Transactions> matchedThirdParty = uniqueThirdPartyTransactions.values().stream()
-                        .filter(thirdPartyTxn -> {
-                            Object coreValue = reconciliationEngine.getFieldValue(coreTxn, tpi.getSourceColumn());
-                            Object thirdPartyValue = reconciliationEngine.getFieldValue(thirdPartyTxn, tpi.getDestinationColumn());
-                            return applyOperator(tpi.getOperator(), coreValue, thirdPartyValue, tpi.getValue(), tpi.getGroup());
-                        })
-                        .findFirst();
-
-                matchedThirdParty.ifPresent(thirdPartyTxn -> {
-                    pairedTransactions.add(coreTxn);
-                    pairedTransactions.add(thirdPartyTxn);
-                    uniqueThirdPartyTransactions.remove(thirdPartyTxn.getRrn());
-                    isPaired.set(true);
-                });
-            }
-        }
-
-        return pairedTransactions;
     }
 
     private boolean applyOperator(Operator operator,Object sourceColumnValue, Object destinationColumnValue, String regex, Integer group){
@@ -159,5 +126,34 @@ public class Reconciler {
         }
 
         return false;
+    }
+
+    private Optional<Transactions> findPairer(Transactions coreTxn, Map<String, Transactions> uniqueThirdPartyTransactions, List<TransactionPairIdentifier> transactionPairIdentifiers) {
+        for (TransactionPairIdentifier tpi : transactionPairIdentifiers) {
+            Optional<Transactions> matchedThirdParty = uniqueThirdPartyTransactions.values().stream()
+                    .filter(thirdPartyTxn -> {
+                        Object coreValue = reconciliationEngine.getFieldValue(coreTxn, tpi.getSourceColumn());
+                        Object thirdPartyValue = reconciliationEngine.getFieldValue(thirdPartyTxn, tpi.getDestinationColumn());
+                        return applyOperator(tpi.getOperator(), coreValue, thirdPartyValue, tpi.getValue(), tpi.getGroup());
+                    })
+                    .findFirst();
+
+            if(matchedThirdParty.isPresent()) {
+                return matchedThirdParty;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private boolean applyRules(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> matchingRuleConfigs) {
+        for (MatchingRuleConfig mrc : matchingRuleConfigs) {
+            Object coreValue = reconciliationEngine.getFieldValue(coreTxn, mrc.getSourceColumn());
+            Object thirdPartyValue = reconciliationEngine.getFieldValue(thirdPartyTxn, mrc.getDestinationColumn());
+
+            if(!applyOperator(mrc.getOperator(), coreValue, thirdPartyValue, mrc.getValue(), null)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

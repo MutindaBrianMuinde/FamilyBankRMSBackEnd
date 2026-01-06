@@ -1,9 +1,5 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.*;
-import io.hypersistence.utils.hibernate.type.json.JsonType;
-import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -13,7 +9,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
 @Table(name = "matching_rule_config")

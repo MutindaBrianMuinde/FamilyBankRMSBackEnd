@@ -75,7 +75,7 @@ public class ReconciliationEngine {
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
-                return ReconciliationResult.noGlsUnderModule(moduleTypeId, processingDateStr);
+                return ReconciliationResult.noGlsUnderModule(moduleTypeId, processingDate);
             }
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
@@ -86,7 +86,7 @@ public class ReconciliationEngine {
                 for (GlMaintenance gl : gls) {
                     reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No rules configured", gl.getReconType());
                 }
-                return ReconciliationResult.noRulesConfigured(moduleTypeId,processingDateStr, executionTs);
+                return ReconciliationResult.noRulesConfigured(moduleTypeId,processingDate, executionTs);
             }
             log.info("Found {} GLs and {} rules for module", gls.size(), rules.size());
 
@@ -94,14 +94,14 @@ public class ReconciliationEngine {
             for (GlMaintenance gl : gls) {
                     Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, processingDate);
                     if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
-                        return ReconciliationResult.alreadyReconciled(gl, processingDateStr, "Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDateStr);
+                        return ReconciliationResult.alreadyReconciled(gl, processingDate, "Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDateStr);
                     }
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
                     long executionEndTime = System.currentTimeMillis();
                     long executionDuration = executionEndTime - executionStartTime;
                     reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "GL not eligible", gl.getReconType());
-                    return ReconciliationResult.glNotEligible(gl.getId(), processingDateStr);
+                    return ReconciliationResult.glNotEligible(gl.getId(), processingDate);
                 }
                 validatedGls.add(validatedGl);
             }
@@ -122,7 +122,7 @@ public class ReconciliationEngine {
                 for (GlMaintenance gl : validatedGls) {
                     reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, true, "No data found", gl.getReconType());
                 }
-                return ReconciliationResult.noDataFound(moduleTypeId, processingDateStr);
+                return ReconciliationResult.noDataFound(moduleTypeId, processingDate);
             }
 
             log.info("Total data - Core: {}, ThirdParty: {}", allCoreRecords.size(), allThirdPartyRecords.size());
@@ -133,7 +133,7 @@ public class ReconciliationEngine {
             } catch (Exception e) {
                 reconciliationSuccess = false;
                 audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("Initiating reconciliation date " + processingDateStr + " For Module" , moduleType.getModuleName()), "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-                return ReconciliationResult.glReconciliationFailed(validatedGls.get(0), processingDateStr, "Engine failed... " /*+ e.getMessage()*/);
+                return ReconciliationResult.glReconciliationFailed(validatedGls.get(0), processingDate, "Engine failed... " /*+ e.getMessage()*/);
             }
 
         } finally {
@@ -558,12 +558,12 @@ public class ReconciliationEngine {
         long persistenceTime = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms", persistenceTime);
         List<ReconciliationResult> individualGlResults = gls.stream()
-                .map(gl -> ReconciliationResult.fromGlStatistics(gl, glStats.get(gl.getId()), processingDateStr))
+                .map(gl -> ReconciliationResult.fromGlStatistics(gl, glStats.get(gl.getId()), processingDate))
                 .collect(Collectors.toList());
 
         return ReconciliationResult.moduleSuccess(
                 moduleType.getId(),
-                processingDateStr,
+                processingDate,
                 executionTs,
                 gls.size(),
                 allCoreRecords.size(),

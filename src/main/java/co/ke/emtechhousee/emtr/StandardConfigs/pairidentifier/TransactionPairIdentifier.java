@@ -30,6 +30,8 @@ public class TransactionPairIdentifier {
     @Column(name = "group")
     private Integer group;
 
+    private Boolean status = true;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
