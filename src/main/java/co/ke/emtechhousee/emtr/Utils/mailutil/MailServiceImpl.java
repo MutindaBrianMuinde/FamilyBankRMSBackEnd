@@ -14,8 +14,6 @@ import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.Message;
 import com.google.api.services.gmail.model.MessagePart;
 import com.google.api.services.gmail.model.MessagePartBody;
-import lombok.RequiredArgsConstructor;
-import org.jetbrains.annotations.Async;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -48,7 +46,6 @@ public class MailServiceImpl implements MailService {
         this.mailConfig = mailConfig;
         this.mailConfigRepository = mailConfigRepository;
     }
-//    private final Boolean configurable=mailConfig.getConfigurable();
 
     @Override
     public void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
