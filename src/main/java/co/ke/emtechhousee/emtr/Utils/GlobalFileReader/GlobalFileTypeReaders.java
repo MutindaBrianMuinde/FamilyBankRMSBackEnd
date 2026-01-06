@@ -1,14 +1,16 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
-import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
@@ -16,6 +18,7 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -25,9 +28,15 @@ import java.util.stream.Collectors;
 public class GlobalFileTypeReaders {
 
     private final GlobalFileReaderUtilities fileReaderUtilities;
+    private final RRNBuilderService rrnBuilderService;
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
+        FileReadResult result = processedTXTTransactionsFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedTXTTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) throws IOException {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
@@ -40,13 +49,21 @@ public class GlobalFileTypeReaders {
             for (String line : filteredLines) {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
-        }
 
-        return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLines)  // Return ALL lines for balance extraction
+                    .build();
+        }
     }
 
 
     public List<TransactionRecord> processedXLSXTransactionsFile(ReconTypeFileInfo fileInfo, File file) {
+        FileReadResult result = processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedXLSXTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
@@ -67,13 +84,21 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
+                    .build();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
     public List<TransactionRecord> processedCSVFinacleFile(ReconTypeFileInfo fileInfo, File file) {
+        FileReadResult result = processedCSVFinacleFileWithRawLines(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    public FileReadResult processedCSVFinacleFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
@@ -92,7 +117,10 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            return transactionRecordList;
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
+                    .build();
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -179,7 +207,6 @@ public class GlobalFileTypeReaders {
         String identifier = fileInfo.getLineFilterIdentifier();
         String value = fileInfo.getLineFilterValue();
 
-        // Default to "all" if identifier is null or empty
         if (identifier == null || identifier.trim().isEmpty()) {
             identifier = "all";
         }
@@ -257,15 +284,76 @@ public class GlobalFileTypeReaders {
     }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
+        // Check if we should use new ColumnConfig-based extraction
+        if (fileInfo.getColumnConfigs() != null && !fileInfo.getColumnConfigs().isEmpty()) {
+            return extractFileDataWithColumnConfig(fileInfo, line);
+        }
+
+        return extractFileDataLegacy(fileInfo, line);
+    }
+
+    /**
+     * Extraction method that supports both column-based and position-based parsing
+     */
+    private TransactionRecord extractFileDataWithColumnConfig(ReconTypeFileInfo fileInfo, String line) {
+        Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
+
+        // For column-based parsing, split the line
+        String[] values = null;
+        if (fileInfo.isColumnBasedParsing()) {
+            String[] resValues = line.split(fileInfo.getDelimiter());
+            values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
+        }
+
+        // Extract amount and tranType separately - centralized transaction type extraction
+        BigDecimal amount = extractAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
+        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, columnConfigs);
+
+        // Extract RRN using the configured reference pipeline
+        String rrn = extractRRN(fileInfo, values, line);
+
+        return TransactionRecord.builder()
+                .rrn(rrn)
+                .solId(extractValue(line, values, columnConfigs.get("solId")))
+                .account(extractValue(line, values, columnConfigs.get("accountNumber")))
+                .tranId(extractValue(line, values, columnConfigs.get("tranId")))
+                .tranDate(extractValue(line, values, columnConfigs.get("tranDate")))
+                .valueDate(extractValue(line, values, columnConfigs.get("valueDate")))
+                .tranParticular(extractValue(line, values, columnConfigs.get("tranParticular")))
+                .transactionCurrency(extractValue(line, values, columnConfigs.get("transactionCurrency")))
+                .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
+                .refNum(extractValue(line, values, columnConfigs.get("refNum")))
+                .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
+                .amount(amount)
+                .tranType(tranType)
+                .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
+                .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
+                .tranEventCode(extractValue(line, values, columnConfigs.get("tranEventCode")))
+                .paymentTrackingId(extractValue(line, values, columnConfigs.get("paymentTrackingId")))
+                .channel(extractValue(line, values, columnConfigs.get("channel")))
+                .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
+                .branch(extractValue(line, values, columnConfigs.get("branchCode")))
+                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
+                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
+                .build();
+    }
+
+    /**
+     * Legacy extraction method index based configs
+     */
+    private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
         String[] resValues = line.split(fileInfo.getDelimiter());
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
-        Pair<BigDecimal, String> amountTrantypePair = extractAmount(values, fileInfo);
-        BigDecimal amount = amountTrantypePair.getFirst();
-        String tranType = amountTrantypePair.getSecond().equalsIgnoreCase("S/C") ?
-                getStringValue(values, fileInfo.getTranTypeIdx()) : amountTrantypePair.getSecond();
+        BigDecimal amount = extractAmount(values, fileInfo);
+        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, null);
+
+        // Extract RRN using the configured reference pipeline
+        String rrn = extractRRN(fileInfo, values, line);
 
         return TransactionRecord.builder()
+                .rrn(rrn)
                 .solId(getStringValue(values, fileInfo.getSolIdIdx()))
                 .account(getStringValue(values, fileInfo.getAccountNumberIdx()))
                 .tranId(getStringValue(values, fileInfo.getTranIdIdx()))
@@ -291,19 +379,313 @@ public class GlobalFileTypeReaders {
                 .build();
     }
 
-    private Pair<BigDecimal, String> extractAmount(String[] values, ReconTypeFileInfo fileInfo) {
+    /**
+     * Extract string value using ColumnConfig (supports both index and position-based)
+     */
+    private String extractValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        return fileReaderUtilities.extractStringValue(line, values, columnConfig);
+    }
+
+    /**
+     * Extract BigDecimal value using ColumnConfig (supports both index and position-based)
+     */
+    private BigDecimal extractBigDecimalValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
+    }
+
+    /**
+     * Extract amount with ColumnConfig support (supports both index and position-based)
+     * Only returns the amount - transaction type extraction is handled separately
+     */
+    private BigDecimal extractAmountWithColumnConfig(String line, String[] values,
+                                                     ReconTypeFileInfo fileInfo,
+                                                     Map<String, ColumnConfig> columnConfigs) {
+        if (fileInfo.isColumnBasedParsing()) {
+            switch (fileInfo.getAmountFormat()) {
+                case "split_columns":
+                    BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
+                    BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+
+                    if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
+                    if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
+
+                    return BigDecimal.ZERO;
+
+                case "single_column":
+                    BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
+                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+
+                default:
+                    throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
+            }
+        } else if (fileInfo.isPositionBasedParsing()) {
+            return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+        }
+        throw new FileReaderException("Could not extract amount from transaction records. Please check on your (Parsing method and Amount Structure) configurations and try again");
+    }
+
+    /**
+     * Extract transaction type using dynamic identification rules based on configuration
+     * Supports both column-based and position-based (fixed-width) extraction
+     * Handles: amount_columns, column, contains, starts_with, ends_with, regex
+     * This is the centralized method for ALL transaction type extraction
+     */
+    private String extractUsingTrantypeIdentification(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
+
+        if (trantypeIdentifier == null || trantypeIdentifier.trim().isEmpty()) {
+            // Fallback to legacy extraction - supports both column and position-based
+            return extractTranTypeLegacy(line, values, fileInfo, columnConfigs);
+        }
+
+        switch (trantypeIdentifier.toLowerCase().trim()) {
+            case "amount_columns":
+                return extractTranTypeFromAmountColumns(line, values, fileInfo, columnConfigs);
+
+            case "column":
+                return extractTranTypeFromColumn(line, values, fileInfo, columnConfigs);
+
+            case "contains":
+                return extractTranTypeUsingContains(line, values, fileInfo, columnConfigs);
+
+            case "starts_with":
+                return extractTranTypeUsingStartsWith(line, values, fileInfo, columnConfigs);
+
+            case "ends_with":
+                return extractTranTypeUsingEndsWith(line, values, fileInfo, columnConfigs);
+
+            case "regex":
+                return extractTranTypeUsingRegex(line, values, fileInfo, columnConfigs);
+
+            default:
+                log.warn("Unknown trantype identifier: {}. Falling back to legacy extraction.", trantypeIdentifier);
+                return extractTranTypeLegacy(line, values, fileInfo, columnConfigs);
+        }
+    }
+
+    /**
+     * Legacy transaction type extraction - supports both column and position-based extraction
+     */
+    private String extractTranTypeLegacy(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        // Try using columnConfigs first (for new flexible extraction)
+        if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+            return extractValue(line, values, columnConfigs.get("tranType"));
+        }
+
+        // Fallback to legacy index-based extraction
+        return getStringValue(values, fileInfo.getTranTypeIdx());
+    }
+
+    /**
+     * Extract transaction type based on amount columns (debit/credit)
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeFromAmountColumns(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        BigDecimal debitAmount = null;
+        BigDecimal creditAmount = null;
+
+        // Use ColumnConfigs if available (supports both column and position-based)
+        if (columnConfigs != null) {
+            if (columnConfigs.containsKey("debitAmount")) {
+                debitAmount = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
+            }
+            if (columnConfigs.containsKey("creditAmount")) {
+                creditAmount = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+            }
+        }
+
+        // Fallback to legacy index-based extraction
+        if (debitAmount == null && fileInfo.getDebitAmountIdx() != -1) {
+            debitAmount = getBigDecimalValue(values, fileInfo.getDebitAmountIdx());
+        }
+        if (creditAmount == null && fileInfo.getCreditAmountIdx() != -1) {
+            creditAmount = getBigDecimalValue(values, fileInfo.getCreditAmountIdx());
+        }
+
+        if (debitAmount != null && debitAmount.compareTo(BigDecimal.ZERO) > 0) {
+            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
+        } else if (creditAmount != null && creditAmount.compareTo(BigDecimal.ZERO) > 0) {
+            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+        }
+
+        return "N/A";
+    }
+
+    /**
+     * Extract transaction type directly from specified column
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeFromColumn(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String colName = fileInfo.getTrantypeColName();
+        String parsingMethod = fileInfo.getParsingMethod();
+
+        if (!ObjectUtils.isEmpty(parsingMethod)) {
+            if (parsingMethod.trim().equalsIgnoreCase("delimited")) {
+                String tranType = getStringValue(values, fileInfo.getTranTypeIdx());
+                if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                    return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
+                            !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
+                }
+            }
+            if (parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
+                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                    String tranType = extractValue(line, values, columnConfigs.get(colName));
+                    if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                        return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
+                                !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
+                    }
+                }
+            }
+        }
+        return "N/A";
+    }
+
+    /**
+     * Extract transaction type using contains pattern matching
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeUsingContains(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String searchValue = fileInfo.getTrantypeIdentifierValue();
+        String colName = fileInfo.getTrantypeColName();
+
+        if (searchValue == null || searchValue.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
+        if (cellValue != null && cellValue.toLowerCase().contains(searchValue.toLowerCase())) {
+            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
+        } else {
+            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+        }
+    }
+
+    /**
+     * Extract transaction type using starts_with pattern matching
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeUsingStartsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String debitSearchValue = fileInfo.getDebitIdentifier();
+        String creditSearchValue = fileInfo.getCreditIdentifier();
+        return !ObjectUtils.isEmpty(debitSearchValue) && line.toLowerCase().startsWith(debitSearchValue.toLowerCase()) ? "D" :
+                !ObjectUtils.isEmpty(creditSearchValue) && line.toLowerCase().startsWith(creditSearchValue.toLowerCase()) ? "C" : "N/A";
+    }
+
+    /**
+     * Extract transaction type using ends_with pattern matching
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeUsingEndsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String searchValue = fileInfo.getTrantypeIdentifierValue();
+        String colName = fileInfo.getTrantypeColName();
+
+        if (searchValue == null || searchValue.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
+        if (cellValue != null && cellValue.toLowerCase().endsWith(searchValue.toLowerCase())) {
+            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
+        } else {
+            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+        }
+    }
+
+    /**
+     * Extract transaction type using regex pattern matching
+     * Supports both column-based and position-based extraction
+     */
+    private String extractTranTypeUsingRegex(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String regexPattern = fileInfo.getTrantypeIdentifierValue();
+        String colName = fileInfo.getTrantypeColName();
+
+        if (regexPattern == null || regexPattern.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        try {
+            Pattern pattern = Pattern.compile(regexPattern, Pattern.CASE_INSENSITIVE);
+            String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
+
+            if (cellValue != null && pattern.matcher(cellValue).find()) {
+                return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
+            } else {
+                return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+            }
+        } catch (Exception e) {
+            log.error("Invalid regex pattern: {}", regexPattern, e);
+            return "N/A";
+        }
+    }
+
+    /**
+     * Helper method to get column value by name with fallback options
+     * Supports both column-based and position-based (fixed-width) extraction
+     */
+    private String getColumnValue(String line, String[] values, String colName, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        if (colName == null || colName.trim().isEmpty()) {
+            // Fallback: check common transaction-related columns
+            String[] fallbackColumns = {"tranParticular", "tranRemarks", "description", "narrative"};
+            for (String fallbackCol : fallbackColumns) {
+                // Try columnConfigs first (supports both column and position-based)
+                if (columnConfigs != null && columnConfigs.containsKey(fallbackCol)) {
+                    return extractValue(line, values, columnConfigs.get(fallbackCol));
+                }
+                // Try fileInfo columnConfigs
+                if (fileInfo.getColumnConfigs() != null && fileInfo.getColumnConfigs().containsKey(fallbackCol)) {
+                    ColumnConfig config = fileInfo.getColumnConfigs().get(fallbackCol);
+                    return fileReaderUtilities.extractStringValue(line, values, config);
+                }
+            }
+            return null;
+        }
+
+        // Try to get value from specified column name using columnConfigs (supports both column and position-based)
+        if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+            return extractValue(line, values, columnConfigs.get(colName));
+        }
+
+        // Try fileInfo columnConfigs
+        if (fileInfo.getColumnConfigs() != null && fileInfo.getColumnConfigs().containsKey(colName)) {
+            ColumnConfig columnConfig = fileInfo.getColumnConfigs().get(colName);
+            return fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        }
+
+        // Fallback to legacy fields based on column name
+        switch (colName.toLowerCase()) {
+            case "tranparticular":
+            case "particular":
+                return getStringValue(values, fileInfo.getTranParticularIdx());
+            case "tranremarks":
+            case "remarks":
+                return getStringValue(values, fileInfo.getTranRemarksIdx());
+            case "description":
+            case "narrative":
+                return getStringValue(values, fileInfo.getTranParticularIdx()); // Fallback to particular
+            default:
+                return null;
+        }
+    }
+
+    private BigDecimal extractAmount(String[] values, ReconTypeFileInfo fileInfo) {
         switch (fileInfo.getAmountFormat()) {
             case "split_columns":
                 BigDecimal debit = getBigDecimalValue(values, fileInfo.getDebitAmountIdx());
                 BigDecimal credit = getBigDecimalValue(values, fileInfo.getCreditAmountIdx());
 
-                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return Pair.of(debit, "D");
-                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return Pair.of(credit, "C");
+                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
+                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
 
-                return Pair.of(BigDecimal.ZERO, "N/A");
+                return BigDecimal.ZERO;
 
             case "single_column":
-                return Pair.of(getBigDecimalValue(values, fileInfo.getTranAmountIdx()), "S/C");
+                return getBigDecimalValue(values, fileInfo.getTranAmountIdx());
             default:
                 throw new FileReaderException("Invalid amount format");
         }
@@ -347,6 +729,30 @@ public class GlobalFileTypeReaders {
             return new BigDecimal(value.trim());
         } catch (NumberFormatException e) {
             return BigDecimal.ZERO;
+        }
+    }
+
+    /**
+     * Extract RRN (Reference Number) from transaction data using the configured pipeline.
+     * This method delegates to the RRNBuilderService to apply extraction rules.
+     *
+     * @param fileInfo Configuration containing the reference pipeline
+     * @param values   The parsed transaction row values
+     * @param line
+     * @return The extracted RRN, or null if extraction fails or no pipeline configured
+     */
+    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
+        if (fileInfo.getReferencePipeline() == null) {
+            log.debug("No RRN extraction pipeline configured for this file type");
+            return null;
+        }
+
+        try {
+             String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
+            return extractedRRN;
+        } catch (Exception e) {
+            log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
+             return fileInfo.getReferencePipeline().getGlobalFallback();
         }
     }
 

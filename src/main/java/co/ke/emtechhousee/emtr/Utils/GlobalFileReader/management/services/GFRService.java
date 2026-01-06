@@ -12,11 +12,27 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRLineFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.BalanceExtractionResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.GFRFileReconTypeResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.response.PreviewPageDTO;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
@@ -36,6 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
+import javax.annotation.processing.FilerException;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.*;
@@ -58,68 +76,292 @@ public class GFRService {
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionUtils transactionUtils;
     private final PreviewCacheService previewCacheService;
+    private final BalanceBuilderService balanceBuilderService;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
-        if (productConfigRepo.existsByConfigName(req.getConfigName())) {
-            throw new DuplicateResourceException("Product config already exists");
+        try {
+            if (productConfigRepo.existsByConfigName(req.getConfigName())) {
+                throw new DuplicateResourceException("Product config already exists");
+            }
+
+            // Create and save column configs
+            List<GFRFileColumnConfig> columnConfigs = new ArrayList<>();
+            
+            // Create and save file type config
+            GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
+            filetypeConfig.setFileType(req.getFileType());
+            filetypeConfig.setDelimiter(req.getDelimiter());
+            filetypeConfig.setSkipLines(req.getSkipLines());
+            filetypeConfig.setSheetIndex(req.getSheetIndex());
+            filetypeConfig.setTotalColumns(req.getTotalColumns());
+            filetypeConfig.setAmountFormat(req.getAmountFormat());
+            filetypeConfig.setCustomDelimiter(req.getDelimiter());
+            filetypeConfig.setParsingMethod(req.getParsingMethod());
+            
+            for (GFRColumnConfigRequest configRequest : req.getColumns()) {
+                GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
+                columnConfig.setColName(configRequest.getColName());
+                columnConfig.setColIndex(configRequest.getColIndex());
+                columnConfig.setFormat(configRequest.getFormat());
+                columnConfig.setMandatory(configRequest.getMandatory());
+                columnConfig.setType(configRequest.getType());
+                columnConfig.setHeader(configRequest.getHeader());
+                columnConfig.setStartPosition(configRequest.getStartPosition());
+                columnConfig.setEndPosition(configRequest.getEndPosition());
+                columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
+                columnConfigs.add(columnConfig);
+            }
+            
+            filetypeConfig.setColumns(columnConfigs);
+
+            GFRLineFilter lineFilter = new GFRLineFilter();
+            lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
+            lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
+            lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
+            lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
+            lineFilter.setFiletypeConfig(filetypeConfig);
+
+            GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
+            trantypeFilter.setColName(req.getTrantypeFilter().getColName());
+            trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
+            trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
+            trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
+            trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
+            trantypeFilter.setFiletypeConfig(filetypeConfig);
+
+
+            ReferencePipeline referencePipeline = createReferencePipeline(req, filetypeConfig);
+            filetypeConfig.setReferencePipeline(referencePipeline);
+
+            // Handle balance config creation
+            if (req.getBalanceConfig() != null) {
+                BalanceConfig balanceConfig = createBalanceConfig(req.getBalanceConfig(), filetypeConfig);
+                filetypeConfig.setBalanceConfig(balanceConfig);
+            }
+
+            //update file config with tran type and line filters config
+            filetypeConfig.setLineFilter(lineFilter);
+            filetypeConfig.setTrantypeFilter(trantypeFilter);
+
+            // Create and save recon type config
+            GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
+            reconTypeConfig.setConfigName(req.getConfigName());
+            reconTypeConfig.setReconType(req.getReconType());
+            reconTypeConfig.setMgtType(req.getMgtType());
+            reconTypeConfig.setFileTypes(List.of(filetypeConfig));
+
+            // Create and save product config
+            GFRProductConfig productConfig = new GFRProductConfig();
+            productConfig.setConfigName(req.getConfigName());
+            productConfig.setCreatedAt(new Date());
+            productConfig.setCreatedBy(getCurrentUser());
+            productConfig.setReconTypes(List.of(reconTypeConfig));
+
+            productConfigRepo.save(productConfig);
+        }catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private ReferencePipeline createReferencePipeline(GFRProductConfigRequest req, GFRFiletypeConfig existingFiletype) {
+        ReferencePipelineRequest pipelineReq = req.getReferencePipeline();
+        if (pipelineReq == null) {
+            return null;
         }
 
-        // Create and save column configs
-        List<GFRFileColumnConfig> columnConfigs = new ArrayList<>();
-        for (GFRColumnConfigRequest configRequest : req.getColumns()) {
-            GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
-            columnConfig.setColName(configRequest.getColName());
-            columnConfig.setColIndex(configRequest.getColIndex());
-            columnConfig.setFormat(configRequest.getFormat());
-            columnConfig.setMandatory(configRequest.getMandatory());
-            columnConfigs.add(columnConfig);
+        // If there is an existing managed pipeline on the filetype, update it (and its rules)
+        ReferencePipeline existingPipeline = existingFiletype.getReferencePipeline();
+        if (existingPipeline != null) {
+            // update metadata
+            existingPipeline.setUpdatedBy(getCurrentUser());
+            existingPipeline.setUpdatedAt(pipelineReq.getUpdatedAt());
+            existingPipeline.setFiletypeConfig(existingFiletype);
+
+            // merge rules: update existing rules by id, create new ones for rules without id
+            List<ReferenceRule> currentRules = Optional.ofNullable(existingPipeline.getRules()).orElseGet(ArrayList::new);
+
+            // Map current rules by id for quick lookup
+            Map<Long, ReferenceRule> currentById = currentRules.stream()
+                    .filter(r -> r.getId() != null)
+                    .collect(Collectors.toMap(ReferenceRule::getId, Function.identity()));
+
+            // Update existing rules and add new ones.
+            for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
+                if (ruleReq.getId() != null && currentById.containsKey(ruleReq.getId())) {
+                    ReferenceRule existingRule = currentById.get(ruleReq.getId());
+                    updateExistingRuleFromRequest(existingRule, ruleReq);
+                    existingRule.setPipeline(existingPipeline);
+                } else {
+                    ReferenceRule newRule = mapToEntity(ruleReq);
+                    newRule.setPipeline(existingPipeline);
+                    currentRules.add(newRule);
+                }
+            }
+
+            // Remove rules not present in the request (sync to match request exactly)
+            Set<Long> incomingRuleIds = pipelineReq.getRules().stream()
+                    .map(ReferenceRuleRequest::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            currentRules.removeIf(rule -> rule.getId() != null && !incomingRuleIds.contains(rule.getId()));
+
+            // ensure the pipeline retains the persistent collection instance
+            if (existingPipeline.getRules() == null) {
+                existingPipeline.setRules(currentRules);
+            }
+
+             log.info("Updated existing pipeline");
+             return existingPipeline;
         }
 
-        // Create and save file type config
-        GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
-        filetypeConfig.setFileType(req.getFileType());
-        filetypeConfig.setDelimiter(req.getDelimiter());
-        filetypeConfig.setSkipLines(req.getSkipLines());
-        filetypeConfig.setSheetIndex(req.getSheetIndex());
-        filetypeConfig.setTotalColumns(req.getTotalColumns());
-        filetypeConfig.setAmountFormat(req.getAmountFormat());
-        filetypeConfig.setColumns(columnConfigs);
+        // No existing pipeline — create a new one
+        ReferencePipeline pipeline = ReferencePipeline.builder()
+                .createdBy(getCurrentUser())
+                .createdAt(pipelineReq.getCreatedAt())
+                .updatedBy(getCurrentUser())
+                .updatedAt(pipelineReq.getUpdatedAt())
+                .filetypeConfig(existingFiletype)
+                .build();
 
-        GFRLineFilter lineFilter = new GFRLineFilter();
-        lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
-        lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
-        lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
-        lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
-        lineFilter.setFiletypeConfig(filetypeConfig);
+        List<ReferenceRule> rules = new ArrayList<>();
+        for (ReferenceRuleRequest ruleReq : pipelineReq.getRules()) {
+            ReferenceRule rule = mapToEntity(ruleReq);
+            rule.setPipeline(pipeline);
+            rules.add(rule);
+        }
 
-        GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
-        trantypeFilter.setColName(req.getTrantypeFilter().getColName());
-        trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
-        trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
-        trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
-        trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
-        trantypeFilter.setFiletypeConfig(filetypeConfig);
+        pipeline.setRules(rules);
+        existingFiletype.setReferencePipeline(pipeline);
 
-        //update file config with tran type and line filters config
-        filetypeConfig.setLineFilter(lineFilter);
-        filetypeConfig.setTrantypeFilter(trantypeFilter);
+        return pipeline;
+    }
 
-        // Create and save recon type config
-        GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
-        reconTypeConfig.setConfigName(req.getConfigName());
-        reconTypeConfig.setReconType(req.getReconType());
-        reconTypeConfig.setMgtType(req.getMgtType());
-        reconTypeConfig.setFileTypes(List.of(filetypeConfig));
+    private void updateExistingRuleFromRequest(ReferenceRule existingRule, ReferenceRuleRequest req) {
+        // update scalar fields similar to mapToEntity
+        existingRule.setName(req.getName());
+        existingRule.setFallbackValue(req.getFallbackValue());
+        existingRule.setType(req.getType());
+        existingRule.setPriorityOrder(req.getPriorityOrder());
+        existingRule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
+        existingRule.setColIndex(req.getColIndex());
+        
+        // Position-based extraction fields (for fixed-width files)
+        existingRule.setStartPosition(req.getStartPosition());
+        existingRule.setEndPosition(req.getEndPosition());
 
-        // Create and save product config
-        GFRProductConfig productConfig = new GFRProductConfig();
-        productConfig.setConfigName(req.getConfigName());
-        productConfig.setCreatedAt(new Date());
-        productConfig.setCreatedBy(getCurrentUser());
-        productConfig.setReconTypes(List.of(reconTypeConfig));
+        existingRule.setRegex(req.getRegex());
+        existingRule.setFlags(req.getFlags());
+        existingRule.setCaptureGroup(req.getCaptureGroup());
 
-        productConfigRepo.save(productConfig);
+        existingRule.setSubstrStart(req.getSubstrStart());
+        existingRule.setSubstrLen(req.getSubstrLen());
+        existingRule.setTrimResult(req.getTrimResult());
+
+        existingRule.setCols(req.getCols());
+        existingRule.setValueSeparator(req.getSeparator());
+        existingRule.setPrefix(req.getPrefix());
+        existingRule.setSuffix(req.getSuffix());
+
+        // update conditions
+        List<RuleCondition> conditions = req.getConditions() != null
+                ? req.getConditions().stream().map(this::toEntityCondition).collect(Collectors.toList())
+                : new ArrayList<>();
+        existingRule.setConditions(conditions);
+    }
+
+    private ReferenceRule mapToEntity(ReferenceRuleRequest req) {
+        List<RuleCondition> conditions = req.getConditions() != null
+                ? req.getConditions().stream()
+                .map(this::toEntityCondition)
+                .toList()
+                : new ArrayList<>();
+
+        // Now create the correct rule type
+        ReferenceRule rule = new ReferenceRule();
+
+        // === Set common fields ===
+        rule.setId(req.getId());
+        rule.setName(req.getName());
+        rule.setFallbackValue(req.getFallbackValue());
+        rule.setType(req.getType());
+        rule.setPriorityOrder(req.getPriorityOrder());
+        rule.setConditions(conditions);
+        rule.setConditionLogic(req.getConditionLogic() != null ? req.getConditionLogic() : ConditionLogic.AND);
+        rule.setColIndex(req.getColIndex());
+        
+        // Position-based extraction fields (for fixed-width files)
+        rule.setStartPosition(req.getStartPosition());
+        rule.setEndPosition(req.getEndPosition());
+
+        //regex
+        rule.setRegex(req.getRegex());
+        rule.setFlags(req.getFlags());
+        rule.setCaptureGroup(req.getCaptureGroup());
+        //substring
+        rule.setSubstrStart(req.getSubstrStart());
+        rule.setSubstrLen(req.getSubstrLen());
+        rule.setTrimResult(true);
+        //combine
+        rule.setCols(req.getCols());
+        rule.setValueSeparator(req.getSeparator());
+        rule.setPrefix(req.getPrefix());
+        rule.setSuffix(req.getSuffix());
+
+        return rule;
+    }
+
+    private RuleCondition toEntityCondition(RuleConditionRequest req) {
+        return RuleCondition.builder()
+                .col(req.getCol() != null ? req.getCol().intValue() : null)
+                .operator(req.getOperator())
+                .value(req.getValue())
+                .caseSensitive(Boolean.TRUE.equals(req.getCaseSensitive()))
+                .build();
+    }
+
+    private BalanceConfig createBalanceConfig(BalanceConfigRequest balanceConfigReq, GFRFiletypeConfig filetypeConfig) {
+        BalanceConfig balanceConfig = BalanceConfig.builder()
+                .enabled(balanceConfigReq.getEnabled())
+                .filetypeConfig(filetypeConfig)
+                .build();
+
+        if (balanceConfigReq.getOpeningBalanceRule() != null) {
+            BalanceRule openingRule = createBalanceRule(balanceConfigReq.getOpeningBalanceRule());
+            balanceConfig.setOpeningBalanceRule(openingRule);
+        }
+
+        if (balanceConfigReq.getClosingBalanceRule() != null) {
+            BalanceRule closingRule = createBalanceRule(balanceConfigReq.getClosingBalanceRule());
+            balanceConfig.setClosingBalanceRule(closingRule);
+        }
+
+        return balanceConfig;
+    }
+
+    private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
+        return BalanceRule.builder()
+                .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
+                .enabled(ruleReq.getEnabled())
+                .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
+                .balanceColumnIndex(ruleReq.getBalanceColumnIndex())
+                .staticColumnIndex(ruleReq.getStaticColumnIndex())
+                .staticRowPosition(StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())))
+                .staticRowNumber(ruleReq.getStaticRowNumber())
+                .identifierColumnIndex(ruleReq.getIdentifierColumnIndex())
+                .identifierValue(ruleReq.getIdentifierValue())
+                .identifierMatchType(IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())))
+                .valueColumnIndex(ruleReq.getValueColumnIndex())
+                .calculationExpression(ruleReq.getCalculationExpression())
+                .calculationColumns(ruleReq.getCalculationColumns() != null ?
+                        new ArrayList<>(ruleReq.getCalculationColumns()) : new ArrayList<>())
+                .regexPattern(ruleReq.getRegexPattern())
+                .regexFlags(ruleReq.getRegexFlags())
+                .regexColumnIndex(ruleReq.getRegexColumnIndex())
+                .regexCaptureGroup(ruleReq.getRegexCaptureGroup())
+                .fallbackValue(ruleReq.getFallbackValue())
+                .description(ruleReq.getDescription())
+                .build();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -128,12 +370,10 @@ public class GFRService {
         GFRProductConfig existingProductConfig = productConfigRepo.findById(req.getId())
                 .orElseThrow(() -> new ProductConfigNotFoundException("Product config not found with id: " + req.getId()));
 
-
         // Update product config
         existingProductConfig.setConfigName(req.getConfigName());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
-
 
         if (!existingProductConfig.getReconTypes().isEmpty()) {
             GFRReconTypeConfig existingReconType = existingProductConfig.getReconTypes().get(0);
@@ -147,6 +387,8 @@ public class GFRService {
                 updateColumnConfigs(existingFiletype, req.getColumns());
                 updateLinesFilterConfig(existingFiletype, req.getLineFilter());
                 updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
+                createReferencePipeline(req, existingFiletype);
+                updateBalanceConfig(existingFiletype, req.getBalanceConfig());
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -164,6 +406,8 @@ public class GFRService {
         existingFiletype.setDelimiter(req.getDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
+        existingFiletype.setCustomDelimiter(req.getDelimiter());
+        existingFiletype.setParsingMethod(req.getParsingMethod());
         existingFiletype.setTotalColumns(req.getTotalColumns());
         existingFiletype.setAmountFormat(req.getAmountFormat());
     }
@@ -183,6 +427,10 @@ public class GFRService {
                 columnConfig.setColIndex(columnReq.getColIndex());
                 columnConfig.setFormat(columnReq.getFormat());
                 columnConfig.setMandatory(columnReq.getMandatory());
+                columnConfig.setType(columnReq.getType());
+                columnConfig.setHeader(columnReq.getHeader());
+                columnConfig.setStartPosition(columnReq.getStartPosition());
+                columnConfig.setEndPosition(columnReq.getEndPosition());
                 existingColumnsMap.remove(columnReq.getId());
             } else {
                 columnConfig = new GFRFileColumnConfig();
@@ -190,6 +438,11 @@ public class GFRService {
                 columnConfig.setColIndex(columnReq.getColIndex());
                 columnConfig.setFormat(columnReq.getFormat());
                 columnConfig.setMandatory(columnReq.getMandatory());
+                columnConfig.setType(columnReq.getType());
+                columnConfig.setHeader(columnReq.getHeader());
+                columnConfig.setStartPosition(columnReq.getStartPosition());
+                columnConfig.setEndPosition(columnReq.getEndPosition());
+                columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference for new columns
             }
             updatedColumns.add(columnConfig);
         }
@@ -203,7 +456,7 @@ public class GFRService {
         lineFilter.setId(lineFilterRequest.getId());
         lineFilter.setLineIdentifierValue(lineFilterRequest.getLineIdentifierValue());
         lineFilter.setLineIdentifierType(lineFilterRequest.getLineIdentifierType());
-        lineFilter .setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
+        lineFilter.setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
         lineFilter.setSkipFooterLines(lineFilterRequest.getSkipFooterLines());
         lineFilter.setFiletypeConfig(existingFiletype);
 
@@ -240,6 +493,7 @@ public class GFRService {
         GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
         filetypeConfig.setFileType(req.getFileType());
         filetypeConfig.setDelimiter(req.getDelimiter());
+        filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setSkipLines(req.getSkipLines());
         filetypeConfig.setSheetIndex(req.getSheetIndex());
         filetypeConfig.setTotalColumns(req.getTotalColumns());
@@ -252,6 +506,11 @@ public class GFRService {
                     columnConfig.setColIndex(columnReq.getColIndex());
                     columnConfig.setFormat(columnReq.getFormat());
                     columnConfig.setMandatory(columnReq.getMandatory());
+                    columnConfig.setType(columnReq.getType());
+                    columnConfig.setHeader(columnReq.getHeader());
+                    columnConfig.setStartPosition(columnReq.getStartPosition());
+                    columnConfig.setEndPosition(columnReq.getEndPosition());
+                    columnConfig.setFiletypeConfig(filetypeConfig); // Set parent reference
                     return columnConfig;
                 })
                 .collect(Collectors.toList());
@@ -259,6 +518,41 @@ public class GFRService {
         filetypeConfig.setColumns(columnConfigs);
         return filetypeConfig;
     }
+
+    private void updateBalanceConfig(GFRFiletypeConfig existingFiletype, BalanceConfigRequest balanceConfigReq) {
+        if (balanceConfigReq != null) {
+            BalanceConfig existingBalanceConfig = existingFiletype.getBalanceConfig();
+
+            if (existingBalanceConfig != null) {
+                // Update existing balance config
+                existingBalanceConfig.setEnabled(balanceConfigReq.getEnabled());
+
+                // Update opening balance rule
+                if (balanceConfigReq.getOpeningBalanceRule() != null) {
+                    BalanceRule newOpeningRule = createBalanceRule(balanceConfigReq.getOpeningBalanceRule());
+                    existingBalanceConfig.setOpeningBalanceRule(newOpeningRule);
+                } else {
+                    existingBalanceConfig.setOpeningBalanceRule(null);
+                }
+
+                // Update closing balance rule
+                if (balanceConfigReq.getClosingBalanceRule() != null) {
+                    BalanceRule newClosingRule = createBalanceRule(balanceConfigReq.getClosingBalanceRule());
+                    existingBalanceConfig.setClosingBalanceRule(newClosingRule);
+                } else {
+                    existingBalanceConfig.setClosingBalanceRule(null);
+                }
+            } else {
+                // Create new balance config
+                BalanceConfig newBalanceConfig = createBalanceConfig(balanceConfigReq, existingFiletype);
+                existingFiletype.setBalanceConfig(newBalanceConfig);
+            }
+        } else if (existingFiletype.getBalanceConfig() != null) {
+            // Remove balance config if not in request
+            existingFiletype.setBalanceConfig(null);
+        }
+    }
+
 
     public List<String> getGFRFileTypes() {
         try {
@@ -335,7 +629,7 @@ public class GFRService {
 
 
     public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
-                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws IOException {
+                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws FileNotFoundException, FilerException {
 
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
@@ -352,6 +646,7 @@ public class GFRService {
             }
 
             List<TransactionRecord> fileTransactions = transactions.getSecond();
+            ReconTypeFileInfo fileInfo = transactions.getFirst();
 
             List<List<Object>> table = transactionUtils.filterTransactions(fileTransactions);
             if (table == null || table.isEmpty()) {
@@ -362,7 +657,9 @@ public class GFRService {
                 dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
             }
 
-            String newPreviewId = previewCacheService.put(headers, dataRows);
+            // Store raw file lines from fileInfo if available
+            List<String> rawFileLines = fileInfo.getRawFileLines();
+            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
             PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, searchValue);
             dto.setPreviewId(newPreviewId);
             return dto;
@@ -467,5 +764,260 @@ public class GFRService {
             }
         }
         return a.toString().compareToIgnoreCase(b.toString());
+    }
+
+    /**
+     * Preview RRN extraction by re-reading the file with RRN extraction enabled.
+     * This method re-runs the entire file reading process (like /preview) but now extracts RRNs.
+     * The cache is updated with the same previewId, now containing extracted RRNs.
+     *
+     * @param configRequest The full GFR configuration (must include referencePipeline)
+     * @param reconDate The reconciliation date
+     * @param previewId The existing preview ID to update
+     * @param page Page number for pagination
+     * @param size Page size for pagination
+     * @param sort Sort parameter (optional)
+     * @param searchValue Search filter (optional)
+     * @return Paginated preview with extracted RRNs
+     */
+    public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
+                                      Integer page, Integer size, String sort, String searchValue) throws FileNotFoundException, FilerException {
+        final int safePage = (page == null || page < 0) ? 0 : page;
+        final int safeSize = (size == null || size <= 0) ? 25 : size;
+
+        // Step 1: Verify the preview exists (to confirm it's a valid previewId)
+        Optional<CachedPreview> existingPreview = previewCacheService.get(previewId);
+        if (existingPreview.isEmpty()) {
+            throw new FileReaderException("Preview not found or expired. Please recreate the preview using /preview endpoint first.");
+        }else {
+            log.info("Pre-existing cache found {}");
+        }
+
+        // Step 2: Validate that referencePipeline is provided (but allow empty rules)
+        if (configRequest.getReferencePipeline() == null) {
+            log.warn("No referencePipeline provided, RRNs will not be extracted");
+            // Create an empty pipeline so extraction continues but returns null RRNs
+            configRequest.setReferencePipeline(new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest());
+        } else if (configRequest.getReferencePipeline().getRules() == null || configRequest.getReferencePipeline().getRules().isEmpty()) {
+            log.warn("ReferencePipeline has no rules, RRNs will not be extracted (or will use globalFallback)");
+        }
+
+        log.info("Re-reading file with RRN extraction for preview ID: {}", previewId);
+
+        // Step 3: Re-read the file and extract transactions (same as /preview does)
+        Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+
+        if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
+            throw new PreviewTransactionsNotFoundException("Transactions not found");
+        }
+
+        List<TransactionRecord> fileTransactions = transactions.getSecond();
+        ReconTypeFileInfo fileInfo = transactions.getFirst();
+        log.info("Re-read {} transactions from file", fileTransactions.size());
+
+        // Step 4: Filter transactions to get headers and data rows (RRNs are now included from extraction)
+        List<List<Object>> table = transactionUtils.filterTransactions(fileTransactions);
+        List<Object> headers;
+        List<List<Object>> dataRows;
+
+        if (table == null || table.isEmpty()) {
+            headers = Collections.emptyList();
+            dataRows = Collections.emptyList();
+        } else {
+            headers = new ArrayList<>(table.get(0));
+            dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
+        }
+
+        // Step 5: Update cache with the SAME previewId but now with RRN data and raw file lines
+        List<String> rawFileLines = fileInfo.getRawFileLines();
+        previewCacheService.evict(previewId);
+        previewCacheService.put(previewId, headers, dataRows, rawFileLines);
+
+        log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
+
+        // Step 6: Apply search, sort, and pagination
+        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+        dto.setPreviewId(previewId);
+
+        return dto;
+    }
+
+    /**
+     * Preview balance extraction using configured balance rules.
+     * Extracts a SINGLE Balances object (one opening + one closing balance) for the file.
+     *
+     * @param configRequest Configuration including balance rules
+     * @param reconDate Reconciliation date
+     * @param previewId Existing preview ID to update
+     * @return Balance extraction results with opening/closing balances
+     */
+    public BalanceExtractionResult previewGFRBalance(GFRProductConfigRequest configRequest, String reconDate, String previewId)
+            throws FileNotFoundException, FilerException {
+
+        // Step 1: Verify the preview exists
+        Optional<CachedPreview> existingPreview = previewCacheService.get(previewId);
+        if (existingPreview.isEmpty()) {
+            log.info("There's no preexisting cache found");
+            throw new FileReaderException("Preview not found or expired. Please recreate the preview using /preview endpoint first.");
+        } else {
+            log.info("Pre-existing cache found for preview ID: {}", previewId);
+        }
+
+        // Step 2: Validate balance configuration
+        BalanceConfigRequest balanceConfigRequest = configRequest.getBalanceConfig();
+        if (balanceConfigRequest == null || !balanceConfigRequest.getEnabled()) {
+            log.warn("Balance extraction is not enabled");
+            BalanceExtractionResult result = new BalanceExtractionResult();
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.FAILED);
+            result.addError("Balance extraction is not enabled");
+            result.setOpeningSource("Not configured");
+            result.setClosingSource("Not configured");
+            return result;
+        }
+
+        log.info("Re-reading file with balance extraction for preview ID: {}", previewId);
+
+        // Step 3: Re-read the file and extract transactions
+        Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+
+        if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
+            throw new PreviewTransactionsNotFoundException("Transactions not found");
+        }
+
+        List<TransactionRecord> fileTransactions = transactions.getSecond();
+        ReconTypeFileInfo fileInfo = transactions.getFirst();
+        log.info("Re-read {} transactions from file", fileTransactions.size());
+
+        // Step 4: Map balance configuration
+        BalanceConfigMapper balanceConfigMapper = new BalanceConfigMapper();
+        BalanceConfig balanceConfig = balanceConfigMapper.toEntity(balanceConfigRequest);
+        log.info("Balance config {}", balanceConfig.getOpeningBalanceRule().getRegexPattern().toString());
+
+        // Step 5: Get raw file lines from fileInfo (captured during file reading for Preview action)
+        List<String> rawFileLines = fileInfo.getRawFileLines();
+        if (rawFileLines == null) {
+            rawFileLines = new ArrayList<>();
+            log.warn("Raw file lines not available in fileInfo - balance extraction may be limited");
+        } else {
+            log.info("Using {} raw file lines from preview", rawFileLines.size());
+        }
+        
+        String account = configRequest.getReconType(); // Use recon type as account identifier
+        
+        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances = 
+                balanceBuilderService.extractBalances(balanceConfig, fileTransactions, rawFileLines, account);
+
+        // Step 6: Build result
+        BalanceExtractionResult result = new BalanceExtractionResult();
+        List<String> errors = new ArrayList<>();
+
+        result.setOpeningBalance(extractedBalances.getOpeningBalance());
+        result.setClosingBalance(extractedBalances.getClosingBalance());
+
+        // Set source descriptions
+        if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
+            result.setOpeningSource(balanceBuilderService.getBalanceSource(balanceConfig.getOpeningBalanceRule()));
+            if (extractedBalances.getOpeningBalance() == 0.0 && 
+                    balanceConfig.getOpeningBalanceRule().getFallbackValue() == null) {
+                errors.add("Failed to extract opening balance - using default 0.0");
+            }
+        } else {
+            result.setOpeningSource("Not configured");
+        }
+
+        if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
+            result.setClosingSource(balanceBuilderService.getBalanceSource(balanceConfig.getClosingBalanceRule()));
+            if (extractedBalances.getClosingBalance() == 0.0 && 
+                    balanceConfig.getClosingBalanceRule().getFallbackValue() == null) {
+                errors.add("Failed to extract closing balance - using default 0.0");
+            }
+        } else {
+            result.setClosingSource("Not configured");
+        }
+
+        result.setErrors(errors);
+
+        // Determine status
+        boolean hasOpening = balanceConfig.getOpeningBalanceRule() == null 
+                || !balanceConfig.getOpeningBalanceRule().getEnabled() 
+                || extractedBalances.getOpeningBalance() != 0.0;
+        boolean hasClosing = balanceConfig.getClosingBalanceRule() == null 
+                || !balanceConfig.getClosingBalanceRule().getEnabled() 
+                || extractedBalances.getClosingBalance() != 0.0;
+
+        if (hasOpening && hasClosing) {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.SUCCESS);
+        } else if (hasOpening || hasClosing) {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.PARTIAL);
+        } else {
+            result.setStatus(BalanceExtractionResult.ExtractionStatus.FAILED);
+        }
+
+        log.info("Balance extraction completed - Status: {}, Opening: {}, Closing: {}", 
+                result.getStatus(), result.getOpeningBalance(), result.getClosingBalance());
+
+        return result;
+    }
+
+    /**
+     * Maps ReferencePipelineRequest DTO to ReferencePipeline entity for RRN extraction.
+     * This is used during preview mode to test RRN extraction rules.
+     */
+    private ReferencePipeline mapToReferencePipeline(ReferencePipelineRequest request) {
+        if (request == null) {
+            return null;
+        }
+
+        List<ReferenceRule> rules = new ArrayList<>();
+        if (request.getRules() != null) {
+            for (ReferenceRuleRequest ruleReq : request.getRules()) {
+                ReferenceRule rule = ReferenceRule.builder()
+                        .id(ruleReq.getId())
+                        .name(ruleReq.getName())
+                        .type(ruleReq.getType())
+                        .fallbackValue(ruleReq.getFallbackValue())
+                        .priorityOrder(ruleReq.getPriorityOrder() != null ? ruleReq.getPriorityOrder() : 0)
+                        .colIndex(ruleReq.getColIndex())
+                        .conditionLogic(ruleReq.getConditionLogic())
+                        .regex(ruleReq.getRegex())
+                        .flags(ruleReq.getFlags())
+                        .captureGroup(ruleReq.getCaptureGroup())
+                        .substrStart(ruleReq.getSubstrStart())
+                        .substrLen(ruleReq.getSubstrLen())
+                        .trimResult(ruleReq.getTrimResult())
+                        .cols(ruleReq.getCols() != null ? new ArrayList<>(ruleReq.getCols()) : new ArrayList<>())
+                        .valueSeparator(ruleReq.getSeparator())
+                        .prefix(ruleReq.getPrefix())
+                        .suffix(ruleReq.getSuffix())
+                        .build();
+
+                // Map conditions
+                if (ruleReq.getConditions() != null) {
+                    List<RuleCondition> conditions = ruleReq.getConditions().stream()
+                            .map(condReq -> RuleCondition.builder()
+                                    .col(condReq.getCol())
+                                    .operator(condReq.getOperator())
+                                    .value(condReq.getValue())
+                                    .caseSensitive(condReq.getCaseSensitive() != null ? condReq.getCaseSensitive() : false)
+                                    .build())
+                            .collect(Collectors.toList());
+                    rule.setConditions(conditions);
+                }
+
+                rules.add(rule);
+            }
+        }
+
+        return ReferencePipeline.builder()
+                .id(request.getId())
+                .globalFallback(request.getGlobalFallback())
+                .rules(rules)
+                .createdBy(request.getCreatedBy())
+                .createdAt(request.getCreatedAt())
+                .updatedAt(request.getUpdatedAt())
+                .updatedBy(request.getUpdatedBy())
+                .build();
     }
 }

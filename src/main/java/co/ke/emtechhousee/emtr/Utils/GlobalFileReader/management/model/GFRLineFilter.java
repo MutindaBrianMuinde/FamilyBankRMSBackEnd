@@ -12,7 +12,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class GFRLineFilter {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(nullable = false)
     private String lineIdentifierType; // 1. starts_with, 2.ends_with, 3.contains, 4., 5.regex, 6.all
