@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -14,10 +15,10 @@ import java.util.List;
 public class MatchingRuleConfigRequestDto {
     private Long matchingConfigId;
     private String matchingRuleName;
-    private List<String> sourceColumns;
-    private List<String> destinationColumns;
-    private List<String> sourceColumnsTranType;
-    private List<String> destinationColumnsTranType;
+    private String sourceColumn;
+    private String destinationColumn;
+    private String matchingConfigName;
+    private Operator operator;
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;

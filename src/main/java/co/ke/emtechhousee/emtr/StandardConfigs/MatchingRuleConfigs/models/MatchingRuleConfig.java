@@ -1,12 +1,11 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.*;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
+import lombok.*;
 import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -16,7 +15,8 @@ import java.util.List;
 
 @Entity
 @Table(name = "matching_rule_config")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class MatchingRuleConfig {
@@ -32,22 +32,16 @@ public class MatchingRuleConfig {
     @Column(name = "matching_rule_name", nullable = false)
     private String matchingRuleName;
     
-    @Type(value = JsonType.class)
-    @Column(name = "source_columns", nullable = false, columnDefinition = "json")
-    private List<String> sourceColumns;
+    @Column(name = "source_column", nullable = false)
+    private String sourceColumn;
 
-    @Type(value = JsonType.class)
-    @Column(name = "destination_columns", nullable = false, columnDefinition = "json")
-    private List<String> destinationColumns;
+    @Column(name = "destination_column", nullable = false)
+    private String destinationColumn;
 
-    @Type(value = JsonType.class)
-    @Column(name = "source_columns_tran_type", nullable = true, columnDefinition = "json")
-    private List<String> sourceColumnsTranType;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "operator", nullable = false, length = 50)
+    private Operator operator;
 
-    @Type(value = JsonType.class)
-    @Column(name = "destination_columns_tran_type", nullable = true, columnDefinition = "json")
-    private List<String> destinationColumnsTranType;
-    
     @Column(name = "tolerance", precision = 18, scale = 4)
     private BigDecimal tolerance;
     

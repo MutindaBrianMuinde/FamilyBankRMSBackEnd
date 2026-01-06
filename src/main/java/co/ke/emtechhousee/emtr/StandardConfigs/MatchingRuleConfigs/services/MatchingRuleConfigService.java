@@ -59,10 +59,9 @@ public class MatchingRuleConfigService {
         MatchingRuleConfig entity = new MatchingRuleConfig();
         entity.setMatchingConfig(matchingConfig);
         entity.setMatchingRuleName(dto.getMatchingRuleName());
-        entity.setSourceColumns(dto.getSourceColumns());
-        entity.setDestinationColumns(dto.getDestinationColumns());
-        entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
-        entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
+        entity.setSourceColumn(dto.getSourceColumn());
+        entity.setDestinationColumn(dto.getDestinationColumn());
+        entity.setOperator(dto.getOperator());
         entity.setTolerance(dto.getTolerance());
         entity.setPriority(dto.getPriority());
         entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
@@ -80,6 +79,11 @@ public class MatchingRuleConfigService {
         MatchingRuleConfig entity = repository.findByIdAndNotDeleted(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
         return mapToDTO(entity);
+    }
+    public MatchingRuleConfig getByIdInternal(Long id) {
+       return repository.findByIdAndNotDeleted(id)
+               .orElseThrow(() -> new ResourceNotFoundException("Matching rule config not found with id: " + id));
+
     }
     
     public Page<MatchingRuleConfigResponseDto> getAllMatchingRuleConfigs(Pageable pageable) {
@@ -144,17 +148,14 @@ public class MatchingRuleConfigService {
         if (dto.getMatchingRuleName() != null) {
             entity.setMatchingRuleName(dto.getMatchingRuleName());
         }
-        if (dto.getSourceColumns() != null) {
-            entity.setSourceColumns(dto.getSourceColumns());
+        if (dto.getSourceColumn() != null) {
+            entity.setSourceColumn(dto.getSourceColumn());
         }
-        if (dto.getDestinationColumns() != null) {
-            entity.setDestinationColumns(dto.getDestinationColumns());
+        if (dto.getDestinationColumn() != null) {
+            entity.setDestinationColumn(dto.getDestinationColumn());
         }
-        if (dto.getSourceColumnsTranType() != null) {
-            entity.setSourceColumnsTranType(dto.getSourceColumnsTranType());
-        }
-        if (dto.getDestinationColumnsTranType() != null) {
-            entity.setDestinationColumnsTranType(dto.getDestinationColumnsTranType());
+        if (dto.getOperator() != null) {
+            entity.setOperator(dto.getOperator());
         }
         if (dto.getTolerance() != null) {
             entity.setTolerance(dto.getTolerance());
@@ -198,10 +199,9 @@ public class MatchingRuleConfigService {
         dto.setMatchingConfigId(entity.getMatchingConfig().getId());
         dto.setMatchingConfigName(entity.getMatchingConfig().getMatchingConfigName());
         dto.setMatchingRuleName(entity.getMatchingRuleName());
-        dto.setSourceColumns(entity.getSourceColumns());
-        dto.setDestinationColumns(entity.getDestinationColumns());
-        dto.setSourceColumnsTranType(entity.getSourceColumnsTranType());
-        dto.setDestinationColumnsTranType(entity.getDestinationColumnsTranType());
+        dto.setSourceColumn(entity.getSourceColumn());
+        dto.setDestinationColumn(entity.getDestinationColumn());
+        dto.setOperator(entity.getOperator());
         dto.setTolerance(entity.getTolerance());
         dto.setPriority(entity.getPriority());
         dto.setStatus(entity.getStatus());
