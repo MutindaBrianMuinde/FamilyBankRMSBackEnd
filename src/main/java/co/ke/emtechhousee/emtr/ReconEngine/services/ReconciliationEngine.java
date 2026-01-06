@@ -375,7 +375,7 @@ public class ReconciliationEngine {
     }
 
     private String buildCompositeKey(Transactions transaction, MatchingRuleConfig rule, boolean isSourceA) {
-        List<String> columns = isSourceA ? List.of(rule.getSourceColumn()) : List.of(rule.getDestinationColumn());
+        List<String> columns = isSourceA ? rule.getSourceColumns() : rule.getDestinationColumns();
         StringBuilder stringBuilder = new StringBuilder();
 
         for (String column : columns) {
@@ -402,8 +402,8 @@ public class ReconciliationEngine {
     private boolean isWithinTolerance(Transactions transaction1, Transactions transaction2, MatchingRuleConfig rule, BigDecimal tolerance) {
         if (tolerance == null || tolerance.compareTo(BigDecimal.ZERO) <= 0) return true;
 
-        List<String> sourceColumns = List.of(rule.getSourceColumn());
-        List<String> destinationColumns = List.of(rule.getDestinationColumn());
+        List<String> sourceColumns =rule.getSourceColumns();
+        List<String> destinationColumns = rule.getDestinationColumns();
 
         for (int i = 0; i < sourceColumns.size(); i++) {
             String sourceColumn = sourceColumns.get(i);
@@ -682,8 +682,8 @@ public class ReconciliationEngine {
     }
 
     private void validateRuleColumns(MatchingRuleConfig ruleConfig) {
-        List<String> sourceColumns = List.of( ruleConfig.getSourceColumn());
-        List<String> destinationColumns =  List.of(ruleConfig.getDestinationColumn());
+        List<String> sourceColumns =  ruleConfig.getSourceColumns();
+        List<String> destinationColumns =  ruleConfig.getDestinationColumns();
         if (sourceColumns.size() != destinationColumns.size()) {
             throw new ResourceValidationException(
                     String.format("Rule '%s': Source columns count (%d) must match destination columns count (%d)",
