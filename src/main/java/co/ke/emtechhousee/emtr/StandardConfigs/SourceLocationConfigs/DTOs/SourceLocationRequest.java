@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AttributeType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.BodyType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation.TargetType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AuthType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -75,10 +76,13 @@ public class SourceLocationRequest {
 
     private String responseDataPath;
 
-    private String scheduleCron;
-
     private String tokenPath;
 
     private AuthType authType;
+
+    private TargetType targetType;
+
+    private List<ApiHeaderRequestDto> apiHeaders;
+    private List<ApiAttributeRequestDto> apiAttributes;
 
 }
