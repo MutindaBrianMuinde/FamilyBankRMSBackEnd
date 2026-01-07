@@ -13,10 +13,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.Where;
-
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 @Entity
 @Table(name = "source_location")
@@ -74,6 +73,9 @@ public class SourceLocation {
     @Lob
     @Column(name = "query")
     private String query;
+
+    @Enumerated(EnumType.STRING)
+    private TargetType targetType;
 
     @Column(name = "status", nullable = false)
     private Boolean status = true;
@@ -163,16 +165,18 @@ public class SourceLocation {
     @Enumerated(EnumType.STRING)
     @Column(name = "body_type", nullable = false, length = 50)
     private BodyType bodyType;
-
-    @Column(name = "schedule_cron", length = 100)
-    private String scheduleCron;
-
+    
     @Column(name = "token_path")
     private String tokenPath;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "auth_type", nullable = false, length = 50)
     private AuthType authType;
+
+    public enum TargetType {
+        FILE,  
+        FOLDER
+    }
 
 
 }
