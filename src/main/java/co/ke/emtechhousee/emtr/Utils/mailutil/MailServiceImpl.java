@@ -157,10 +157,10 @@ public class MailServiceImpl implements MailService {
 
                             // Generate unique filename with counter
                             String uniqueFilename = generateUniqueFilename(filename, filenameCounter);
-                            Path path = Paths.get(downloadDir, uniqueFilename);
+                            Path path = Paths.get(configurable?getConfigurationsSet().downloadDir():downloadDir, uniqueFilename);
 
                             // Sanitize path to prevent directory traversal
-                            if (!path.normalize().startsWith(Paths.get(downloadDir).normalize())) {
+                            if (!path.normalize().startsWith(Paths.get(configurable?getConfigurationsSet().downloadDir():downloadDir).normalize())) {
                                 System.err.println("Security: Rejected unsafe path for " + filename);
                                 continue;
                             }
