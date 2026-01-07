@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Controller;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleRequestDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
@@ -49,20 +49,16 @@ public class ModuleTypeController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<?> getAllModules(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String sortBy,
-            @RequestParam(required = false) String direction
-    ) throws ResourceNotFoundException {
-        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ModuleType> data = moduleTypeRepo.findAll(pageable);
+    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(required = false) String sortBy, @RequestParam(required = false) String direction) {
+        Page<ModuleTypeResponseDTO> data = moduleConfigService.findAll(page, size, sortBy, direction);
 
-        String message =  data.getContent().isEmpty() ? "No modules found." : "modules found successfully.";
+        String message = data.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";
+
         ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), message);
+
         return ResponseEntity.ok(response);
     }
+
 
     @GetMapping("/search")
     public ResponseEntity<?> getBySearch(
