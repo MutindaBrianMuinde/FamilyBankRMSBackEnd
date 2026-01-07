@@ -36,6 +36,8 @@ public class MailConfig {
 
     private Boolean configurable;
 
+    private String secretFileLocation;
+
 
 
 }

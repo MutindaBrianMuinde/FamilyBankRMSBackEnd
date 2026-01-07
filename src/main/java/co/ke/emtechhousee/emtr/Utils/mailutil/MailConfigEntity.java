@@ -37,6 +37,7 @@ public class MailConfigEntity {
 
     private String tokensDir;
 
+
     private LocalDateTime createdAd;
     private LocalDateTime updatedAt;
 

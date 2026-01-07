@@ -24,7 +24,7 @@ public class ProviderConfig {
     public GoogleClientSecrets googleClientSecrets() throws Exception {
         return GoogleClientSecrets.load(
                 JSON_FACTORY,
-                new InputStreamReader(new ClassPathResource("client7.json").getInputStream())
+                new InputStreamReader(new ClassPathResource(mailConfig.getSecretFileLocation()).getInputStream())
         );
     }
 
@@ -41,4 +41,5 @@ public class ProviderConfig {
                 .setAccessType("offline")
                 .build();
     }
+
 }

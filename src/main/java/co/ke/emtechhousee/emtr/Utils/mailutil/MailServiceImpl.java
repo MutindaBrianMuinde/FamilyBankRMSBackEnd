@@ -19,10 +19,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -169,6 +172,16 @@ public class MailServiceImpl implements MailService {
                 }
             }
         }
+    }
+
+    @Override
+    public void uploadSecretFile(MultipartFile file) throws IOException {
+        if (file == null||file.isEmpty()) throw new IllegalArgumentException("Secret client file is required");
+        Path dirPath = Paths.get(mailConfig.getSecretFileLocation());
+//        Files.createDirectories(dirPath);
+        Path targetFile = dirPath.resolve("secret-client.json");
+
+        Files.copy(file.getInputStream(),targetFile, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private String generateUniqueFilename(String originalFilename, Map<String, Integer> counter) {

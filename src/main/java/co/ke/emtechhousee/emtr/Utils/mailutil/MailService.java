@@ -4,6 +4,9 @@ import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
 
 @Service
 public interface MailService {
@@ -23,4 +26,6 @@ public interface MailService {
     void handleAuthorizationCode(String code) throws Exception;
 
     void readInboxAndDownloadAttachments() throws Exception;
+
+    void uploadSecretFile(MultipartFile file) throws IOException;
 }

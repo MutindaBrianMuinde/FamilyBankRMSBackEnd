@@ -168,6 +168,8 @@ mail:
   intervals: 86400
   download-intervals: "0 0 * * * *"
 
+  secret-file-location: /home/gathu/Documents/recon/secret
+
   configurable: false
 
 

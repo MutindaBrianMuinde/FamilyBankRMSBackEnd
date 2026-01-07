@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 
@@ -17,6 +18,12 @@ import java.io.IOException;
 public class MailControllerService {
 
     private final MailService mailService;
+
+    @PostMapping("/upload-secret-file")
+    public ResponseEntity<ApiResponse<String>> uploadSecretFile(@RequestParam("file") MultipartFile file) throws IOException {
+        mailService.uploadSecretFile(file);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<String>("Success",HttpStatus.CREATED.value(),null));
+    }
 
     @PostMapping("/create-email-configurations")
     public ResponseEntity<ApiResponse> createEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
