@@ -33,7 +33,7 @@ public class ReconHelperMethods {
     private final TransactionsRepository transactionsRepository;
 
 
-    public static String buildLockKey(Long moduleTypeId, String processingDate) {
+    public static String buildLockKey(Long moduleTypeId, Date processingDate) {
         return moduleTypeId + "_" + processingDate;
     }
 
