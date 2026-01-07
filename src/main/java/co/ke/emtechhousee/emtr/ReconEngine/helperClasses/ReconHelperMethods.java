@@ -33,9 +33,10 @@ public class ReconHelperMethods {
     private final TransactionsRepository transactionsRepository;
 
 
-    public static String buildLockKey(Long moduleTypeId, Date processingDate) {
-        return moduleTypeId + "_" + processingDate;
+    public static long buildLockKey(Long moduleTypeId, Date processingDate) {
+        return Objects.hash(moduleTypeId, processingDate.getTime());
     }
+
 
     public Validator validator(Transactions transaction1, Transactions transaction2,
                                GlMaintenance gl1, GlMaintenance gl2) {
@@ -164,7 +165,10 @@ public class ReconHelperMethods {
         }
     }
 
-    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
+    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate,  Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
+
+        List<Transactions> allCoreRecords = new ArrayList<>();
+        List<Transactions> allThirdPartyRecords = new ArrayList<>();
 
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
