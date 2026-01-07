@@ -47,13 +47,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
         //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
 
-        // Currency currency = currencyRepository.findById(dto.getCurrencyId())
-        //         .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+        Currency currency = currencyRepository.findById(dto.getCurrencyId())
+                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
 
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
-        GlMaintenance entity = mapToEntity(dto, moduleType);
+        GlMaintenance entity = mapToEntity(dto, currency, moduleType);
         GlMaintenance saved = glMaintenanceRepository.save(entity);
         audit.log("GL Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("creating Account number", dto), "Created By: " + getFullNameOrEmail());
         return mapToDTO(saved);
@@ -69,8 +69,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
         //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
 
-        // Currency currency = currencyRepository.findById(dto.getCurrencyId())
-        //         .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+        Currency currency = currencyRepository.findById(dto.getCurrencyId())
+                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
 
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
@@ -79,6 +79,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setGlNumber(dto.getGlNumber());
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
         existing.setModuleType(moduleType);
+        existing.setCurrency(currency);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
         existing.setStatus(dto.getStatus());
@@ -136,6 +137,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setGlNumber(entity.getGlNumber());
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());
         dto.setModuleTypeId(entity.getModuleType().getId());
+        dto.setCurrencyId(entity.getCurrency().getId());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());
@@ -144,12 +146,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         return dto;
     }
 
-    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, ModuleType moduleType) {
+    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, Currency currency, ModuleType moduleType) {
         GlMaintenance entity = new GlMaintenance();
         entity.setGlName(dto.getGlName());
         entity.setGlNumber(dto.getGlNumber());
         entity.setStatementAccountNumber(dto.getStatementAccountNumber());
         entity.setModuleType(moduleType);
+        entity.setCurrency(currency);
         entity.setTolerance(dto.getTolerance());
         entity.setAccessFee(dto.getAccessFee());
         entity.setStatus(dto.getStatus());

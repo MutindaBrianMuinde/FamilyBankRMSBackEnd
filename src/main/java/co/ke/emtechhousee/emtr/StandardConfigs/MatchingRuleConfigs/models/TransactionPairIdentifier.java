@@ -28,7 +28,7 @@ public class TransactionPairIdentifier {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "matching_config_fk", nullable = false)
+    @JoinColumn(name = "matching_config_id", nullable = false)
     private MatchingConfig matchingConfig;
 
     @Enumerated(EnumType.STRING)

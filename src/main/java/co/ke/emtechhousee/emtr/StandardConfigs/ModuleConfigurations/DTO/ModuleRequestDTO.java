@@ -39,7 +39,4 @@ public class ModuleRequestDTO {
     @NotNull(message = "Subsidiary ID is required")
     private Long subsidiaryId;
     
-    @NotNull(message = "Currency ID is required")
-    private Long currencyId;
-    
 }
