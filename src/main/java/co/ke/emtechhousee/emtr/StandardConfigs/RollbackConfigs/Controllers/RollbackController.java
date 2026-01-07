@@ -32,7 +32,7 @@ public class RollbackController {
                 .body(ResponseBuilder.success(newRequest, "Rollback request initiated successfully."));
     }
 
-    @GetMapping("/all")
+    @GetMapping("/get-all-roolbacks")
     public ResponseEntity<?> getAllRequests(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -56,8 +56,8 @@ public class RollbackController {
         ));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getRequestById(@PathVariable Long id) {
+    @GetMapping("/get-roll-backs-by-id")
+    public ResponseEntity<?> getRequestById(@RequestParam Long id) {
         GlobalRollbackRequest request = service.getRequestById(id);
 
         if (request != null) {
@@ -68,8 +68,8 @@ public class RollbackController {
         }
     }
 
-    @PostMapping("/{id}/verify")
-    public ResponseEntity<?> verifyRequest(@PathVariable Long id, @RequestBody VerifyRollbackRequestDto dto) {
+    @PostMapping("/verify-rollbacks")
+    public ResponseEntity<?> verifyRequest(@RequestParam Long id, @RequestBody VerifyRollbackRequestDto dto) {
         GlobalRollbackRequest verifiedRequest = service.verifyRequest(id, dto);
 
         if (verifiedRequest != null) {
@@ -80,8 +80,8 @@ public class RollbackController {
         }
     }
 
-    @PostMapping("/{id}/process")
-    public ResponseEntity<?> processRequest(@PathVariable Long id) {
+    @PostMapping("/process-rollback")
+    public ResponseEntity<?> processRequest(@RequestParam Long id) {
         GlobalRollbackRequest processedRequest = service.processRequest(id);
 
         if (processedRequest != null) {
@@ -92,8 +92,8 @@ public class RollbackController {
         }
     }
 
-    @PutMapping("update/{id}")
-    public ResponseEntity<?> updateRequest(@PathVariable Long id, @RequestBody UpdateRollbackRequestDto dto) {
+    @PutMapping("update-rollback")
+    public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody UpdateRollbackRequestDto dto) {
         GlobalRollbackRequest updatedRequest = service.updateRequest(id, dto);
 
         if (updatedRequest != null) {

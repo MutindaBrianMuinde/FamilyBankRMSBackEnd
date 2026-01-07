@@ -94,9 +94,11 @@ public class MailServiceImpl implements MailService {
     // Generate login URL
     @Override
     public String getAuthorizationUrl() {
-        return flow.newAuthorizationUrl()
+        String url= flow.newAuthorizationUrl()
                 .setRedirectUri(clientSecrets.getWeb().getRedirectUris().get(0)) // ✅ Use clientSecrets here
                 .build();
+//        handleAuthorizationCode(url.code());
+        return url;
     }
 
     // Handle redirect code
@@ -178,7 +180,7 @@ public class MailServiceImpl implements MailService {
     public void uploadSecretFile(MultipartFile file) throws IOException {
         if (file == null||file.isEmpty()) throw new IllegalArgumentException("Secret client file is required");
         Path dirPath = Paths.get(mailConfig.getSecretFileLocation());
-//        Files.createDirectories(dirPath);
+        Files.createDirectories(dirPath);
         Path targetFile = dirPath.resolve("secret-client.json");
 
         Files.copy(file.getInputStream(),targetFile, StandardCopyOption.REPLACE_EXISTING);

@@ -17,9 +17,8 @@ public record MailConfigRequestDTO(
 
         String downloadDir,
 
-        List<String> scopes,
+        List<String> scopes
 
-        String tokensDir
 
 
 ) {
@@ -31,8 +30,7 @@ public record MailConfigRequestDTO(
                 mailConfigEntity.getDownloadInterval(),
                 mailConfigEntity.getFileNames(),
                 mailConfigEntity.getDownloadDir(),
-                mailConfigEntity.getScopes(),
-                mailConfigEntity.getTokensDir()
+                mailConfigEntity.getScopes()
         );
 
 
@@ -46,7 +44,6 @@ public record MailConfigRequestDTO(
                 .fileNames(mailConfigRequestDTO.fileNames)
                 .downloadDir(mailConfigRequestDTO.downloadDir)
                 .scopes(mailConfigRequestDTO.scopes)
-                .tokensDir(mailConfigRequestDTO.tokensDir)
                 .build();
     }
 }

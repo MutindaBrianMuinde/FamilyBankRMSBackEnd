@@ -35,8 +35,6 @@ public class MailConfigEntity {
     @ElementCollection
     private List<String> scopes;
 
-    private String tokensDir;
-
 
     private LocalDateTime createdAd;
     private LocalDateTime updatedAt;
