@@ -57,7 +57,7 @@ public class Reconciler {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         String lockKey = ReconHelperMethods.buildLockKey(moduleTypeId, reconDate);
-        if (!lockRegistry.tryAcquire(lockKey)) {
+        if (!lockRegistry.tryAcquire(Long.valueOf(lockKey))) {
             throw new IllegalStateException("Reconciliation already running for Module " + moduleTypeId + " and date " + reconDate);
         }
 
@@ -144,7 +144,7 @@ public class Reconciler {
                 }
             }
             varianceTracking.cleanUp();
-            lockRegistry.release(lockKey);
+            lockRegistry.release(Long.valueOf(lockKey));
         }
 
     }
