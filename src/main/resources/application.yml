@@ -95,7 +95,7 @@ users:
 
 organisation:
   enableMaker: "true"
-  superUserEmail: no-reply@emtechhouse.co.ke
+  superUserEmail: Gathu
   superUserFirstName: Superuser
   superUserLastName: Admin
 
