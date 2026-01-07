@@ -33,7 +33,7 @@ public class ReconHelperMethods {
     private final TransactionsRepository transactionsRepository;
 
 
-    public static String buildLockKey(Long moduleTypeId, Date processingDate) {
+    public static String buildLockKey(Long moduleTypeId, String processingDate) {
         return moduleTypeId + "_" + processingDate;
     }
 
@@ -287,14 +287,14 @@ public class ReconHelperMethods {
     }
 
     public ManualExecutionRequest.ManualMatchStatus validateAndConvertStatus(String status) {
-            ManualExecutionRequest.ManualMatchStatus statusEnum =
-                    ManualExecutionRequest.ManualMatchStatus.valueOf(status.toUpperCase());
-            if (!isValidStatus(statusEnum)) {
-                throw new IllegalArgumentException(
-                        "Invalid status: " + status +
-                                ". Must be one of: PENDING_APPROVAL, APPROVED, REJECTED, EXECUTED");
+        ManualExecutionRequest.ManualMatchStatus statusEnum =
+                ManualExecutionRequest.ManualMatchStatus.valueOf(status.toUpperCase());
+        if (!isValidStatus(statusEnum)) {
+            throw new IllegalArgumentException(
+                    "Invalid status: " + status +
+                            ". Must be one of: PENDING_APPROVAL, APPROVED, REJECTED, EXECUTED");
 
-            }
+        }
         return statusEnum;
     }
 

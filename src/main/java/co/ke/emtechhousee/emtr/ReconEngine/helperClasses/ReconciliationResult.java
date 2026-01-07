@@ -63,7 +63,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult moduleSuccess(Long moduleTypeId, Date date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
+    public static ReconciliationResult moduleSuccess(Long moduleTypeId, Date date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, List<ReconciliationResult> individualGLResults) {
         double rate = totalCore == 0 ? 0.0 : (totalMatched * 100.0 / totalCore);
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
