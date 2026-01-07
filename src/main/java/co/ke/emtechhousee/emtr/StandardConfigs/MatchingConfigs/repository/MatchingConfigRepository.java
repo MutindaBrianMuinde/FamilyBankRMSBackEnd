@@ -42,5 +42,9 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM MatchingConfig m WHERE m.matchingConfigName = :name AND m.moduleType.id = :moduleTypeId AND m.deletedBy IS NULL")
     boolean existsByMatchingConfigNameAndModuleTypeId(@Param("name") String name, @Param("moduleTypeId") Long moduleTypeId);
 
+    Optional<MatchingConfig> findWithChildrenById(Long id);
+
+
+
 
 }

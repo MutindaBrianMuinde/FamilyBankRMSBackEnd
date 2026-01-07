@@ -1,0 +1,15 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto;
+
+import lombok.Data;
+import java.util.List;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigUpdateRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.TransactionPairIdentifierUpdateRequest;
+
+@Data
+public class MatchingConfigUpdateRequest {
+
+    private String matchingConfigName;
+    private Boolean status;
+    private List<MatchingRuleConfigUpdateRequest> rules;
+    private List<TransactionPairIdentifierUpdateRequest> pairIdentifiers;
+}

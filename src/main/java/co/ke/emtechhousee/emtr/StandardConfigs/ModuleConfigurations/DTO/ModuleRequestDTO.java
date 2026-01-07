@@ -1,6 +1,10 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ProcessType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ReconType;
+
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -20,4 +24,22 @@ public class ModuleRequestDTO {
     private Boolean isCoreCombinedFiles = false;
     private Boolean hasManyToManyMatching = false;
     private Boolean glNumberMatchWithStatementAccount = false;
+    private Boolean varianceCheck = false;
+    private Boolean hasSourceBalance = false;
+    private Boolean hasDestBalance = false;
+    private Boolean autoPosting = false;
+    private Boolean postingFile = false;
+
+    @NotNull(message = "Process Type is required")
+    private ProcessType processType;
+
+    @NotNull(message = "Recon Type is required")
+    private ReconType reconType;
+
+    @NotNull(message = "Subsidiary ID is required")
+    private Long subsidiaryId;
+    
+    @NotNull(message = "Currency ID is required")
+    private Long currencyId;
+    
 }

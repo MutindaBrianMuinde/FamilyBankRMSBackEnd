@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -9,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +21,7 @@ public class ReconciliationResult {
     private Long glMaintenanceId;
     private String glName;
     private Long moduleTypeId;
-    private String processingDate;
+    private Date processingDate;
     private String executedAt;
     private String status;
     private int totalCoreRecords;
@@ -30,6 +30,7 @@ public class ReconciliationResult {
     private int exceptionCount;
     private int glsProcessed;
     private double matchRatePercentage;
+
     private String summaryMessage;
     private boolean requiresManualReview;
     private List<MatchedPair> matchedPairs;
@@ -40,7 +41,7 @@ public class ReconciliationResult {
     private Map<String, List<Integer>> duplicateThirdPartyIndices;
     private List<ReconciliationResult> individualGLResults;
 
-    public static ReconciliationResult success(GlMaintenance gl, String date, String executedAt, int core, int tp, int matched, int exceptions, List<MatchedPair> pairs, List<ExceptionRecord> exList, Map<String, List<Integer>> coreDuplicates, Map<String, List<Integer>> thirdPartyDuplicates) {
+    public static ReconciliationResult success(GlMaintenance gl, Date date, String executedAt, int core, int tp, int matched, int exceptions, List<MatchedPair> pairs, List<ExceptionRecord> exList, Map<String, List<Integer>> coreDuplicates, Map<String, List<Integer>> thirdPartyDuplicates) {
         double rate = core == 0 ? 0.0 : (matched * 100.0 / core);
         return ReconciliationResult.builder()
                 .glMaintenanceId(gl.getId())
@@ -62,7 +63,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult moduleSuccess(Long moduleTypeId, String date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
+    public static ReconciliationResult moduleSuccess(Long moduleTypeId, Date date, String executedAt, int glsProcessed, int totalCore, int totalThirdParty, int totalMatched, int totalExceptions, List<MatchedPair> allMatchedPairs, List<ExceptionRecord> coreExceptions, List<ExceptionRecord> thirdPartyExceptions, Map<String, List<Integer>> allCoreDuplicates, Map<String, List<Integer>> allThirdPartyDuplicates, List<ReconciliationResult> individualGLResults) {
         double rate = totalCore == 0 ? 0.0 : (totalMatched * 100.0 / totalCore);
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
@@ -86,7 +87,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult noGlsUnderModule(Long moduleTypeId, String date) {
+    public static ReconciliationResult noGlsUnderModule(Long moduleTypeId, Date date) {
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
                 .processingDate(date)
@@ -97,7 +98,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult glReconciliationFailed(GlMaintenance gl, String date, String error) {
+    public static ReconciliationResult glReconciliationFailed(GlMaintenance gl, Date date, String error) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(gl.getId())
                 .glName(gl.getGlName())
@@ -109,7 +110,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult noDataFound(Long glId, String glName, String date) {
+    public static ReconciliationResult noDataFound(Long glId, String glName, Date date) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glId)
                 .glName(glName)
@@ -121,7 +122,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult noDataFound(Long moduleTypeId, String date) {
+    public static ReconciliationResult noDataFound(Long moduleTypeId, Date date) {
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
                 .processingDate(date)
@@ -132,7 +133,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult glNotEligible(Long glId, String date) {
+    public static ReconciliationResult glNotEligible(Long glId, Date date) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glId)
                 .processingDate(date)
@@ -142,7 +143,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult skippedNotReconGl(Long glId, String glName, String date) {
+    public static ReconciliationResult skippedNotReconGl(Long glId, String glName, Date date) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glId)
                 .glName(glName)
@@ -153,7 +154,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult noRulesConfigured(Long moduleTypeId, String date, String executedAt) {
+    public static ReconciliationResult noRulesConfigured(Long moduleTypeId, Date date, String executedAt) {
         return ReconciliationResult.builder()
                 .moduleTypeId(moduleTypeId)
                 .processingDate(date)
@@ -164,7 +165,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult systemError(Long glId, String date, String error) {
+    public static ReconciliationResult systemError(Long glId, Date date, String error) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glId)
                 .processingDate(date)
@@ -183,21 +184,8 @@ public class ReconciliationResult {
         return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
     }
 
-    public static ReconciliationResult fromGlStatistics(GlMaintenance gl, ReconciliationEngine.GlStatistics stats, String date) {
-        return ReconciliationResult.builder()
-                .glMaintenanceId(gl.getId())
-                .glName(gl.getGlName())
-                .processingDate(date)
-                .executedAt(now())
-                .status(stats.getExceptions() == 0 ? "SUCCESS" : "PARTIAL")
-                .matchedCount(stats.getMatches())
-                .exceptionCount(stats.getExceptions())
-                .summaryMessage(String.format("GL %s: %d matched, %d exceptions", gl.getGlName(), stats.getMatches(), stats.getExceptions()))
-                .requiresManualReview(stats.getExceptions() > 0)
-                .build();
-    }
 
-    public static ReconciliationResult alreadyReconciled(GlMaintenance glMaintenance, String date, String error) {
+    public static ReconciliationResult alreadyReconciled(GlMaintenance glMaintenance, Date date, String error) {
         return ReconciliationResult.builder()
                 .glMaintenanceId(glMaintenance.getId())
                 .glName(glMaintenance.getGlName())
@@ -206,5 +194,15 @@ public class ReconciliationResult {
                 .build();
     }
 
+    public static ReconciliationResult moduleSuccess(Long id, Date processingDate) {
+        return ReconciliationResult.builder()
+                .moduleTypeId(id)
+                .processingDate(processingDate)
+                .executedAt(now())
+                .status("MODULE_SUCCESS")
+                .summaryMessage("Module reconciliation completed successfully with no GLs to process")
+                .requiresManualReview(false)
+                .build();
+    }
 }
 

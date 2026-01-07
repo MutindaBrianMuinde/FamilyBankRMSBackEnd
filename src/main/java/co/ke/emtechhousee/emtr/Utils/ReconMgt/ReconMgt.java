@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import jakarta.persistence.*;
 import lombok.*;
@@ -62,7 +63,7 @@ public class ReconMgt {
     private Currency currency;
 
     @Enumerated(EnumType.STRING)
-    private GlMaintenance.ReconType reconType;
+    private ModuleType.ReconType reconType;
 
     private Integer paidIns;
     private Date updatedOn;

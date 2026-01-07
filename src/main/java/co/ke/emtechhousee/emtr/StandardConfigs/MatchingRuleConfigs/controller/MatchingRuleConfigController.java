@@ -25,11 +25,11 @@ public class MatchingRuleConfigController {
     
     private final MatchingRuleConfigService service;
     
-    @PostMapping
-    public ResponseEntity<MatchingRuleConfigResponseDto> create(@Valid @RequestBody MatchingRuleConfigRequestDto dto) {
-        MatchingRuleConfigResponseDto created = service.create(dto);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
-    }
+    // @PostMapping
+    // public ResponseEntity<MatchingRuleConfigResponseDto> create(@Valid @RequestBody MatchingRuleConfigRequestDto dto) {
+    //     MatchingRuleConfigResponseDto created = service.create(dto);
+    //     return new ResponseEntity<>(created, HttpStatus.CREATED);
+    // }
     
     @GetMapping("/{id}")
     public ResponseEntity<MatchingRuleConfigResponseDto> getById(@PathVariable Long id) {
@@ -85,11 +85,11 @@ public class MatchingRuleConfigController {
         return ResponseEntity.ok(dtos);
     }
     
-    @PutMapping("/{id}")
-    public ResponseEntity<MatchingRuleConfigResponseDto> update(@PathVariable Long id, @Valid @RequestBody MatchingRuleConfigRequestDto dto) {
-        MatchingRuleConfigResponseDto updated = service.update(id, dto);
-        return ResponseEntity.ok(updated);
-    }
+    // @PutMapping("/{id}")
+    // public ResponseEntity<MatchingRuleConfigResponseDto> update(@PathVariable Long id, @Valid @RequestBody MatchingRuleConfigRequestDto dto) {
+    //     MatchingRuleConfigResponseDto updated = service.update(id, dto);
+    //     return ResponseEntity.ok(updated);
+    // }
     
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
