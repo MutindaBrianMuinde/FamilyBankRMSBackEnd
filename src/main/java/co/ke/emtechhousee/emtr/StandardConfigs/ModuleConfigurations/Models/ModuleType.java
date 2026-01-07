@@ -29,10 +29,6 @@ public class ModuleType {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subsidiary_id", nullable = false, foreignKey = @ForeignKey(name = "fk_module_type_subsidiary"))
     private Subsidiary subsidiary;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "currency_id", nullable = false, foreignKey = @ForeignKey(name = "fk_module_type_currency"))
-    private Currency currency;
     
     @Enumerated(EnumType.STRING)
     @Column(name = "recon_type", nullable = false, length = 50)

@@ -70,7 +70,7 @@ public class MatchingConfigService {
     // }
 
     @Transactional
-    public MatchingConfig create(MatchingConfigCreateRequest request) {
+    public MatchingConfigResponseDto create(MatchingConfigCreateRequest request) {
 
         // 1. Prevent duplicates
         if (repository.existsByMatchingConfigNameAndModuleTypeId(request.getMatchingConfigName(), request.getModuleTypeId())) {
@@ -123,17 +123,10 @@ public class MatchingConfigService {
         }
 
         // 6. Save ONCE
-        return repository.save(matchingConfig);
-    }
+        MatchingConfig saved = repository.save(matchingConfig);
 
-    // public MatchingConfigResponseDto getById(Long id) {
-    //     MatchingConfig entity = repository.findById(id)
-    //             .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
-    //     if (entity.getDeletedBy() != null) {
-    //         throw new ResourceNotFoundException("Matching config with id " + id + " has been deleted");
-    //     }
-    //     return mapToDTO(entity);
-    // }
+        return mapToResponse(saved);
+    }
 
 
     @Transactional(readOnly = true)
@@ -148,7 +141,7 @@ public class MatchingConfigService {
 
     public Page<MatchingConfigResponseDto> getAllMatchingConfigs(Pageable pageable) {
         Page<MatchingConfig> entityPage = repository.findByDeletedByIsNull(pageable);
-        return entityPage.map(this::mapToDTO);
+        return entityPage.map(this::mapToResponse);
     }
 
     public Page<MatchingConfigResponseDto> search(String keyword, Pageable pageable) {
