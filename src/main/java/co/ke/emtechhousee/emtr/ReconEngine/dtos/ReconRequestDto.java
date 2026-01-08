@@ -1,10 +1,14 @@
 package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
+
+import java.util.Date;
 
 @Data
 public class ReconRequestDto {
     private Long moduleTypeId;
-    private String processingDate;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
+    private Date processingDate;
 }
 
