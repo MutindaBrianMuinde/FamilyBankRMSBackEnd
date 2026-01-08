@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class MailControllerService {
     private final MailService mailService;
 
     @PostMapping("/upload-secret-file")
-    public ResponseEntity<ApiResponse<String>> uploadSecretFile(@RequestParam("file") MultipartFile file) throws IOException {
+    public ResponseEntity<ApiResponse<String>> uploadSecretFile(@ModelAttribute("file") MultipartFile file) throws IOException {
         mailService.uploadSecretFile(file);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<String>("Success",HttpStatus.CREATED.value(),null));
     }
@@ -55,13 +56,16 @@ public class MailControllerService {
         mailService.resetCredential();
     }
 
-
-    // Step 1: Redirect user to Google login
     @GetMapping("/login")
-    public String login(HttpServletResponse response) throws IOException {
-        response.sendRedirect(mailService.getAuthorizationUrl());
-        return "success";
+    public ResponseEntity<Void> login() {
+        String authUrl = mailService.getAuthorizationUrl();
+
+        return ResponseEntity
+                .status(HttpStatus.FOUND) // 302
+                .header(HttpHeaders.LOCATION, authUrl)
+                .build();
     }
+
 
     // Step 2: Google redirects here with code
     @GetMapping("/callback/google")

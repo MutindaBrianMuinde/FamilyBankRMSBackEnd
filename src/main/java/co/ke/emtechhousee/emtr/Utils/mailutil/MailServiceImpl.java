@@ -14,6 +14,10 @@ import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.Message;
 import com.google.api.services.gmail.model.MessagePart;
 import com.google.api.services.gmail.model.MessagePartBody;
+import jakarta.mail.*;
+import jakarta.mail.search.ComparisonTerm;
+import jakarta.mail.search.ReceivedDateTerm;
+import jakarta.mail.search.SearchTerm;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,13 +25,16 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class MailServiceImpl implements MailService {
@@ -41,6 +48,9 @@ public class MailServiceImpl implements MailService {
     private String downloadDir;
 
     private Credential credential;
+    private Session session;
+    private Store store;
+
 
 
     public MailServiceImpl(GoogleAuthorizationCodeFlow flow, GoogleClientSecrets clientSecrets, MailConfig mailConfig, MailConfigRepository mailConfigRepository) {
@@ -50,6 +60,58 @@ public class MailServiceImpl implements MailService {
         this.mailConfigRepository = mailConfigRepository;
     }
 
+
+    /**
+     * Initialize IMAP connection
+     */
+    public void initializeConnection() throws Exception {
+        Boolean configurable = mailConfig.getConfigurable();
+
+        Properties props = new Properties();
+        props.put("mail.store.protocol", "imaps");
+        props.put("mail.imaps.host", configurable ?
+                mailConfigRepository.findAll().getFirst().getImapHost() :
+                mailConfig.getImapHost());
+        props.put("mail.imaps.port", configurable ?
+                mailConfigRepository.findAll().getFirst().getImapPort() :
+                mailConfig.getImapPort());
+        props.put("mail.imaps.ssl.enable", "true");
+        props.put("mail.imaps.ssl.trust", "*");
+        props.put("mail.imaps.timeout", "10000");
+        props.put("mail.imaps.connectiontimeout", "10000");
+
+        session = Session.getInstance(props);
+        store = session.getStore("imaps");
+
+        String username = configurable ?
+                mailConfigRepository.findAll().getFirst().getImapUsername() :
+                mailConfig.getImapUsername();
+        String password = configurable ?
+                mailConfigRepository.findAll().getFirst().getImapPassword() :
+                mailConfig.getImapPassword();
+
+        store.connect(username, password);
+    }
+
+    /**
+     * Check if connection is established
+     */
+    public boolean isConnected() {
+        return store != null && store.isConnected();
+    }
+
+    /**
+     * Close IMAP connection
+     */
+    public void closeConnection() {
+        try {
+            if (store != null && store.isConnected()) {
+                store.close();
+            }
+        } catch (MessagingException e) {
+            System.err.println("Error closing IMAP connection: " + e.getMessage());
+        }
+    }
     @Override
     public void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
         mailConfigRepository.save(MailConfigRequestDTO.fromResponseDtoToEntity(mailConfigRequestDTO));
@@ -97,7 +159,6 @@ public class MailServiceImpl implements MailService {
         String url= flow.newAuthorizationUrl()
                 .setRedirectUri(clientSecrets.getWeb().getRedirectUris().get(0)) // ✅ Use clientSecrets here
                 .build();
-//        handleAuthorizationCode(url.code());
         return url;
     }
 
@@ -111,9 +172,9 @@ public class MailServiceImpl implements MailService {
         credential = flow.createAndStoreCredential(tokenResponse, "user");
     }
 
-    @Override
     @Scheduled(cron = "${mail.download-intervals}")
-    public void readInboxAndDownloadAttachments() throws Exception {
+    @Override
+    public void readInboxAndDownloadAttachmentsGmail() throws Exception {
         Boolean configurable=mailConfig.getConfigurable();
         if (credential == null) throw new RuntimeException("Not authorized yet");
 
@@ -198,6 +259,201 @@ public class MailServiceImpl implements MailService {
 
         // Append counter: "report.pdf" becomes "report_1.pdf", "report_2.pdf", etc.
         return nameWithoutExt + "_" + count + extension;
+    }
+
+
+    // Add a Set to track processed message IDs (class-level field)
+    private final Set<String> processedMessageIds = ConcurrentHashMap.newKeySet();
+
+    @Scheduled(cron = "${mail.download-intervals}")
+    public void readInboxAndDownloadAttachments() throws Exception {
+        if (!isConnected()) {
+            initializeConnection();
+        }
+
+        Boolean configurable = mailConfig.getConfigurable();
+
+        // Open INBOX folder
+        Folder inbox = store.getFolder("INBOX");
+        inbox.open(Folder.READ_ONLY);
+
+        // Calculate time threshold
+        long timeThreshold = configurable ?
+                getConfigurationsSet().downloadInterval() :
+                System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
+        Date searchDate = new Date(timeThreshold * 1000);
+
+        // Search for messages with attachments after the threshold date
+        SearchTerm searchTerm = new ReceivedDateTerm(ComparisonTerm.GE, searchDate);
+        jakarta.mail.Message[] messages = inbox.search(searchTerm);
+
+        if (messages.length == 0) {
+            inbox.close(false);
+            return;
+        }
+
+        // Get allowed filenames
+        List<String> allowedFilenames = configurable ?
+                getConfigurationsSet().fileNames() :
+                mailConfig.getFileNames();
+
+        String downloadDir = configurable ?
+                getConfigurationsSet().downloadDir() :
+                mailConfig.getDownloadDirectory();
+
+        // Ensure download directory exists
+        Files.createDirectories(Paths.get(downloadDir));
+
+        int processedCount = 0;
+        for (jakarta.mail.Message message : messages) {
+            // Get unique message ID
+            String messageId = getMessageId(message);
+
+            // Skip if already processed
+            if (processedMessageIds.contains(messageId)) {
+                continue;
+            }
+
+            boolean downloaded = processMessageAttachments(message, allowedFilenames, downloadDir);
+
+            // Mark as processed only if we successfully processed it
+            if (downloaded) {
+                processedMessageIds.add(messageId);
+                processedCount++;
+            }
+        }
+
+        System.out.println("Processed " + processedCount + " new messages");
+        inbox.close(false);
+    }
+
+    /**
+     * Get unique identifier for a message
+     */
+    private String getMessageId(jakarta.mail.Message message) {
+        try {
+            // Try to get Message-ID header first (most reliable)
+            String[] messageIds = message.getHeader("Message-ID");
+            if (messageIds != null && messageIds.length > 0) {
+                return messageIds[0];
+            }
+
+            // Fallback: use combination of date + subject + from
+            Date sentDate = message.getSentDate();
+            String subject = message.getSubject();
+            String from = message.getFrom()[0].toString();
+            return sentDate.getTime() + "_" + subject + "_" + from;
+        } catch (Exception e) {
+            // Last resort: use current time (not ideal but prevents crash)
+            return String.valueOf(System.currentTimeMillis());
+        }
+    }
+
+    /**
+     * Process attachments in a message
+     * @return true if any attachments were downloaded
+     */
+    private boolean processMessageAttachments(jakarta.mail.Message message, List<String> allowedFilenames,
+                                              String downloadDir) {
+        boolean downloaded = false;
+        try {
+            if (message.getContent() instanceof Multipart) {
+                Multipart multipart = (Multipart) message.getContent();
+
+                for (int i = 0; i < multipart.getCount(); i++) {
+                    BodyPart bodyPart = multipart.getBodyPart(i);
+
+                    if (Part.ATTACHMENT.equalsIgnoreCase(bodyPart.getDisposition()) ||
+                            isAttachment(bodyPart)) {
+
+                        String filename = bodyPart.getFileName();
+
+                        if (filename != null && !filename.isEmpty() && allowedFilenames.contains(filename)) {
+                            Path path = Paths.get(downloadDir, filename);
+
+                            // Sanitize path to prevent directory traversal
+                            if (!path.normalize().startsWith(Paths.get(downloadDir).normalize())) {
+                                System.err.println("Security: Rejected unsafe path for " + filename);
+                                continue;
+                            }
+
+                            // Skip if file already exists
+                            if (Files.exists(path)) {
+                                System.out.println("Skipped (already exists): " + filename);
+                                continue;
+                            }
+
+                            // Save attachment
+                            try (InputStream inputStream = bodyPart.getInputStream();
+                                 FileOutputStream outputStream = new FileOutputStream(path.toFile())) {
+
+                                byte[] buffer = new byte[4096];
+                                int bytesRead;
+                                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                                    outputStream.write(buffer, 0, bytesRead);
+                                }
+
+                                System.out.println("Downloaded: " + filename);
+                                downloaded = true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Error processing message attachments: " + e.getMessage());
+        }
+        return downloaded;
+    }
+
+    /**
+     * Check if body part is an attachment
+     */
+    private boolean isAttachment(BodyPart bodyPart) throws MessagingException {
+        return bodyPart.getFileName() != null;
+    }
+
+    /**
+     * Generate unique filename with counter to handle duplicates
+     */
+//    private String generateUniqueFilename(String filename, Map<String, Integer> filenameCounter) {
+//        int count = filenameCounter.getOrDefault(filename, 0);
+//        filenameCounter.put(filename, count + 1);
+//
+//        if (count == 0) {
+//            return filename;
+//        }
+//
+//        int dotIndex = filename.lastIndexOf('.');
+//        if (dotIndex > 0) {
+//            String name = filename.substring(0, dotIndex);
+//            String extension = filename.substring(dotIndex);
+//            return name + "_" + count + extension;
+//        } else {
+//            return filename + "_" + count;
+//        }
+//    }
+
+    /**
+     * Get configurations from repository
+     */
+//    private MailConfigEntity getConfigurationsSet() {
+//        return mailConfigRepository.findAll().getFirst();
+//    }
+
+    /**
+     * Test connection
+     */
+    public boolean testConnection() {
+        try {
+            initializeConnection();
+            boolean connected = isConnected();
+            closeConnection();
+            return connected;
+        } catch (Exception e) {
+            System.err.println("Connection test failed: " + e.getMessage());
+            return false;
+        }
     }
 }
 

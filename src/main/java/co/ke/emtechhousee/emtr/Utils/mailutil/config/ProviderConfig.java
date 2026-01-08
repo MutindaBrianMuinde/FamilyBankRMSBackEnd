@@ -23,6 +23,7 @@ public class ProviderConfig {
     private final MailConfig mailConfig;
     private final MailConfigRepository mailConfigRepository;
 
+
     private static final String APPLICATION_NAME = "EMTR Gmail Service";
     private static final JacksonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
 //    @Bean

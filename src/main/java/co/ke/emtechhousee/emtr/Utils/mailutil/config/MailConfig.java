@@ -15,6 +15,7 @@ import org.springframework.core.io.ClassPathResource;
 
 import java.io.InputStreamReader;
 import java.util.List;
+
 @Configuration
 @ConfigurationProperties(prefix = "mail")
 @Getter
@@ -23,24 +24,31 @@ public class MailConfig {
     private static final String APPLICATION_NAME = "EMTR Gmail Service";
     private static final JacksonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
 
-//    @Value("${mail.scopes}")
+    //    @Value("${mail.scopes}")
     private List<String> scopes;
 
-//    @Value("${mail.tokens-dir}")
+    //    @Value("${mail.tokens-dir}")
     private String tokensDir;
 
-//    @Value("${mail.filenames}")
+    //    @Value("${mail.filenames}")
     private List<String> fileNames;
 
-//    @Value("${mail.intervals}")
+    //    @Value("${mail.intervals}")
     private int intervals;
 
 //    @Value("${mail.configurable}")
 
     private Boolean configurable;
 
+    private String downloadDirectory;
+
     private String secretFileLocation;
 
+    private String imapHost;
+    private Integer imapPort = 993; // Default IMAP SSL port
+    private String imapUsername;
+    private String imapPassword;
+    private Boolean useImap = false;
 
 
 }
