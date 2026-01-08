@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.mock;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,7 +18,7 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate) {
+    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
 
         if (glMaintenanceId != 1) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
@@ -49,6 +50,8 @@ public class MockService {
             transaction.setColumnJ(rs.getString("ref_num"));
             transaction.setColumnK(rs.getString("sol_id"));
             transaction.setColumnL(rs.getString("foracid"));
+            transaction.setGlMaintenance(glMaintenance);
+            transaction.setReconDate(reconDate);
 
             return transaction;
         });
@@ -56,7 +59,7 @@ public class MockService {
 
 
 
-    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
+    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
 
         if (!Long.valueOf(1L).equals(glMaintenanceId)) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
@@ -97,6 +100,7 @@ public class MockService {
             transaction.setColumnL(rs.getString("payee_fsp"));
             transaction.setColumnM(rs.getString("transaction_category"));
             transaction.setColumnN(rs.getString("scenario"));
+            transaction.setGlMaintenance(glMaintenance);
 
             return transaction;
         });

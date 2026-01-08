@@ -1,10 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -12,7 +9,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-@Getter
+@Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
@@ -194,7 +191,7 @@ public class ReconciliationResult {
                 .build();
     }
 
-    public static ReconciliationResult moduleSuccess(Long id, Date processingDate) {
+    public static ReconciliationResult reconSuccess(Long id, Date processingDate) {
         return ReconciliationResult.builder()
                 .moduleTypeId(id)
                 .processingDate(processingDate)

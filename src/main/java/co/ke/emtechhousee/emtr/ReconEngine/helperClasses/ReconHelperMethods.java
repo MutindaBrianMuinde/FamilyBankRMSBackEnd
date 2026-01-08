@@ -33,8 +33,8 @@ public class ReconHelperMethods {
     private final TransactionsRepository transactionsRepository;
 
 
-    public static long buildLockKey(Long moduleTypeId, Date processingDate) {
-        return Objects.hash(moduleTypeId, processingDate.getTime());
+    public static long buildLockKey(Long moduleTypeId) {
+        return Objects.hash(moduleTypeId);
     }
 
 
@@ -165,74 +165,74 @@ public class ReconHelperMethods {
         }
     }
 
-    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate,  Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
-
-        List<Transactions> allCoreRecords = new ArrayList<>();
-        List<Transactions> allThirdPartyRecords = new ArrayList<>();
-
-        List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
-        List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
-
-        log.info("Found {} out standing core items and {} outstanding thirdparty items", outStandingCoreItems.size(), outstandingThirdPartyItems.size());
-
-        int currentIndex = 0;
-        for (Transactions item : outStandingCoreItems) {
-            allCoreRecords.add(item);
-            coreGlMap.put(currentIndex++, item.getGlMaintenance());
-        }
-
-        currentIndex = 0;
-        for (Transactions item : outstandingThirdPartyItems) {
-            allThirdPartyRecords.add(item);
-            thirdPartyGlMap.put(currentIndex++, item.getGlMaintenance());
-        }
-        Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
-        if (isCoreCombined || isThirdPartyCombined) {
-            for (GlMaintenance gl : validatedGls) {
-                glNoStatementAccMap.put(gl.getGlNumber().trim().toUpperCase(), gl);
-                glNoStatementAccMap.put(gl.getStatementAccountNumber().trim().toUpperCase(), gl);
-            }
-        }
-
-        if (isCoreCombined) {
-            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
-                    .orElse(Collections.emptyList());
-            int startIndex = allCoreRecords.size();
-            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE", startIndex);
-            log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
-        } else {
-            for (GlMaintenance gl : validatedGls) {
-                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
-                        .orElse(Collections.emptyList());
-                int coreFirstIndex = allCoreRecords.size();
-                for (Transactions t : coreRecords) {
-                    allCoreRecords.add(t);
-                    coreGlMap.put(coreFirstIndex++, gl);
-                }
-                log.info("GL {}: {} core records", gl.getGlName(), coreRecords.size());
-            }
-        }
-
-        if (isThirdPartyCombined) {
-            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
-                    .orElse(Collections.emptyList());
-            int startIndex = allThirdPartyRecords.size();
-            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY", startIndex);
-            log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
-
-        } else {
-            for (GlMaintenance gl : validatedGls) {
-                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
-                        .orElse(Collections.emptyList());
-                int thirdPartyFirstIndex = allThirdPartyRecords.size();
-                for (Transactions t : thirdPartyRecords) {
-                    allThirdPartyRecords.add(t);
-                    thirdPartyGlMap.put(thirdPartyFirstIndex++, gl);
-                }
-                log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
-            }
-        }
-    }
+//    public void getRecords(List<GlMaintenance> validatedGls, Date processingDate,  Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
+//
+//        List<Transactions> allCoreRecords = new ArrayList<>();
+//        List<Transactions> allThirdPartyRecords = new ArrayList<>();
+//
+//        List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
+//        List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
+//
+//        log.info("Found {} out standing core items and {} outstanding thirdparty items", outStandingCoreItems.size(), outstandingThirdPartyItems.size());
+//
+//        int currentIndex = 0;
+//        for (Transactions item : outStandingCoreItems) {
+//            allCoreRecords.add(item);
+//            coreGlMap.put(currentIndex++, item.getGlMaintenance());
+//        }
+//
+//        currentIndex = 0;
+//        for (Transactions item : outstandingThirdPartyItems) {
+//            allThirdPartyRecords.add(item);
+//            thirdPartyGlMap.put(currentIndex++, item.getGlMaintenance());
+//        }
+//        Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
+//        if (isCoreCombined || isThirdPartyCombined) {
+//            for (GlMaintenance gl : validatedGls) {
+//                glNoStatementAccMap.put(gl.getGlNumber().trim().toUpperCase(), gl);
+//                glNoStatementAccMap.put(gl.getStatementAccountNumber().trim().toUpperCase(), gl);
+//            }
+//        }
+//
+//        if (isCoreCombined) {
+//            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
+//                    .orElse(Collections.emptyList());
+//            int startIndex = allCoreRecords.size();
+//            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE", startIndex);
+//            log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
+//        } else {
+//            for (GlMaintenance gl : validatedGls) {
+//                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
+//                        .orElse(Collections.emptyList());
+//                int coreFirstIndex = allCoreRecords.size();
+//                for (Transactions t : coreRecords) {
+//                    allCoreRecords.add(t);
+//                    coreGlMap.put(coreFirstIndex++, gl);
+//                }
+//                log.info("GL {}: {} core records", gl.getGlName(), coreRecords.size());
+//            }
+//        }
+//
+//        if (isThirdPartyCombined) {
+//            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
+//                    .orElse(Collections.emptyList());
+//            int startIndex = allThirdPartyRecords.size();
+//            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY", startIndex);
+//            log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
+//
+//        } else {
+//            for (GlMaintenance gl : validatedGls) {
+//                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
+//                        .orElse(Collections.emptyList());
+//                int thirdPartyFirstIndex = allThirdPartyRecords.size();
+//                for (Transactions t : thirdPartyRecords) {
+//                    allThirdPartyRecords.add(t);
+//                    thirdPartyGlMap.put(thirdPartyFirstIndex++, gl);
+//                }
+//                log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
+//            }
+//        }
+//    }
 
 
     private void mapTransactionsToGl(List<Transactions> transactions,
