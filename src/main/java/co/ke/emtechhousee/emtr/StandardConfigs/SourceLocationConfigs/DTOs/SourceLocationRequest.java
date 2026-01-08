@@ -16,7 +16,6 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Request DTO
 @Data
 @Builder
 @NoArgsConstructor
@@ -31,15 +30,22 @@ public class SourceLocationRequest {
 
     @Sanitize
     private String remotePath;
-    
+
     @Sanitize
     private String hostname;
 
     private Integer port;
+
     @Sanitize
     private String username;
 
     private String password;
+
+    @Sanitize
+    private String clientId;
+
+    private String clientSecret;
+
     @Sanitize
     private String apiKey;
 
@@ -64,10 +70,6 @@ public class SourceLocationRequest {
 
     private BodyType bodyType;
 
-    private String clientId;
-
-    private String clientSecret;
-
     private String httpMethod;
 
     private String protocol;
@@ -83,6 +85,6 @@ public class SourceLocationRequest {
     private TargetType targetType;
 
     private List<ApiHeaderRequestDto> apiHeaders;
+    
     private List<ApiAttributeRequestDto> apiAttributes;
-
 }
