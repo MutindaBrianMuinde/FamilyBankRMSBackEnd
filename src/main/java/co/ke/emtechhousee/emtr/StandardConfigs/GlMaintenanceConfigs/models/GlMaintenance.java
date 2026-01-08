@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -36,6 +38,10 @@ public class GlMaintenance {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_module_type"))
     private ModuleType moduleType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "currency_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_currency"))
+    private Currency currency;
 
     @Column(name = "tolerance")
     private BigDecimal tolerance;
