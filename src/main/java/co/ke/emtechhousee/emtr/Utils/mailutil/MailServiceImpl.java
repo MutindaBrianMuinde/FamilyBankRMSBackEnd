@@ -18,6 +18,7 @@ import jakarta.mail.*;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
 import jakarta.mail.search.SearchTerm;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +38,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
+@Slf4j
 public class MailServiceImpl implements MailService {
 
     private final GoogleAuthorizationCodeFlow flow;
@@ -332,6 +334,7 @@ public class MailServiceImpl implements MailService {
      */
     private String getMessageId(jakarta.mail.Message message) {
         try {
+
             // Try to get Message-ID header first (most reliable)
             String[] messageIds = message.getHeader("Message-ID");
             if (messageIds != null && messageIds.length > 0) {
