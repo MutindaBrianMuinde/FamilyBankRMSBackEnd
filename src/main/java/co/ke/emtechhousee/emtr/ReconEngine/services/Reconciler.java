@@ -347,7 +347,7 @@ public class Reconciler {
         String destColumn   = tpi.getDestinationColumn();
         Operator operator   = tpi.getOperator();
 
-        int matchCount = 0;
+
 
         Map<String, Transactions> telcoMap =
                 thirdPartyTransactions.stream()
@@ -384,7 +384,6 @@ public class Reconciler {
 
                         coreTx.setStatus(CONSTANTS.MATCH);
                         tpTx.setStatus(CONSTANTS.MATCH);
-                        matchCount++;
                         matched = true;
 
                         telcoMap.remove(key);
@@ -405,7 +404,6 @@ public class Reconciler {
 
                             coreTx.setStatus(CONSTANTS.MATCH);
                             tpTx.setStatus(CONSTANTS.MATCH);
-                            matchCount++;
                             matched = true;
                             break;
                         }
