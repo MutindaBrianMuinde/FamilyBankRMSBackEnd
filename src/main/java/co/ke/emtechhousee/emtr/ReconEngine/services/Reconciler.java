@@ -191,7 +191,7 @@ public class Reconciler {
             reconciliationSuccess = true;
 
 
-            int BATCH_SIZE = 1000;
+            int BATCH_SIZE = 10000;
 
             saveInBatches(coreForRecon, BATCH_SIZE, transactionRepository);
             saveInBatches(tpForRecon, BATCH_SIZE, transactionRepository);
