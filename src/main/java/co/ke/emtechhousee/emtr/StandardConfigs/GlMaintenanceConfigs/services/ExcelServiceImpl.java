@@ -41,7 +41,7 @@ public class ExcelServiceImpl implements ExcelService {
     private final ModuleTypeRepo moduleTypeRepository;
 
     private static final List<String> TEMPLATE_HEADERS = Arrays.asList(
-            "GL Name", "GL Number", "Statement Account Number", "Module Type", "Tolerance", "Access Fee", "Status"
+            "GL Name", "GL Number", "Statement Account Number", "Module Type",  "Currency", "Tolerance", "Access Fee", "Status"
     );
 
     @Override
@@ -53,7 +53,7 @@ public class ExcelServiceImpl implements ExcelService {
 
             // Fetch data from database
             // List<Subsidiary> subsidiaries = subsidiaryRepository.findAll();
-            // List<Currency> currencies = currencyRepository.findAll();
+            List<Currency> currencies = currencyRepository.findAll();
             List<ModuleType> moduleTypes = moduleTypeRepository.findAll();
 
             // ============================
@@ -92,7 +92,7 @@ public class ExcelServiceImpl implements ExcelService {
 
             String[] instructions = {
                     "Required", "Required", "Optional",
-                    "Select from dropdown", "number",
+                    "Select from dropdown", "Select from dropdown", "number",
                     "number", "true/false"
             };
 
@@ -109,6 +109,7 @@ public class ExcelServiceImpl implements ExcelService {
             Object[] sampleData = {
                     "Mastercard/Visa", "0001234567", "ACC-12345",
                     !moduleTypes.isEmpty() ? moduleTypes.get(0).getModuleName() : "Module Name",
+                    !currencies.isEmpty() ? currencies.get(0).getCurrencyName() : "Cuurency Name",
                     100, 50, true
             };
 
@@ -152,26 +153,7 @@ public class ExcelServiceImpl implements ExcelService {
             //     }
             // }
 
-            // Currency dropdown (Column 4)
-            // if (!currencies.isEmpty()) {
-            //     String[] currencyNames = currencies.stream()
-            //             .filter(c -> c.getStatus() != null && c.getStatus())
-            //             .map(Currency::getCurrencyName)
-            //             .toArray(String[]::new);
-
-            //     if (currencyNames.length > 0) {
-            //         DataValidationConstraint currencyConstraint =
-            //                 helper.createExplicitListConstraint(currencyNames);
-            //         CellRangeAddressList currencyRange =
-            //                 new CellRangeAddressList(3, 5000, 4, 4);
-            //         DataValidation currencyValidation =
-            //                 helper.createValidation(currencyConstraint, currencyRange);
-            //         currencyValidation.setShowErrorBox(true);
-            //         sheet.addValidationData(currencyValidation);
-            //     }
-            // }
-
-            // ModuleType dropdown (Column 5)
+             // ModuleType dropdown (Column 5)
             if (!moduleTypes.isEmpty()) {
                 String[] moduleNames = moduleTypes.stream()
                         .filter(m -> m.getStatus() != null && m.getStatus())
@@ -182,13 +164,34 @@ public class ExcelServiceImpl implements ExcelService {
                     DataValidationConstraint moduleConstraint =
                             helper.createExplicitListConstraint(moduleNames);
                     CellRangeAddressList moduleRange =
-                            new CellRangeAddressList(3, 5000, 5, 5);
+                            new CellRangeAddressList(3, 5000, 3, 3);
                     DataValidation moduleValidation =
                             helper.createValidation(moduleConstraint, moduleRange);
                     moduleValidation.setShowErrorBox(true);
                     sheet.addValidationData(moduleValidation);
                 }
             }
+
+            // Currency dropdown (Column 4)
+            if (!currencies.isEmpty()) {
+                String[] currencyNames = currencies.stream()
+                        .filter(c -> c.getStatus() != null && c.getStatus())
+                        .map(Currency::getCurrencyName)
+                        .toArray(String[]::new);
+
+                if (currencyNames.length > 0) {
+                    DataValidationConstraint currencyConstraint =
+                            helper.createExplicitListConstraint(currencyNames);
+                    CellRangeAddressList currencyRange =
+                            new CellRangeAddressList(3, 5000, 4, 4);
+                    DataValidation currencyValidation =
+                            helper.createValidation(currencyConstraint, currencyRange);
+                    currencyValidation.setShowErrorBox(true);
+                    sheet.addValidationData(currencyValidation);
+                }
+            }
+
+            
 
             /* ================================
              * ENUM DROPDOWNS
@@ -229,7 +232,7 @@ public class ExcelServiceImpl implements ExcelService {
                     helper.createExplicitListConstraint(booleanValues);
 
             // Columns with Boolean values
-            int[] booleanColumns = { 6 };
+            int[] booleanColumns = { 7 };
 
             for (int col : booleanColumns) {
                 CellRangeAddressList boolRange =
@@ -261,8 +264,8 @@ public class ExcelServiceImpl implements ExcelService {
         // Map<String, Long> subsidiaryMap = subsidiaryRepository.findAll().stream()
         //         .collect(Collectors.toMap(Subsidiary::getSubsidiaryName, Subsidiary::getId));
         
-        // Map<String, Long> currencyMap = currencyRepository.findAll().stream()
-        //         .collect(Collectors.toMap(Currency::getCurrencyName, Currency::getId));
+        Map<String, Long> currencyMap = currencyRepository.findAll().stream()
+                .collect(Collectors.toMap(Currency::getCurrencyName, Currency::getId));
         
         Map<String, Long> moduleTypeMap = moduleTypeRepository.findAll().stream()
                 .collect(Collectors.toMap(ModuleType::getModuleName, ModuleType::getId));
@@ -289,7 +292,7 @@ public class ExcelServiceImpl implements ExcelService {
                 }
 
                 try {
-                    GlMaintenanceDTO dto = parseRowToDTO(row, moduleTypeMap);
+                    GlMaintenanceDTO dto = parseRowToDTO(row, moduleTypeMap, currencyMap);
                     validRecords.add(dto);
                 } catch (Exception e) {
                     response.getErrors().add("Row " + (i + 1) + ": " + e.getMessage());
@@ -346,7 +349,7 @@ public class ExcelServiceImpl implements ExcelService {
         return true;
     }
 
-    private GlMaintenanceDTO parseRowToDTO(Row row, Map<String, Long> moduleTypeMap) {
+    private GlMaintenanceDTO parseRowToDTO(Row row, Map<String, Long> moduleTypeMap, Map<String, Long> currencyMap) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
 
         try {
@@ -361,21 +364,22 @@ public class ExcelServiceImpl implements ExcelService {
             // }
             // dto.setSubsidiaryId(subsidiaryMap.get(subsidiaryName));
             
-            // String currencyName = getCellValueAsString(row.getCell(4));
-            // if (currencyName == null || !currencyMap.containsKey(currencyName)) {
-            //      throw new RuntimeException("Invalid Currency: " + currencyName);
-            // }
-            // dto.setCurrencyId(currencyMap.get(currencyName));
-            
             String moduleName = getCellValueAsString(row.getCell(3));
             if (moduleName == null || !moduleTypeMap.containsKey(moduleName)) {
                 throw new RuntimeException("Invalid Module Type: " + moduleName);
             }
             dto.setModuleTypeId(moduleTypeMap.get(moduleName));
+
+             String currencyName = getCellValueAsString(row.getCell(4));
+            if (currencyName == null || !currencyMap.containsKey(currencyName)) {
+                 throw new RuntimeException("Invalid Currency: " + currencyName);
+            }
+            dto.setCurrencyId(currencyMap.get(currencyName));
+            
         
-            dto.setTolerance(BigDecimal.valueOf(getCellValueAsInteger(row.getCell(4))));
-            dto.setAccessFee(getCellValueAsInteger(row.getCell(5)));
-            dto.setStatus(getCellValueAsBoolean(row.getCell(6)));
+            dto.setTolerance(BigDecimal.valueOf(getCellValueAsInteger(row.getCell(5))));
+            dto.setAccessFee(getCellValueAsInteger(row.getCell(6)));
+            dto.setStatus(getCellValueAsBoolean(row.getCell(7)));
 
         } catch (IllegalArgumentException e) {
             throw new RuntimeException("Invalid enum value: " + e.getMessage());
