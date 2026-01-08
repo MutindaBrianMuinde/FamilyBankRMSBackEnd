@@ -11,14 +11,14 @@ import java.io.IOException;
 
 @Service
 public interface MailService {
-    void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
-
-    void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
-
-    MailConfigRequestDTO getConfigurationById(Long id);
-
-    Page<MailConfigRequestDTO> getConfigurations(Pageable pageable);
-    MailConfigRequestDTO getConfigurationsSet();
+//    void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
+//
+//    void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
+//
+//    MailConfigRequestDTO getConfigurationById(Long id);
+//
+//    Page<MailConfigRequestDTO> getConfigurations(Pageable pageable);
+//    MailConfigRequestDTO getConfigurationsSet();
 
     void resetCredential();
 
@@ -26,10 +26,10 @@ public interface MailService {
 
     void handleAuthorizationCode(String code) throws Exception;
 
-    void readInboxAndDownloadAttachments() throws Exception;
 
-    @Scheduled(cron = "${mail.download-intervals}")
-    void readInboxAndDownloadAttachmentsGmail() throws Exception;
+    void readInboxAndDownloadAttachmentsGmail(int sheduledTimeInterval) throws Exception;
+
+    void readInboxAndDownloadAttachments(int scheduledTime ) throws Exception;
 
     void uploadSecretFile(MultipartFile file) throws IOException;
 }

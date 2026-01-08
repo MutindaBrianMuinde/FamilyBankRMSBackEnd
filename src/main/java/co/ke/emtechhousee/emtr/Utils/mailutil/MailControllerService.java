@@ -26,30 +26,30 @@ public class MailControllerService {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<String>("Success",HttpStatus.CREATED.value(),null));
     }
 
-    @PostMapping("/create-email-configurations")
-    public ResponseEntity<ApiResponse> createEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
-        mailService.createConfiguration(mailConfigRequestDTO);
-        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
-    }
-
-    @PutMapping("/update-configurations")
-    public ResponseEntity<ApiResponse> updateEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
-        mailService.updateConfiguration(mailConfigRequestDTO);
-        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
-    }
-
-    @GetMapping("/get-all-configuraions")
-    public ResponseEntity<ApiResponse> getAllConfigurations(@RequestParam(defaultValue = "0") int pageNumber,
-                                                            @RequestParam(defaultValue = "50") int pageSize) {
-        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
-                mailService.getConfigurations(PageRequest.of(pageNumber, pageSize))));
-    }
-
-    @GetMapping("get-configurations-by-id")
-    public ResponseEntity<ApiResponse> getConfigurationById(@RequestParam Long id) {
-        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
-                mailService.getConfigurationById(id)));
-    }
+//    @PostMapping("/create-email-configurations")
+//    public ResponseEntity<ApiResponse> createEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
+//        mailService.createConfiguration(mailConfigRequestDTO);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
+//    }
+//
+//    @PutMapping("/update-configurations")
+//    public ResponseEntity<ApiResponse> updateEmailConfiguration(@RequestBody MailConfigRequestDTO mailConfigRequestDTO) {
+//        mailService.updateConfiguration(mailConfigRequestDTO);
+//        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(), null));
+//    }
+//
+//    @GetMapping("/get-all-configuraions")
+//    public ResponseEntity<ApiResponse> getAllConfigurations(@RequestParam(defaultValue = "0") int pageNumber,
+//                                                            @RequestParam(defaultValue = "50") int pageSize) {
+//        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
+//                mailService.getConfigurations(PageRequest.of(pageNumber, pageSize))));
+//    }
+//
+//    @GetMapping("get-configurations-by-id")
+//    public ResponseEntity<ApiResponse> getConfigurationById(@RequestParam Long id) {
+//        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>("Success", HttpStatus.CREATED.value(),
+//                mailService.getConfigurationById(id)));
+//    }
 
     @PostMapping("/clear-credentials")
     public void clearCredentials() {
@@ -76,8 +76,8 @@ public class MailControllerService {
 
     // Step 3: Download attachments
     @PostMapping("/download")
-    public String downloadAttachments() throws Exception {
-        mailService.readInboxAndDownloadAttachments();
+    public String downloadAttachments(@RequestBody int scheduledTimeInterval) throws Exception {
+        mailService.readInboxAndDownloadAttachments(scheduledTimeInterval);
         return "Attachments downloaded to local folder!";
     }
 }

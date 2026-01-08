@@ -1,8 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.mailutil;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.SourceLocationService;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.mailutil.config.MailConfig;
-import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.google.api.client.auth.oauth2.Credential;
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets;
@@ -20,8 +20,6 @@ import jakarta.mail.search.ReceivedDateTerm;
 import jakarta.mail.search.SearchTerm;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -33,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -44,7 +41,7 @@ public class MailServiceImpl implements MailService {
     private final GoogleAuthorizationCodeFlow flow;
     private final GoogleClientSecrets clientSecrets;
     private final MailConfig mailConfig;
-    private final MailConfigRepository mailConfigRepository;
+    private SourceLocationService sourceLocationService;
 
     @Value("${mail.download-directory}")
     private String downloadDir;
@@ -55,27 +52,27 @@ public class MailServiceImpl implements MailService {
 
 
 
-    public MailServiceImpl(GoogleAuthorizationCodeFlow flow, GoogleClientSecrets clientSecrets, MailConfig mailConfig, MailConfigRepository mailConfigRepository) {
+    public MailServiceImpl(GoogleAuthorizationCodeFlow flow, GoogleClientSecrets clientSecrets, SourceLocationService sourceLocationService, MailConfigRepository mailConfigRepository,MailConfig mailConfig) {
         this.flow = flow;
         this.clientSecrets = clientSecrets;
         this.mailConfig = mailConfig;
-        this.mailConfigRepository = mailConfigRepository;
+        this.sourceLocationService = sourceLocationService;
     }
-
 
     /**
      * Initialize IMAP connection
      */
     public void initializeConnection() throws Exception {
         Boolean configurable = mailConfig.getConfigurable();
+        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
 
         Properties props = new Properties();
         props.put("mail.store.protocol", "imaps");
         props.put("mail.imaps.host", configurable ?
-                mailConfigRepository.findAll().getFirst().getImapHost() :
+                sourceConfigs.get(0).getHostname() :
                 mailConfig.getImapHost());
         props.put("mail.imaps.port", configurable ?
-                mailConfigRepository.findAll().getFirst().getImapPort() :
+                sourceConfigs.getFirst().getPort() :
                 mailConfig.getImapPort());
         props.put("mail.imaps.ssl.enable", "true");
         props.put("mail.imaps.ssl.trust", "*");
@@ -86,10 +83,10 @@ public class MailServiceImpl implements MailService {
         store = session.getStore("imaps");
 
         String username = configurable ?
-                mailConfigRepository.findAll().getFirst().getImapUsername() :
+                sourceConfigs.getFirst().getUsername() :
                 mailConfig.getImapUsername();
         String password = configurable ?
-                mailConfigRepository.findAll().getFirst().getImapPassword() :
+                sourceConfigs.getFirst().getPassword():
                 mailConfig.getImapPassword();
 
         store.connect(username, password);
@@ -114,40 +111,40 @@ public class MailServiceImpl implements MailService {
             System.err.println("Error closing IMAP connection: " + e.getMessage());
         }
     }
-    @Override
-    public void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
-        mailConfigRepository.save(MailConfigRequestDTO.fromResponseDtoToEntity(mailConfigRequestDTO));
-    }
+//    @Override
+//    public void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
+//        mailConfigRepository.save(MailConfigRequestDTO.fromResponseDtoToEntity(mailConfigRequestDTO));
+//    }
+//
+//    @Override
+//    public void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
+//       var mail= mailConfigRepository.findById(mailConfigRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Mail config not found"));
+//       mail.setEmail(mailConfigRequestDTO.email());
+//       mail.setFileNames(mailConfigRequestDTO.fileNames());
+//       mail.setDownloadDir(mailConfigRequestDTO.downloadDir());
+//       mail.setDownloadInterval(mailConfigRequestDTO.downloadInterval());
+//       mail.setUpdatedAt(LocalDateTime.now());
+//       mailConfigRepository.save(mail);
+//
+//
+//    }
 
-    @Override
-    public void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
-       var mail= mailConfigRepository.findById(mailConfigRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Mail config not found"));
-       mail.setEmail(mailConfigRequestDTO.email());
-       mail.setFileNames(mailConfigRequestDTO.fileNames());
-       mail.setDownloadDir(mailConfigRequestDTO.downloadDir());
-       mail.setDownloadInterval(mailConfigRequestDTO.downloadInterval());
-       mail.setUpdatedAt(LocalDateTime.now());
-       mailConfigRepository.save(mail);
-
-
-    }
-
-    @Override
-    public MailConfigRequestDTO getConfigurationById(Long id) {
-        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findById(id)
-                .orElseThrow(()->new ResourceNotFoundException("Mail config not found")));
-    }
-
-    @Override
-    public Page<MailConfigRequestDTO> getConfigurations(Pageable pageable) {
-      return   mailConfigRepository
-              .findAll(pageable).map(MailConfigRequestDTO::fromEntityToResponseDto);
-    }
-
-    @Override
-    public MailConfigRequestDTO getConfigurationsSet() {
-        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findAll().getFirst());
-    }
+//    @Override
+//    public MailConfigRequestDTO getConfigurationById(Long id) {
+//        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findById(id)
+//                .orElseThrow(()->new ResourceNotFoundException("Mail config not found")));
+//    }
+//
+//    @Override
+//    public Page<MailConfigRequestDTO> getConfigurations(Pageable pageable) {
+//      return   mailConfigRepository
+//              .findAll(pageable).map(MailConfigRequestDTO::fromEntityToResponseDto);
+//    }
+//
+//    @Override
+//    public MailConfigRequestDTO getConfigurationsSet() {
+//        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findAll().getFirst());
+//    }
 
 
     @Override
@@ -174,9 +171,11 @@ public class MailServiceImpl implements MailService {
         credential = flow.createAndStoreCredential(tokenResponse, "user");
     }
 
-    @Scheduled(cron = "${mail.download-intervals}")
+//    @Scheduled(cron = "${mail.download-intervals}")
     @Override
-    public void readInboxAndDownloadAttachmentsGmail() throws Exception {
+    public void readInboxAndDownloadAttachmentsGmail(int sheduledTimeInterval) throws Exception {
+        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
+
         Boolean configurable=mailConfig.getConfigurable();
         if (credential == null) throw new RuntimeException("Not authorized yet");
 
@@ -186,7 +185,7 @@ public class MailServiceImpl implements MailService {
                 credential
         ).setApplicationName("EMTR Gmail Service").build();
 
-        long time =configurable?getConfigurationsSet().downloadInterval(): System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
+        long time = configurable?System.currentTimeMillis() / 1000 -sheduledTimeInterval: System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
 //        String query = "after:" + time + " has:attachment";
         String query = "has:attachment (in:inbox OR in:spam) after:" + time;
 
@@ -197,7 +196,7 @@ public class MailServiceImpl implements MailService {
         if (messagesResponse.getMessages() == null) return;
 
         // Define which filenames to download (add your patterns here)
-        List<String> allowedFilenames = configurable?getConfigurationsSet().fileNames():mailConfig.getFileNames();
+        List<String> allowedFilenames = configurable?sourceConfigs.getFirst().getFileNames():mailConfig.getFileNames();
 
         // Track downloaded files to handle duplicates
         Map<String, Integer> filenameCounter = new HashMap<>();
@@ -267,8 +266,10 @@ public class MailServiceImpl implements MailService {
     // Add a Set to track processed message IDs (class-level field)
     private final Set<String> processedMessageIds = ConcurrentHashMap.newKeySet();
 
-    @Scheduled(cron = "${mail.download-intervals}")
-    public void readInboxAndDownloadAttachments() throws Exception {
+//    @Scheduled(cron = "${mail.download-intervals}")
+    public void readInboxAndDownloadAttachments(int scheduledTimeInterval ) throws Exception {
+        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
+
         if (!isConnected()) {
             initializeConnection();
         }
@@ -281,7 +282,7 @@ public class MailServiceImpl implements MailService {
 
         // Calculate time threshold
         long timeThreshold = configurable ?
-                getConfigurationsSet().downloadInterval() :
+                System.currentTimeMillis() / 1000- scheduledTimeInterval:
                 System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
         Date searchDate = new Date(timeThreshold * 1000);
 
@@ -296,11 +297,11 @@ public class MailServiceImpl implements MailService {
 
         // Get allowed filenames
         List<String> allowedFilenames = configurable ?
-                getConfigurationsSet().fileNames() :
+                sourceConfigs.getFirst().getFileNames():
                 mailConfig.getFileNames();
 
         String downloadDir = configurable ?
-                getConfigurationsSet().downloadDir() :
+                sourceConfigs.getFirst().getLocalPath() :
                 mailConfig.getDownloadDirectory();
 
         // Ensure download directory exists

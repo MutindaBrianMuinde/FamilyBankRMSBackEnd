@@ -37,7 +37,7 @@ public class SchedulerConfigService {
     @Transactional
     public SchedulerConfig createSchedulerConfig(SchedulerConfig config) {
         validateScheduleType(config);
-        config.setCronExpression(generateCron(config.getInputTime(), config.getFrequency()));
+        config.setCronExpression(generateCron(config.getInputTime(), config.getFrequency(), config.getCustomRegex()));
         config.setCreatedBy(getFullNameOrEmail());
         return schedulerConfigRepository.save(config);
     }
@@ -66,7 +66,7 @@ public class SchedulerConfigService {
         existing.setEnabled(updatedConfig.isEnabled());
         existing.setUpdatedBy(getFullNameOrEmail());
         // Regenerate cron
-        existing.setCronExpression(generateCron(updatedConfig.getInputTime(), updatedConfig.getFrequency()));
+        existing.setCronExpression(generateCron(updatedConfig.getInputTime(), updatedConfig.getFrequency(),updatedConfig.getCustomRegex()));
         return schedulerConfigRepository.save(existing);
     }
 
@@ -84,7 +84,7 @@ public class SchedulerConfigService {
     }
 
 
-    public String generateCron(String inputTime, Frequency frequency) {
+    public String generateCron(String inputTime, Frequency frequency,String customRegex) {
         if (inputTime == null || !inputTime.matches("\\d{2}:\\d{2}")) {
             throw new ResourceValidationException("Invalid input time format; use HH:mm");
         }
@@ -99,6 +99,11 @@ public class SchedulerConfigService {
             case WEEKLY -> String.format("0 %d %d ? * MON", minute, hour); // example: every Monday
 
             case MONTHLY -> String.format("0 %d %d 1 * ?", minute, hour);
+
+            case HOURLY -> String.format("0 %d * ? * *", minute);
+
+            case  CUSTOM -> String.format(customRegex);
+
         };
     }
 

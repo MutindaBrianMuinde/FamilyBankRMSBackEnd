@@ -36,6 +36,8 @@ public class SchedulerConfig {
     @Column(name = "frequency")
     private Frequency frequency = Frequency.DAILY;
 
+    private String customRegex;
+
     @Column(name = "enabled")
     private boolean enabled = true;
 
@@ -75,7 +77,9 @@ public class SchedulerConfig {
     public enum Frequency {
         DAILY, 
         WEEKLY, 
-        MONTHLY
+        MONTHLY,
+        HOURLY,
+        CUSTOM
     }
 }
 

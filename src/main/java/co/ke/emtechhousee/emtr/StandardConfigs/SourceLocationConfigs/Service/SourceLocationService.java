@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,8 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.LocalDateTime;
 import java.util.*;
-import org.springframework.security.core.context.SecurityContextHolder;
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
 
 
@@ -208,6 +207,9 @@ public class SourceLocationService {
     public Page<SourceLocationResponse> getSourceLocationsByStatus(Boolean status, Pageable pageable) {
         log.info("Fetching source locations by status: {}", status);
         return sourceLocationRepository.findByStatus(status, pageable).map(this::mapToResponse);
+    }
+    public List<SourceLocation> getSourceLocationBySourceType( SourceType sourceType){
+        return sourceLocationRepository.findBySourceType(sourceType);
     }
 
     @Transactional
