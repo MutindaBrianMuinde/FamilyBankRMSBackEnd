@@ -192,9 +192,9 @@ public class Reconciler {
 
 
             int BATCH_SIZE = 10000;
-
-            saveInBatches(coreForRecon, BATCH_SIZE, transactionRepository);
-            saveInBatches(tpForRecon, BATCH_SIZE, transactionRepository);
+//
+//            saveInBatches(coreForRecon, BATCH_SIZE, transactionRepository);
+//            saveInBatches(tpForRecon, BATCH_SIZE, transactionRepository);
 
 
         } finally {
