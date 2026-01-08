@@ -282,7 +282,7 @@ public class ReconHelperMethods {
 
     public record Validator(boolean isValid, String errorDescription) {}
 
-    private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, SourceType sourceType) {
+    public List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, SourceType sourceType) {
         List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
         if(outstandingStatuses.isEmpty()) {
             return Collections.emptyList();

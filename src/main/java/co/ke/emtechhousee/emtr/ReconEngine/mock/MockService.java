@@ -23,9 +23,9 @@ public class MockService {
             throw new ResourceNotFoundException("GL Maintenance inactive");
         }
 
-        String sql = "SELECT * FROM tips_finacle WHERE DATE(recon_date) = ?";
+        String sql = "SELECT * FROM tips_finacle";
 
-        return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
             Transactions transaction = new Transactions();
 
             transaction.setRrn(rs.getString("rrn"));
@@ -51,21 +51,24 @@ public class MockService {
             transaction.setColumnL(rs.getString("foracid"));
 
             return transaction;
-
         });
     }
 
 
+
     public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
-        if (glMaintenanceId != 1) {
+
+        if (!Long.valueOf(1L).equals(glMaintenanceId)) {
             throw new ResourceNotFoundException("GL Maintenance inactive");
         }
 
-        String sql = "SELECT * FROM tips_third_party WHERE DATE(recon_date) = ?";
+        String sql = "SELECT * FROM tips_third_party";
 
-        return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
             Transactions transaction = new Transactions();
+
             transaction.setRrn(rs.getString("rrn"));
+
             String amountStr = rs.getString("amount");
             if (amountStr != null && !amountStr.trim().isEmpty()) {
                 try {
@@ -83,6 +86,7 @@ public class MockService {
             transaction.setCustomerAccount(rs.getString("payer_identifier"));
             transaction.setStatementAccount(rs.getString("payee_identifier"));
             transaction.setPhoneNumber(rs.getString("payer_identifier"));
+
             transaction.setColumnA(transaction.getTranAmount());
             transaction.setColumnF(rs.getString("payer_full_name"));
             transaction.setColumnG(rs.getString("payee_full_name"));
@@ -97,6 +101,7 @@ public class MockService {
             return transaction;
         });
     }
+
 
 
     private BigDecimal getBigDecimal(java.sql.ResultSet rs, String columnName) {
