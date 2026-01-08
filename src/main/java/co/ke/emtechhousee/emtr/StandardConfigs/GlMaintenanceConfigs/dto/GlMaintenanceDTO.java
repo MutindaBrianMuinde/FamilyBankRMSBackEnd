@@ -30,6 +30,8 @@ public class GlMaintenanceDTO {
 
     private Long currencyId;
 
+    private String currencyName;
+
     private BigDecimal tolerance;
     private Integer accessFee = 0;
     private Boolean status = true;
