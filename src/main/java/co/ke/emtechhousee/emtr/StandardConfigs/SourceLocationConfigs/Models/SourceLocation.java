@@ -13,10 +13,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.Where;
-
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 @Entity
 @Table(name = "source_location")
@@ -33,8 +32,7 @@ public class SourceLocation {
     private Long id;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "source_type", nullable = false, length = 50)
-    private SourceType sourceType;
+    private SourceType sourceType = SourceType.LOCAL;
 
     @Lob
     @Column(name = "local_path")
@@ -75,6 +73,9 @@ public class SourceLocation {
     @Column(name = "query")
     private String query;
 
+    @Enumerated(EnumType.STRING)
+    private TargetType targetType = TargetType.FILE;
+
     @Column(name = "status", nullable = false)
     private Boolean status = true;
 
@@ -106,6 +107,11 @@ public class SourceLocation {
     @JsonManagedReference
     @Builder.Default
     private List<ApiAttribute> apiAttributes = new ArrayList<>();
+
+    @ElementCollection
+    private List<String> fileNames;
+
+
 
     @PrePersist
     protected void onCreate() {
@@ -161,18 +167,19 @@ public class SourceLocation {
     private String responseDataPath;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "body_type", nullable = false, length = 50)
-    private BodyType bodyType;
-
-    @Column(name = "schedule_cron", length = 100)
-    private String scheduleCron;
-
+    private BodyType bodyType = BodyType.JSON;
+    
     @Column(name = "token_path")
     private String tokenPath;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "auth_type", nullable = false, length = 50)
-    private AuthType authType;
+    private AuthType authType = AuthType.NONE;
+
+
+    public enum TargetType {
+        FILE,  
+        FOLDER
+    }
 
 
 }

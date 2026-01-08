@@ -1,9 +1,10 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleRequestDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -24,17 +25,28 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
 
-    @Override
-    public void create(ModuleRequestDTO moduleRequestDTO) throws DuplicateKeyException {
+    public void create(ModuleRequestDTO moduleRequestDTO) {
+
+        log.info("Creating module type: {}", moduleRequestDTO.getModuleName());
+
         if (moduleTypeRepo.findByModuleName(moduleRequestDTO.getModuleName()).isPresent()) {
             throw new DuplicateKeyException(
-                    "Module name '" + moduleRequestDTO.getModuleName() + "' already exists"            );
+                    "Module name '" + moduleRequestDTO.getModuleName() + "' already exists"
+            );
         }
 
         ModuleType moduleType = new ModuleType();
         BeanUtils.copyProperties(moduleRequestDTO, moduleType);
+
+        Subsidiary subsidiary = new Subsidiary();
+        subsidiary.setId(moduleRequestDTO.getSubsidiaryId());
+        moduleType.setSubsidiary(subsidiary);
+
         moduleType.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+
         moduleTypeRepo.save(moduleType);
+
+        log.info("Module type '{}' created successfully", moduleRequestDTO.getModuleName());
     }
 
     @Override
@@ -56,17 +68,16 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         return Map.of("message", "Module type deactivated successfully");
     }
 
+
     @Override
-    public ModuleType findById(Long id) throws ResourceNotFoundException {
-        return moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+    public ModuleTypeResponseDTO findById(Long id) {
+        ModuleType moduleType = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+        return mapToDto(moduleType);
     }
 
     @Override
-    public Page<ModuleType> findAll(int page, int size, String sortField, String sortDirection) throws ResourceNotFoundException {
-        Sort sort = Sort.by(
-                Sort.Direction.fromString(sortDirection),
-                sortField
-        );
+    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) {
+        Sort sort = Sort.by(Sort.Direction.fromString(sortDirection), sortField);
 
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
@@ -75,7 +86,35 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
             throw new ResourceNotFoundException("No modules found");
         }
 
-        return pagedData;
+        return pagedData.map(this::mapToDto);
     }
+
+
+    private ModuleTypeResponseDTO mapToDto(ModuleType moduleType) {
+        ModuleTypeResponseDTO dto = new ModuleTypeResponseDTO();
+
+        dto.setId(moduleType.getId());
+        dto.setModuleName(moduleType.getModuleName());
+        dto.setStatus(moduleType.getStatus());
+        dto.setIsThirdPartyCombinedFiles(moduleType.getIsThirdPartyCombinedFiles());
+        dto.setIsCoreCombinedFiles(moduleType.getIsCoreCombinedFiles());
+        dto.setHasManyToManyMatching(moduleType.getHasManyToManyMatching());
+        dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
+        dto.setVarianceCheck(moduleType.getVarianceCheck());
+        dto.setHasSourceBalance(moduleType.getHasSourceBalance());
+        dto.setHasDestBalance(moduleType.getHasDestBalance());
+        dto.setAutoPosting(moduleType.getAutoPosting());
+        dto.setPostingFile(moduleType.getPostingFile());
+        dto.setProcessType(moduleType.getProcessType());
+        dto.setReconType(moduleType.getReconType());
+
+        if (moduleType.getSubsidiary() != null) {
+            dto.setSubsidiaryId(moduleType.getSubsidiary().getId());
+            dto.setSubsidiaryName(moduleType.getSubsidiary().getSubsidiaryName());
+        }
+
+        return dto;
+    }
+
 
 }

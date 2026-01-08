@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AttributeType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.BodyType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation.TargetType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.AuthType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,7 +16,6 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Request DTO
 @Data
 @Builder
 @NoArgsConstructor
@@ -30,15 +30,22 @@ public class SourceLocationRequest {
 
     @Sanitize
     private String remotePath;
-    
+
     @Sanitize
     private String hostname;
 
     private Integer port;
+
     @Sanitize
     private String username;
 
     private String password;
+
+    @Sanitize
+    private String clientId;
+
+    private String clientSecret;
+
     @Sanitize
     private String apiKey;
 
@@ -63,10 +70,6 @@ public class SourceLocationRequest {
 
     private BodyType bodyType;
 
-    private String clientId;
-
-    private String clientSecret;
-
     private String httpMethod;
 
     private String protocol;
@@ -75,10 +78,13 @@ public class SourceLocationRequest {
 
     private String responseDataPath;
 
-    private String scheduleCron;
-
     private String tokenPath;
 
     private AuthType authType;
 
+    private TargetType targetType;
+
+    private List<ApiHeaderRequestDto> apiHeaders;
+    
+    private List<ApiAttributeRequestDto> apiAttributes;
 }

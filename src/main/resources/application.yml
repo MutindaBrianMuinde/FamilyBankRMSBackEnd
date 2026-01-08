@@ -1,4 +1,4 @@
-project-dir: /home/gathu
+project-dir: /home/kennyweche/DevApps/Springboot/fam-recon-data
 
 production: false
 
@@ -48,7 +48,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: gathu
-    password: Gathu@2030
+    password:  Gathu@2030
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -168,7 +168,15 @@ mail:
   intervals: 86400
   download-intervals: "0 0 * * * *"
 
+  secret-file-location: /home/gathu/Documents/recon/secret
+
   configurable: false
+
+  imap-host: imap.gmail.com  # or outlook: outlook.office365.com
+  imap-port: 993
+  imap-username: sgathuh@gmail.com
+  imap-password: gfosjofwsfcidnzj
+  use-imap: false
 
 
 

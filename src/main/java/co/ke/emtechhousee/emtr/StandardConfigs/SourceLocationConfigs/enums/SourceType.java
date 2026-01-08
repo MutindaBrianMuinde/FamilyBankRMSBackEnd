@@ -4,6 +4,7 @@ public enum SourceType {
     SFTP,
     API,
     LOCAL,
-    DATABASE
+    DATABASE,
+    EMAIL
 }
 

@@ -7,7 +7,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReviewManualExecutionRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
+import co.ke.emtechhousee.emtr.ReconEngine.services.Reconciler;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -30,7 +30,7 @@ import java.util.Map;
 @CrossOrigin
 public class ReconEngineController {
 
-    private final ReconciliationEngine reconciliationEngine;
+    private final Reconciler reconciler;
     private final ManualExecution manualMatcher;
     private final ReconHelperMethods helperMethods;
 
@@ -114,7 +114,7 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) throws Exception {
             return ResponseEntity.ok(
-                    reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate())
+                    reconciler.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate())
             );
         }
 

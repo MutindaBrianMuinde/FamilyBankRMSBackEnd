@@ -44,8 +44,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     @Override
     @Transactional
     public GlMaintenanceDTO createGlMaintenance(GlMaintenanceDTO dto) {
-        Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
+        // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
+        //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
 
         Currency currency = currencyRepository.findById(dto.getCurrencyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
@@ -53,7 +53,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
-        GlMaintenance entity = mapToEntity(dto, subsidiary, currency, moduleType);
+        GlMaintenance entity = mapToEntity(dto, currency, moduleType);
         GlMaintenance saved = glMaintenanceRepository.save(entity);
         audit.log("GL Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("creating Account number", dto), "Created By: " + getFullNameOrEmail());
         return mapToDTO(saved);
@@ -66,8 +66,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         GlMaintenance existing = glMaintenanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + id));
 
-        Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
+        // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
+        //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
 
         Currency currency = currencyRepository.findById(dto.getCurrencyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
@@ -78,16 +78,8 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setGlName(dto.getGlName());
         existing.setGlNumber(dto.getGlNumber());
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
-        existing.setSubsidiary(subsidiary);
-        existing.setCurrency(currency);
         existing.setModuleType(moduleType);
-        existing.setProcessType(dto.getProcessType());
-        existing.setReconType(dto.getReconType());
-        existing.setVarianceCheck(dto.getVarianceCheck());
-        existing.setHasSourceBalance(dto.getHasSourceBalance());
-        existing.setHasDestBalance(dto.getHasDestBalance());
-        existing.setAutoPosting(dto.getAutoPosting());
-        existing.setPostingFile(dto.getPostingFile());
+        existing.setCurrency(currency);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
         existing.setStatus(dto.getStatus());
@@ -144,19 +136,9 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setGlName(entity.getGlName());
         dto.setGlNumber(entity.getGlNumber());
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());
-        dto.setSubsidiaryId(entity.getSubsidiary().getId());
-        dto.setSubsidiaryName(entity.getSubsidiary().getSubsidiaryName());
-        dto.setCurrencyId(entity.getCurrency().getId());
-        dto.setCurrencyName(entity.getCurrency().getCurrencyName());
         dto.setModuleTypeId(entity.getModuleType().getId());
+        dto.setCurrencyId(entity.getCurrency().getId());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
-        dto.setProcessType(entity.getProcessType());
-        dto.setReconType(entity.getReconType());
-        dto.setVarianceCheck(entity.getVarianceCheck());
-        dto.setHasSourceBalance(entity.getHasSourceBalance());
-        dto.setHasDestBalance(entity.getHasDestBalance());
-        dto.setAutoPosting(entity.getAutoPosting());
-        dto.setPostingFile(entity.getPostingFile());
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());
         dto.setStatus(entity.getStatus());
@@ -164,21 +146,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         return dto;
     }
 
-    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, Subsidiary subsidiary, Currency currency, ModuleType moduleType) {
+    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, Currency currency, ModuleType moduleType) {
         GlMaintenance entity = new GlMaintenance();
         entity.setGlName(dto.getGlName());
         entity.setGlNumber(dto.getGlNumber());
         entity.setStatementAccountNumber(dto.getStatementAccountNumber());
-        entity.setSubsidiary(subsidiary);
-        entity.setCurrency(currency);
         entity.setModuleType(moduleType);
-        entity.setProcessType(dto.getProcessType());
-        entity.setReconType(dto.getReconType());
-        entity.setVarianceCheck(dto.getVarianceCheck());
-        entity.setHasSourceBalance(dto.getHasSourceBalance());
-        entity.setHasDestBalance(dto.getHasDestBalance());
-        entity.setAutoPosting(dto.getAutoPosting());
-        entity.setPostingFile(dto.getPostingFile());
+        entity.setCurrency(currency);
         entity.setTolerance(dto.getTolerance());
         entity.setAccessFee(dto.getAccessFee());
         entity.setStatus(dto.getStatus());

@@ -19,7 +19,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     List<SourceLocation> findByReconFileConfigId(Long reconFileConfigId);
 
-    Page<SourceLocation> findBySourceType(SourceType sourceType, Pageable pageable);
+    List<SourceLocation> findBySourceType(SourceType sourceType);
 
     @Query("SELECT sl FROM SourceLocation sl WHERE " +
             "LOWER(sl.hostname) LIKE LOWER(CONCAT('%', :query, '%')) OR " +

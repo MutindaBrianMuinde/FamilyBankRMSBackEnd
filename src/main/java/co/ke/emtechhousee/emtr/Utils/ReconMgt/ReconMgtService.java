@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -87,36 +88,35 @@ public class ReconMgtService {
         return response.get();
     }
 
-    public void saveExecutionDetails(GlMaintenance gl, Date reconDate, long executionDuration, boolean isSuccess, String message, GlMaintenance.ReconType reconType) {
-        ReconMgt existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate).orElse(null);
-
-        if (existingRecon != null) {
-            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
-            existingRecon.setTimeTaken(executionDuration/1000);
-            if (isSuccess) {
-                existingRecon.setStatus(true);
-                existingRecon.setSummaryMessage(null); // Clear error on success
-            } else {
-                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
-                    existingRecon.setStatus(false);
-                }
-                existingRecon.setSummaryMessage(message);
-            }
-            existingRecon.setUpdatedOn(new Date());
-            reconMgtRepo.save(existingRecon);
-        } else {
-            ReconMgt reconMgt = new ReconMgt();
-            reconMgt.setReconDate(reconDate);
-            reconMgt.setGlMaintenance(gl);
-            reconMgt.setReconType(reconType);
-            reconMgt.setStatus(isSuccess);
-            reconMgt.setTimeTaken(executionDuration/1000);
-            reconMgt.setLoadingDate(new Date());
-            reconMgt.setUpdatedOn(new Date());
-            reconMgt.setRetryCount(1L);
-            reconMgtRepo.save(reconMgt);
-        }
-    }
+//    public void saveExecutionDetails(GlMaintenance gl, Date reconDate, long executionDuration, boolean isSuccess, String message) {
+//        ReconMgt existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate).orElse(null);
+//
+//        if (existingRecon != null) {
+//            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
+//            existingRecon.setTimeTaken(executionDuration/1000);
+//            if (isSuccess) {
+//                existingRecon.setStatus(true);
+//                existingRecon.setSummaryMessage(null); // Clear error on success
+//            } else {
+//                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
+//                    existingRecon.setStatus(false);
+//                }
+//                existingRecon.setSummaryMessage(message);
+//            }
+//            existingRecon.setUpdatedOn(new Date());
+//            reconMgtRepo.save(existingRecon);
+//        } else {
+//            ReconMgt reconMgt = new ReconMgt();
+//            reconMgt.setReconDate(reconDate);
+//            reconMgt.setGlMaintenance(gl);
+//            reconMgt.setStatus(isSuccess);
+//            reconMgt.setTimeTaken(executionDuration/1000);
+//            reconMgt.setLoadingDate(new Date());
+//            reconMgt.setUpdatedOn(new Date());
+//            reconMgt.setRetryCount(1L);
+//            reconMgtRepo.save(reconMgt);
+//        }
+//    }
 
 
     public void saveExecutionDetails(GlMaintenance gl, Date processingDate, long executionDuration, ReconciliationResult glResult) {
@@ -128,9 +128,6 @@ public class ReconMgtService {
         recon.setGlMaintenance(gl);
         recon.setReconDate(processingDate);
         recon.setTimeTaken(executionDuration/1000);
-        recon.setReconType(gl.getReconType());
-        recon.setSubsidiary(gl.getSubsidiary());
-        recon.setCurrency(gl.getCurrency());
         recon.setStatus(determineStatus(glResult));
         recon.setSummaryMessage(glResult.getSummaryMessage() != null
                 ? glResult.getSummaryMessage() : "Processed");

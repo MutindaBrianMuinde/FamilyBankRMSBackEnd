@@ -35,10 +35,25 @@ public class MailConfigEntity {
     @ElementCollection
     private List<String> scopes;
 
-    private String tokensDir;
 
     private LocalDateTime createdAd;
     private LocalDateTime updatedAt;
+
+
+    @Column(name = "imap_host")
+    private String imapHost;
+
+    @Column(name = "imap_port")
+    private Integer imapPort;
+
+    @Column(name = "imap_username")
+    private String imapUsername;
+
+    @Column(name = "imap_password")
+    private String imapPassword;
+
+    @Column(name = "use_imap")
+    private Boolean useImap = false;
 
     @PrePersist
     public void prePersist() {
