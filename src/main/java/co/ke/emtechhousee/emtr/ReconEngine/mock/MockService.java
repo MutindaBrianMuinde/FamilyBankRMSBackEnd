@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.mock;
 
+import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -52,6 +53,7 @@ public class MockService {
             transaction.setColumnL(rs.getString("foracid"));
             transaction.setGlMaintenance(glMaintenance);
             transaction.setReconDate(reconDate);
+            transaction.setSource(SourceType.SOURCE);
 
             return transaction;
         });
@@ -101,6 +103,8 @@ public class MockService {
             transaction.setColumnM(rs.getString("transaction_category"));
             transaction.setColumnN(rs.getString("scenario"));
             transaction.setGlMaintenance(glMaintenance);
+            transaction.setReconDate(reconDate);
+            transaction.setSource(SourceType.DESTINATION);
 
             return transaction;
         });
