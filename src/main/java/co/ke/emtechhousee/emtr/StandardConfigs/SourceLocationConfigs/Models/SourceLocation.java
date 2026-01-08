@@ -32,8 +32,7 @@ public class SourceLocation {
     private Long id;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "source_type", nullable = false, length = 50)
-    private SourceType sourceType;
+    private SourceType sourceType = SourceType.LOCAL;
 
     @Lob
     @Column(name = "local_path")
@@ -75,7 +74,7 @@ public class SourceLocation {
     private String query;
 
     @Enumerated(EnumType.STRING)
-    private TargetType targetType;
+    private TargetType targetType = TargetType.FILE;
 
     @Column(name = "status", nullable = false)
     private Boolean status = true;
@@ -168,15 +167,14 @@ public class SourceLocation {
     private String responseDataPath;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "body_type", nullable = false, length = 50)
-    private BodyType bodyType;
+    private BodyType bodyType = BodyType.JSON;
     
     @Column(name = "token_path")
     private String tokenPath;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "auth_type", nullable = false, length = 50)
-    private AuthType authType;
+    private AuthType authType = AuthType.NONE;
+
 
     public enum TargetType {
         FILE,  

@@ -88,35 +88,35 @@ public class ReconMgtService {
         return response.get();
     }
 
-    public void saveExecutionDetails(GlMaintenance gl, Date reconDate, long executionDuration, boolean isSuccess, String message) {
-        ReconMgt existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate).orElse(null);
-
-        if (existingRecon != null) {
-            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
-            existingRecon.setTimeTaken(executionDuration/1000);
-            if (isSuccess) {
-                existingRecon.setStatus(true);
-                existingRecon.setSummaryMessage(null); // Clear error on success
-            } else {
-                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
-                    existingRecon.setStatus(false);
-                }
-                existingRecon.setSummaryMessage(message);
-            }
-            existingRecon.setUpdatedOn(new Date());
-            reconMgtRepo.save(existingRecon);
-        } else {
-            ReconMgt reconMgt = new ReconMgt();
-            reconMgt.setReconDate(reconDate);
-            reconMgt.setGlMaintenance(gl);
-            reconMgt.setStatus(isSuccess);
-            reconMgt.setTimeTaken(executionDuration/1000);
-            reconMgt.setLoadingDate(new Date());
-            reconMgt.setUpdatedOn(new Date());
-            reconMgt.setRetryCount(1L);
-            reconMgtRepo.save(reconMgt);
-        }
-    }
+//    public void saveExecutionDetails(GlMaintenance gl, Date reconDate, long executionDuration, boolean isSuccess, String message) {
+//        ReconMgt existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate).orElse(null);
+//
+//        if (existingRecon != null) {
+//            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
+//            existingRecon.setTimeTaken(executionDuration/1000);
+//            if (isSuccess) {
+//                existingRecon.setStatus(true);
+//                existingRecon.setSummaryMessage(null); // Clear error on success
+//            } else {
+//                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
+//                    existingRecon.setStatus(false);
+//                }
+//                existingRecon.setSummaryMessage(message);
+//            }
+//            existingRecon.setUpdatedOn(new Date());
+//            reconMgtRepo.save(existingRecon);
+//        } else {
+//            ReconMgt reconMgt = new ReconMgt();
+//            reconMgt.setReconDate(reconDate);
+//            reconMgt.setGlMaintenance(gl);
+//            reconMgt.setStatus(isSuccess);
+//            reconMgt.setTimeTaken(executionDuration/1000);
+//            reconMgt.setLoadingDate(new Date());
+//            reconMgt.setUpdatedOn(new Date());
+//            reconMgt.setRetryCount(1L);
+//            reconMgtRepo.save(reconMgt);
+//        }
+//    }
 
 
     public void saveExecutionDetails(GlMaintenance gl, Date processingDate, long executionDuration, ReconciliationResult glResult) {
