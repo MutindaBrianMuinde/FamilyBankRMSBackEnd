@@ -1,31 +1,29 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
- import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
- import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
- import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
- import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
- import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.GlobalFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
- import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
- import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 
- import javax.annotation.processing.FilerException;
- import java.io.File;
- import java.io.FileNotFoundException;
- import java.io.IOException;
- import java.text.ParseException;
- import java.text.SimpleDateFormat;
- import java.util.*;
- import java.util.regex.Pattern;
- import java.util.stream.Collectors;
+import javax.annotation.processing.FilerException;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -41,11 +39,6 @@ public class TransactionFilePreview {
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
-
-//        ReconFileConfig reconFileConfig = reconFileRepository
-//                .findByReconTypeAndFileType(previewRequest.getReconType(), previewRequest.getFileType())
-//                .orElseThrow(() -> new RuntimeException(
-//                        previewRequest.getFileType() + " file for selected date not available for processing"));
 
         FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(previewRequest.getGlMaintenanceId(), "CORE")
                 .orElseThrow(() -> new RuntimeException(
@@ -105,11 +98,11 @@ public class TransactionFilePreview {
         return Arrays.stream(Objects.requireNonNull(directory.listFiles()))
                 .filter(File::isFile)
                 .filter(file -> {
-                     return file.getName().contains(prefix);
+                    return file.getName().contains(prefix);
                 })
                 .filter(f -> {
                     boolean matches = pattern.matcher(f.getName()).matches();
-                     return matches;
+                    return matches;
                 })
                 .collect(Collectors.toList());
     }
