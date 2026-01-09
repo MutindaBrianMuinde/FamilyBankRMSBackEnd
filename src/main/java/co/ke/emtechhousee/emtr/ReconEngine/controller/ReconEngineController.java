@@ -116,11 +116,8 @@ public class ReconEngineController {
 
 
     @PostMapping("/init")
-    public ResponseEntity<EntityResponse<?>> initiateReconciliation(
-            @RequestBody ReconRequestDto reconRequest
-    ) {
+    public ResponseEntity<EntityResponse<?>> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-
             return reconciler.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
