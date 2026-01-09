@@ -66,6 +66,11 @@ public class BalanceConfigMapper {
                 .regexFlags(request.getRegexFlags())
                 .regexColumnIndex(request.getRegexColumnIndex())
                 .regexCaptureGroup(request.getRegexCaptureGroup())
+                // XML_EXTRACTION
+                .xmlRecordPath(request.getXmlRecordPath())
+                .xmlValuePath(request.getXmlValuePath())
+                .xmlConditionPath(request.getXmlConditionPath())
+                .xmlConditionValue(request.getXmlConditionValue())
                 // Common
                 .fallbackValue(request.getFallbackValue())
                 .description(request.getDescription())
@@ -92,7 +97,7 @@ public class BalanceConfigMapper {
             return BalanceExtractionMethod.valueOf(value.toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new InvalidEnumValueException("Invalid extraction method: " + value +
-                                                ". Valid values: RUNNING_BALANCE, STATIC_VALUE, ROW_IDENTIFIER, CALCULATION, REGEX_EXTRACTION");
+                                                ". Valid values: RUNNING_BALANCE, STATIC_VALUE, ROW_IDENTIFIER, CALCULATION, REGEX_EXTRACTION, XML_EXTRACTION");
         }
     }
 

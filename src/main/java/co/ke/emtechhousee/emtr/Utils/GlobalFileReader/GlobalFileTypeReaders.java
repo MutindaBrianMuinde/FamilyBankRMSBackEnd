@@ -29,6 +29,7 @@ public class GlobalFileTypeReaders {
 
     private final GlobalFileReaderUtilities fileReaderUtilities;
     private final RRNBuilderService rrnBuilderService;
+    private final XMLFileReader xmlFileReader;
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
@@ -186,6 +187,21 @@ public class GlobalFileTypeReaders {
                     "If issue persists contact system admin for assistance"
             );
         }
+    }
+
+    /**
+     * Process XML transaction file
+     */
+    public List<TransactionRecord> processedXMLTransactionsFile(ReconTypeFileInfo fileInfo, File file) {
+        FileReadResult result = processedXMLTransactionsFileWithRawElements(fileInfo, file);
+        return result.getTransactions();
+    }
+
+    /**
+     * Process XML transaction file and return both transactions and raw XML elements
+     */
+    public FileReadResult processedXMLTransactionsFileWithRawElements(ReconTypeFileInfo fileInfo, File file) {
+        return xmlFileReader.processXMLTransactionFile(fileInfo, file);
     }
 
     private List<String> applySkips(List<String> lines, int skipHeader, int skipFooter) {

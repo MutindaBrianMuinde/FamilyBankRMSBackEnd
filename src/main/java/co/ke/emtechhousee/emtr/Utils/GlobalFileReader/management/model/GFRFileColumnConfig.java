@@ -23,6 +23,12 @@ public class GFRFileColumnConfig {
     //fixed width
     private Integer startPosition;
     private Integer endPosition;
+    
+    // XML parsing fields
+    private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"
+    private String extractionType;  // 'element', 'attribute', or 'mixed'
+    private String attributeName;  // for attribute extraction (deprecated - use xmlPath with @ syntax)
+    private String defaultValue;  // fallback value if extraction fails
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "filetype_config_id", nullable = false)

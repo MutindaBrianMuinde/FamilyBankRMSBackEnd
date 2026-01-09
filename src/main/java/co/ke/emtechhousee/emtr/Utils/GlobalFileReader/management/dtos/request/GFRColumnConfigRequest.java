@@ -17,4 +17,10 @@ public class GFRColumnConfigRequest {
     private String format;
     private Boolean mandatory;
     private String type;
+    
+    // XML parsing fields
+    private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"
+    private String extractionType;  // 'element', 'attribute', 'mixed'
+    private String attributeName;
+    private String defaultValue;
 }
