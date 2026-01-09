@@ -53,15 +53,9 @@ public class Reconciler {
     private EntityManager entityManager;
 
     @Transactional
-    public ResponseEntity<EntityResponse<?>> executeReconciliation(
-            Long moduleTypeId,
-            Date reconDate
-    ) {
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, Date reconDate) {
 
-        log.info(
-                "Starting reconciliation for ModuleType: {} on Date: {}",
-                moduleTypeId, reconDate
-        );
+        log.info("Starting reconciliation for ModuleType: {} on Date: {}", moduleTypeId, reconDate);
 
         EntityResponse<Object> response = new EntityResponse<>();
         response.setReconDate(reconDate);
@@ -77,21 +71,15 @@ public class Reconciler {
         }
 
         boolean reconciliationSuccess = false;
+        boolean hasUnreconciledGl = false;
         List<GlMaintenance> validatedGls = new ArrayList<>();
         List<Transactions> coreForRecon = new ArrayList<>();
         List<Transactions> tpForRecon = new ArrayList<>();
 
         try {
 
-            // 🔹 Preconditions
-            ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId)
-                    .orElseThrow(() ->
-                            new ResourceNotFoundException("Module Type not found")
-                    );
-
-            List<GlMaintenance> gls =
-                    glMaintenanceRepository
-                            .findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
+            ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module Type not found"));
+            List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
 
             if (gls.isEmpty()) {
                 response.setMessage("No GLs configured for reconciliation");
@@ -100,8 +88,7 @@ public class Reconciler {
                 return ResponseEntity.ok(response);
             }
 
-            MatchingConfig matchingConfig =
-                    matchingConfigRepository.findById(moduleTypeId).orElse(null);
+            MatchingConfig matchingConfig = matchingConfigRepository.findById(moduleTypeId).orElse(null);
 
             if (matchingConfig == null) {
                 response.setMessage("No matching rules configured for this module");
@@ -110,7 +97,6 @@ public class Reconciler {
                 return ResponseEntity.ok(response);
             }
 
-            // 🔹 Load transactions
             List<Transactions> coreTransactions = new ArrayList<>();
             List<Transactions> thirdPartyTransactions = new ArrayList<>();
 
@@ -124,59 +110,44 @@ public class Reconciler {
                     continue;
                 }
 
+                hasUnreconciledGl = true;
+
                 GlMaintenance validated = validateAndLoadGl(gl.getId(), moduleType);
                 if (validated != null) {
                     validatedGls.add(validated);
                 }
 
-                coreTransactions.addAll(
-                        mockService.getCoreTips(reconDate, gl)
-                );
-                thirdPartyTransactions.addAll(
-                        mockService.getThirdPartyTips(reconDate, gl)
-                );
+                coreTransactions.addAll(mockService.getCoreTips(reconDate, gl));
+                thirdPartyTransactions.addAll(mockService.getThirdPartyTips(reconDate, gl));
             }
 
-            // 🔹 Remove duplicates
+            if (!hasUnreconciledGl) {
+                response.setMessage("All GLs under this module have already been reconciled");
+                response.setStatusCode(200);
+                response.setReconStatus(true);
+                return ResponseEntity.ok(response);
+            }
+
             TransactionSplitResult coreSplit = splitDuplicates(coreTransactions);
             TransactionSplitResult tpSplit = splitDuplicates(thirdPartyTransactions);
 
-            // 🔹 Load outstanding + new
-            coreForRecon.addAll(
-                    reconHelperMethods.getOutstandingTransactions(
-                            moduleTypeId, reconDate, SourceType.SOURCE
-                    )
-            );
+            coreForRecon.addAll(reconHelperMethods.getOutstandingTransactions(moduleTypeId, reconDate, SourceType.SOURCE));
             coreForRecon.addAll(coreSplit.getUnique());
 
-            tpForRecon.addAll(
-                    reconHelperMethods.getOutstandingTransactions(
-                            moduleTypeId, reconDate, SourceType.DESTINATION
-                    )
-            );
+            tpForRecon.addAll(reconHelperMethods.getOutstandingTransactions(moduleTypeId, reconDate, SourceType.DESTINATION));
             tpForRecon.addAll(tpSplit.getUnique());
 
-            log.info(
-                    "Recon input → Core: {}, TP: {}",
-                    coreForRecon.size(),
-                    tpForRecon.size()
-            );
+            log.info("Recon input Core: {}, TP: {}", coreForRecon.size(), tpForRecon.size());
 
-            // 🔹 Reconcile
             reconcileTransactions(coreForRecon, tpForRecon, matchingConfig);
 
-            // 🔹 Mark remaining as EXCEPTION
-            coreForRecon.stream()
-                    .filter(tx -> tx.getStatus() == null)
-                    .forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
+            coreForRecon.stream().filter(tx -> tx.getStatus() == null).forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
 
-            tpForRecon.stream()
-                    .filter(tx -> tx.getStatus() == null)
-                    .forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
+            tpForRecon.stream().filter(tx -> tx.getStatus() == null).forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
 
-            // 🔹 Persist in batches
-            saveInBatchesEntityManager(coreForRecon, 10_000);
-            saveInBatchesEntityManager(tpForRecon, 10_000);
+
+            saveInBatchesEntityManager(coreForRecon, 10000);
+            saveInBatchesEntityManager(tpForRecon, 10000);
 
             reconciliationSuccess = true;
 
@@ -187,9 +158,7 @@ public class Reconciler {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-
             log.error("Error during reconciliation", e);
-
             response.setMessage("Error during reconciliation: " + e.getMessage());
             response.setStatusCode(500);
             response.setReconStatus(false);
@@ -197,44 +166,19 @@ public class Reconciler {
             return ResponseEntity.status(500).body(response);
 
         } finally {
-
-            long executionDuration =
-                    System.currentTimeMillis() - executionStartTime;
-
-            String executedAt =
-                    new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-
+            long executionDuration = System.currentTimeMillis() - executionStartTime;
+            String executedAt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
             for (GlMaintenance gl : validatedGls) {
-
-                ReconciliationResult result = buildReconciliationResult(
-                        gl,
-                        moduleTypeId,
-                        reconDate,
-                        executedAt,
-                        coreForRecon,
-                        tpForRecon,
-                        reconciliationSuccess,
-                        validatedGls.size()
-                );
-
-                reconMgtService.saveExecutionDetails(
-                        gl,
-                        reconDate,
-                        executionDuration,
-                        result
-                );
+                ReconciliationResult result = buildReconciliationResult(gl, moduleTypeId, reconDate, executedAt, coreForRecon,tpForRecon, reconciliationSuccess, validatedGls.size());
+                reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, result);
             }
-
             lockRegistry.release(lockKey);
         }
     }
 
 
     @Transactional
-    public void saveInBatchesEntityManager(
-            List<Transactions> entities,
-            int batchSize
-    ) {
+    public void saveInBatchesEntityManager(List<Transactions> entities, int batchSize) {
         for (int i = 0; i < entities.size(); i++) {
             entityManager.persist(entities.get(i));
 
@@ -253,25 +197,15 @@ public class Reconciler {
             Long moduleTypeId,
             Date reconDate,
             String executedAt,
-            List<Transactions> coreItems,
-            List<Transactions> tpItems,
-            boolean success,
-            int glsProcessed
-    ) {
+            List<Transactions> coreItems, List<Transactions> tpItems, boolean success, int glsProcessed) {
 
-        int matchedCore = (int) coreItems.stream()
-                .filter(tx -> CONSTANTS.MATCH.equals(tx.getStatus()))
-                .count();
+        int matchedCore = (int) coreItems.stream().filter(tx -> CONSTANTS.MATCH.equals(tx.getStatus())).count();
 
-        int exceptionCore = (int) coreItems.stream()
-                .filter(tx -> CONSTANTS.EXCEPTION.equals(tx.getStatus()))
-                .count();
+        int exceptionCore = (int) coreItems.stream().filter(tx -> CONSTANTS.EXCEPTION.equals(tx.getStatus())).count();
 
         int denominator = Math.min(coreItems.size(), tpItems.size());
 
-        double matchRate = denominator == 0
-                ? 0.0
-                : ((double) matchedCore / denominator) * 100;
+        double matchRate = denominator == 0 ? 0.0 : ((double) matchedCore / denominator) * 100;
 
         ReconciliationResult result = new ReconciliationResult();
         result.setGlMaintenanceId(gl.getId());
@@ -292,26 +226,11 @@ public class Reconciler {
 
 
 
-    private void reconcileTransactions(
-            List<Transactions> coreItems,
-            List<Transactions> tpItems,
-            MatchingConfig matchingConfig
-    ) {
+    private void reconcileTransactions(List<Transactions> coreItems, List<Transactions> tpItems, MatchingConfig matchingConfig) {
+        List<TransactionPairIdentifier> tpis = matchingConfig.getTransactionPairIdentifiers().stream().filter(TransactionPairIdentifier::getStatus).sorted(Comparator.comparing(TransactionPairIdentifier::getId)).toList();
 
-        List<TransactionPairIdentifier> tpis = matchingConfig
-                .getTransactionPairIdentifiers()
-                .stream()
-                .filter(TransactionPairIdentifier::getStatus)
-                .sorted(Comparator.comparing(TransactionPairIdentifier::getId))
-                .toList();
-
-        List<MatchingRuleConfig> ruleConfigs = matchingConfig
-                .getMatchingRuleConfigs()
-                .stream()
-                .filter(MatchingRuleConfig::getStatus)
-                .sorted(Comparator
-                        .comparing(MatchingRuleConfig::getPriority)
-                        .thenComparing(MatchingRuleConfig::getId))
+        List<MatchingRuleConfig> ruleConfigs = matchingConfig.getMatchingRuleConfigs().stream()
+                .filter(MatchingRuleConfig::getStatus).sorted(Comparator.comparing(MatchingRuleConfig::getPriority).thenComparing(MatchingRuleConfig::getId))
                 .toList();
 
         List<Transactions> activeCore = new ArrayList<>(coreItems);
