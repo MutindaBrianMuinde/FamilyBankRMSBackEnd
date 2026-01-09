@@ -300,40 +300,39 @@ public class Reconciler {
                         .thenComparing(MatchingRuleConfig::getId))
                 .toList();
 
+        List<Transactions> activeCore = new ArrayList<>(coreItems);
+        List<Transactions> activeTp   = new ArrayList<>(tpItems);
 
         for (TransactionPairIdentifier tpi : tpis) {
 
-            matchCoreWithThirdParty(coreItems, tpItems, tpi, ruleConfigs);
+            matchCoreWithThirdParty(activeCore, activeTp, tpi, ruleConfigs);
+
+            // remove matched records to not be considered in the next tpi loop
+            activeCore = activeCore.stream()
+                    .filter(t -> t.getStatus() == null)
+                    .toList();
+
+            activeTp = activeTp.stream()
+                    .filter(t -> t.getStatus() == null)
+                    .toList();
+
+            if (activeCore.isEmpty() || activeTp.isEmpty()) {
+                break;
+            }
         }
 
-        markUnmatchedAsException(coreItems, tpItems);
-
+        markAsException(activeCore);
+        markAsException(activeTp);
     }
 
-    private void markUnmatchedAsException(
-            List<Transactions> coreItems,
-            List<Transactions> tpItems
-    ) {
 
-        int coreExceptions = 0;
-        int tpExceptions = 0;
 
-        for (Transactions tx : coreItems) {
+    private void markAsException(List<Transactions> transactions) {
+        for (Transactions tx : transactions) {
             if (tx.getStatus() == null) {
                 tx.setStatus(CONSTANTS.EXCEPTION);
-                coreExceptions++;
             }
         }
-
-        for (Transactions tx : tpItems) {
-            if (tx.getStatus() == null) {
-                tx.setStatus(CONSTANTS.EXCEPTION);
-                tpExceptions++;
-            }
-        }
-
-        log.info("Exception marking completed. Core: {}, TP: {}",
-                coreExceptions, tpExceptions);
     }
 
 
@@ -341,15 +340,14 @@ public class Reconciler {
             List<Transactions> coreTransactions,
             List<Transactions> thirdPartyTransactions,
             TransactionPairIdentifier tpi,
-            List<MatchingRuleConfig> ruleConfigs) {
+            List<MatchingRuleConfig> ruleConfigs
+    ) {
 
         String sourceColumn = tpi.getSourceColumn();
         String destColumn   = tpi.getDestinationColumn();
         Operator operator   = tpi.getOperator();
 
-
-
-        Map<String, Transactions> telcoMap =
+        Map<String, Transactions> tpMap =
                 thirdPartyTransactions.stream()
                         .map(t -> new AbstractMap.SimpleEntry<>(
                                 getColumnValue(t, destColumn), t
@@ -368,26 +366,22 @@ public class Reconciler {
             String sourceValue = getColumnValue(coreTx, sourceColumn);
             if (sourceValue == null || sourceValue.isBlank()) continue;
 
-            boolean matched = false;
-
             if (operator == Operator.EQUALS || operator == Operator.NOT_EQUALS) {
 
                 String key = sourceValue.trim().toUpperCase();
-                Transactions tpTx = telcoMap.get(key);
+                Transactions tpTx = tpMap.get(key);
 
                 if (tpTx != null &&
-                        evaluateOperator(operator, sourceValue,
-                                getColumnValue(tpTx, destColumn), null)) {
+                        evaluateOperator(
+                                operator,
+                                sourceValue,
+                                getColumnValue(tpTx, destColumn),
+                                null
+                        ) &&
+                        allRulesMatch(coreTx, tpTx, ruleConfigs)) {
 
-                    //  SECOND LAYER: rule validation
-                    if (anyRuleMatches(coreTx, tpTx, ruleConfigs)) {
-
-                        coreTx.setStatus(CONSTANTS.MATCH);
-                        tpTx.setStatus(CONSTANTS.MATCH);
-                        matched = true;
-
-                        telcoMap.remove(key);
-                    }
+                    coreTx.setStatus(CONSTANTS.MATCH);
+                    tpTx.setStatus(CONSTANTS.MATCH);
                 }
 
             } else {
@@ -398,22 +392,16 @@ public class Reconciler {
 
                     String destValue = getColumnValue(tpTx, destColumn);
 
-                    if (evaluateOperator(operator, sourceValue, destValue, null)) {
+                    if (evaluateOperator(operator, sourceValue, destValue, null) &&
+                            allRulesMatch(coreTx, tpTx, ruleConfigs)) {
 
-                        if (anyRuleMatches(coreTx, tpTx, ruleConfigs)) {
-
-                            coreTx.setStatus(CONSTANTS.MATCH);
-                            tpTx.setStatus(CONSTANTS.MATCH);
-                            matched = true;
-                            break;
-                        }
+                        coreTx.setStatus(CONSTANTS.MATCH);
+                        tpTx.setStatus(CONSTANTS.MATCH);
+                        break;
                     }
                 }
             }
-
-
         }
-
     }
 
 
@@ -434,18 +422,19 @@ public class Reconciler {
         );
     }
 
-    private boolean anyRuleMatches(
+    private boolean allRulesMatch(
             Transactions coreTx,
             Transactions tpTx,
             List<MatchingRuleConfig> ruleConfigs) {
 
         for (MatchingRuleConfig rule : ruleConfigs) {
-            if (evaluateRule(coreTx, tpTx, rule)) {
-                return true;
+            if (!evaluateRule(coreTx, tpTx, rule)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
+
 
     private String getColumnValue(Transactions tx, String columnName) {
         try {
