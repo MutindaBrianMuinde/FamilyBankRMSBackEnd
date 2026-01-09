@@ -21,4 +21,5 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     Optional<ReconMgt> findByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
 
+    void deleteByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
 }

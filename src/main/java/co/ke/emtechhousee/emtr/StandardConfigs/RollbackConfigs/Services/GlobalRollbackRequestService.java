@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.GlMaintenanceService;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
@@ -10,10 +11,11 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -22,21 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
-
+@RequiredArgsConstructor
 @Service
 @Slf4j
 public class GlobalRollbackRequestService {
 
-    @Autowired
-    private GlobalRollbackRequestRepository repository;
-    @Autowired
-    private TransactionsRepository transactionsRepository;
-//    @Autowired
-////    private ReconMgtRepo reconMgtRepo;
-//    @Autowired
-    private GLBalanceRepository glBalanceRepository;
-    @Autowired
-    private GlMaintenanceRepository glMaintenanceRepository;
+    private final GlobalRollbackRequestRepository repository;
+    private final TransactionsRepository transactionsRepository;
+    private final ReconMgtRepo reconMgtRepo;
+
+    private final GLBalanceRepository glBalanceRepository;
+
+    private final GlMaintenanceRepository glMaintenanceRepository;
+
+    private final GlMaintenanceService glMaintenanceService;
 
     // 1. Create a new request
     public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
@@ -85,6 +86,7 @@ public class GlobalRollbackRequestService {
         }
         request.setVerifierRemarks(dto.getRemarks());
         request.setVerifiedAt(LocalDateTime.now());
+        processRequest(id);
 
         return repository.save(request);
     }
@@ -94,9 +96,9 @@ public class GlobalRollbackRequestService {
         GlobalRollbackRequest request = getRequestById(id);
 
         // Validate state
-        if (request.getRequestStatus() != RequestStatus.APPROVED) {
-            throw new ResourceValidationException("Cannot process a request that is not APPROVED.");
-        }
+//        if (request.getRequestStatus() != RequestStatus.APPROVED) {
+//            throw new ResourceValidationException("Cannot process a request that is not APPROVED.");
+//        }
         if (request.getProcessingStatus() != ProcessingStatus.PENDING) {
             throw new ResourceValidationException("Request has already been processed or is in progress.");
         }
@@ -117,7 +119,7 @@ public class GlobalRollbackRequestService {
 
         try {
             performTransactionDeletion(request, targetDate, logBuilder);
-            performReconMgtDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
+            performReconMgtDeletion(glInfo, targetDate, logBuilder);
             performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
 
             // --- Finalize ---
@@ -157,11 +159,12 @@ public class GlobalRollbackRequestService {
         logBuilder.append(logMsg);
     }
 
-    private void performReconMgtDeletion(String glNumber, Date targetDate, StringBuilder logBuilder) {
-//        reconMgtRepo.deleteByGlNumberAndReconDate(glNumber, targetDate);
+    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
+        glMaintenanceService.deleteGlMaintenance(glMaintenance.getId());
+
 
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
-                glNumber, targetDate);
+                glMaintenance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
     }

@@ -33,6 +33,11 @@ repositories {
 }
 
 dependencies {
+	// https://mvnrepository.com/artifact/com.sun.mail/jakarta.mail
+	implementation("com.sun.mail:jakarta.mail:2.0.2")
+
+	// https://mvnrepository.com/artifact/com.microsoft.graph/microsoft-graph
+	implementation("com.microsoft.graph:microsoft-graph:6.59.0")
 	// Google API Client
 	implementation 'com.google.api-client:google-api-client:2.2.0'
 

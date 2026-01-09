@@ -108,6 +108,11 @@ public class SourceLocation {
     @Builder.Default
     private List<ApiAttribute> apiAttributes = new ArrayList<>();
 
+    @ElementCollection
+    private List<String> fileNames;
+
+
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
