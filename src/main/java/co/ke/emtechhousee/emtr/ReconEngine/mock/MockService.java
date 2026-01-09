@@ -19,11 +19,8 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
+    public List<Transactions> getCoreTips(Date reconDate, GlMaintenance glMaintenance) {
 
-        if (glMaintenanceId != 1) {
-            throw new ResourceNotFoundException("GL Maintenance inactive");
-        }
 
         String sql = "SELECT * FROM tips_finacle";
 
@@ -61,11 +58,9 @@ public class MockService {
 
 
 
-    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
+    public List<Transactions> getThirdPartyTips(Date reconDate, GlMaintenance glMaintenance) {
 
-        if (!Long.valueOf(1L).equals(glMaintenanceId)) {
-            throw new ResourceNotFoundException("GL Maintenance inactive");
-        }
+
 
         String sql = "SELECT * FROM tips_third_party";
 

@@ -120,10 +120,10 @@ public class Reconciler {
 
                 // Load current transactions
                  coreTransactions =
-                        mockService.getCoreTips(moduleTypeId, reconDate, gl);
+                        mockService.getCoreTips(reconDate, gl);
 
                 thirdPartyTransactions =
-                        mockService.getThirdPartyTips(moduleTypeId, reconDate, gl);
+                        mockService.getThirdPartyTips(reconDate, gl);
             }
             // Split duplicates
             TransactionSplitResult coreSplit = splitDuplicates(coreTransactions);
