@@ -27,7 +27,12 @@ public class GFRFiletypeConfig {
     private String amountFormat; // Add this field
 
     private String customDelimiter;
-    private String parsingMethod; // 1. delimited, 2. fixed_width
+    private String parsingMethod; // 1. delimited, 2. fixed_width, 3. xml
+    
+    // XML-specific fields
+    private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
+    private String namespace;  // e.g., "http://www.example.com/schema"
+    private Boolean useNamespace;  // whether to use namespace-aware parsing
 
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     private List<GFRFileColumnConfig> columns = new ArrayList<>();

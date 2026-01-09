@@ -99,6 +99,19 @@ public class BalanceRule implements Serializable {
 
     @Column(name = "regex_capture_group")
     private Integer regexCaptureGroup;
+    
+    // XML_EXTRACTION fields
+    @Column(name = "xml_record_path", length = 500)
+    private String xmlRecordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Bal"
+    
+    @Column(name = "xml_value_path", length = 500)
+    private String xmlValuePath;  // e.g., "Amt"
+    
+    @Column(name = "xml_condition_path", length = 500)
+    private String xmlConditionPath;  // e.g., "Tp.CdOrPrtry.Cd"
+    
+    @Column(name = "xml_condition_value", length = 100)
+    private String xmlConditionValue;  // e.g., "CLBD" for closing, "PRCD" for opening
 
     // Common fields
     @Column(name = "fallback_value")

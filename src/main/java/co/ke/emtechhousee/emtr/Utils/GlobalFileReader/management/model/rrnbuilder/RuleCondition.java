@@ -17,6 +17,9 @@ import java.io.Serializable;
 @Builder
 public class RuleCondition implements Serializable {
     private Integer col;
+    
+    // XML path for condition evaluation
+    private String xmlPath;
 
     @Enumerated(EnumType.STRING)
     private ConditionOperator operator;

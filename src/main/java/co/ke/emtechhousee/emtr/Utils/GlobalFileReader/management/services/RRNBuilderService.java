@@ -502,4 +502,371 @@ public class RRNBuilderService {
             return null;
         }
     }
+    
+    /**
+     * Extract RRN from XML element using reference pipeline
+     * 
+     * @param pipeline The reference pipeline containing extraction rules
+     * @param element The XML element (transaction record)
+     * @param xmlReader The XMLFileReader instance for path extraction
+     * @return Extracted RRN or fallback value
+     */
+    public String extractRRNFromXML(ReferencePipeline pipeline, org.w3c.dom.Element element, 
+                                    co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        if (pipeline == null || pipeline.getRules() == null || pipeline.getRules().isEmpty()) {
+            log.warn("No RRN extraction pipeline configured for XML");
+            return pipeline != null ? pipeline.getGlobalFallback() : null;
+        }
+
+        if (element == null) {
+            log.warn("XML element is null - cannot extract RRN");
+            return pipeline.getGlobalFallback();
+        }
+
+        log.debug("Extracting RRN from XML element with {} rules", pipeline.getRules().size());
+
+        for (ReferenceRule rule : pipeline.getRules()) {
+            try {
+                log.debug("Evaluating XML rule '{}' (type: {}, priority: {}, xmlPath: '{}', colIndex: {})", 
+                        rule.getName(), rule.getType(), rule.getPriorityOrder(), 
+                        rule.getXmlPath(), rule.getColIndex());
+                
+                // For XML, conditions are evaluated using XML paths
+                if (!evaluateXMLConditions(rule, element, xmlReader)) {
+                    log.debug("Rule '{}' conditions not met, skipping", rule.getName());
+                    continue;
+                }
+
+                // Apply the rule to extract RRN from XML
+                String extractedRRN = applyXMLRule(rule, element, xmlReader);
+
+                if (org.springframework.util.StringUtils.hasText(extractedRRN)) {
+                    log.debug("Rule '{}' successfully extracted RRN from XML: {}", rule.getName(), extractedRRN);
+                    return extractedRRN;
+                }
+
+                if (org.springframework.util.StringUtils.hasText(rule.getFallbackValue())) {
+                    log.debug("Rule '{}' extraction failed, using fallback: {}", 
+                            rule.getName(), rule.getFallbackValue());
+                    return rule.getFallbackValue();
+                }
+
+                log.debug("Rule '{}' extracted no value and has no fallback, trying next rule", rule.getName());
+
+            } catch (Exception e) {
+                log.error("Error applying XML rule '{}': {}", rule.getName(), e.getMessage(), e);
+            }
+        }
+
+        log.debug("No XML rules succeeded in extracting RRN, using global fallback: {}", 
+                pipeline.getGlobalFallback());
+        return pipeline.getGlobalFallback();
+    }
+    
+    /**
+     * Evaluate conditions for XML-based rules
+     */
+    private boolean evaluateXMLConditions(ReferenceRule rule, org.w3c.dom.Element element,
+                                          co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        List<RuleCondition> conditions = rule.getConditions();
+        
+        if (conditions == null || conditions.isEmpty()) {
+            return true;
+        }
+
+        ConditionLogic logic = rule.getConditionLogic();
+        if (logic == null) {
+            logic = ConditionLogic.AND;
+        }
+
+        boolean result;
+        if (logic == ConditionLogic.OR) {
+            result = conditions.stream().anyMatch(condition -> evaluateXMLCondition(condition, element, xmlReader));
+        } else {
+            result = conditions.stream().allMatch(condition -> evaluateXMLCondition(condition, element, xmlReader));
+        }
+
+        return result;
+    }
+    
+    /**
+     * Evaluate a single condition against an XML element
+     */
+    private boolean evaluateXMLCondition(RuleCondition condition, org.w3c.dom.Element element,
+                                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        if (condition == null) {
+            return true;
+        }
+
+        String xmlPath = condition.getXmlPath();
+        if (xmlPath == null || xmlPath.trim().isEmpty()) {
+            log.warn("No XML path specified for condition evaluation");
+            return false;
+        }
+
+        // Extract value from XML using the path
+        String cellValue = extractValueFromXMLPath(element, xmlPath, xmlReader);
+        if (cellValue == null) {
+            cellValue = "";
+        }
+
+        String compareValue = condition.getValue();
+        if (compareValue == null) {
+            compareValue = "";
+        }
+
+        boolean caseSensitive = condition.getCaseSensitive() != null && condition.getCaseSensitive();
+        String actualValue = caseSensitive ? cellValue : cellValue.toLowerCase();
+        String expectedValue = caseSensitive ? compareValue : compareValue.toLowerCase();
+
+        ConditionOperator operator = condition.getOperator();
+        if (operator == null) {
+            operator = ConditionOperator.EQUALS;
+        }
+
+        return switch (operator) {
+            case CONTAINS -> actualValue.contains(expectedValue);
+            case NOT_CONTAINS -> !actualValue.contains(expectedValue);
+            case EQUALS -> actualValue.equals(expectedValue);
+            case NOT_EQUALS -> !actualValue.equals(expectedValue);
+            case MATCHES -> {
+                try {
+                    Pattern pattern = Pattern.compile(compareValue);
+                    yield pattern.matcher(cellValue).find();
+                } catch (Exception e) {
+                    log.error("Invalid regex pattern '{}': {}", compareValue, e.getMessage());
+                    yield false;
+                }
+            }
+            case NOT_MATCHES -> {
+                try {
+                    Pattern pattern = Pattern.compile(compareValue);
+                    yield !pattern.matcher(cellValue).find();
+                } catch (Exception e) {
+                    log.error("Invalid regex pattern '{}': {}", compareValue, e.getMessage());
+                    yield false;
+                }
+            }
+            case IS_EMPTY -> actualValue.trim().isEmpty();
+            case NOT_EMPTY -> !actualValue.trim().isEmpty();
+            case STARTS_WITH -> actualValue.startsWith(expectedValue);
+            case ENDSS_WITH -> actualValue.endsWith(expectedValue);
+            case IN -> {
+                String[] values = expectedValue.split(",");
+                boolean found = false;
+                for (String val : values) {
+                    if (actualValue.equals(val.trim())) {
+                        found = true;
+                        break;
+                    }
+                }
+                yield found;
+            }
+            case NOT_IN -> {
+                String[] values = expectedValue.split(",");
+                boolean found = false;
+                for (String val : values) {
+                    if (actualValue.equals(val.trim())) {
+                        found = true;
+                        break;
+                    }
+                }
+                yield !found;
+            }
+            default -> {
+                log.warn("Unknown operator: {}, defaulting to false", operator);
+                yield false;
+            }
+        };
+    }
+    
+    /**
+     * Apply rule to extract value from XML element
+     */
+    private String applyXMLRule(ReferenceRule rule, org.w3c.dom.Element element,
+                                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        RuleType ruleType = rule.getType();
+        if (ruleType == null) {
+            log.warn("Rule '{}' has no type specified", rule.getName());
+            return null;
+        }
+
+        return switch (ruleType) {
+            case DIRECT -> applyXMLDirectRule(rule, element, xmlReader);
+            case REGEX -> applyXMLRegexRule(rule, element, xmlReader);
+            case SUBSTRING -> applyXMLSubstringRule(rule, element, xmlReader);
+            case COMBINE -> applyXMLCombineRule(rule, element, xmlReader);
+            case DB_LOOKUP, CROSS_REFERENCE -> {
+                log.warn("Rule type {} not yet implemented for XML rule '{}'", ruleType, rule.getName());
+                yield null;
+            }
+            default -> {
+                log.warn("Unknown rule type: {} for XML rule '{}'", ruleType, rule.getName());
+                yield null;
+            }
+        };
+    }
+    
+    /**
+     * Apply DIRECT rule to extract value from XML
+     */
+    private String applyXMLDirectRule(ReferenceRule rule, org.w3c.dom.Element element,
+                                      co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        String xmlPath = rule.getXmlPath();
+        if (xmlPath == null || xmlPath.trim().isEmpty()) {
+            log.warn("No XML path specified for DirectRule '{}'", rule.getName());
+            return null;
+        }
+
+        String value = extractValueFromXMLPath(element, xmlPath, xmlReader);
+        return org.springframework.util.StringUtils.hasText(value) ? value.trim() : null;
+    }
+    
+    /**
+     * Apply REGEX rule to extract value from XML
+     */
+    private String applyXMLRegexRule(ReferenceRule rule, org.w3c.dom.Element element,
+                                     co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        String xmlPath = rule.getXmlPath();
+        if (xmlPath == null || xmlPath.trim().isEmpty()) {
+            log.warn("No XML path specified for RegexRule '{}'", rule.getName());
+            return null;
+        }
+
+        String sourceValue = extractValueFromXMLPath(element, xmlPath, xmlReader);
+        if (!org.springframework.util.StringUtils.hasText(sourceValue)) {
+            return null;
+        }
+
+        String regexPattern = rule.getRegex();
+        if (!org.springframework.util.StringUtils.hasText(regexPattern)) {
+            log.warn("No regex pattern specified for RegexRule '{}'", rule.getName());
+            return null;
+        }
+
+        try {
+            int flags = 0;
+            if (rule.getFlags() != null && !rule.getFlags().isEmpty()) {
+                if (rule.getFlags().contains("i")) flags |= Pattern.CASE_INSENSITIVE;
+                if (rule.getFlags().contains("m")) flags |= Pattern.MULTILINE;
+                if (rule.getFlags().contains("s")) flags |= Pattern.DOTALL;
+            }
+            
+            Pattern pattern = Pattern.compile(regexPattern, flags);
+            Matcher matcher = pattern.matcher(sourceValue);
+            
+            if (matcher.find()) {
+                int captureGroup = rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 1;
+                if (captureGroup <= matcher.groupCount()) {
+                    String extracted = matcher.group(captureGroup);
+                    return org.springframework.util.StringUtils.hasText(extracted) ? extracted.trim() : null;
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error applying regex for rule '{}': {}", rule.getName(), e.getMessage());
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Apply SUBSTRING rule to extract value from XML
+     */
+    private String applyXMLSubstringRule(ReferenceRule rule, org.w3c.dom.Element element,
+                                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        String xmlPath = rule.getXmlPath();
+        if (xmlPath == null || xmlPath.trim().isEmpty()) {
+            log.warn("No XML path specified for SubstringRule '{}'", rule.getName());
+            return null;
+        }
+
+        String sourceValue = extractValueFromXMLPath(element, xmlPath, xmlReader);
+        if (!org.springframework.util.StringUtils.hasText(sourceValue)) {
+            return null;
+        }
+
+        Integer start = rule.getSubstrStart();
+        Integer length = rule.getSubstrLen();
+        
+        if (start == null || start < 0 || start >= sourceValue.length()) {
+            log.warn("Invalid substring start {} for value length {} in rule '{}'", 
+                    start, sourceValue.length(), rule.getName());
+            return null;
+        }
+
+        try {
+            String result;
+            if (length != null && length > 0) {
+                int end = Math.min(start + length, sourceValue.length());
+                result = sourceValue.substring(start, end);
+            } else {
+                result = sourceValue.substring(start);
+            }
+            
+            if (rule.getTrimResult() != null && rule.getTrimResult()) {
+                result = result.trim();
+            }
+            
+            return org.springframework.util.StringUtils.hasText(result) ? result : null;
+        } catch (Exception e) {
+            log.error("Error applying substring for rule '{}': {}", rule.getName(), e.getMessage());
+            return null;
+        }
+    }
+    
+    /**
+     * Apply COMBINE rule to extract and combine values from multiple XML paths
+     */
+    private String applyXMLCombineRule(ReferenceRule rule, org.w3c.dom.Element element,
+                                       co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        List<String> xmlPaths = rule.getXmlPaths();
+        if (xmlPaths == null || xmlPaths.isEmpty()) {
+            log.warn("No XML paths specified for CombineRule '{}'", rule.getName());
+            return null;
+        }
+
+        StringBuilder combined = new StringBuilder();
+        String separator = rule.getValueSeparator() != null ? rule.getValueSeparator() : "";
+
+        for (int i = 0; i < xmlPaths.size(); i++) {
+            String path = xmlPaths.get(i);
+            String value = extractValueFromXMLPath(element, path, xmlReader);
+            
+            if (org.springframework.util.StringUtils.hasText(value)) {
+                if (i > 0 && !separator.isEmpty()) {
+                    combined.append(separator);
+                }
+                combined.append(value.trim());
+            }
+        }
+
+        String result = combined.toString();
+        
+        if (rule.getPrefix() != null) {
+            result = rule.getPrefix() + result;
+        }
+        if (rule.getSuffix() != null) {
+            result = result + rule.getSuffix();
+        }
+
+        return org.springframework.util.StringUtils.hasText(result) ? result : null;
+    }
+    
+    /**
+     * Extract value from XML element using path
+     */
+    private String extractValueFromXMLPath(org.w3c.dom.Element element, String xmlPath,
+                                           co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        try {
+            // Check if path contains @ for attribute extraction
+            if (xmlPath.contains("@")) {
+                return xmlReader.extractAttribute(element, xmlPath);
+            } else {
+                return xmlReader.extractElement(element, xmlPath);
+            }
+        } catch (Exception e) {
+            log.error("Error extracting value from XML path '{}': {}", xmlPath, e.getMessage());
+            return null;
+        }
+    }
 }

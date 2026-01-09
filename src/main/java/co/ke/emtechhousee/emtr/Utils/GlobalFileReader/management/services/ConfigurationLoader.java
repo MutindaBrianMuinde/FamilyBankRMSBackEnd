@@ -75,6 +75,10 @@ public class ConfigurationLoader {
         fileTypeConfig.setDelimiter(fileType.getDelimiter());
         fileTypeConfig.setParsingMethod(fileType.getParsingMethod());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
+        // XML fields
+        fileTypeConfig.setRecordPath(fileType.getRecordPath());
+        fileTypeConfig.setNamespace(fileType.getNamespace());
+        fileTypeConfig.setUseNamespace(fileType.getUseNamespace());
 
         // setup Linefilters
         ProductsConfig.LineFilter lineFilterConfig = new ProductsConfig.LineFilter();
@@ -102,6 +106,13 @@ public class ConfigurationLoader {
             column.setHeader(columnEntity.getHeader());
             column.setFormat(columnEntity.getFormat());
             column.setMandatory(columnEntity.getMandatory() != null ? columnEntity.getMandatory() : true);
+            column.setStartPosition(columnEntity.getStartPosition());
+            column.setEndPosition(columnEntity.getEndPosition());
+            // XML fields
+            column.setXmlPath(columnEntity.getXmlPath());
+            column.setExtractionType(columnEntity.getExtractionType());
+            column.setAttributeName(columnEntity.getAttributeName());
+            column.setDefaultValue(columnEntity.getDefaultValue());
             columnsMap.put(columnEntity.getColName(), column);
         }
         fileTypeConfig.setColumns(columnsMap);
@@ -128,6 +139,10 @@ public class ConfigurationLoader {
         fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());
+        // XML fields
+        fileTypeConfig.setRecordPath(request.getRecordPath());
+        fileTypeConfig.setNamespace(request.getNamespace());
+        fileTypeConfig.setUseNamespace(request.getUseNamespace());
 
         // setup Linefilters
         ProductsConfig.LineFilter lineFilter = new ProductsConfig.LineFilter();
@@ -182,6 +197,11 @@ public class ConfigurationLoader {
             column.setMandatory(col.getMandatory());
             column.setStartPosition(col.getStartPosition());
             column.setEndPosition(col.getEndPosition());
+            // XML fields
+            column.setXmlPath(col.getXmlPath());
+            column.setExtractionType(col.getExtractionType());
+            column.setAttributeName(col.getAttributeName());
+            column.setDefaultValue(col.getDefaultValue());
             columnMap.put(col.getColName(), column);
         }
         fileTypeConfig.setColumns(columnMap);
@@ -224,6 +244,10 @@ public class ConfigurationLoader {
             rule.setValueSeparator(req.getSeparator());
             rule.setPrefix(req.getPrefix());
             rule.setSuffix(req.getSuffix());
+            //xml
+            rule.setXmlPath(req.getXmlPath());
+            rule.setAttributeName(req.getAttributeName());
+            rule.setXmlPaths(req.getXmlPaths());
             return rule;
         }).toList();
     }
@@ -257,6 +281,11 @@ public class ConfigurationLoader {
         balanceRule.setRegexColumnIndex(request.getRegexColumnIndex());
         balanceRule.setRegexCaptureGroup(request.getRegexCaptureGroup());
         balanceRule.setRegexFlags(request.getRegexFlags());
+        //XML extraction fields
+        balanceRule.setXmlRecordPath(request.getXmlRecordPath());
+        balanceRule.setXmlValuePath(request.getXmlValuePath());
+        balanceRule.setXmlConditionPath(request.getXmlConditionPath());
+        balanceRule.setXmlConditionValue(request.getXmlConditionValue());
         //common fields
         balanceRule.setFallbackValue(request.getFallbackValue());
 

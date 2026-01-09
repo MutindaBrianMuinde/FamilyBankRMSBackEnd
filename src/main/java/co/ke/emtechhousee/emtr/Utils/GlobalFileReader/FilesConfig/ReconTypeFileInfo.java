@@ -98,6 +98,17 @@ public class ReconTypeFileInfo {
     private java.util.List<String> rawFileLines;
     
     /**
+     * Raw XML elements captured during preview operations (for XML files).
+     * Used for XML balance extraction.
+     */
+    private java.util.List<org.w3c.dom.Element> xmlElements;
+    
+    // XML parsing configuration
+    private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
+    private String namespace;
+    private Boolean useNamespace;
+    
+    /**
      * Helper method to check if position-based parsing is enabled
      */
     public boolean isPositionBasedParsing() {
@@ -109,6 +120,13 @@ public class ReconTypeFileInfo {
      */
     public boolean isColumnBasedParsing() {
         return "delimited".equalsIgnoreCase(parsingMethod);
+    }
+    
+    /**
+     * Helper method to check if XML parsing is enabled
+     */
+    public boolean isXmlParsing() {
+        return "xml".equalsIgnoreCase(parsingMethod);
     }
 
 

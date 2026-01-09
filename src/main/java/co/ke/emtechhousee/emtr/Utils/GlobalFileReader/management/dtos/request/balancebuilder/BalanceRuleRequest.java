@@ -85,6 +85,23 @@ public class BalanceRuleRequest {
     @JsonProperty("regexCaptureGroup")
     private Integer regexCaptureGroup;
 
+    // XML_EXTRACTION
+    @Size(max = 500, message = "XML record path too long")
+    @JsonProperty("xmlRecordPath")
+    private String xmlRecordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Bal"
+
+    @Size(max = 500, message = "XML value path too long")
+    @JsonProperty("xmlValuePath")
+    private String xmlValuePath;  // e.g., "Amt"
+
+    @Size(max = 500, message = "XML condition path too long")
+    @JsonProperty("xmlConditionPath")
+    private String xmlConditionPath;  // e.g., "Tp.CdOrPrtry.Cd"
+
+    @Size(max = 100, message = "XML condition value too long")
+    @JsonProperty("xmlConditionValue")
+    private String xmlConditionValue;  // e.g., "CLBD" or "PRCD"
+
     // Common
     @JsonProperty("fallbackValue")
     private Double fallbackValue;

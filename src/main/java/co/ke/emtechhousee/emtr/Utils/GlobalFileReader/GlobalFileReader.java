@@ -69,6 +69,7 @@ public class GlobalFileReader {
             boolean isPreview = "Preview".equalsIgnoreCase(action);
             List<TransactionRecord> transactionRecordList = new ArrayList<>();
             List<String> allRawLines = new ArrayList<>();
+            List<org.w3c.dom.Element> allXmlElements = new ArrayList<>();
             
             for(File file: files){
                 switch (reconFileConfig.getFileExtension().toLowerCase().replace(".", "")) {
@@ -99,16 +100,33 @@ public class GlobalFileReader {
                             transactionRecordList.addAll(fileTypeReaders.processedCSVFinacleFile(fileInfo, file));
                         }
                     }
+                    case "xml" -> {
+                        if (isPreview) {
+                            FileReadResult result = fileTypeReaders.processedXMLTransactionsFileWithRawElements(fileInfo, file);
+                            transactionRecordList.addAll(result.getTransactions());
+                            if (result.getXmlElements() != null) {
+                                allXmlElements.addAll(result.getXmlElements());
+                            }
+                        } else {
+                            transactionRecordList.addAll(fileTypeReaders.processedXMLTransactionsFile(fileInfo, file));
+                        }
+                    }
                     default -> {
                         throw new FileReaderException("Unsupported file extension: " + reconFileConfig.getFileExtension());
                     }
                 }
             }
 
-            // Store raw lines in fileInfo for preview operations
-            if (isPreview && !allRawLines.isEmpty()) {
-                fileInfo.setRawFileLines(allRawLines);
-                log.info("Captured {} raw file lines for preview", allRawLines.size());
+            // Store raw data in fileInfo for preview operations
+            if (isPreview) {
+                if (!allRawLines.isEmpty()) {
+                    fileInfo.setRawFileLines(allRawLines);
+                    log.info("Captured {} raw file lines for preview", allRawLines.size());
+                }
+                if (!allXmlElements.isEmpty()) {
+                    fileInfo.setXmlElements(allXmlElements);
+                    log.info("Captured {} XML elements for preview", allXmlElements);
+                }
             }
 
             return transactionRecordList;

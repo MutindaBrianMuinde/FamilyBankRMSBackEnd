@@ -49,7 +49,7 @@ public class TransactionFilePreview {
         List<File> reconFiles;
 
         switch (reconFileConfig.getFileExtension().toLowerCase()) {
-            case ".txt", ".csv" -> {
+            case ".txt", ".csv", ".xml" -> {
                 reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
             }
             default -> throw new FilerException(
