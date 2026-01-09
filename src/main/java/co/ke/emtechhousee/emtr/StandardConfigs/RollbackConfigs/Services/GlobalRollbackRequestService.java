@@ -43,12 +43,13 @@ public class GlobalRollbackRequestService {
     private final GlMaintenanceService glMaintenanceService;
 
     // 1. Create a new request
-    public void createRequest(CreateRollbackRequestDto dto) {
+    @Transactional
+    public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
 
         // Validation: Check if the GL Maintenance ID actually exists
         GlobalRollbackRequest request = new GlobalRollbackRequest();
         request.setGlMaintenanceId(dto.getGlMaintenanceId());
-        for(Long glMaintanceId: dto.getGlMaintenanceId()) {
+        for (Long glMaintanceId : dto.getGlMaintenanceId()) {
             boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
             if (!glExists) {
@@ -63,7 +64,7 @@ public class GlobalRollbackRequestService {
         // Initialize default status
         request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
         request.setProcessingStatus(ProcessingStatus.PENDING);
-        globalRollbackRequestRepository.save(request);
+        return globalRollbackRequestRepository.save(request);
 
     }
 
@@ -76,7 +77,8 @@ public class GlobalRollbackRequestService {
                 .orElseThrow(() -> new ResourceNotFoundException("Global Rollback Request with ID " + id + " not found."));
     }
 
-    public GlobalRollbackRequest verifyRequest( VerifyRollbackRequestDto verifyRollbackRequestDto) {
+    @Transactional
+    public GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
         GlobalRollbackRequest request = getRequestById(verifyRollbackRequestDto.getEntityId());
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
@@ -108,22 +110,22 @@ public class GlobalRollbackRequestService {
 
         try {
 
-            for (Long glMaintenanceId: request.getGlMaintenanceId()) {
-        GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(()->new ResourceNotFoundException("GlMaintenance Record not found."));
+            for (Long glMaintenanceId : request.getGlMaintenanceId()) {
+                GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance Record not found."));
 
-        Date targetDate = Date.from(request.getReconDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
+                Date targetDate = Date.from(request.getReconDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
 
-        // --- Start Processing ---
-        request.setProcessingStatus(ProcessingStatus.IN_PROGRESS);
-        request.setProcessedAt(LocalDateTime.now());
-        globalRollbackRequestRepository.save(request);
-        log.info("Rollback request {} is now IN_PROGRESS.", id);
+                // --- Start Processing ---
+                request.setProcessingStatus(ProcessingStatus.IN_PROGRESS);
+                request.setProcessedAt(LocalDateTime.now());
+                globalRollbackRequestRepository.save(request);
+                log.info("Rollback request {} is now IN_PROGRESS.", id);
 
 
-            performTransactionDeletion(glInfo, targetDate, logBuilder);
-            performReconMgtDeletion(glInfo, targetDate, logBuilder);
-            performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
-        }
+                performTransactionDeletion(glInfo, targetDate, logBuilder);
+                performReconMgtDeletion(glInfo, targetDate, logBuilder);
+                performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
+            }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
             request.setProcessingLog(logBuilder.toString());
