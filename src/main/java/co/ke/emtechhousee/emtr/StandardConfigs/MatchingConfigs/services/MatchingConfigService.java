@@ -40,35 +40,6 @@ public class MatchingConfigService {
                 .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
     }
 
-    // @Transactional
-    // public MatchingConfigResponseDto create(MatchingConfigRequestDto dto) {
-    //     // Validate Module Type exists and is not deleted
-    //     ModuleType moduleType = moduleTypeRepo.findById(dto.getModuleTypeId())
-    //             .orElseThrow(() -> new ResourceNotFoundException(
-    //                     "Module Type not found with id: " + dto.getModuleTypeId()));
-    //     if (moduleType.getDeletedBy() != null) {
-    //         throw new ResourceNotFoundException("Module Type with id " + dto.getModuleTypeId() + " has been deleted");
-    //     }
-
-    //     // Check for duplicate name and module type
-    //     if (repository.existsByMatchingConfigNameAndModuleTypeId(dto.getMatchingConfigName(), dto.getModuleTypeId())) {
-    //         throw new DuplicateKeyException("Matching config with name '" + dto.getMatchingConfigName() +
-    //                 "' already exists for module type with id '" + dto.getModuleTypeId() + "'");
-    //     }
-
-    //     MatchingConfig entity = new MatchingConfig();
-    //     entity.setMatchingConfigName(dto.getMatchingConfigName());
-    //     entity.setModuleType(moduleType);
-    //     entity.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
-    //     entity.setCreatedBy(getFullNameOrEmail());
-
-    //     MatchingConfig saved = repository.save(entity);
-    //     audit.log("Matching Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-    //             Map.of("Creating Matching Configs " , dto), "Created By " + getFullNameOrEmail());
-
-    //     return mapToDTO(saved);
-    // }
-
     @Transactional
     public MatchingConfigResponseDto create(MatchingConfigCreateRequest request) {
 
@@ -168,51 +139,6 @@ public class MatchingConfigService {
                 .collect(Collectors.toList());
     }
 
-    // @Transactional
-    // public MatchingConfigResponseDto update(Long id, MatchingConfigRequestDto dto) {
-    //     MatchingConfig entity = repository.findById(id)
-    //             .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
-    //     if (entity.getDeletedBy() != null) {
-    //         throw new ResourceNotFoundException("Matching config with id " + id + " has been deleted");
-    //     }
-
-    //     Long moduleTypeId = entity.getModuleType().getId();
-
-    //     // Validate Module Type if changed
-    //     if (dto.getModuleTypeId() != null && !entity.getModuleType().getId().equals(dto.getModuleTypeId())) {
-    //         ModuleType moduleType = moduleTypeRepo.findById(dto.getModuleTypeId())
-    //                 .orElseThrow(() -> new ResourceNotFoundException(
-    //                         "Module Type not found with id: " + dto.getModuleTypeId()));
-    //         if (moduleType.getDeletedBy() != null) {
-    //             throw new ResourceNotFoundException(
-    //                     "Module Type with id " + dto.getModuleTypeId() + " has been deleted");
-    //         }
-    //         entity.setModuleType(moduleType);
-    //         moduleTypeId = dto.getModuleTypeId();
-    //     }
-
-    //     if (dto.getMatchingConfigName() != null && !dto.getMatchingConfigName().equals(entity.getMatchingConfigName())) {
-    //         // Check for duplicate name and module type
-    //         if (repository.existsByMatchingConfigNameAndModuleTypeId(dto.getMatchingConfigName(), moduleTypeId)) {
-    //             throw new DuplicateKeyException("Matching config with name '" + dto.getMatchingConfigName() +
-    //                     "' already exists for module type with id '" + moduleTypeId + "'");
-    //         }
-    //         entity.setMatchingConfigName(dto.getMatchingConfigName());
-    //     }
-
-    //     if (dto.getStatus() != null) {
-    //         entity.setStatus(dto.getStatus());
-    //     }
-
-    //     entity.setUpdatedBy(getFullNameOrEmail());
-
-    //     audit.log("Matching Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
-    //             Map.of("Updating Matching Configs with id: " + id + " to: " , dto), "Updated By " + getFullNameOrEmail());
-
-    //     MatchingConfig updated = repository.save(entity);
-    //     return mapToDTO(updated);
-    // }
-
 
     @Transactional
     public MatchingConfigResponseDto update(Long id, MatchingConfigUpdateRequest request) {
@@ -222,7 +148,10 @@ public class MatchingConfigService {
 
         // Update main fields
         config.setMatchingConfigName(request.getMatchingConfigName());
-        config.setStatus(request.getStatus());
+        //config.setStatus(request.getStatus());
+        if (request.getStatus() != null) {
+            config.setStatus(request.getStatus());
+        }
 
         /* =======================
            MATCHING RULES
@@ -241,6 +170,8 @@ public class MatchingConfigService {
                     MatchingRuleConfig rule = new MatchingRuleConfig();
                     rule.setMatchingConfig(config);
                     applyRuleUpdates(rule, dto);
+                    rule.setCreatedBy(getFullNameOrEmail());
+                    rule.setCreatedAt(LocalDateTime.now());
                     updatedRules.add(rule);
                 }
                 // UPDATE rule
@@ -250,6 +181,8 @@ public class MatchingConfigService {
                         throw new ResourceNotFoundException("Invalid rule id: " + dto.getId());
                     }
                     applyRuleUpdates(rule, dto);
+                    rule.setUpdatedBy(getFullNameOrEmail());
+                    rule.setUpdatedAt(LocalDateTime.now());
                     updatedRules.add(rule);
                 }
             }
@@ -275,6 +208,8 @@ public class MatchingConfigService {
                     TransactionPairIdentifier pair = new TransactionPairIdentifier();
                     pair.setMatchingConfig(config);
                     applyPairUpdates(pair, dto);
+                    pair.setCreatedBy(getFullNameOrEmail());
+                    pair.setCreatedAt(LocalDateTime.now());
                     updatedPairs.add(pair);
                 } else {
                     TransactionPairIdentifier pair = existingPairs.get(dto.getId());
@@ -282,6 +217,8 @@ public class MatchingConfigService {
                         throw new ResourceNotFoundException("Invalid pair identifier id: " + dto.getId());
                     }
                     applyPairUpdates(pair, dto);
+                    pair.setUpdatedBy(getFullNameOrEmail());
+                    pair.setUpdatedAt(LocalDateTime.now());
                     updatedPairs.add(pair);
                 }
             }
@@ -290,9 +227,14 @@ public class MatchingConfigService {
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
 
-        return mapToResponse(config);
-    }
+        // Update main config audit fields
+        config.setUpdatedBy(getFullNameOrEmail());
+        config.setUpdatedAt(LocalDateTime.now());
 
+        // Save and return
+        MatchingConfig saved = repository.save(config);
+        return mapToResponse(saved);
+    }
 
     private void applyRuleUpdates(MatchingRuleConfig rule, MatchingRuleConfigUpdateRequest dto) {
         rule.setMatchingRuleName(dto.getMatchingRuleName());
