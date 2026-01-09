@@ -17,7 +17,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     Page<SourceLocation> findByStatus(Boolean status, Pageable pageable);
 
-    List<SourceLocation> findByReconFileConfigId(Long reconFileConfigId);
+    List<SourceLocation> findAllByReconFileConfigId(Long reconFileConfigId);
 
     List<SourceLocation> findBySourceType(SourceType sourceType);
 
@@ -32,5 +32,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     @Query("SELECT s FROM SourceLocation s WHERE s.sourceType IN :types AND s.status = true")
     List<SourceLocation> findBySourceTypeInAndStatus(@Param("types") List<SourceType> types, boolean status);
+
+    Optional<SourceLocation> findByReconFileConfigId(@Param("reconFileConfig") Long reconFileConfigId);
 }
 

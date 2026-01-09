@@ -512,7 +512,6 @@ public class BalanceBuilderService {
         log.info("Regex {}", regexPattern);
         log.info("Column {}", colIndex);
         log.info("Capture group {}", captureGroup);
-        log.info("Raw line {}", rawLines.toString());
 
         if (!StringUtils.hasText(regexPattern) || colIndex == null || rawLines == null || rawLines.isEmpty()) {
             log.warn("Regex configuration incomplete or no data");

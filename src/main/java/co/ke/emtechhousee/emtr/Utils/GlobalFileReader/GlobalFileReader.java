@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeConfigProcessor;
@@ -35,6 +37,8 @@ public class GlobalFileReader {
     private final ReconTypeConfigProcessor reconTypeConfigProcessor;
     private final GlobalFileTypeReaders fileTypeReaders;
 
+    private final FileConfigRepository fileConfigRepository;
+
     /**
      * Reads and parses a Finacle file using the provided configuration and context.
      *
@@ -44,21 +48,21 @@ public class GlobalFileReader {
      * @return a list of {@link TransactionRecord} objects extracted from the input file
      * @throws IOException if the file cannot be read or parsed
      */
-    public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(@NonNull String reconType, @NonNull String fileType,
+    public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(@NonNull Long glMaintenanceId,
                                                        @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) {
 
-            ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(reconType, fileType, mgtType, action, request);
+            ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(glMaintenanceId, "CORE", mgtType, action, request);
+
+        List<TransactionRecord> transactionRecords =  fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, "CORE")
+                .map(reconFileConfig -> processTransactionsFiles(fileInfo, reconFileConfig, files, action))
+                .orElseThrow(() -> new FileReaderException("Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
 
-            List<TransactionRecord> transactionRecords =  reconFileRepository.findByReconTypeAndFileType(reconType, fileType)
-                    .map(reconFileConfig -> processTransactionsFiles(fileInfo, reconFileConfig, files, action))
-                    .orElseThrow(() -> new FileReaderException("Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
-
-            return Pair.of(fileInfo, transactionRecords);
+        return Pair.of(fileInfo, transactionRecords);
     }
 
     @SneakyThrows
-    private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, ReconFileConfig reconFileConfig, List<File> files, String action) {
+    private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action) {
             if (CollectionUtils.isEmpty(files)) {
                 throw new FileNotFoundException("Files for selected date not available");
             }

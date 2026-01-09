@@ -19,6 +19,9 @@ public class GFRProductConfigRequest {
     private String fileType;
     private String mgtType;
 
+    private Long glMaintenanceId;
+    private String glMaintenanceName;
+
     private int skipLines;
     private String delimiter;
     private String customDelimiter;

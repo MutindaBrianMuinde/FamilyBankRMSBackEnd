@@ -19,7 +19,7 @@ public class GFRFiletypeConfig {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(insertable = false, updatable = false)
     private Long id;
-    private String fileType;
+    private Long glMaintenanceId;
     private String delimiter;
     private Integer skipLines;
     private Integer sheetIndex;

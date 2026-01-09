@@ -4,8 +4,7 @@ import java.util.Date;
 
 public interface GFRConfig {
     Long getGpcId();
-    String getConfigName();
-    Date getCreatedAt();
+     Date getCreatedAt();
     String getCreatedBy();
     String getMgtType();
     String getReconType();

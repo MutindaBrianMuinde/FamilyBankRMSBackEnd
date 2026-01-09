@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
+ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
  import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
@@ -31,17 +35,27 @@ public class TransactionFilePreview {
     private final GlobalFileReader globalFileReader;
     private final ReconFileRepository reconFileRepository;
     private final GlobalFileReaderUtilities fileReaderUtilities;
+    private final FileConfigRepository fileConfigRepository;
+    private final SourceLocationRepository sourceLocationRepository;
 
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
-        ReconFileConfig reconFileConfig = reconFileRepository
-                .findByReconTypeAndFileType(previewRequest.getReconType(), previewRequest.getFileType())
+//        ReconFileConfig reconFileConfig = reconFileRepository
+//                .findByReconTypeAndFileType(previewRequest.getReconType(), previewRequest.getFileType())
+//                .orElseThrow(() -> new RuntimeException(
+//                        previewRequest.getFileType() + " file for selected date not available for processing"));
+
+        FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(previewRequest.getGlMaintenanceId(), "CORE")
                 .orElseThrow(() -> new RuntimeException(
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
-        File fileDir = new File(reconFileConfig.getLocalFilePath());
+        SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                .orElseThrow(() -> new RuntimeException(
+                        previewRequest.getFileType() + " file for selected date not available for processing"));
+
+        File fileDir = new File(sourceLocation.getLocalPath());
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
@@ -63,8 +77,7 @@ public class TransactionFilePreview {
         }
 
         var transactions = globalFileReader.readTransactionsFile(
-                previewRequest.getReconType(),
-                previewRequest.getFileType(),
+                previewRequest.getGlMaintenanceId(),
                 previewRequest.getMgtType(),
                 reconFiles,
                 "Preview",
@@ -73,7 +86,7 @@ public class TransactionFilePreview {
         return transactions;
     }
 
-    public List<File> listMatchingFiles(File directory, ReconFileConfig config, String reconDate) {
+    public List<File> listMatchingFiles(File directory, FileConfig config, String reconDate) {
         if (directory == null || !directory.exists() || !directory.isDirectory()) {
             return Collections.emptyList();
         }

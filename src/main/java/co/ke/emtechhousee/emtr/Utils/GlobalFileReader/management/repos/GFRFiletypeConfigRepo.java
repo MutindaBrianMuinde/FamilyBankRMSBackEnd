@@ -10,6 +10,5 @@ import java.util.Optional;
 
 @Repository
 public interface GFRFiletypeConfigRepo extends JpaRepository<GFRFiletypeConfig, Long> {
-    @Query(nativeQuery = true, value = "select * from gfr_filetypes_config where recontype_id = :reconTypeId and file_type = :fileType LIMIT 1")
-    Optional<GFRFiletypeConfig> findByReconTypeAndFileType(Long reconTypeId, String fileType);
+    Optional<GFRFiletypeConfig> findByGlMaintenanceId(Long glMaintenanceId);
 }
