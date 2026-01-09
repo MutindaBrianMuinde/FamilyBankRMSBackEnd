@@ -36,7 +36,65 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
 
+    /**
+     * Process reconciliation file using database configuration (for internal/scheduled processing)
+     * 
+     * @param sourceType The source type (e.g., "CORE", "MPESA", etc.)
+     * @param glMaintenanceId GL maintenance identifier
+     * @param reconDate Reconciliation date in yyyy-MM-dd format
+     * @return Pair of file configuration and transaction records
+     */
+    public Pair<ReconTypeFileInfo, List<TransactionRecord>> processReconciliationFile(
+            String sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
+        FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType)
+                .orElseThrow(() -> new RuntimeException(
+                        sourceType + " file for selected date not available for processing"));
+
+        SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                .orElseThrow(() -> new RuntimeException(
+                        sourceType + " file configuration not found"));
+
+        File fileDir = new File(sourceLocation.getLocalPath());
+        if (!fileDir.isDirectory() || !fileDir.exists()) {
+            throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+        }
+
+        List<File> reconFiles;
+
+        switch (reconFileConfig.getFileExtension().toLowerCase()) {
+            case ".txt", ".csv", ".xml" -> {
+                reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+            }
+            default -> throw new FilerException(
+                    "Unsupported file extension: " + reconFileConfig.getFileExtension());
+        }
+
+        if (reconFiles.isEmpty()) {
+            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
+                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+            throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", 
+                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+        }
+
+        // Load configuration from database and process with action "Process"
+        var transactions = globalFileReader.readTransactionsFile(
+                glMaintenanceId,
+                "Reconciliation",
+                reconFiles,
+                "Process",
+                null);
+
+        return transactions;
+    }
+
+    /**
+     * Check reconciliation file using preview request (for UI preview)
+     * 
+     * @param reconDate Reconciliation date in yyyy-MM-dd format
+     * @param previewRequest Preview request with configuration
+     * @return Pair of file configuration and transaction records
+     */
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
