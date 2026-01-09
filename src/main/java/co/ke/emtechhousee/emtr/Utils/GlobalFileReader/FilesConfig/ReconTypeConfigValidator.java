@@ -21,12 +21,10 @@ public class ReconTypeConfigValidator {
     }
 
     // Validates columns based on mandatory and format
-    public static void validateFileTypeColumns(Map<String, ProductsConfig.Column> columns,
-                                               String product, String recontype, String fileType) {
+    public static void validateFileTypeColumns(Map<String, ProductsConfig.Column> columns, Long glMaintenanceId) {
 
         if (columns == null || columns.isEmpty()) {
-            throw new IllegalArgumentException("Columns must be defined for product: " + product +
-                                               ", recontype: " + recontype + ", fileType: " + fileType);
+            throw new IllegalArgumentException("Columns must be defined for GL : " + glMaintenanceId);
         }
 
         for (String requiredColumn : REQUIRED_COLUMNS) {
@@ -35,8 +33,7 @@ public class ReconTypeConfigValidator {
             boolean isMandatory = true;
 
             if (col == null) {
-                throw new IllegalArgumentException("Required column '" + requiredColumn + "' missing for product: " + product +
-                                                   ", recontype: " + recontype + ", fileType: " + fileType);
+                throw new IllegalArgumentException("Required column '" + requiredColumn + "' missing for GL: " + glMaintenanceId);
             }
 
             if (col != null) {
@@ -45,20 +42,19 @@ public class ReconTypeConfigValidator {
 
             if (isMandatory) {
                 if (col == null) {
-                    throw new IllegalArgumentException("Mandatory column '" + requiredColumn + "' missing for product: " + product +
-                                                       ", recontype: " + recontype + ", fileType: " + fileType);
+                    throw new IllegalArgumentException("Mandatory column '" + requiredColumn + "' missing for GL: " + glMaintenanceId);
                 }
                 if (isDateColumn(requiredColumn)) {
                     if (col.getFormat() == null || col.getFormat().isEmpty()) {
                         throw new IllegalArgumentException("Date format must be defined for date column '" + requiredColumn +
-                                                           "' for product: " + product + ", recontype: " + recontype + ", fileType: " + fileType);
+                                                           "' for GL: " + glMaintenanceId);
                     }
                 }
             } else {
                 // optional column missing - skip or log warning
                 if (col != null && isDateColumn(requiredColumn) && (col.getFormat() == null || col.getFormat().isEmpty())) {
                     System.out.println("Warning: Optional date column '" + requiredColumn +
-                                       "' missing format for product: " + product + ", recontype: " + recontype + ", fileType: " + fileType);
+                                       "' missing format for GL: " + glMaintenanceId);
                 }
             }
         }

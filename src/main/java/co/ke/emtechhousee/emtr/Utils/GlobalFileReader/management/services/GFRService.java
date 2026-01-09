@@ -82,7 +82,7 @@ public class GFRService {
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
         try {
-            if (productConfigRepo.existsByConfigName(req.getConfigName())) {
+            if (productConfigRepo.existsByGlMaintenanceId(req.getGlMaintenanceId())) {
                 throw new DuplicateResourceException("Product config already exists");
             }
 
@@ -91,7 +91,7 @@ public class GFRService {
             
             // Create and save file type config
             GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
-            filetypeConfig.setFileType(req.getFileType());
+            filetypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
             filetypeConfig.setDelimiter(req.getDelimiter());
             filetypeConfig.setSkipLines(req.getSkipLines());
             filetypeConfig.setSheetIndex(req.getSheetIndex());
@@ -156,14 +156,13 @@ public class GFRService {
 
             // Create and save recon type config
             GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
-            reconTypeConfig.setConfigName(req.getConfigName());
-            reconTypeConfig.setReconType(req.getReconType());
-            reconTypeConfig.setMgtType(req.getMgtType());
+            reconTypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+             reconTypeConfig.setMgtType(req.getMgtType());
             reconTypeConfig.setFileTypes(List.of(filetypeConfig));
 
             // Create and save product config
             GFRProductConfig productConfig = new GFRProductConfig();
-            productConfig.setConfigName(req.getConfigName());
+            productConfig.setGlMaintenanceId(req.getGlMaintenanceId());
             productConfig.setCreatedAt(new Date());
             productConfig.setCreatedBy(getCurrentUser());
             productConfig.setReconTypes(List.of(reconTypeConfig));
@@ -397,15 +396,14 @@ public class GFRService {
                 .orElseThrow(() -> new ProductConfigNotFoundException("Product config not found with id: " + req.getId()));
 
         // Update product config
-        existingProductConfig.setConfigName(req.getConfigName());
+        existingProductConfig.setGlMaintenanceId(req.getGlMaintenanceId());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
 
         if (!existingProductConfig.getReconTypes().isEmpty()) {
             GFRReconTypeConfig existingReconType = existingProductConfig.getReconTypes().get(0);
-            existingReconType.setConfigName(req.getConfigName());
-            existingReconType.setReconType(req.getReconType());
-            existingReconType.setMgtType(req.getMgtType());
+            existingReconType.setGlMaintenanceId(req.getGlMaintenanceId());
+             existingReconType.setMgtType(req.getMgtType());
 
             if (!existingReconType.getFileTypes().isEmpty()) {
                 GFRFiletypeConfig existingFiletype = existingReconType.getFileTypes().get(0);
@@ -428,7 +426,7 @@ public class GFRService {
     }
 
     private void updateFileTypeConfig(GFRFiletypeConfig existingFiletype, GFRProductConfigRequest req) {
-        existingFiletype.setFileType(req.getFileType());
+        existingFiletype.setGlMaintenanceId(req.getGlMaintenanceId());
         existingFiletype.setDelimiter(req.getDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
@@ -518,9 +516,8 @@ public class GFRService {
 
     private GFRReconTypeConfig createReconTypeConfig(GFRProductConfigRequest req) {
         GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
-        reconTypeConfig.setConfigName(req.getConfigName());
-        reconTypeConfig.setReconType(req.getReconType());
-        reconTypeConfig.setMgtType(req.getMgtType());
+        reconTypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+         reconTypeConfig.setMgtType(req.getMgtType());
 
         GFRFiletypeConfig filetypeConfig = createFileTypeConfig(req);
         reconTypeConfig.setFileTypes(List.of(filetypeConfig));
@@ -531,7 +528,7 @@ public class GFRService {
     //TODO update to capture file update on line and trantype filters
     private GFRFiletypeConfig createFileTypeConfig(GFRProductConfigRequest req) {
         GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
-        filetypeConfig.setFileType(req.getFileType());
+        filetypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
         filetypeConfig.setDelimiter(req.getDelimiter());
         filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setSkipLines(req.getSkipLines());

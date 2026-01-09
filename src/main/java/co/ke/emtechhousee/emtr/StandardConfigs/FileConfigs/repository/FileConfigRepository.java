@@ -42,5 +42,7 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     """)
     Page<FileConfig> search(@Param("keyword") String keyword, Pageable pageable);
 
+    @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.deletedBy IS NULL")
+    Optional<FileConfig> findByGlMaintenanceIdAndFileType(@Param("glMaintenanceId") Long glMaintenanceId, @Param("fileType") String fileType);
 
 }

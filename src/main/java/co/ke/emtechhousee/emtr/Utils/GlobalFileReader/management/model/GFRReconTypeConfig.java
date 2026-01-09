@@ -17,10 +17,7 @@ public class GFRReconTypeConfig {
     private Long id;
 
     @Column(nullable = false)
-    private String configName;
-
-    @Column(nullable = false)
-    private String reconType;
+    private Long glMaintenanceId;
 
     @Column(nullable = false)
     private String mgtType;

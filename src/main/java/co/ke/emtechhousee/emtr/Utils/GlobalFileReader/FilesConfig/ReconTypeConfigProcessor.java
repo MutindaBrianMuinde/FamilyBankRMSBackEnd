@@ -24,17 +24,16 @@ public class ReconTypeConfigProcessor {
         this.configurationLoader = configurationLoader;
     }
 
-    public ReconTypeFileInfo globalFileProcessor(String reconType, String fileType, String mgtType, String action, GFRProductConfigRequest request) {
+    public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, String sourceType, String mgtType, String action, GFRProductConfigRequest request) {
         try {
-            //config name
-            String configName = (reconType + "_"+ fileType + "_" +mgtType+"_CONFIG").toUpperCase();
 
             // 1. Load config from JSON file
 //        ProductsConfig config = ProductsConfig.loadFromFile(fileConfigPath);
             ProductsConfig config;
 
+            //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")){
-                config = configurationLoader.loadFromDatabase(configName, reconType, fileType, mgtType);
+                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType);
             } else if (action.equalsIgnoreCase("Preview")){
                 config = configurationLoader.mapPreviewToProductsConfig(request);
              }else {
@@ -42,15 +41,15 @@ public class ReconTypeConfigProcessor {
             }
 
             // 2. Find fileType config dynamically
-            ProductsConfig.RecontypeConfig recontypeConfig = config.getProducts().get(configName).get(reconType);
+            ProductsConfig.RecontypeConfig recontypeConfig = config.getProducts().get(glMaintenanceId).get(glMaintenanceId);
             ProductsConfig.FileTypeConfig matchedFileTypeConfig = recontypeConfig.getFileTypes().stream()
-                    .filter(ft -> ft.getType().equalsIgnoreCase(fileType))
+//                    .filter(ft -> ft.getType().equalsIgnoreCase(fileType))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(reconType + "'s " + fileType + "file config not found. Please check your configuration file and ensure the key exists for " + fileType));
+                    .orElseThrow(() -> new IllegalArgumentException("file config not found. Please check your configuration file and ensure the key exists for GL " + glMaintenanceId));
 
 
             // 3. Validate config columns for mandatory + date formats
-            ReconTypeConfigValidator.validateFileTypeColumns(matchedFileTypeConfig.getColumns(), reconType, mgtType, fileType);
+            ReconTypeConfigValidator.validateFileTypeColumns(matchedFileTypeConfig.getColumns(), glMaintenanceId);
 
             // 4. Retrieve columns for processing
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();

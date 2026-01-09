@@ -15,8 +15,8 @@ public class GFRProductConfig {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private String configName;
+    @Column(nullable = false)
+    private Long glMaintenanceId;
 
     @Column(nullable = false)
     private Date createdAt;
