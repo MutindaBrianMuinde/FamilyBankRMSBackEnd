@@ -8,10 +8,12 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
 import co.ke.emtechhousee.emtr.ReconEngine.services.Reconciler;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +30,7 @@ import java.util.Map;
 @RequestMapping("api/v1/recon")
 @RestController
 @CrossOrigin
+@Slf4j
 public class ReconEngineController {
 
     private final Reconciler reconciler;
@@ -111,12 +114,25 @@ public class ReconEngineController {
     }
 
 
-    @PostMapping("/init")
-    public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) throws Exception {
-            return ResponseEntity.ok(
-                    reconciler.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate())
-            );
-        }
 
+    @PostMapping("/init")
+    public ResponseEntity<EntityResponse<?>> initiateReconciliation(
+            @RequestBody ReconRequestDto reconRequest
+    ) {
+        try {
+
+            return reconciler.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
+        } catch (Exception e) {
+            log.error("Error during reconciliation init: {}", e.getMessage(), e);
+
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .reconStatus(false)
+                    .build();
+
+            return ResponseEntity.badRequest().body(errorResponse);
+        }
+    }
 
 }
