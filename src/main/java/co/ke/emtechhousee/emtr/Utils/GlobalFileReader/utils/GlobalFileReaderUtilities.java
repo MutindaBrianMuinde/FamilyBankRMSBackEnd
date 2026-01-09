@@ -153,8 +153,8 @@ public class GlobalFileReaderUtilities {
         try {
             return new BigDecimal(strValue.trim());
         } catch (NumberFormatException e) {
-            log.error("Invalid decimal format for field {}: '{}'", columnConfig.getName(), strValue);
-            throw new FileReaderException("Invalid amount format for field " + columnConfig.getName() + ": '" + strValue + "'");
+            log.error("Invalid decimal format for field {}: '{}'", columnConfig.getColName(), strValue);
+            throw new FileReaderException("Invalid amount format for field " + columnConfig.getColName() + ": '" + strValue + "'");
         }
     }
     

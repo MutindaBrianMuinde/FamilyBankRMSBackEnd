@@ -19,7 +19,7 @@ public class ColumnConfig {
     /**
      * Column name/identifier (e.g., "tranDate", "accountNumber")
      */
-    private String name;
+    private String colName;
     
     /**
      * Column index for delimited files (0-based index)
@@ -54,6 +54,27 @@ public class ColumnConfig {
      */
     private boolean mandatory;
     
+    // XML parsing fields
+    /**
+     * XML path for element/attribute extraction (e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency")
+     */
+    private String xmlPath;
+    
+    /**
+     * Extraction type: 'element', 'attribute', or 'mixed'
+     */
+    private String extractionType;
+    
+    /**
+     * Attribute name (deprecated - use xmlPath with @ notation instead)
+     */
+    private String attributeName;
+    
+    /**
+     * Default value if extraction fails
+     */
+    private String defaultValue;
+    
     /**
      * Check if this column uses index-based extraction
      */
@@ -70,9 +91,16 @@ public class ColumnConfig {
     }
     
     /**
+     * Check if this column uses XML extraction
+     */
+    public boolean isXmlBased() {
+        return xmlPath != null && !xmlPath.trim().isEmpty();
+    }
+    
+    /**
      * Validate that the column has proper configuration
      */
     public boolean isValid() {
-        return isIndexBased() || isPositionBased();
+        return isIndexBased() || isPositionBased() || isXmlBased();
     }
 }

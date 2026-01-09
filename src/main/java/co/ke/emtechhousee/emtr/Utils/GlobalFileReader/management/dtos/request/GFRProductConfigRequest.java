@@ -27,6 +27,11 @@ public class GFRProductConfigRequest {
     private int sheetIndex;
     private int totalColumns;
     private String amountFormat;
+    
+    // XML-specific fields
+    private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
+    private String namespace;
+    private Boolean useNamespace;
 
     private List<GFRColumnConfigRequest> columns;
     private GFRLineFilterRequest lineFilter;

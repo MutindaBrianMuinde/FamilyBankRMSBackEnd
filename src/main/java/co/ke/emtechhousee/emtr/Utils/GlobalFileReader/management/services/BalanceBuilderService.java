@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.w3c.dom.Element;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -92,6 +94,156 @@ public class BalanceBuilderService {
                 .closingBalance(closingBalance)
                 .build();
     }
+    
+    /**
+     * Extract balances from XML elements.
+     * 
+     * @param balanceConfig The balance extraction configuration
+     * @param transactions List of processed transactions
+     * @param xmlElements Raw XML elements
+     * @param xmlReader XMLFileReader for path extraction
+     * @param account Account identifier
+     * @return Balances object with opening and closing balances
+     */
+    public Balances extractBalancesFromXML(BalanceConfig balanceConfig,
+                                           List<TransactionRecord> transactions,
+                                           List<Element> xmlElements,
+                                           XMLFileReader xmlReader,
+                                           String account) {
+        if (balanceConfig == null || !balanceConfig.getEnabled()) {
+            log.debug("Balance extraction is disabled");
+            return Balances.builder()
+                    .account(account)
+                    .openingBalance(0.0)
+                    .closingBalance(0.0)
+                    .build();
+        }
+
+        double openingBalance = 0.0;
+        double closingBalance = 0.0;
+
+        // Extract opening balance
+        if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
+            Double extracted = extractSingleBalanceFromXML(
+                    balanceConfig.getOpeningBalanceRule(),
+                    transactions,
+                    xmlElements,
+                    xmlReader);
+            openingBalance = extracted != null ? extracted :
+                    (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null ?
+                            balanceConfig.getOpeningBalanceRule().getFallbackValue() : 0.0);
+        }
+
+        // Extract closing balance
+        if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
+            Double extracted = extractSingleBalanceFromXML(
+                    balanceConfig.getClosingBalanceRule(),
+                    transactions,
+                    xmlElements,
+                    xmlReader);
+            closingBalance = extracted != null ? extracted :
+                    (balanceConfig.getClosingBalanceRule().getFallbackValue() != null ?
+                            balanceConfig.getClosingBalanceRule().getFallbackValue() : 0.0);
+        }
+
+        return Balances.builder()
+                .account(account)
+                .openingBalance(openingBalance)
+                .closingBalance(closingBalance)
+                .build();
+    }
+    
+    /**
+     * Extract a single balance from XML elements
+     */
+    private Double extractSingleBalanceFromXML(BalanceRule rule,
+                                               List<TransactionRecord> transactions,
+                                               List<Element> xmlElements,
+                                               XMLFileReader xmlReader) {
+        if (rule == null || !rule.getEnabled()) {
+            return null;
+        }
+
+        try {
+            if (rule.getExtractionMethod() == BalanceExtractionMethod.RUNNING_BALANCE) {
+                // For running balance, still use transactions
+                return extractFromTransactions(rule, transactions);
+            } else if (rule.getExtractionMethod() == BalanceExtractionMethod.XML_EXTRACTION) {
+                // For XML extraction, use XML elements
+                return extractFromXMLElements(rule, xmlElements, xmlReader);
+            } else {
+                log.warn("Unsupported extraction method for XML: {}", rule.getExtractionMethod());
+                return rule.getFallbackValue();
+            }
+        } catch (Exception e) {
+            log.error("Error extracting {} balance from XML: {}",
+                    rule.getBalanceType(), e.getMessage(), e);
+            return rule.getFallbackValue();
+        }
+    }
+    
+    /**
+     * Extract balance from XML elements using XML_EXTRACTION method
+     */
+    private Double extractFromXMLElements(BalanceRule rule, List<Element> xmlElements, XMLFileReader xmlReader) {
+        if (xmlElements == null || xmlElements.isEmpty()) {
+            log.warn("No XML elements available for balance extraction");
+            return null;
+        }
+
+        String xmlRecordPath = rule.getXmlRecordPath();
+        String xmlValuePath = rule.getXmlValuePath();
+        String xmlConditionPath = rule.getXmlConditionPath();
+        String xmlConditionValue = rule.getXmlConditionValue();
+
+        if (!StringUtils.hasText(xmlValuePath)) {
+            log.warn("XML value path not specified for balance extraction");
+            return null;
+        }
+
+        try {
+            // If recordPath is specified, we need to navigate to balance elements separately
+            // Otherwise, use the transaction elements directly
+            List<Element> balanceElements = xmlElements;
+            
+            if (StringUtils.hasText(xmlRecordPath)) {
+                // Navigate to balance-specific elements (e.g., different from transaction elements)
+                // For now, we'll search through existing elements
+                // In a full implementation, you might re-parse the document
+                log.debug("XML record path specified: {}", xmlRecordPath);
+            }
+
+            // Find the matching element
+            for (Element element : balanceElements) {
+                // Check condition if specified
+                if (StringUtils.hasText(xmlConditionPath) && StringUtils.hasText(xmlConditionValue)) {
+                    String conditionActualValue = xmlReader.extractElement(element, xmlConditionPath);
+                    if (conditionActualValue == null || !conditionActualValue.equals(xmlConditionValue)) {
+                        continue; // Skip this element
+                    }
+                }
+
+                // Extract the balance value
+                String valueStr = xmlReader.extractElement(element, xmlValuePath);
+                if (StringUtils.hasText(valueStr)) {
+                    try {
+                        // Clean and parse the value
+                        String cleaned = valueStr.trim().replace(",", "").replace(" ", "");
+                        return Double.parseDouble(cleaned);
+                    } catch (NumberFormatException e) {
+                        log.warn("Failed to parse balance value '{}': {}", valueStr, e.getMessage());
+                    }
+                }
+            }
+
+            log.warn("No matching XML element found for balance extraction");
+            return null;
+
+        } catch (Exception e) {
+            log.error("Error extracting balance from XML: {}", e.getMessage(), e);
+            return null;
+        }
+    }
 
     /**
      * Extract a single balance value (either opening or closing)
@@ -126,6 +278,10 @@ public class BalanceBuilderService {
 
                 case REGEX_EXTRACTION:
                     return extractByRegex(rule, rawFileLines);
+                    
+                case XML_EXTRACTION:
+                    log.warn("XML_EXTRACTION method requires XML elements - use extractBalancesFromXML instead");
+                    return rule.getFallbackValue();
 
                 default:
                     log.warn("Unknown extraction method: {}", rule.getExtractionMethod());

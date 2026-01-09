@@ -138,6 +138,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());
         dto.setModuleTypeId(entity.getModuleType().getId());
         dto.setCurrencyId(entity.getCurrency().getId());
+        dto.setCurrencyName(entity.getCurrency().getCurrencyName());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());

@@ -197,7 +197,7 @@ public class ReconciliationResult {
                 .processingDate(processingDate)
                 .executedAt(now())
                 .status("MODULE_SUCCESS")
-                .summaryMessage("Module reconciliation completed successfully with no GLs to process")
+                .summaryMessage("Module reconciliation completed successfully")
                 .requiresManualReview(false)
                 .build();
     }

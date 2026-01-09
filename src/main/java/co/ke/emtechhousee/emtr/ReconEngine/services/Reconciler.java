@@ -1,8 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionSplitResult;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
@@ -10,7 +7,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
@@ -20,7 +16,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operat
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
@@ -31,18 +26,12 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -58,7 +47,6 @@ public class Reconciler {
     private final ReconHelperMethods reconHelperMethods;
     private final ReconMgtService reconMgtService;
     private final TransactionsRepository transactionRepository;
-
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -132,14 +120,11 @@ public class Reconciler {
 
                 // Load current transactions
                  coreTransactions =
-                        mockService.getCoreTips(moduleTypeId, reconDate, gl);
+                        mockService.getCoreTips(reconDate, gl);
 
                 thirdPartyTransactions =
-                        mockService.getThirdPartyTips(moduleTypeId, reconDate, gl);
+                        mockService.getThirdPartyTips(reconDate, gl);
             }
-
-
-
             // Split duplicates
             TransactionSplitResult coreSplit = splitDuplicates(coreTransactions);
             TransactionSplitResult tpSplit = splitDuplicates(thirdPartyTransactions);
@@ -147,7 +132,10 @@ public class Reconciler {
             List<Transactions> uniqueCore = coreSplit.getUnique();
             List<Transactions> uniqueThirdParty = tpSplit.getUnique();
 
-            // Load outstanding (carry-over)
+            List<Transactions> coreDuplicates = coreSplit.getDuplicates();
+            List<Transactions> tpDuplicates = tpSplit.getDuplicates();
+
+            // Load outstanding
             List<Transactions> outstandingCore =
                     reconHelperMethods.getOutstandingTransactions(
                             moduleTypeId, reconDate, SourceType.SOURCE
@@ -157,8 +145,6 @@ public class Reconciler {
                     reconHelperMethods.getOutstandingTransactions(
                             moduleTypeId, reconDate, SourceType.DESTINATION
                     );
-
-
 
             coreForRecon.addAll(outstandingCore);
             coreForRecon.addAll(uniqueCore);
@@ -192,9 +178,8 @@ public class Reconciler {
 
 
             int BATCH_SIZE = 10000;
-
-            saveInBatches(coreForRecon, BATCH_SIZE, transactionRepository);
-            saveInBatches(tpForRecon, BATCH_SIZE, transactionRepository);
+            saveInBatchesEntityManager(coreForRecon, BATCH_SIZE);
+            saveInBatchesEntityManager(tpForRecon, BATCH_SIZE);
 
 
         } finally {
@@ -231,18 +216,23 @@ public class Reconciler {
         return ReconciliationResult.reconSuccess(moduleTypeId, reconDate);
     }
 
-    private <T> void saveInBatches(
-            List<T> entities,
-            int batchSize,
-            JpaRepository<T, ?> repository
+    @Transactional
+    public void saveInBatchesEntityManager(
+            List<Transactions> entities,
+            int batchSize
     ) {
-        for (int i = 0; i < entities.size(); i += batchSize) {
-            int end = Math.min(i + batchSize, entities.size());
-            repository.saveAll(entities.subList(i, end));
-            repository.flush();
-        }
-    }
+        for (int i = 0; i < entities.size(); i++) {
+            entityManager.persist(entities.get(i));
 
+            if (i > 0 && i % batchSize == 0) {
+                entityManager.flush();
+                entityManager.clear();
+            }
+        }
+
+        entityManager.flush();
+        entityManager.clear();
+    }
 
     private ReconciliationResult buildReconciliationResult(
             GlMaintenance gl,
@@ -310,61 +300,54 @@ public class Reconciler {
                         .thenComparing(MatchingRuleConfig::getId))
                 .toList();
 
-        AtomicInteger totalMatches = new AtomicInteger();
-
+        List<Transactions> activeCore = new ArrayList<>(coreItems);
+        List<Transactions> activeTp   = new ArrayList<>(tpItems);
 
         for (TransactionPairIdentifier tpi : tpis) {
-            totalMatches.addAndGet(
-                    matchCoreWithThirdParty(coreItems, tpItems, tpi, ruleConfigs)
-            );
-        }
 
-        markUnmatchedAsException(coreItems, tpItems);
+            matchCoreWithThirdParty(activeCore, activeTp, tpi, ruleConfigs);
 
-        log.info("Total matches across all TPIs: {}", totalMatches.get());
-    }
+            // remove matched records to not be considered in the next tpi loop
+            activeCore = activeCore.stream()
+                    .filter(t -> t.getStatus() == null)
+                    .toList();
 
+            activeTp = activeTp.stream()
+                    .filter(t -> t.getStatus() == null)
+                    .toList();
 
-    private void markUnmatchedAsException(
-            List<Transactions> coreItems,
-            List<Transactions> tpItems
-    ) {
-
-        int coreExceptions = 0;
-        int tpExceptions = 0;
-
-        for (Transactions tx : coreItems) {
-            if (tx.getStatus() == null) {
-                tx.setStatus(CONSTANTS.EXCEPTION);
-                coreExceptions++;
+            if (activeCore.isEmpty() || activeTp.isEmpty()) {
+                break;
             }
         }
 
-        for (Transactions tx : tpItems) {
-            if (tx.getStatus() == null) {
-                tx.setStatus(CONSTANTS.EXCEPTION);
-                tpExceptions++;
-            }
-        }
-
-        log.info("Exception marking completed. Core: {}, TP: {}",
-                coreExceptions, tpExceptions);
+        markAsException(activeCore);
+        markAsException(activeTp);
     }
 
 
-    private int matchCoreWithThirdParty(
+
+    private void markAsException(List<Transactions> transactions) {
+        for (Transactions tx : transactions) {
+            if (tx.getStatus() == null) {
+                tx.setStatus(CONSTANTS.EXCEPTION);
+            }
+        }
+    }
+
+
+    private void matchCoreWithThirdParty(
             List<Transactions> coreTransactions,
             List<Transactions> thirdPartyTransactions,
             TransactionPairIdentifier tpi,
-            List<MatchingRuleConfig> ruleConfigs) {
+            List<MatchingRuleConfig> ruleConfigs
+    ) {
 
         String sourceColumn = tpi.getSourceColumn();
         String destColumn   = tpi.getDestinationColumn();
         Operator operator   = tpi.getOperator();
 
-        int matchCount = 0;
-
-        Map<String, Transactions> telcoMap =
+        Map<String, Transactions> tpMap =
                 thirdPartyTransactions.stream()
                         .map(t -> new AbstractMap.SimpleEntry<>(
                                 getColumnValue(t, destColumn), t
@@ -383,27 +366,22 @@ public class Reconciler {
             String sourceValue = getColumnValue(coreTx, sourceColumn);
             if (sourceValue == null || sourceValue.isBlank()) continue;
 
-            boolean matched = false;
-
             if (operator == Operator.EQUALS || operator == Operator.NOT_EQUALS) {
 
                 String key = sourceValue.trim().toUpperCase();
-                Transactions tpTx = telcoMap.get(key);
+                Transactions tpTx = tpMap.get(key);
 
                 if (tpTx != null &&
-                        evaluateOperator(operator, sourceValue,
-                                getColumnValue(tpTx, destColumn), null)) {
+                        evaluateOperator(
+                                operator,
+                                sourceValue,
+                                getColumnValue(tpTx, destColumn),
+                                null
+                        ) &&
+                        allRulesMatch(coreTx, tpTx, ruleConfigs)) {
 
-                    //  SECOND LAYER: rule validation
-                    if (anyRuleMatches(coreTx, tpTx, ruleConfigs)) {
-
-                        coreTx.setStatus(CONSTANTS.MATCH);
-                        tpTx.setStatus(CONSTANTS.MATCH);
-                        matchCount++;
-                        matched = true;
-
-                        telcoMap.remove(key);
-                    }
+                    coreTx.setStatus(CONSTANTS.MATCH);
+                    tpTx.setStatus(CONSTANTS.MATCH);
                 }
 
             } else {
@@ -414,24 +392,16 @@ public class Reconciler {
 
                     String destValue = getColumnValue(tpTx, destColumn);
 
-                    if (evaluateOperator(operator, sourceValue, destValue, null)) {
+                    if (evaluateOperator(operator, sourceValue, destValue, null) &&
+                            allRulesMatch(coreTx, tpTx, ruleConfigs)) {
 
-                        if (anyRuleMatches(coreTx, tpTx, ruleConfigs)) {
-
-                            coreTx.setStatus(CONSTANTS.MATCH);
-                            tpTx.setStatus(CONSTANTS.MATCH);
-                            matchCount++;
-                            matched = true;
-                            break;
-                        }
+                        coreTx.setStatus(CONSTANTS.MATCH);
+                        tpTx.setStatus(CONSTANTS.MATCH);
+                        break;
                     }
                 }
             }
-
-
         }
-
-        return matchCount;
     }
 
 
@@ -452,18 +422,19 @@ public class Reconciler {
         );
     }
 
-    private boolean anyRuleMatches(
+    private boolean allRulesMatch(
             Transactions coreTx,
             Transactions tpTx,
             List<MatchingRuleConfig> ruleConfigs) {
 
         for (MatchingRuleConfig rule : ruleConfigs) {
-            if (evaluateRule(coreTx, tpTx, rule)) {
-                return true;
+            if (!evaluateRule(coreTx, tpTx, rule)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
+
 
     private String getColumnValue(Transactions tx, String columnName) {
         try {
@@ -644,53 +615,5 @@ public class Reconciler {
     }
 
 
-    private Object resolveColumnValue(Transactions tx, String columnName) {
-
-        return switch (columnName.toLowerCase()) {
-            case "rrn" -> tx.getRrn();
-            case "tran_id" -> tx.getTranId();
-            case "tran_amount" -> tx.getTranAmount();
-            case "debit_amount" -> tx.getDebitAmount();
-            case "credit_amount" -> tx.getCreditAmount();
-            case "tran_type" -> tx.getTranType();
-            case "tran_date" -> tx.getTranDate();
-            case "value_date" -> tx.getValueDate();
-            case "recon_date" -> tx.getReconDate();
-            case "customer_account" -> tx.getCustomerAccount();
-            case "statement_account" -> tx.getStatementAccount();
-            case "phone_number" -> tx.getPhoneNumber();
-            case "card_number" -> tx.getCardNumber();
-
-            // Column A → Z
-            case "columna" -> tx.getColumnA();
-            case "columnb" -> tx.getColumnB();
-            case "columnc" -> tx.getColumnC();
-            case "columnd" -> tx.getColumnD();
-            case "columne" -> tx.getColumnE();
-            case "columnf" -> tx.getColumnF();
-            case "columng" -> tx.getColumnG();
-            case "columnh" -> tx.getColumnH();
-            case "columni" -> tx.getColumnI();
-            case "columnj" -> tx.getColumnJ();
-            case "columnk" -> tx.getColumnK();
-            case "columnl" -> tx.getColumnL();
-            case "columnm" -> tx.getColumnM();
-            case "columnn" -> tx.getColumnN();
-            case "columno" -> tx.getColumnO();
-            case "columnp" -> tx.getColumnP();
-            case "columnq" -> tx.getColumnQ();
-            case "columnr" -> tx.getColumnR();
-            case "columns" -> tx.getColumnS();
-            case "columnt" -> tx.getColumnT();
-            case "columnu" -> tx.getColumnU();
-            case "columnv" -> tx.getColumnV();
-            case "columnw" -> tx.getColumnW();
-            case "columnx" -> tx.getColumnX();
-            case "columny" -> tx.getColumnY();
-            case "columnz" -> tx.getColumnZ();
-
-            default -> null;
-        };
-    }
 
 }
