@@ -32,7 +32,7 @@ import java.util.List;
 @Slf4j
 public class GlobalRollbackRequestService {
 
-    private final GlobalRollbackRequestRepository GlobalRollbackRequestRepository;
+    private final GlobalRollbackRequestRepository globalRollbackRequestRepository;
     private final TransactionsRepository transactionsRepository;
     private final ReconMgtRepo reconMgtRepo;
 
@@ -44,9 +44,10 @@ public class GlobalRollbackRequestService {
 
     // 1. Create a new request
     public void createRequest(CreateRollbackRequestDto dto) {
-        List<GlobalRollbackRequest> requests=new ArrayList<>();
 
         // Validation: Check if the GL Maintenance ID actually exists
+        GlobalRollbackRequest request = new GlobalRollbackRequest();
+        request.setGlMaintenanceId(dto.getGlMaintenanceId());
         for(Long glMaintanceId: dto.getGlMaintenanceId()) {
             boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
@@ -54,78 +55,75 @@ public class GlobalRollbackRequestService {
                 throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + dto.getGlMaintenanceId() + " does not exist.");
             }
 
-            GlobalRollbackRequest request = new GlobalRollbackRequest();
-            request.setGlMaintenanceId(glMaintanceId);
-            request.setReconDate(dto.getReconDate());
-            request.setReason(dto.getReason());
 
-            // Initialize default status
-            request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
-            request.setProcessingStatus(ProcessingStatus.PENDING);
-            requests.add(request);
         }
-         GlobalRollbackRequestRepository.saveAll(requests);
+        request.setReconDate(dto.getReconDate());
+        request.setReason(dto.getReason());
+
+        // Initialize default status
+        request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
+        request.setProcessingStatus(ProcessingStatus.PENDING);
+        globalRollbackRequestRepository.save(request);
+
     }
 
     public Page<GlobalRollbackRequest> getAllRequests(Pageable pageable) {
-        return GlobalRollbackRequestRepository.findAll(pageable);
+        return globalRollbackRequestRepository.findAll(pageable);
     }
 
     public GlobalRollbackRequest getRequestById(Long id) {
-        return GlobalRollbackRequestRepository.findById(id)
+        return globalRollbackRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Global Rollback Request with ID " + id + " not found."));
     }
 
-    public GlobalRollbackRequest verifyRequest(Long id, VerifyRollbackRequestDto dto) {
-        GlobalRollbackRequest request = getRequestById(id);
+    public GlobalRollbackRequest verifyRequest( VerifyRollbackRequestDto verifyRollbackRequestDto) {
+        GlobalRollbackRequest request = getRequestById(verifyRollbackRequestDto.getEntityId());
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be verified if it is in PENDING_APPROVAL status.");
         }
 
-        if (dto.getAction() == VerificationAction.APPROVE) {
+        if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
             request.setRequestStatus(RequestStatus.APPROVED);
         } else {
             request.setRequestStatus(RequestStatus.REJECTED);
         }
-        request.setVerifierRemarks(dto.getRemarks());
+        request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
         request.setVerifiedAt(LocalDateTime.now());
-        processRequest(id);
+        processRequest(verifyRollbackRequestDto.getEntityId());
 
-        return GlobalRollbackRequestRepository.save(request);
+        return globalRollbackRequestRepository.save(request);
     }
 
     @Transactional
     public GlobalRollbackRequest processRequest(Long id) {
         GlobalRollbackRequest request = getRequestById(id);
 
-        // Validate state
-//        if (request.getRequestStatus() != RequestStatus.APPROVED) {
-//            throw new ResourceValidationException("Cannot process a request that is not APPROVED.");
-//        }
+
         if (request.getProcessingStatus() != ProcessingStatus.PENDING) {
             throw new ResourceValidationException("Request has already been processed or is in progress.");
         }
 
-        // We need the GL Number for ReconMgt and GLBalance tables
-        GlMaintenance glInfo = glMaintenanceRepository.findById(request.getGlMaintenanceId())
-                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance ID " + request.getGlMaintenanceId() + " not found during processing."));
+        StringBuilder logBuilder = new StringBuilder();
+
+        try {
+
+            for (Long glMaintenanceId: request.getGlMaintenanceId()) {
+        GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(()->new ResourceNotFoundException("GlMaintenance Record not found."));
 
         Date targetDate = Date.from(request.getReconDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
 
         // --- Start Processing ---
         request.setProcessingStatus(ProcessingStatus.IN_PROGRESS);
         request.setProcessedAt(LocalDateTime.now());
-        GlobalRollbackRequestRepository.save(request);
+        globalRollbackRequestRepository.save(request);
         log.info("Rollback request {} is now IN_PROGRESS.", id);
 
-        StringBuilder logBuilder = new StringBuilder();
 
-        try {
-            performTransactionDeletion(request, targetDate, logBuilder);
+            performTransactionDeletion(glInfo, targetDate, logBuilder);
             performReconMgtDeletion(glInfo, targetDate, logBuilder);
             performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
-
+        }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
             request.setProcessingLog(logBuilder.toString());
@@ -139,26 +137,26 @@ public class GlobalRollbackRequestService {
             throw e;
         }
 
-        return GlobalRollbackRequestRepository.save(request);
+        return globalRollbackRequestRepository.save(request);
     }
 
     // 6. Update a pending request
-    public GlobalRollbackRequest updateRequest(Long id, UpdateRollbackRequestDto dto) {
-        GlobalRollbackRequest request = getRequestById(id);
+    public GlobalRollbackRequest updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto) {
+        GlobalRollbackRequest request = getRequestById(glMaintanceId);
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be updated if it is in PENDING_APPROVAL status.");
         }
         request.setReason(dto.getReason());
-        return GlobalRollbackRequestRepository.save(request);
+        return globalRollbackRequestRepository.save(request);
     }
 
 
-    private void performTransactionDeletion(GlobalRollbackRequest request, Date targetDate, StringBuilder logBuilder) {
-        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(request.getGlMaintenanceId(), targetDate);
+    private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
+        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), targetDate);
 
-        String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL_ID: %d and Date: %s.%n",
-                request.getGlMaintenanceId(), targetDate);
+        String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
+                glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
     }

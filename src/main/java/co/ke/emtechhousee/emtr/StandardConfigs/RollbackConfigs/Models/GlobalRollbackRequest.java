@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 //import javax.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "global_rollback_requests")
@@ -20,8 +21,9 @@ public class GlobalRollbackRequest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
-    private Long glMaintenanceId;
+//    @Column(nullable = false)
+    @ElementCollection
+    private List<Long> glMaintenanceId;
 
     @Column(nullable = false)
     private LocalDate reconDate;
