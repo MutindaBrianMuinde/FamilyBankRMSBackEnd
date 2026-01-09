@@ -422,8 +422,11 @@ public class ReconStatusService {
                 candidates = processCondition(candidates, condition);
             }
 
+            int l = 0;
+
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
+                    l++;
                     sourceRecords.get(i).setStatus(reconStatus.getStatusName());
                     sourceRecords.get(i).setExceptionReason(reconStatus.getReason());
                     globalProcessedSourceIndices.add(i);
@@ -432,13 +435,14 @@ public class ReconStatusService {
 
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
+                    l++;
                     destinationRecords.get(i).setStatus(reconStatus.getStatusName());
                     destinationRecords.get(i).setExceptionReason(reconStatus.getReason());
                     globalProcessedDestIndices.add(i);
                 }
             }
 
-            log.info("----- Done Processing ReconStatus: {} -----", reconStatus.getStatusName());
+            log.info("----- Done Processing ReconStatus: {} .... records: {}  -----", reconStatus.getStatusName(), l);
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");

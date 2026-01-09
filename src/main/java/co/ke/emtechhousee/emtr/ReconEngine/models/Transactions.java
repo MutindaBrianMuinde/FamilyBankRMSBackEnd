@@ -38,6 +38,8 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
+
+    @Enumerated(EnumType.STRING)
     private SourceType source;
     private String statementAccount;
     private String glAccount;
