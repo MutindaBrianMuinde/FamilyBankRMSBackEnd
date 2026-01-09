@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.mock;
 
+import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -18,11 +19,8 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
+    public List<Transactions> getCoreTips(Date reconDate, GlMaintenance glMaintenance) {
 
-        if (glMaintenanceId != 1) {
-            throw new ResourceNotFoundException("GL Maintenance inactive");
-        }
 
         String sql = "SELECT * FROM tips_finacle";
 
@@ -52,6 +50,7 @@ public class MockService {
             transaction.setColumnL(rs.getString("foracid"));
             transaction.setGlMaintenance(glMaintenance);
             transaction.setReconDate(reconDate);
+            transaction.setSource(SourceType.SOURCE);
 
             return transaction;
         });
@@ -59,11 +58,9 @@ public class MockService {
 
 
 
-    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate, GlMaintenance glMaintenance) {
+    public List<Transactions> getThirdPartyTips(Date reconDate, GlMaintenance glMaintenance) {
 
-        if (!Long.valueOf(1L).equals(glMaintenanceId)) {
-            throw new ResourceNotFoundException("GL Maintenance inactive");
-        }
+
 
         String sql = "SELECT * FROM tips_third_party";
 
@@ -101,6 +98,8 @@ public class MockService {
             transaction.setColumnM(rs.getString("transaction_category"));
             transaction.setColumnN(rs.getString("scenario"));
             transaction.setGlMaintenance(glMaintenance);
+            transaction.setReconDate(reconDate);
+            transaction.setSource(SourceType.DESTINATION);
 
             return transaction;
         });
