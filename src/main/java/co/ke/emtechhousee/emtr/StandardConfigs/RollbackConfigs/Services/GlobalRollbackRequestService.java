@@ -23,13 +23,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+
 @RequiredArgsConstructor
 @Service
 @Slf4j
 public class GlobalRollbackRequestService {
 
-    private final GlobalRollbackRequestRepository repository;
+    private final GlobalRollbackRequestRepository GlobalRollbackRequestRepository;
     private final TransactionsRepository transactionsRepository;
     private final ReconMgtRepo reconMgtRepo;
 
@@ -40,38 +43,39 @@ public class GlobalRollbackRequestService {
     private final GlMaintenanceService glMaintenanceService;
 
     // 1. Create a new request
-    public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
+    public void createRequest(CreateRollbackRequestDto dto) {
+        List<GlobalRollbackRequest> requests=new ArrayList<>();
+
         // Validation: Check if the GL Maintenance ID actually exists
-        boolean glExists = glMaintenanceRepository.existsById(dto.getGlMaintenanceId());
+        for(Long glMaintanceId: dto.getGlMaintenanceId()) {
+            boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
-        if (!glExists) {
-            throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + dto.getGlMaintenanceId() + " does not exist.");
+            if (!glExists) {
+                throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + dto.getGlMaintenanceId() + " does not exist.");
+            }
+
+            GlobalRollbackRequest request = new GlobalRollbackRequest();
+            request.setGlMaintenanceId(glMaintanceId);
+            request.setReconDate(dto.getReconDate());
+            request.setReason(dto.getReason());
+
+            // Initialize default status
+            request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
+            request.setProcessingStatus(ProcessingStatus.PENDING);
+            requests.add(request);
         }
-
-        GlobalRollbackRequest request = new GlobalRollbackRequest();
-        request.setGlMaintenanceId(dto.getGlMaintenanceId());
-        request.setReconDate(dto.getReconDate());
-        request.setReason(dto.getReason());
-
-        // Initialize default status
-        request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
-        request.setProcessingStatus(ProcessingStatus.PENDING);
-
-        return repository.save(request);
+         GlobalRollbackRequestRepository.saveAll(requests);
     }
 
-    // 2. Fetch all requests with filters
     public Page<GlobalRollbackRequest> getAllRequests(Pageable pageable) {
-        return repository.findAll(pageable);
+        return GlobalRollbackRequestRepository.findAll(pageable);
     }
 
-    // 3. Get a single request by ID
     public GlobalRollbackRequest getRequestById(Long id) {
-        return repository.findById(id)
+        return GlobalRollbackRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Global Rollback Request with ID " + id + " not found."));
     }
 
-    // 4. Verify a request (Approve/Reject)
     public GlobalRollbackRequest verifyRequest(Long id, VerifyRollbackRequestDto dto) {
         GlobalRollbackRequest request = getRequestById(id);
 
@@ -88,7 +92,7 @@ public class GlobalRollbackRequestService {
         request.setVerifiedAt(LocalDateTime.now());
         processRequest(id);
 
-        return repository.save(request);
+        return GlobalRollbackRequestRepository.save(request);
     }
 
     @Transactional
@@ -112,7 +116,7 @@ public class GlobalRollbackRequestService {
         // --- Start Processing ---
         request.setProcessingStatus(ProcessingStatus.IN_PROGRESS);
         request.setProcessedAt(LocalDateTime.now());
-        repository.save(request);
+        GlobalRollbackRequestRepository.save(request);
         log.info("Rollback request {} is now IN_PROGRESS.", id);
 
         StringBuilder logBuilder = new StringBuilder();
@@ -135,7 +139,7 @@ public class GlobalRollbackRequestService {
             throw e;
         }
 
-        return repository.save(request);
+        return GlobalRollbackRequestRepository.save(request);
     }
 
     // 6. Update a pending request
@@ -146,7 +150,7 @@ public class GlobalRollbackRequestService {
             throw new ResourceValidationException("Request can only be updated if it is in PENDING_APPROVAL status.");
         }
         request.setReason(dto.getReason());
-        return repository.save(request);
+        return GlobalRollbackRequestRepository.save(request);
     }
 
 

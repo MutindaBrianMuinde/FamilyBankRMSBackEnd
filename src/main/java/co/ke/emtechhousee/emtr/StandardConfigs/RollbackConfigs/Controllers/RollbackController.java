@@ -27,9 +27,9 @@ public class RollbackController {
 
     @PostMapping("/request")
     public ResponseEntity<?> createRequest(@RequestBody CreateRollbackRequestDto dto) {
-        GlobalRollbackRequest newRequest = service.createRequest(dto);
+        service.createRequest(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ResponseBuilder.success(newRequest, "Rollback request initiated successfully."));
+                .body(ResponseBuilder.success(null, "Rollback request initiated successfully."));
     }
 
     @GetMapping("/get-all-roolbacks")

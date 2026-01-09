@@ -5,6 +5,7 @@ import lombok.Data;
 
 @Data
 public class VerifyRollbackRequestDto {
+    private Long entityId;
     private VerificationAction action;
     private String remarks;
 }
