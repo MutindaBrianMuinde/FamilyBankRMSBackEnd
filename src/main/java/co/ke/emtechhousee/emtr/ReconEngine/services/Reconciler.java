@@ -62,6 +62,7 @@ public class Reconciler {
     private final TransactionsRepository transactionRepository;
     private final TransactionFilePreview transactionFilePreview;
     private final ReconStatusService reconStatusService;
+    private final int batchSize = 10000;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -181,8 +182,8 @@ public class Reconciler {
             tpForRecon.stream().filter(tx -> tx.getStatus() == null).forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
 
 
-            saveInBatchesEntityManager(coreForRecon, 10000);
-            saveInBatchesEntityManager(tpForRecon, 10000);
+            saveInBatchesEntityManager(coreForRecon, batchSize);
+            saveInBatchesEntityManager(tpForRecon, batchSize);
 
             reconciliationSuccess = true;
 
