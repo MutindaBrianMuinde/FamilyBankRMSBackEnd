@@ -26,10 +26,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ReconHelperMethods {
 
-    private final SimpleDateFormat TIME_STAMP_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
     private final MockService mockService;
-    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final ReconStatusRepo reconStatusRepo;
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionsRepository transactionsRepository;
@@ -60,8 +58,6 @@ public class ReconHelperMethods {
         boolean valid = errors.isEmpty();
         return new Validator(valid, valid ? null : String.join("; ", errors));
     }
-
-    public String now() { return TIME_STAMP_FORMAT.format(new Date()); }
 
     public boolean isAmountColumn(String columnName) {
         if (columnName == null) return false;

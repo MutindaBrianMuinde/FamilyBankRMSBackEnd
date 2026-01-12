@@ -74,7 +74,6 @@ public class ReconciliationEngine {
 
         try {
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
-            String executionTs = helperMethods.now();
             processingDate = helperMethods.parseProcessingDate(processingDateStr);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
