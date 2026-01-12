@@ -944,8 +944,6 @@ public class ReconciliationEngine {
             return switch (fieldName.toLowerCase()) {
                 case "rrn" -> transaction.getRrn();
                 case "tranamount" -> transaction.getTranAmount();
-                case "debitamount" -> transaction.getDebitAmount();
-                case "creditamount" -> transaction.getCreditAmount();
                 case "trantype" -> transaction.getTranType();
                 case "tranid" -> transaction.getTranId();
                 case "trandate" -> transaction.getTranDate();

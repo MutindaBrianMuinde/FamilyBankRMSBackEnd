@@ -60,8 +60,6 @@ public class ReconStatusService {
             Map.ofEntries(
                     entry("rrn", Transactions::getRrn),
                     entry("tranAmount", Transactions::getTranAmount),
-                    entry("debitAmount", Transactions::getDebitAmount),
-                    entry("creditAmount", Transactions::getCreditAmount),
                     entry("feeAmount", Transactions::getFeeAmount),
                     entry("tranType", Transactions::getTranType),
                     entry("tranId", Transactions::getTranId),

@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.models;
 
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -23,12 +24,17 @@ public class Transactions {
     private Long id;
     private String rrn;
     private String solId;
-    private String account;
+    private String customerAccount;
     private String tranId;
     private String branch;
     private Date tranDate;
     private Date valueDate;
+    @CreationTimestamp
     private Date processedDate;
+
+    private BigDecimal commissionAmount;
+    private BigDecimal fxAmount;
+    private String agentCode;
 
     private String refNum;
     private String tranRemarks;
@@ -37,10 +43,7 @@ public class Transactions {
     private String tranType;
 
     private BigDecimal tranAmount;
-    private BigDecimal debitAmount;
-    private BigDecimal creditAmount;
     private BigDecimal totalAmount;
-    private BigDecimal exchangeRate;
     private BigDecimal feeAmount;
 
     private String refCurrency;
@@ -55,11 +58,10 @@ public class Transactions {
     private String paymentTrackingId;
 
     private String tranStatus;
-    private String finResponseCode;
 
     private String statementAccount;
     private String glAccount;
-    private String customerAccount;
+
     private String phoneNumber;
     private String cardNumber;
 
@@ -112,11 +114,13 @@ public class Transactions {
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
-    @Temporal(TemporalType.DATE)
-    private Date columnO;
-    @Temporal(TemporalType.DATE)
-    private Date columnP;
+    @Temporal(TemporalType.TIMESTAMP)
+    private LocalDateTime columnO;
+    @Temporal(TemporalType.TIMESTAMP)
+    private LocalDateTime columnP;
+    @Temporal(TemporalType.TIMESTAMP)
     private LocalDateTime columnQ;
+    @Temporal(TemporalType.TIMESTAMP)
     private LocalDateTime columnR;
     private Boolean columnS;
     private Boolean columnT;
@@ -145,7 +149,7 @@ public class Transactions {
     @PrePersist
     @PreUpdate
     private void prePersistUpdate() {
-        if ("Exception".equalsIgnoreCase(this.status)) {
+        if (CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             if (this.isVerified == null) {
                 this.isVerified = false;
             }
@@ -155,7 +159,7 @@ public class Transactions {
     }
 
     public void verifyException(String verifiedBy) {
-        if (!"Exception".equalsIgnoreCase(this.status)) {
+        if (!CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be verified. ", this.tranId, this.status));
         }
         this.isVerified = true;
@@ -164,7 +168,7 @@ public class Transactions {
     }
 
     public void unverifyException(String unverifiedBy) {
-        if (!"Exception".equalsIgnoreCase(this.status)) {
+        if (!CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be unverified. ", this.tranId, this.status));
         }
 
