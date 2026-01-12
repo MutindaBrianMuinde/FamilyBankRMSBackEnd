@@ -56,13 +56,13 @@ spring:
 
   #mail configs
   mail:
-    host: mail.emtechhouse.co.ke
-    port: 587
+    host: zmail.emtechhouse.co.ke
+    port: 465
     sender: no-reply@emtechhouse.co.ke
-    password: '{Pass123$$}'
+    password: Pass@12345
     properties:
       mail:
-        smtp:
+        smtps:
           auth: true
           ssl:
             trust: '*'
@@ -182,8 +182,27 @@ mail:
   imap-host: imap.gmail.com  # or outlook: outlook.office365.com
   imap-port: 993
   imap-username: sgathuh@gmail.com
-  imap-password: gfosjofwsfcidnzj
+  imap-password: istepjushbgnbnws
   use-imap: false
 
-
-
+#management:
+#  endpoint:
+#    health:
+#      show-details: always
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health,info,metrics
+management:
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
