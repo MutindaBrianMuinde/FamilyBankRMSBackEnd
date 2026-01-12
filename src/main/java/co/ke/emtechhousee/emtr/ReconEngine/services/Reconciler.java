@@ -18,6 +18,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
@@ -29,10 +32,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-
+import org.springframework.data.util.Pair;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -49,6 +59,8 @@ public class Reconciler {
     private final ReconHelperMethods reconHelperMethods;
     private final ReconMgtService reconMgtService;
     private final TransactionsRepository transactionRepository;
+    private final TransactionFilePreview transactionFilePreview;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -117,8 +129,25 @@ public class Reconciler {
                     validatedGls.add(validated);
                 }
 
-                coreTransactions.addAll(mockService.getCoreTips(reconDate, gl));
-                thirdPartyTransactions.addAll(mockService.getThirdPartyTips(reconDate, gl));
+                Pair<ReconTypeFileInfo, List<TransactionRecord>> coreFile =
+                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.SOURCE), gl.getId(), dateToString(reconDate));
+
+                Pair<ReconTypeFileInfo, List<TransactionRecord>> tpFile =
+                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.DESTINATION), gl.getId(), dateToString(reconDate));
+
+                coreTransactions.addAll(
+                        coreFile.getSecond()
+                                .stream()
+                                .map(r -> mapToTransaction(r, gl, SourceType.SOURCE, reconDate))
+                                .toList()
+                );
+
+                thirdPartyTransactions.addAll(
+                        tpFile.getSecond()
+                                .stream()
+                                .map(r -> mapToTransaction(r, gl, SourceType.DESTINATION, reconDate))
+                                .toList()
+                );
             }
 
             if (!hasUnreconciledGl) {
@@ -175,6 +204,70 @@ public class Reconciler {
             lockRegistry.release(lockKey);
         }
     }
+
+    public static String dateToString(Date date) {
+        if (date == null) return null;
+
+        return date.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+    }
+
+
+    private Transactions mapToTransaction(
+            TransactionRecord r,
+            GlMaintenance gl,
+            SourceType source,
+            Date reconDate) {
+
+        Transactions tx = new Transactions();
+        tx.setRrn(r.getRrn());
+        tx.setTranId(r.getTranId());
+        tx.setTranType(r.getTranType());
+        tx.setTranDate(r.getTranDate() != null ? parseDateSafe(r.getTranDate()) : null);
+        tx.setValueDate(r.getValueDate() != null ? parseDateSafe(r.getValueDate()) : null);
+        tx.setReconDate(reconDate);
+        tx.setTranAmount(r.getTranAmount());
+        tx.setTranRemarks(r.getTranRemarks());
+        tx.setTranParticular(r.getTranParticular());
+        tx.setDescription(r.getTranRemarks());
+        tx.setGlMaintenance(gl);
+        tx.setSource(source);
+        tx.setCustomerAccount(r.getAccount());
+        tx.setStatementAccount(r.getAccount());
+        tx.setColumnA(r.getColumnA());
+        tx.setColumnB(r.getColumnB());
+        tx.setColumnC(r.getColumnC());
+        tx.setColumnD(r.getColumnD());
+        tx.setColumnE(r.getColumnE());
+        tx.setColumnF(r.getColumnF());
+        tx.setColumnG(r.getColumnG());
+        tx.setColumnH(r.getColumnH());
+        tx.setColumnI(r.getColumnI());
+        tx.setColumnJ(r.getColumnJ());
+        tx.setColumnK(r.getColumnK());
+        tx.setColumnL(r.getColumnL());
+        tx.setColumnM(r.getColumnM());
+        tx.setColumnN(r.getColumnN());
+        tx.setColumnO(r.getColumnO());
+        tx.setColumnP(r.getColumnP());
+        tx.setColumnQ(r.getColumnQ());
+        tx.setColumnR(r.getColumnR());
+        tx.setColumnS(r.getColumnS());
+        tx.setColumnT(r.getColumnT());
+        tx.setColumnU(r.getColumnU());
+        tx.setColumnV(r.getColumnV());
+        tx.setColumnW(r.getColumnW());
+        tx.setColumnX(r.getColumnX());
+        tx.setColumnY(r.getColumnY());
+        tx.setColumnZ(r.getColumnZ());
+        tx.setRate(r.getExchangeRate());
+        tx.setStatus(null);
+
+        return tx;
+    }
+
+
 
 
     @Transactional
@@ -547,6 +640,55 @@ public class Reconciler {
         return gl;
     }
 
+    private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
+            DateTimeFormatter.ofPattern("yyyy-MM-dd"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("dd-MM-yyyy"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyyMMdd"),
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+    );
+
+    private Date parseDateSafe(String value) {
+
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        String cleaned = value.trim();
+
+        for (DateTimeFormatter formatter : DATE_FORMATTERS) {
+            try {
+                TemporalAccessor parsed = formatter.parse(cleaned);
+
+                if (parsed.isSupported(ChronoField.HOUR_OF_DAY)) {
+                    return Date.from(
+                            LocalDateTime.from(parsed)
+                                    .atZone(ZoneId.systemDefault())
+                                    .toInstant()
+                    );
+                } else {
+                    return Date.from(
+                            LocalDate.from(parsed)
+                                    .atStartOfDay(ZoneId.systemDefault())
+                                    .toInstant()
+                    );
+                }
+
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+
+        try {
+            long epoch = Long.parseLong(cleaned);
+            return new Date(epoch);
+        } catch (NumberFormatException ignored) {
+        }
+
+        log.warn("Unable to parse date value: '{}'", value);
+        return null;
+    }
 
 
 }

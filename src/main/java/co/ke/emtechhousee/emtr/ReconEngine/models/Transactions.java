@@ -50,6 +50,33 @@ public class Transactions {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    private String solId;
+    private String account;
+    private String branch;
+
+    private String processedDate;
+
+    private String refNum;
+    private String getTranParticular2;
+
+    private BigDecimal amount;
+    private BigDecimal totalAmount;
+    private BigDecimal exchangeRate;
+
+    private String refCurrency;
+    private String accountCurrency;
+    private String transactionCurrency;
+
+    private BigDecimal rate;
+    private String channel;
+    private String invoiceId;
+    private String consumerId;
+    private String tranEventCode;
+    private String paymentTrackingId;
+
+    private String tranStatus;
+    private String finResponseCode;
+
     private BigDecimal columnA;
     private BigDecimal columnB;
     private BigDecimal columnC;

@@ -28,6 +28,7 @@ import java.util.Map;
     private SourceType source;
     private Long glMaintenanceId;
     private String glName;
+    @Builder.Default
     private String status = "EXCEPTION";
     private Map<String, Object> keyValues;
 
