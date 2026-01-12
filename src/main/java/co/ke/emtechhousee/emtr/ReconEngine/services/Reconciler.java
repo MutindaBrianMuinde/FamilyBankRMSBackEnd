@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operat
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
@@ -60,6 +61,7 @@ public class Reconciler {
     private final ReconMgtService reconMgtService;
     private final TransactionsRepository transactionRepository;
     private final TransactionFilePreview transactionFilePreview;
+    private final ReconStatusService reconStatusService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -170,6 +172,10 @@ public class Reconciler {
 
             reconcileTransactions(coreForRecon, tpForRecon, matchingConfig);
 
+            // classify records that have not been matched
+            reconStatusService.classifyRecords(coreForRecon, tpForRecon, moduleTypeId);
+
+            // any record still not classified after reconStatusService processing is marked as EXCEPTION
             coreForRecon.stream().filter(tx -> tx.getStatus() == null).forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
 
             tpForRecon.stream().filter(tx -> tx.getStatus() == null).forEach(tx -> tx.setStatus(CONSTANTS.EXCEPTION));
