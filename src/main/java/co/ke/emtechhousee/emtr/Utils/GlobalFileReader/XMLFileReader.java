@@ -9,7 +9,10 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBui
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.w3c.dom.*;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -18,7 +21,10 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Service for parsing XML transaction files with support for:
@@ -36,9 +42,9 @@ public class XMLFileReader {
 
     /**
      * Parse XML transaction file and extract transaction records
-     * 
+     *
      * @param fileInfo Configuration containing XML paths and extraction rules
-     * @param file XML file to parse
+     * @param file     XML file to parse
      * @return FileReadResult with parsed transactions and raw XML elements
      */
     public FileReadResult processXMLTransactionFile(ReconTypeFileInfo fileInfo, File file) {
@@ -48,11 +54,11 @@ public class XMLFileReader {
         try {
             // Parse the XML document
             Document document = parseXMLFile(file, fileInfo.getNamespace(), fileInfo.getUseNamespace());
-            
+
             // Navigate to the record path (e.g., "Document.BkToCstmrStmt.Stmt.Ntry")
             List<Element> recordElements = navigateToRecordPath(document, fileInfo.getRecordPath());            // Store raw elements for balance extraction
             rawElements.addAll(recordElements);
-            
+
             // Extract transactions from each record element
             for (Element recordElement : recordElements) {
                 try {
@@ -65,16 +71,16 @@ public class XMLFileReader {
                     // Continue processing other records
                 }
             }
-            
+
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
                     .xmlElements(rawElements)  // Store raw elements for balance extraction
                     .build();
-                    
+
         } catch (Exception e) {
             log.error("Error processing XML transaction file: {}", e.getMessage(), e);
             throw new FileReaderException(
-                "Failed to parse XML file: " + e.getMessage()
+                    "Failed to parse XML file: " + e.getMessage()
             );
         }
     }
@@ -82,22 +88,22 @@ public class XMLFileReader {
     /**
      * Parse XML file into a DOM Document
      */
-    private Document parseXMLFile(File file, String namespace, Boolean useNamespace) 
+    private Document parseXMLFile(File file, String namespace, Boolean useNamespace)
             throws ParserConfigurationException, IOException, SAXException {
-        
+
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        
+
         // Enable namespace awareness if needed
         if (Boolean.TRUE.equals(useNamespace)) {
             factory.setNamespaceAware(true);
         }
-        
+
         // Disable DTD validation and external entities for security
         factory.setValidating(false);
         factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        
+
         DocumentBuilder builder = factory.newDocumentBuilder();
         return builder.parse(file);
     }
@@ -115,12 +121,12 @@ public class XMLFileReader {
 
         String[] pathParts = recordPath.split("\\.");
         List<Element> currentElements = new ArrayList<>();
-        
+
         // Check if first path part matches the root element
         int startIndex = 0;
         String rootName = document.getDocumentElement().getNodeName();
         String rootLocalName = document.getDocumentElement().getLocalName();
-        
+
         if (rootName.equals(pathParts[0]) || (rootLocalName != null && rootLocalName.equals(pathParts[0]))) {
             // Path starts with root - begin from root
             currentElements.add(document.getDocumentElement());
@@ -141,15 +147,15 @@ public class XMLFileReader {
         for (int i = startIndex; i < pathParts.length; i++) {
             String tagName = pathParts[i];
             List<Element> nextElements = new ArrayList<>();
-            
+
             for (Element currentElement : currentElements) {
                 // Try multiple approaches to find elements (namespace-aware)
                 List<Element> found = findElementsByTagName(currentElement, tagName);
                 nextElements.addAll(found);
             }
-            
+
             currentElements = nextElements;
-            
+
             if (currentElements.isEmpty()) {
                 log.warn("No elements found at path segment: {} (full path: {})", tagName, recordPath);
                 break;
@@ -159,23 +165,23 @@ public class XMLFileReader {
         log.debug("Found {} elements at record path: {}", currentElements.size(), recordPath);
         return currentElements;
     }
-    
+
     /**
      * Recursively search for elements by tag name throughout the document tree
      * Used when the first path element is not the root element
      */
     private List<Element> findElementsByTagNameRecursive(Element parent, String tagName) {
         List<Element> results = new ArrayList<>();
-        
+
         // Check direct children first
         List<Element> directChildren = findElementsByTagName(parent, tagName);
         results.addAll(directChildren);
-        
+
         // If found in direct children, return them
         if (!results.isEmpty()) {
             return results;
         }
-        
+
         // Recursively search all child elements
         NodeList children = parent.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
@@ -185,10 +191,10 @@ public class XMLFileReader {
                 results.addAll(childResults);
             }
         }
-        
+
         return results;
     }
-    
+
     /**
      * Find elements by tag name with namespace awareness
      * Tries multiple approaches: exact match, namespace prefix match, local name match
@@ -196,11 +202,11 @@ public class XMLFileReader {
      */
     private List<Element> findElementsByTagName(Element parent, String tagName) {
         List<Element> results = new ArrayList<>();
-        
+
         if (log.isDebugEnabled()) {
             log.debug("Finding elements with tagName='{}' under parent='{}'", tagName, parent.getNodeName());
         }
-        
+
         // Try exact match first - get ALL descendants (like Angular's getElementsByTagName)
         NodeList exactMatch = parent.getElementsByTagName(tagName);
         for (int i = 0; i < exactMatch.getLength(); i++) {
@@ -209,14 +215,14 @@ public class XMLFileReader {
                 results.add((Element) node);
             }
         }
-        
+
         if (!results.isEmpty()) {
             if (log.isDebugEnabled()) {
                 log.debug("Found {} element(s) via exact match for '{}'", results.size(), tagName);
             }
             return results;
         }
-        
+
         // Try with namespace prefix if tag contains colon
         if (tagName.contains(":")) {
             String localName = tagName.substring(tagName.indexOf(":") + 1);
@@ -227,36 +233,35 @@ public class XMLFileReader {
                     results.add((Element) node);
                 }
             }
-            
+
             if (!results.isEmpty()) {
                 return results;
             }
         }
-        
+
         // Try matching by local name (strip namespace prefix)
         NodeList allChildren = parent.getChildNodes();
         if (log.isDebugEnabled()) {
             log.debug("Trying manual iteration for '{}', parent has {} child nodes", tagName, allChildren.getLength());
         }
-        
+
         for (int i = 0; i < allChildren.getLength(); i++) {
             Node node = allChildren.item(i);
-            if (node instanceof Element) {
-                Element element = (Element) node;
+            if (node instanceof Element element) {
                 String localName = element.getLocalName() != null ? element.getLocalName() : element.getNodeName();
-                
+
                 if (log.isDebugEnabled()) {
-                    log.debug("Child {}: nodeName='{}', localName='{}', namespace='{}'", 
-                        i, element.getNodeName(), element.getLocalName(), element.getNamespaceURI());
+                    log.debug("Child {}: nodeName='{}', localName='{}', namespace='{}'",
+                            i, element.getNodeName(), element.getLocalName(), element.getNamespaceURI());
                 }
-                
+
                 // Remove namespace prefix if present
                 if (localName.contains(":")) {
                     localName = localName.substring(localName.indexOf(":") + 1);
                 }
-                
+
                 String searchName = tagName.contains(":") ? tagName.substring(tagName.indexOf(":") + 1) : tagName;
-                
+
                 if (localName.equals(searchName)) {
                     results.add(element);
                     if (log.isDebugEnabled()) {
@@ -265,11 +270,11 @@ public class XMLFileReader {
                 }
             }
         }
-        
+
         if (log.isDebugEnabled()) {
             log.debug("Total matches found for '{}': {}", tagName, results.size());
         }
-        
+
         return results;
     }
 
@@ -278,7 +283,7 @@ public class XMLFileReader {
      */
     private TransactionRecord extractTransactionFromElement(ReconTypeFileInfo fileInfo, Element recordElement) {
         Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
-        
+
         if (columnConfigs == null || columnConfigs.isEmpty()) {
             throw new FileReaderException("Column configurations are required for XML parsing");
         }
@@ -291,26 +296,26 @@ public class XMLFileReader {
         // Extract amount and tranType separately
         BigDecimal amount = extractAmountFromXML(fileInfo, recordElement, columnConfigs);
         String tranType = extractTranTypeFromXML(fileInfo, recordElement, columnConfigs);
-        
+
         // Extract RRN using the reference pipeline
         String rrn = extractRRNFromXML(fileInfo, recordElement);
-        
+
         // Extract all field values
         String solId = extractXMLValue(recordElement, columnConfigs.get("solId"));
-        String account = extractXMLValue(recordElement, columnConfigs.get("accountNumber"));
+        String customerAccount = extractXMLValue(recordElement, columnConfigs.get("accountNumber"));
         String tranId = extractXMLValue(recordElement, columnConfigs.get("tranId"));
         String tranDate = extractXMLValue(recordElement, columnConfigs.get("tranDate"));
-        
+
         // Log extracted key values for debugging
         if (log.isDebugEnabled()) {
-            log.debug("Extracted values - RRN: {}, tranId: {}, tranDate: {}, amount: {}, tranType: {}", 
-                rrn, tranId, tranDate, amount, tranType);
+            log.debug("Extracted values - RRN: {}, tranId: {}, tranDate: {}, amount: {}, tranType: {}",
+                    rrn, tranId, tranDate, amount, tranType);
         }
 
         return TransactionRecord.builder()
                 .rrn(rrn)
                 .solId(solId)
-                .account(account)
+                .customerAccount(customerAccount)
                 .tranId(tranId)
                 .tranDate(tranDate)
                 .valueDate(extractXMLValue(recordElement, columnConfigs.get("valueDate")))
@@ -319,7 +324,7 @@ public class XMLFileReader {
                 .accountCurrency(extractXMLValue(recordElement, columnConfigs.get("accountCurrency")))
                 .refNum(extractXMLValue(recordElement, columnConfigs.get("refNum")))
                 .tranRemarks(extractXMLValue(recordElement, columnConfigs.get("tranRemarks")))
-                .amount(amount)
+                .tranAmount(amount)
                 .tranType(tranType)
                 .invoiceId(extractXMLValue(recordElement, columnConfigs.get("invoiceId")))
                 .consumerId(extractXMLValue(recordElement, columnConfigs.get("consumerId")))
@@ -329,11 +334,10 @@ public class XMLFileReader {
                 .rate(extractXMLBigDecimal(recordElement, columnConfigs.get("rate")))
                 .refCurrency(extractXMLValue(recordElement, columnConfigs.get("refCurrency")))
                 .branch(extractXMLValue(recordElement, columnConfigs.get("branchCode")))
-                .finResponseCode(extractXMLValue(recordElement, columnConfigs.get("finResponseCode")))
                 .tranStatus(extractXMLValue(recordElement, columnConfigs.get("tranStatus")))
                 .build();
     }
-    
+
     /**
      * Extract RRN from XML element using reference pipeline
      */
@@ -342,19 +346,19 @@ public class XMLFileReader {
             log.warn("No reference pipeline configured - RRN will be null for all transactions");
             return null;
         }
-        
-        if (fileInfo.getReferencePipeline().getRules() == null || 
+
+        if (fileInfo.getReferencePipeline().getRules() == null ||
             fileInfo.getReferencePipeline().getRules().isEmpty()) {
             log.warn("Reference pipeline has no rules - RRN will be null for all transactions");
             return null;
         }
-        
+
         String rrn = rrnBuilderService.extractRRNFromXML(
-            fileInfo.getReferencePipeline(), 
-            recordElement, 
-            this
+                fileInfo.getReferencePipeline(),
+                recordElement,
+                this
         );
-        
+
         if (log.isDebugEnabled()) {
             if (rrn == null) {
                 log.debug("RRN extraction returned null - check rule configuration and XML paths");
@@ -362,27 +366,27 @@ public class XMLFileReader {
                 log.debug("Successfully extracted RRN from XML: {}", rrn);
             }
         }
-        
+
         return rrn;
     }
 
     /**
      * Extract amount from XML based on amountFormat configuration
      */
-    private BigDecimal extractAmountFromXML(ReconTypeFileInfo fileInfo, Element recordElement, 
+    private BigDecimal extractAmountFromXML(ReconTypeFileInfo fileInfo, Element recordElement,
                                             Map<String, ColumnConfig> columnConfigs) {
         String amountFormat = fileInfo.getAmountFormat();
-        
+
         if ("dual".equalsIgnoreCase(amountFormat)) {
             // Dual column format: separate debit and credit columns
             ColumnConfig debitConfig = columnConfigs.get("debitAmount");
             ColumnConfig creditConfig = columnConfigs.get("creditAmount");
-            
+
             String debitValue = extractXMLValue(recordElement, debitConfig);
             String creditValue = extractXMLValue(recordElement, creditConfig);
-            
+
             return parseDualAmount(debitValue, creditValue);
-            
+
         } else if ("signed".equalsIgnoreCase(amountFormat)) {
             // Signed format: single column with negative for debits
             // Try "tranAmount" first (standard naming), fallback to "amount" for backward compatibility
@@ -392,7 +396,7 @@ public class XMLFileReader {
             }
             String amountValue = extractXMLValue(recordElement, amountConfig);
             return toBigDecimal(amountValue);
-            
+
         } else {
             // Default: single_with_type - single amount column
             // Try "tranAmount" first (standard naming), fallback to "amount" for backward compatibility
@@ -409,71 +413,71 @@ public class XMLFileReader {
      * Extract transaction type from XML using tranType filter configuration
      * Applies the same filtering logic as delimited/fixed-width files for consistency
      */
-    private String extractTranTypeFromXML(ReconTypeFileInfo fileInfo, Element recordElement, 
+    private String extractTranTypeFromXML(ReconTypeFileInfo fileInfo, Element recordElement,
                                           Map<String, ColumnConfig> columnConfigs) {
         String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
-        
+
         // Always use trantype filter configuration if available
         if (trantypeIdentifier != null && !trantypeIdentifier.isEmpty()) {
             return applyTranTypeFilter(fileInfo, recordElement, columnConfigs);
         }
-        
+
         // No trantype filter configured - extract from tranType column if available
         ColumnConfig tranTypeConfig = columnConfigs.get("tranType");
         if (tranTypeConfig != null) {
             return extractXMLValue(recordElement, tranTypeConfig);
         }
-        
+
         return null;
     }
-    
+
     /**
      * Apply tranType filter rules to determine transaction type
      * Supports: amount_columns, column, contains, starts_with, ends_with, regex
      */
-    private String applyTranTypeFilter(ReconTypeFileInfo fileInfo, Element recordElement, 
-                                      Map<String, ColumnConfig> columnConfigs) {
+    private String applyTranTypeFilter(ReconTypeFileInfo fileInfo, Element recordElement,
+                                       Map<String, ColumnConfig> columnConfigs) {
         String identifier = fileInfo.getTrantypeIdentifier();
         String debitId = fileInfo.getDebitIdentifier();
         String creditId = fileInfo.getCreditIdentifier();
-        
+
         if (identifier == null) {
             return null;
         }
-        
+
         switch (identifier.toLowerCase()) {
             case "amount_columns":
                 // Determine from debit/credit amount columns
                 ColumnConfig debitConfig = columnConfigs.get("debitAmount");
                 ColumnConfig creditConfig = columnConfigs.get("creditAmount");
-                
+
                 String debitValue = extractXMLValue(recordElement, debitConfig);
                 String creditValue = extractXMLValue(recordElement, creditConfig);
-                
+
                 BigDecimal debit = toBigDecimal(debitValue);
                 BigDecimal credit = toBigDecimal(creditValue);
-                
+
                 if (debit != null && debit.compareTo(BigDecimal.ZERO) > 0) {
                     return "D";
                 } else if (credit != null && credit.compareTo(BigDecimal.ZERO) > 0) {
                     return "C";
                 }
                 return null;
-                
+
             case "column":
                 // Extract from specified column and match against identifiers
                 String colName = fileInfo.getTrantypeColName();
                 if (colName == null || colName.isEmpty()) {
                     colName = "tranType"; // fallback
                 }
-                
+
                 ColumnConfig tranTypeConfig = columnConfigs.get(colName);
                 String tranTypeValue = extractXMLValue(recordElement, tranTypeConfig);
-                
+
                 if (tranTypeValue == null || tranTypeValue.trim().isEmpty()) {
                     return null;
                 }
-                
+
                 // Match against debit/credit identifiers
                 if (debitId != null && tranTypeValue.toUpperCase().contains(debitId.toUpperCase())) {
                     return "D";
@@ -481,7 +485,7 @@ public class XMLFileReader {
                     return "C";
                 }
                 return tranTypeValue; // Return as-is if no match
-                
+
             case "contains":
             case "starts_with":
             case "ends_with":
@@ -490,13 +494,13 @@ public class XMLFileReader {
                 // For XML, we'll get text from the entire record element
                 String elementText = getElementTextContent(recordElement);
                 return matchTranTypePattern(identifier, elementText, debitId, creditId);
-                
+
             default:
                 log.warn("Unknown tranType identifier: {}", identifier);
                 return null;
         }
     }
-    
+
     /**
      * Get text content from XML element for pattern matching
      */
@@ -507,7 +511,7 @@ public class XMLFileReader {
         String text = element.getTextContent();
         return text != null ? text.trim() : "";
     }
-    
+
     /**
      * Match transaction type based on pattern (contains, starts_with, ends_with, regex)
      */
@@ -515,11 +519,11 @@ public class XMLFileReader {
         if (text == null || text.isEmpty()) {
             return null;
         }
-        
+
         String upperText = text.toUpperCase();
         String upperDebit = debitId != null ? debitId.toUpperCase() : "";
         String upperCredit = creditId != null ? creditId.toUpperCase() : "";
-        
+
         switch (matchType.toLowerCase()) {
             case "contains":
                 if (!upperDebit.isEmpty() && upperText.contains(upperDebit)) {
@@ -528,7 +532,7 @@ public class XMLFileReader {
                     return "C";
                 }
                 break;
-                
+
             case "starts_with":
                 if (!upperDebit.isEmpty() && upperText.startsWith(upperDebit)) {
                     return "D";
@@ -536,7 +540,7 @@ public class XMLFileReader {
                     return "C";
                 }
                 break;
-                
+
             case "ends_with":
                 if (!upperDebit.isEmpty() && upperText.endsWith(upperDebit)) {
                     return "D";
@@ -544,7 +548,7 @@ public class XMLFileReader {
                     return "C";
                 }
                 break;
-                
+
             case "regex":
                 try {
                     if (debitId != null && !debitId.isEmpty() && text.matches(debitId)) {
@@ -557,7 +561,7 @@ public class XMLFileReader {
                 }
                 break;
         }
-        
+
         return null;
     }
 
@@ -622,8 +626,8 @@ public class XMLFileReader {
             return value.trim();
 
         } catch (Exception e) {
-            log.warn("Failed to extract XML value for column '{}' at path '{}': {}", 
-                colName, xmlPath, e.getMessage());
+            log.warn("Failed to extract XML value for column '{}' at path '{}': {}",
+                    colName, xmlPath, e.getMessage());
             return defaultValue;
         }
     }
@@ -761,7 +765,7 @@ public class XMLFileReader {
             String cleaned = value.trim()
                     .replace(",", "")
                     .replace(" ", "");
-            
+
             return new BigDecimal(cleaned);
         } catch (NumberFormatException e) {
             log.warn("Failed to parse BigDecimal from value: {}", value);

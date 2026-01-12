@@ -131,7 +131,7 @@ public class GlobalFileTypeReaders {
 
     private TransactionRecord extractXLSXFileData(ReconTypeFileInfo fileInfo, Row record) {
         try {
-            String account = getCellValue(record, fileInfo.getAccountNumberIdx());
+            String customerAccount = getCellValue(record, fileInfo.getAccountNumberIdx());
             String tranId = getCellValue(record, fileInfo.getTranIdIdx());
             String tranDate = getCellValue(record, fileInfo.getTranDateIdx());
             String valueDate = getCellValue(record, fileInfo.getValueDateIdx());
@@ -153,12 +153,11 @@ public class GlobalFileTypeReaders {
             String tranEventCode = getCellValue(record, fileInfo.getTranEventCodeIdx());
             String paymentTrackingId = getCellValue(record, fileInfo.getPaymentTrackingIdIdx());
             String channel = getCellValue(record, fileInfo.getChannelIdx());
-            String finResponseCode = getCellValue(record, fileInfo.getFinResponseCodeIdx());
 
             return TransactionRecord.builder()
-                    .amount(toBigDecimal(amount))
+                    .tranAmount(toBigDecimal(amount))
                     .branch(branchCode)
-                    .account(account)
+                    .customerAccount(customerAccount)
                     .accountCurrency(accountCurrency)
                     .refCurrency(refCurrency)
                     .tranRemarks(tranRemarks)
@@ -172,7 +171,6 @@ public class GlobalFileTypeReaders {
                     .tranEventCode(tranEventCode)
                     .paymentTrackingId(paymentTrackingId)
                     .channel(channel)
-                    .finResponseCode(finResponseCode)
                     .transactionCurrency(transactionCurrency)
                     .refNum(refNum)
                     .tranType(tranType)
@@ -331,7 +329,7 @@ public class GlobalFileTypeReaders {
         return TransactionRecord.builder()
                 .rrn(rrn)
                 .solId(extractValue(line, values, columnConfigs.get("solId")))
-                .account(extractValue(line, values, columnConfigs.get("accountNumber")))
+                .customerAccount(extractValue(line, values, columnConfigs.get("customerAccount")))
                 .tranId(extractValue(line, values, columnConfigs.get("tranId")))
                 .tranDate(extractValue(line, values, columnConfigs.get("tranDate")))
                 .valueDate(extractValue(line, values, columnConfigs.get("valueDate")))
@@ -340,7 +338,7 @@ public class GlobalFileTypeReaders {
                 .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
                 .refNum(extractValue(line, values, columnConfigs.get("refNum")))
                 .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
-                .amount(amount)
+                .tranAmount(amount)
                 .tranType(tranType)
                 .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
                 .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
@@ -350,7 +348,6 @@ public class GlobalFileTypeReaders {
                 .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
                 .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
                 .branch(extractValue(line, values, columnConfigs.get("branchCode")))
-                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
                 .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
                 .build();
     }
@@ -371,7 +368,7 @@ public class GlobalFileTypeReaders {
         return TransactionRecord.builder()
                 .rrn(rrn)
                 .solId(getStringValue(values, fileInfo.getSolIdIdx()))
-                .account(getStringValue(values, fileInfo.getAccountNumberIdx()))
+                .customerAccount(getStringValue(values, fileInfo.getAccountNumberIdx()))
                 .tranId(getStringValue(values, fileInfo.getTranIdIdx()))
                 .tranDate(getStringValue(values, fileInfo.getTranDateIdx()))
                 .valueDate(getStringValue(values, fileInfo.getValueDateIdx()))
@@ -380,7 +377,7 @@ public class GlobalFileTypeReaders {
                 .accountCurrency(getStringValue(values, fileInfo.getAccountCurrencyIdx()))
                 .refNum(getStringValue(values, fileInfo.getRefNumIdx()))
                 .tranRemarks(getStringValue(values, fileInfo.getTranRemarksIdx()))
-                .amount(amount)
+                .tranAmount(amount)
                 .tranType(tranType)
                 .invoiceId(getStringValue(values, fileInfo.getInvoiceIdIdx()))
                 .consumerId(getStringValue(values, fileInfo.getConsumerIdIdx()))
@@ -390,7 +387,6 @@ public class GlobalFileTypeReaders {
                 .rate(getBigDecimalValue(values, fileInfo.getRateIdx()))
                 .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
                 .branch(getStringValue(values, fileInfo.getBranchIdx()))
-                .finResponseCode(getStringValue(values, fileInfo.getFinResponseCodeIdx()))
                 .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
                 .build();
     }
