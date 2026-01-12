@@ -1,8 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.mock;
 
-import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,12 +17,15 @@ public class MockService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public List<Transactions> getCoreTips(Date reconDate, GlMaintenance glMaintenance) {
+    public List<Transactions> getCoreTips(Long glMaintenanceId, Date reconDate) {
 
+        if (glMaintenanceId != 1) {
+            throw new ResourceNotFoundException("GL Maintenance inactive");
+        }
 
-        String sql = "SELECT * FROM tips_finacle";
+        String sql = "SELECT * FROM tips_finacle WHERE DATE(recon_date) = ?";
 
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+        return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
             Transactions transaction = new Transactions();
 
             transaction.setRrn(rs.getString("rrn"));
@@ -48,27 +49,23 @@ public class MockService {
             transaction.setColumnJ(rs.getString("ref_num"));
             transaction.setColumnK(rs.getString("sol_id"));
             transaction.setColumnL(rs.getString("foracid"));
-            transaction.setGlMaintenance(glMaintenance);
-            transaction.setReconDate(reconDate);
-            transaction.setSource(SourceType.SOURCE);
 
             return transaction;
+
         });
     }
 
 
+    public List<Transactions> getThirdPartyTips(Long glMaintenanceId, Date reconDate) {
+        if (glMaintenanceId != 1) {
+            throw new ResourceNotFoundException("GL Maintenance inactive");
+        }
 
-    public List<Transactions> getThirdPartyTips(Date reconDate, GlMaintenance glMaintenance) {
+        String sql = "SELECT * FROM tips_third_party WHERE DATE(recon_date) = ?";
 
-
-
-        String sql = "SELECT * FROM tips_third_party";
-
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+        return jdbcTemplate.query(sql, new Object[]{reconDate}, (rs, rowNum) -> {
             Transactions transaction = new Transactions();
-
             transaction.setRrn(rs.getString("rrn"));
-
             String amountStr = rs.getString("amount");
             if (amountStr != null && !amountStr.trim().isEmpty()) {
                 try {
@@ -86,7 +83,6 @@ public class MockService {
             transaction.setCustomerAccount(rs.getString("payer_identifier"));
             transaction.setStatementAccount(rs.getString("payee_identifier"));
             transaction.setPhoneNumber(rs.getString("payer_identifier"));
-
             transaction.setColumnA(transaction.getTranAmount());
             transaction.setColumnF(rs.getString("payer_full_name"));
             transaction.setColumnG(rs.getString("payee_full_name"));
@@ -97,14 +93,10 @@ public class MockService {
             transaction.setColumnL(rs.getString("payee_fsp"));
             transaction.setColumnM(rs.getString("transaction_category"));
             transaction.setColumnN(rs.getString("scenario"));
-            transaction.setGlMaintenance(glMaintenance);
-            transaction.setReconDate(reconDate);
-            transaction.setSource(SourceType.DESTINATION);
 
             return transaction;
         });
     }
-
 
 
     private BigDecimal getBigDecimal(java.sql.ResultSet rs, String columnName) {

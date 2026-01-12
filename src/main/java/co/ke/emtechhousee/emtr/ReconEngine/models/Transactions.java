@@ -22,33 +22,62 @@ public class Transactions {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String rrn;
+    private String solId;
+    private String account;
+    private String tranId;
+    private String branch;
+    private Date tranDate;
+    private Date valueDate;
+    private Date processedDate;
+
+    private String refNum;
+    private String tranRemarks;
+    private String tranParticular;
+    private String tranParticular2;
+    private String tranType;
+
     private BigDecimal tranAmount;
     private BigDecimal debitAmount;
     private BigDecimal creditAmount;
+    private BigDecimal totalAmount;
+    private BigDecimal exchangeRate;
     private BigDecimal feeAmount;
-    private String tranType;
-    private String tranId;
-    private Date tranDate;
-    private Date valueDate;
-    private Date reconDate;
-    private Date matchDate;
-    private String tranRemarks;
-    private String exceptionReason;
-    private String tranParticular;
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
-    private GlMaintenance glMaintenance;
-    private SourceType source;
+
+    private String refCurrency;
+    private String accountCurrency;
+    private String transactionCurrency;
+    private BigDecimal rate;
+
+    private String channel;
+    private String invoiceId;
+    private String consumerId;
+    private String tranEventCode;
+    private String paymentTrackingId;
+
+    private String tranStatus;
+    private String finResponseCode;
+
     private String statementAccount;
     private String glAccount;
     private String customerAccount;
     private String phoneNumber;
     private String cardNumber;
+
+    private Date reconDate;
+    private Date matchDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
+    private GlMaintenance glMaintenance;
+
+    @Enumerated(EnumType.STRING)
+    private SourceType source;
     private String status;
     private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String description;
+    private String exceptionReason;
 
     private BigDecimal columnA;
     private BigDecimal columnB;
