@@ -301,25 +301,16 @@ public class MatchingConfigService {
     }
 
 
-
     @Transactional
     public void delete(Long id) {
-        MatchingConfig entity = repository.findByIdAndNotDeleted(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
-        if (entity.getDeletedBy() != null) {
-            throw new ResourceNotFoundException("Matching config with id " + id + " has already been deleted");
-        }
 
-        // Soft delete
-        entity.setStatus(false);
-        entity.setDeletedBy(getFullNameOrEmail());
-        entity.setUpdatedAt(LocalDateTime.now());
+        MatchingConfig entity = repository.findWithChildrenById(id).orElseThrow(() -> new ResourceNotFoundException("Matching config not found with id: " + id));
 
-        audit.log("Matching Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS,
-                Map.of("Deleting matching config with ID " , id), "Deleted By: " + getFullNameOrEmail());
+        audit.log("Matching Configs", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleted matching config ID", id), "Deleted By: " + getFullNameOrEmail());
 
-        repository.save(entity);
+        repository.delete(entity); 
     }
+
 
     private MatchingConfigResponseDto mapToDTO(MatchingConfig entity) {
         MatchingConfigResponseDto dto = new MatchingConfigResponseDto();
