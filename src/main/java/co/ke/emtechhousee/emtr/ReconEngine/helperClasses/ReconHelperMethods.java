@@ -3,22 +3,21 @@ package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
-import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.processing.FilerException;
+import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Component
@@ -27,7 +26,6 @@ import java.util.*;
 public class ReconHelperMethods {
 
     private final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
-    private final MockService mockService;
     private final ReconStatusRepo reconStatusRepo;
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionsRepository transactionsRepository;
@@ -105,7 +103,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr,  Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr,  Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws FileNotFoundException, FilerException {
 
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
@@ -132,17 +130,16 @@ public class ReconHelperMethods {
         }
 
         if (isCoreCombined) {
-//            List<Transactions> combinedCoreRecords = Optional.ofNullable(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.SOURCE), reconDateStr, validatedGls.get(0).getId()))
-            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
-                    .orElse(Collections.emptyList());
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.SOURCE), validatedGls.getFirst().getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+//            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
+//                    .orElse(Collections.emptyList());
             int startIndex = allCoreRecords.size();
             mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE", startIndex);
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-//                List<Transactions> coreRecords = Optional.ofNullable(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.SOURCE), reconDateStr, gl.getId()))
-                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
-                        .orElse(Collections.emptyList());
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.SOURCE), gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+//                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
                 int coreFirstIndex = allCoreRecords.size();
                 for (Transactions t : coreRecords) {
                     allCoreRecords.add(t);
@@ -153,18 +150,17 @@ public class ReconHelperMethods {
         }
 
         if (isThirdPartyCombined) {
-//            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.DESTINATION), reconDateStr, validatedGls.get(0).getId()))
-            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
-                    .orElse(Collections.emptyList());
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.DESTINATION), validatedGls.getFirst().getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+//            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
+//                    .orElse(Collections.emptyList());
             int startIndex = allThirdPartyRecords.size();
             mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY", startIndex);
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
 
         } else {
             for (GlMaintenance gl : validatedGls) {
-//                List<Transactions> thirdPartyRecords = Optional.ofNullable(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.DESTINATION), reconDateStr, gl.getId()))
-                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
-                        .orElse(Collections.emptyList());
+                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(resolveFileSide(SourceType.DESTINATION), gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+//                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
                 int thirdPartyFirstIndex = allThirdPartyRecords.size();
                 for (Transactions t : thirdPartyRecords) {
                     allThirdPartyRecords.add(t);
@@ -251,6 +247,79 @@ public class ReconHelperMethods {
         };
     }
 
+    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords) {
+        return transactionRecords.stream()
+                .map(txn -> Transactions.builder()
+                        .rrn(txn.getRrn())
+                        .solId(txn.getSolId())
+                        .customerAccount(txn.getCustomerAccount())
+                        .tranId(txn.getTranId())
+                        .branch(txn.getBranch())
+                        .tranDate(stringToDate(txn.getTranDate()))
+                        .valueDate(stringToDate(txn.getValueDate()))
+                        .commissionAmount(txn.getCommissionAmount())
+                        .fxAmount(txn.getFxAmount())
+                        .agentCode(txn.getAgentCode())
+                        .refNum(txn.getRefNum())
+                        .tranRemarks(txn.getTranRemarks())
+                        .tranParticular(txn.getTranParticular())
+                        .tranParticular2(txn.getTranParticular2())
+                        .tranType(txn.getTranType())
+                        .tranAmount(txn.getTranAmount())
+                        .totalAmount(txn.getTotalAmount())
+                        .feeAmount(txn.getFeeAmount())
+                        .refCurrency(txn.getRefCurrency())
+                        .accountCurrency(txn.getAccountCurrency())
+                        .rate(txn.getRate())
+                        .channel(txn.getChannel())
+                        .invoiceId(txn.getInvoiceId())
+                        .consumerId(txn.getConsumerId())
+                        .tranEventCode(txn.getTranEventCode())
+                        .paymentTrackingId(txn.getPaymentTrackingId())
+                        .tranStatus(txn.getTranStatus())
+                        .statementAccount(txn.getStatementAccount())
+                        .glAccount(txn.getGlAccount())
+                        .phoneNumber(txn.getPhoneNumber())
+                        .cardNumber(txn.getCardNumber())
+                        .columnA(txn.getColumnA())
+                        .columnB(txn.getColumnB())
+                        .columnC(txn.getColumnC())
+                        .columnD(txn.getColumnD())
+                        .columnE(txn.getColumnE())
+                        .columnF(txn.getColumnF())
+                        .columnG(txn.getColumnG())
+                        .columnH(txn.getColumnH())
+                        .columnI(txn.getColumnI())
+                        .columnJ(txn.getColumnJ())
+                        .columnK(txn.getColumnK())
+                        .columnL(txn.getColumnL())
+                        .columnM(txn.getColumnM())
+                        .columnN(txn.getColumnN())
+                        .columnO(txn.getColumnO())
+                        .columnP(txn.getColumnP())
+                        .columnQ(txn.getColumnQ())
+                        .columnR(txn.getColumnR())
+                        .columnS(txn.getColumnS())
+                        .columnT(txn.getColumnT())
+                        .columnU(txn.getColumnU())
+                        .columnV(txn.getColumnV())
+                        .columnW(txn.getColumnW())
+                        .columnX(txn.getColumnX())
+                        .columnY(txn.getColumnY())
+                        .columnZ(txn.getColumnZ())
+                        .build())
+                .toList();
+    }
+
+
+
+    private Date stringToDate(String s) {
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd").parse(s);
+        } catch (ParseException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
 
 }

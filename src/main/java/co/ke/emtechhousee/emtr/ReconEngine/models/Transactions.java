@@ -4,8 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.annotation.CreatedBy;
@@ -15,9 +14,11 @@ import java.time.LocalDateTime;
 import java.util.Date;
 
 @Entity
-@RequiredArgsConstructor
 @Table(name = "transactions")
 @Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
 public class Transactions {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,8 +30,6 @@ public class Transactions {
     private String branch;
     private Date tranDate;
     private Date valueDate;
-    @CreationTimestamp
-    private Date processedDate;
 
     private BigDecimal commissionAmount;
     private BigDecimal fxAmount;
@@ -67,6 +66,8 @@ public class Transactions {
 
     private Date reconDate;
     private Date matchDate;
+    @CreationTimestamp
+    private Date processedDate;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
