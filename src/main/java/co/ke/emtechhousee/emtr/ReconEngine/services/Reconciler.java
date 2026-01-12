@@ -234,8 +234,8 @@ public class Reconciler {
         tx.setDescription(r.getTranRemarks());
         tx.setGlMaintenance(gl);
         tx.setSource(source);
-        tx.setCustomerAccount(r.getAccount());
-        tx.setStatementAccount(r.getAccount());
+        tx.setCustomerAccount(r.getCustomerAccount());
+        tx.setStatementAccount(r.getStatementAccount());
         tx.setColumnA(r.getColumnA());
         tx.setColumnB(r.getColumnB());
         tx.setColumnC(r.getColumnC());
@@ -262,7 +262,7 @@ public class Reconciler {
         tx.setColumnX(r.getColumnX());
         tx.setColumnY(r.getColumnY());
         tx.setColumnZ(r.getColumnZ());
-        tx.setRate(r.getExchangeRate());
+        tx.setRate(r.getRate());
         tx.setStatus(null);
 
         return tx;
