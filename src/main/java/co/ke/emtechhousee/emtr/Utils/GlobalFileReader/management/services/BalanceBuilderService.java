@@ -337,7 +337,7 @@ public class BalanceBuilderService {
         // Extract balance from transaction record
         // For RUNNING_BALANCE, we typically use the amount field
         // The colIndex parameter allows flexibility for different column configurations
-        value = record.getAmount(); // Primary amount field
+        value = record.getTranAmount(); // Primary amount field
         
         // If amount is null, try totalAmount as fallback
         if (value == null) {
@@ -512,7 +512,6 @@ public class BalanceBuilderService {
         log.info("Regex {}", regexPattern);
         log.info("Column {}", colIndex);
         log.info("Capture group {}", captureGroup);
-        log.info("Raw line {}", rawLines.toString());
 
         if (!StringUtils.hasText(regexPattern) || colIndex == null || rawLines == null || rawLines.isEmpty()) {
             log.warn("Regex configuration incomplete or no data");

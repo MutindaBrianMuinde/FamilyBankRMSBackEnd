@@ -27,6 +27,10 @@ public class FileConfig {
     @Enumerated(EnumType.STRING)
     @Column(name = "file_type", length = 50, nullable = false)
     private FileType fileType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_type", length = 50, nullable = false)
+    private SourceType sourceType;
     
     @Column(name = "file_name", nullable = false)
     private String fileName;
@@ -63,6 +67,11 @@ public class FileConfig {
         SETTLEMENT,
         CHARGES,
         COMMISSIONS
+    }
+
+    public enum SourceType {
+        SOURCE,
+        DESTINATION
     }
     
 }

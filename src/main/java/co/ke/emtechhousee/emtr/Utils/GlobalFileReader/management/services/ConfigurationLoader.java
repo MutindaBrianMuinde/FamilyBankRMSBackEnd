@@ -27,20 +27,20 @@ public class ConfigurationLoader {
     private final GFRTrantypeFilterRepo trantypeFilterRepository;
     private final GFRLineFilterRepo lineFilterRepository;
 
-    public ProductsConfig loadFromDatabase(String configName, String reconType, String fileType, String mgtType) {
+    public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType) {
         try {
-            log.info("Loading product config from database {}", (reconType + "_" + fileType + "_" + mgtType + "_CONFIG").toUpperCase());
-            Optional<GFRProductConfig> product = productRepository.findByConfigName(configName);
+            log.info("Loading product config from database {}", (glMaintenanceId + mgtType + "_CONFIG").toUpperCase());
+            Optional<GFRProductConfig> product = productRepository.findByGlMaintenanceId(glMaintenanceId);
             if (product.isEmpty()) {
                 log.info("File not found for provessing");
                 throw new ProductConfigNotFoundException("Product GFR configurations not found");
             }
 
-            log.info("product config id {}, mgtType {}", product.get().getId(), configName);
-            GFRReconTypeConfig gfrReconType = reconTypeRepository.findByProductAndConfigName(product.get().getId(), configName)
+            log.info("product config id {}, mgtType {}", glMaintenanceId, mgtType);
+            GFRReconTypeConfig gfrReconType = reconTypeRepository.findByGlMaintenanceId(glMaintenanceId)
                     .orElseThrow(() -> new ProductConfigNotFoundException("Recon type GFR configuration not found"));
 
-            GFRFiletypeConfig gfileType = fileTypeRepository.findByReconTypeAndFileType(gfrReconType.getId(), fileType)
+            GFRFiletypeConfig gfileType = fileTypeRepository.findByGlMaintenanceId( glMaintenanceId)
                     .orElseThrow(() -> new ProductConfigNotFoundException("File type GFR configuration not found"));
 
             GFRTrantypeFilter trantypeFilter = trantypeFilterRepository.findByFileType(gfileType.getId())
@@ -62,14 +62,14 @@ public class ConfigurationLoader {
                                                GFRTrantypeFilter trantypeFilter
     ) {
         ProductsConfig config = new ProductsConfig();
-        Map<String, Map<String, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
+        Map<Long, Map<Long, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
 
         // Create RecontypeConfig
         ProductsConfig.RecontypeConfig recontypeConfig = new ProductsConfig.RecontypeConfig();
 
         // Create FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
-        fileTypeConfig.setType(fileType.getFileType());
+        fileTypeConfig.setGlMaintenanceId(fileType.getGlMaintenanceId());
         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setDelimiter(fileType.getDelimiter());
@@ -121,9 +121,9 @@ public class ConfigurationLoader {
         recontypeConfig.setFileTypes(List.of(fileTypeConfig));
 
         // Build the nested map structure
-        Map<String, ProductsConfig.RecontypeConfig> recontypeMap = new HashMap<>();
-        recontypeMap.put(reconType.getReconType(), recontypeConfig);
-        productsMap.put(product.getConfigName(), recontypeMap);
+        Map<Long, ProductsConfig.RecontypeConfig> recontypeMap = new HashMap<>();
+        recontypeMap.put(reconType.getGlMaintenanceId(), recontypeConfig);
+        productsMap.put(product.getGlMaintenanceId(), recontypeMap);
 
         config.setProducts(productsMap);
         return config;
@@ -134,7 +134,7 @@ public class ConfigurationLoader {
 
         // FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
-        fileTypeConfig.setType(request.getFileType());
+        fileTypeConfig.setGlMaintenanceId(request.getGlMaintenanceId());
         fileTypeConfig.setDelimiter(request.getDelimiter());
         fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
@@ -209,10 +209,10 @@ public class ConfigurationLoader {
         ProductsConfig.RecontypeConfig recontypeConfig = new ProductsConfig.RecontypeConfig();
         recontypeConfig.setFileTypes(List.of(fileTypeConfig));
 
-        Map<String, Map<String, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
+        Map<Long, Map<Long, ProductsConfig.RecontypeConfig>> productsMap = new HashMap<>();
         productsMap
-                .computeIfAbsent(request.getConfigName(), k -> new HashMap<>())
-                .put(request.getReconType(), recontypeConfig);
+                .computeIfAbsent(request.getGlMaintenanceId(), k -> new HashMap<>())
+                .put(request.getGlMaintenanceId(), recontypeConfig);
 
         config.setProducts(productsMap);
 

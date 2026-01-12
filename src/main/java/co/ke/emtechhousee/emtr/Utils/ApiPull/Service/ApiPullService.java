@@ -106,7 +106,7 @@ public class ApiPullService {
         }
         log.info("1c. Confirmed configured file extension is: '{}'", fileConfig.getFileExtension());
 
-        SourceLocation sl = sourceLocationRepository.findByReconFileConfigId(fileConfig.getId())
+        SourceLocation sl = sourceLocationRepository.findAllByReconFileConfigId(fileConfig.getId())
                 .stream()
                 .filter(loc -> loc.getSourceType() == SourceType.API && loc.getStatus())
                 .findFirst()

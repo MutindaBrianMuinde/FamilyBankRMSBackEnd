@@ -5,9 +5,10 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.ManualExecutionRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReviewManualExecutionRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
-import co.ke.emtechhousee.emtr.ReconEngine.services.Reconciler;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -30,7 +31,7 @@ import java.util.Map;
 @CrossOrigin
 public class ReconEngineController {
 
-    private final Reconciler reconciler;
+    private final ReconciliationEngine reconciliationEngine;
     private final ManualExecution manualMatcher;
     private final ReconHelperMethods helperMethods;
 
@@ -113,10 +114,21 @@ public class ReconEngineController {
 
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) throws Exception {
-            return ResponseEntity.ok(
-                    reconciler.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate())
-            );
+        Object result = reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
+
+        if (result instanceof ReconSuccess s) {
+            return ResponseEntity
+                    .status(s.getStatus())
+                    .body(Map.of(
+                            "status", s.getStatus().value(),
+                            "message", s.getMessage(),
+                            "errorCode", s.getCode()
+                    ));
         }
+
+        return ResponseEntity.ok(result);
+
+    }
 
 
 }

@@ -17,7 +17,7 @@ import java.util.Map;
 public class ProductsConfig {
 
     //this one defined the recon-type eg paypal or moneygram or airtime etc
-    private Map<String, Map<String, RecontypeConfig>> products;
+    private Map<Long, Map<Long, RecontypeConfig>> products;
 
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -28,7 +28,7 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class FileTypeConfig {
-        private String type;
+        private Long glMaintenanceId;
         private int sheetIndex;
         private int totalColumns;
         private String delimiter;

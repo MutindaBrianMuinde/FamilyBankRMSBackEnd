@@ -2,9 +2,9 @@ package co.ke.emtechhousee.emtr.ReconEngine.models;
 
 import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.annotation.CreatedBy;
@@ -14,41 +14,73 @@ import java.time.LocalDateTime;
 import java.util.Date;
 
 @Entity
-@RequiredArgsConstructor
 @Table(name = "transactions")
 @Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
 public class Transactions {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String rrn;
-    private BigDecimal tranAmount;
-    private BigDecimal debitAmount;
-    private BigDecimal creditAmount;
-    private BigDecimal feeAmount;
-    private String tranType;
+    private String solId;
+    private String customerAccount;
     private String tranId;
+    private String branch;
     private Date tranDate;
     private Date valueDate;
+
+    private BigDecimal commissionAmount;
+    private BigDecimal fxAmount;
+    private String agentCode;
+
+    private String refNum;
+    private String tranRemarks;
+    private String tranParticular;
+    private String tranParticular2;
+    private String tranType;
+
+    private BigDecimal tranAmount;
+    private BigDecimal totalAmount;
+    private BigDecimal feeAmount;
+
+    private String refCurrency;
+    private String accountCurrency;
+    private String transactionCurrency;
+    private BigDecimal rate;
+
+    private String channel;
+    private String invoiceId;
+    private String consumerId;
+    private String tranEventCode;
+    private String paymentTrackingId;
+
+    private String tranStatus;
+
+    private String statementAccount;
+    private String glAccount;
+
+    private String phoneNumber;
+    private String cardNumber;
+
     private Date reconDate;
     private Date matchDate;
-    private String tranRemarks;
-    private String exceptionReason;
-    private String tranParticular;
+    @CreationTimestamp
+    private Date processedDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
+
+    @Enumerated(EnumType.STRING)
     private SourceType source;
-    private String statementAccount;
-    private String glAccount;
-    private String customerAccount;
-    private String phoneNumber;
-    private String cardNumber;
     private String status;
     private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
     private String description;
+    private String exceptionReason;
 
     private BigDecimal columnA;
     private BigDecimal columnB;
@@ -83,11 +115,13 @@ public class Transactions {
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
-    @Temporal(TemporalType.DATE)
-    private Date columnO;
-    @Temporal(TemporalType.DATE)
-    private Date columnP;
+    @Temporal(TemporalType.TIMESTAMP)
+    private LocalDateTime columnO;
+    @Temporal(TemporalType.TIMESTAMP)
+    private LocalDateTime columnP;
+    @Temporal(TemporalType.TIMESTAMP)
     private LocalDateTime columnQ;
+    @Temporal(TemporalType.TIMESTAMP)
     private LocalDateTime columnR;
     private Boolean columnS;
     private Boolean columnT;
@@ -116,7 +150,7 @@ public class Transactions {
     @PrePersist
     @PreUpdate
     private void prePersistUpdate() {
-        if ("Exception".equalsIgnoreCase(this.status)) {
+        if (CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             if (this.isVerified == null) {
                 this.isVerified = false;
             }
@@ -126,7 +160,7 @@ public class Transactions {
     }
 
     public void verifyException(String verifiedBy) {
-        if (!"Exception".equalsIgnoreCase(this.status)) {
+        if (!CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be verified. ", this.tranId, this.status));
         }
         this.isVerified = true;
@@ -135,7 +169,7 @@ public class Transactions {
     }
 
     public void unverifyException(String unverifiedBy) {
-        if (!"Exception".equalsIgnoreCase(this.status)) {
+        if (!CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status)) {
             throw new IllegalStateException(String.format("Transaction %s is not an Exception (status: %s). " + "Only Exceptions can be unverified. ", this.tranId, this.status));
         }
 
