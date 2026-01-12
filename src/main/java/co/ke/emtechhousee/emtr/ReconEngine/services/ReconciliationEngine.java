@@ -943,17 +943,45 @@ public class ReconciliationEngine {
         try {
             return switch (fieldName.toLowerCase()) {
                 case "rrn" -> transaction.getRrn();
+                case "solid" -> transaction.getSolId();
                 case "tranamount" -> transaction.getTranAmount();
+                case "feeamount" -> transaction.getFeeAmount();
                 case "trantype" -> transaction.getTranType();
                 case "tranid" -> transaction.getTranId();
                 case "trandate" -> transaction.getTranDate();
                 case "valuedate" -> transaction.getValueDate();
+                case "recondate" -> transaction.getReconDate();
+                case "matchdate" -> transaction.getMatchDate();
+                case "tranremarks" -> transaction.getTranRemarks();
+                case "exceptionreason" -> transaction.getExceptionReason();
+                case "tranparticular" -> transaction.getTranParticular();
+                case "source" -> transaction.getSource();
                 case "statementaccount" -> transaction.getStatementAccount();
                 case "glaccount" -> transaction.getGlAccount();
                 case "customeraccount" -> transaction.getCustomerAccount();
                 case "phonenumber" -> transaction.getPhoneNumber();
                 case "cardnumber" -> transaction.getCardNumber();
-                case "tranremarks" -> transaction.getTranRemarks();
+                case "status" -> transaction.getStatus();
+                case "description" -> transaction.getDescription();
+
+                case "branch" -> transaction.getBranch();
+                case "commissionamount" -> transaction.getCommissionAmount();
+                case "fxamount" -> transaction.getFxAmount();
+                case "agentcode" -> transaction.getAgentCode();
+                case "refnum" -> transaction.getRefNum();
+                case "tranparticular2" -> transaction.getTranParticular2();
+                case "totalamount" -> transaction.getTotalAmount();
+                case "refcurrency" -> transaction.getRefCurrency();
+                case "accountcurrency" -> transaction.getAccountCurrency();
+                case "transactioncurrency" -> transaction.getTransactionCurrency();
+                case "rate" -> transaction.getRate();
+                case "channel" -> transaction.getChannel();
+                case "invoiceid" -> transaction.getInvoiceId();
+                case "consumerid" -> transaction.getConsumerId();
+                case "traneventcode" -> transaction.getTranEventCode();
+                case "paymenttrackingid" -> transaction.getPaymentTrackingId();
+                case "transtatus" -> transaction.getTranStatus();
+
                 default -> {
                     if (fieldName.toLowerCase().startsWith("column")) {
                         yield getDynamicColumnValue(transaction, fieldName);
@@ -966,6 +994,7 @@ public class ReconciliationEngine {
             return null;
         }
     }
+
 
     private Object getDynamicColumnValue(Transactions transaction, String fieldName) {
         try {
