@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
@@ -592,7 +593,7 @@ public class ReconciliationEngine {
     private void markAsException(Transactions transaction, GlMaintenance gl,
                                  SourceType sourceType, Date processingDate,
                                  String reason) {
-        transaction.setStatus("Exception");
+        transaction.setStatus(CONSTANTS.EXCEPTION);
         transaction.setExceptionReason(getExceptionCategory(reason));
         transaction.setDescription(reason);
         transaction.setGlMaintenance(gl);
@@ -896,7 +897,7 @@ public class ReconciliationEngine {
         boolean isOutstanding = original.getReconDate() != null && !original.getReconDate().equals(reconDate) && original.getMatchDate() == null;
         original.setGlMaintenance(gl);
         original.setSource(side);
-        original.setStatus("Match");
+        original.setStatus(CONSTANTS.MATCH);
         if (!isOutstanding) original.setReconDate(reconDate);
         original.setMatchDate(new Date());
         original.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
@@ -908,7 +909,7 @@ public class ReconciliationEngine {
         original.setGlMaintenance(gl);
         original.setSource(side);
         if (original.getStatus() == null) {
-            original.setStatus("PENDING");
+            original.setStatus(CONSTANTS.PENDING);
         }
         original.setReconDate(reconDate);
 
@@ -1010,7 +1011,7 @@ public class ReconciliationEngine {
                               Map<String, Transactions> coreTransactionsMap,
                               Map<String, Transactions> thirdPartyTransactionsMap) {
 
-        if (matchResult == null || matchResult.coreToThirdParty == null) return;
+        if (matchResult == null) return;
 
         for (Map.Entry<String, String> entry : matchResult.coreToThirdParty.entrySet()) {
             String coreRrn = entry.getKey();

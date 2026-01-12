@@ -26,7 +26,6 @@ public class ReconciliationResult {
     private int exceptionCount;
     private int glsProcessed;
     private double matchRatePercentage;
-
     private String summaryMessage;
     private boolean requiresManualReview;
     private List<MatchedPair> matchedPairs;
