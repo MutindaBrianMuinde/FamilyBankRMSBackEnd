@@ -51,6 +51,7 @@ public class FileConfigService {
         FileConfig fileConfig = new FileConfig();
         fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
         fileConfig.setFileType(dto.getFileType());
+        fileConfig.setSourceType(dto.getSourceType());
         fileConfig.setFileName(dto.getFileName());
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileExtension(dto.getFileExtension());
@@ -114,6 +115,7 @@ public class FileConfigService {
         }
         
         fileConfig.setFileType(dto.getFileType());
+        fileConfig.setSourceType(dto.getSourceType());
         fileConfig.setFileName(dto.getFileName());
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileExtension(dto.getFileExtension());
@@ -146,6 +148,7 @@ public class FileConfigService {
         dto.setGlMaintenanceName(fileConfig.getGlMaintenance().getGlName());
         dto.setGlMaintenanceNumber(fileConfig.getGlMaintenance().getGlNumber());
         dto.setFileType(fileConfig.getFileType());
+        dto.setSourceType(fileConfig.getSourceType());
         dto.setFileName(fileConfig.getFileName());
         dto.setFileDateFormat(fileConfig.getFileDateFormat());
         dto.setFileExtension(fileConfig.getFileExtension());

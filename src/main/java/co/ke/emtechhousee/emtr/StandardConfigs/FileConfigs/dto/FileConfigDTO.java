@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.SourceType;
 import lombok.Data;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
@@ -19,6 +20,9 @@ public class FileConfigDTO {
     
     @NotNull(message = "File type is required")
     private FileType fileType;
+
+    @NotNull(message = "Source type is required")
+    private SourceType sourceType;
     
     @NotBlank(message = "File name is required")
     private String fileName;
