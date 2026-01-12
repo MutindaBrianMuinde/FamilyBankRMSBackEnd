@@ -18,6 +18,8 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Component
@@ -313,6 +315,15 @@ public class ReconHelperMethods {
                 status == ManualExecutionRequest.ManualMatchStatus.REJECTED ||
                 status == ManualExecutionRequest.ManualMatchStatus.EXECUTED;
     }
+
+    public static String dateToString(Date date) {
+        if (date == null) return null;
+
+        return date.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+    }
+
 
 
 }

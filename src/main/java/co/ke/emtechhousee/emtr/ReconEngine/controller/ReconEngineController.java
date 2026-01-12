@@ -123,7 +123,7 @@ public class ReconEngineController {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
             EntityResponse<Object> errorResponse = EntityResponse.builder()
-                    .message("Error: " + e.getMessage())
+                    .message("Failed to initiate reconciliation, kindly contact admin" )
                     .statusCode(400)
                     .reconStatus(false)
                     .build();

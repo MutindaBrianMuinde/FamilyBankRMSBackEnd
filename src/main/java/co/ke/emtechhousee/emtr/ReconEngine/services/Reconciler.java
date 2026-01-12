@@ -64,6 +64,7 @@ public class Reconciler {
     private final ReconStatusService reconStatusService;
     private final int batchSize = 10000;
 
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -133,10 +134,10 @@ public class Reconciler {
                 }
 
                 Pair<ReconTypeFileInfo, List<TransactionRecord>> coreFile =
-                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.SOURCE), gl.getId(), dateToString(reconDate));
+                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.SOURCE), gl.getId(), ReconHelperMethods.dateToString(reconDate));
 
                 Pair<ReconTypeFileInfo, List<TransactionRecord>> tpFile =
-                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.DESTINATION), gl.getId(), dateToString(reconDate));
+                        transactionFilePreview.processReconciliationFile(String.valueOf(SourceType.DESTINATION), gl.getId(), ReconHelperMethods.dateToString(reconDate));
 
                 coreTransactions.addAll(
                         coreFile.getSecond()
@@ -212,13 +213,6 @@ public class Reconciler {
         }
     }
 
-    public static String dateToString(Date date) {
-        if (date == null) return null;
-
-        return date.toInstant()
-                .atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-    }
 
 
     private Transactions mapToTransaction(
@@ -273,8 +267,6 @@ public class Reconciler {
 
         return tx;
     }
-
-
 
 
     @Transactional
@@ -580,8 +572,6 @@ public class Reconciler {
                 tx.getStatus(),
                 toStr(tx.getIsVerified()),
                 tx.getDescription(),
-
-                // Column A → Z
                 toStr(tx.getColumnA()),
                 toStr(tx.getColumnB()),
                 toStr(tx.getColumnC()),
