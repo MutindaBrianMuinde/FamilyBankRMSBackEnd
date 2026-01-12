@@ -70,8 +70,8 @@ public class TransactionRecord {
     private String columnL;
     private String columnM;
     private String columnN;
-    private Date columnO;
-    private Date columnP;
+    private LocalDateTime columnO;
+    private LocalDateTime columnP;
     private LocalDateTime columnQ;
     private LocalDateTime columnR;
     private Boolean columnS;

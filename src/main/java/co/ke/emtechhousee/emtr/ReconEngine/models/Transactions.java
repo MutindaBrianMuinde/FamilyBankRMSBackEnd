@@ -110,10 +110,9 @@ public class Transactions {
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
-    @Temporal(TemporalType.DATE)
-    private Date columnO;
-    @Temporal(TemporalType.DATE)
-    private Date columnP;
+
+    private LocalDateTime columnO;
+    private LocalDateTime columnP;
     private LocalDateTime columnQ;
     private LocalDateTime columnR;
     private Boolean columnS;
