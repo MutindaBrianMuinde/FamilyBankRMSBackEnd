@@ -34,7 +34,7 @@ public class TransactionRecord {
     private String refNum;
     private String tranRemarks;
     private String tranParticular;
-    private String getTranParticular2;
+    private String tranParticular2;
     private String tranType;
 
     private BigDecimal tranAmount;
