@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
@@ -25,7 +26,7 @@ public class ReconTypeConfigProcessor {
         this.configurationLoader = configurationLoader;
     }
 
-    public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, FileConfig.SourceType sourceType, String mgtType, String action, GFRProductConfigRequest request) {
+    public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, SourceType sourceType, String mgtType, String action, GFRProductConfigRequest request) {
         try {
 
             // 1. Load config from JSON file

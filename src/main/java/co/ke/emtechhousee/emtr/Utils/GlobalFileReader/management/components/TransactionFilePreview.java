@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
@@ -45,7 +46,7 @@ public class TransactionFilePreview {
      * @return Pair of file configuration and transaction records
      */
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> processReconciliationFile(
-            FileConfig.SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
+            SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
         FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType)
                 .orElseThrow(() -> new RuntimeException(

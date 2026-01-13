@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
@@ -20,7 +21,7 @@ public class GFRProductConfigRequest {
     private String fileType;
     private String mgtType;
 
-    private FileConfig.SourceType sourceType;
+    private SourceType sourceType;
     private Long fileConfigId;
     private Long glMaintenanceId;
     private String glMaintenanceName;
