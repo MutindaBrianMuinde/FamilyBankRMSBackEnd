@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
     @Override
@@ -30,6 +31,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/mail/**").permitAll()
                         .requestMatchers("/oauth2/callback/google/**").permitAll()
                         .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
+                        .requestMatchers("/api/v1/analytics/**").permitAll()
+
+
+
+
 
 
 
