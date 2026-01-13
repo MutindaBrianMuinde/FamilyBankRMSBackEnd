@@ -25,15 +25,16 @@ import java.util.*;
 public class MatchingConfig {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "matching_config_name", nullable = false)
     private String matchingConfigName;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "module_type_id", nullable = false)
+    @OneToOne(fetch = FetchType.LAZY)
+    @MapsId
+    @JoinColumn(name = "id")
     private ModuleType moduleType;
+
 
     @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MatchingRuleConfig> matchingRuleConfigs = new ArrayList<>();
@@ -61,3 +62,5 @@ public class MatchingConfig {
     @Column(name = "deleted_by")
     private String deletedBy;
 }
+
+
