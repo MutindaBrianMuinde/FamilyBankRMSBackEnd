@@ -27,20 +27,20 @@ public class ConfigurationLoader {
     private final GFRTrantypeFilterRepo trantypeFilterRepository;
     private final GFRLineFilterRepo lineFilterRepository;
 
-    public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType) {
+    public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
             log.info("Loading product config from database {}", (glMaintenanceId + mgtType + "_CONFIG").toUpperCase());
-            Optional<GFRProductConfig> product = productRepository.findByGlMaintenanceId(glMaintenanceId);
+            Optional<GFRProductConfig> product = productRepository.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, configId);
             if (product.isEmpty()) {
                 log.info("File not found for provessing");
                 throw new ProductConfigNotFoundException("Product GFR configurations not found");
             }
 
             log.info("product config id {}, mgtType {}", glMaintenanceId, mgtType);
-            GFRReconTypeConfig gfrReconType = reconTypeRepository.findByGlMaintenanceId(glMaintenanceId)
+            GFRReconTypeConfig gfrReconType = reconTypeRepository.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, configId)
                     .orElseThrow(() -> new ProductConfigNotFoundException("Recon type GFR configuration not found"));
 
-            GFRFiletypeConfig gfileType = fileTypeRepository.findByGlMaintenanceId( glMaintenanceId)
+            GFRFiletypeConfig gfileType = fileTypeRepository.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, configId)
                     .orElseThrow(() -> new ProductConfigNotFoundException("File type GFR configuration not found"));
 
             GFRTrantypeFilter trantypeFilter = trantypeFilterRepository.findByFileType(gfileType.getId())
@@ -51,6 +51,7 @@ public class ConfigurationLoader {
 
             return mapToProductsConfig(product.get(), gfrReconType, gfileType, lineFilter, trantypeFilter);
         } catch (Exception e) {
+            e.printStackTrace();
             throw new ProductConfigNotFoundException("Product GFR configurations not found");
         }
     }
