@@ -133,13 +133,11 @@ public class FileConfigService {
         FileConfig fileConfig = fileConfigRepository.findByIdAndNotDeleted(id)
             .orElseThrow(() -> new ResourceNotFoundException("File Config not found with id: " + id));
         
-        // Soft delete
-        fileConfig.setDeletedBy(getFullNameOrEmail());
-        fileConfig.setUpdatedAt(LocalDateTime.now());
         audit.log("File Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleteing File Configs with ID:", id), "Deleted By " + getFullNameOrEmail());
 
-        fileConfigRepository.save(fileConfig);
+        fileConfigRepository.delete(fileConfig);
     }
+
     
     private FileConfigDTO mapToDTO(FileConfig fileConfig) {
         FileConfigDTO dto = new FileConfigDTO();
