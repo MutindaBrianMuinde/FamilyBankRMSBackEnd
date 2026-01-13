@@ -248,7 +248,12 @@ public class ReconHelperMethods {
     }
 
     private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords) {
+
+        if (transactionRecords == null || transactionRecords.isEmpty()) {
+            return Collections.emptyList();
+        }
         return transactionRecords.stream()
+                .filter(Objects::nonNull)
                 .map(txn -> Transactions.builder()
                         .rrn(txn.getRrn())
                         .solId(txn.getSolId())
@@ -314,12 +319,16 @@ public class ReconHelperMethods {
 
 
     private Date stringToDate(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
         try {
             return new SimpleDateFormat("yyyy-MM-dd").parse(s);
         } catch (ParseException e) {
-            throw new RuntimeException(e);
+            return null;
         }
     }
+
 
 
 }
