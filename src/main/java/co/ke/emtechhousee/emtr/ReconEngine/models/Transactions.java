@@ -10,7 +10,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.annotation.CreatedBy;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 @Entity
@@ -177,5 +179,17 @@ public class Transactions {
         this.updatedBy = unverifiedBy;
         this.updatedAt = LocalDateTime.now();
     }
+
+    @Transient
+    public Long getAgeInDays() {
+        if (CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status) && tranDate != null) {
+            return ChronoUnit.DAYS.between(
+                    tranDate.toInstant(),
+                    Instant.now()
+            );
+        }
+        return null;
+    }
+
 
 }
