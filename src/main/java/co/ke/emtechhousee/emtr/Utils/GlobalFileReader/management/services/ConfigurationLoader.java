@@ -70,6 +70,7 @@ public class ConfigurationLoader {
         // Create FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setGlMaintenanceId(fileType.getGlMaintenanceId());
+        fileTypeConfig.setFileConfigId(reconType.getFileConfigId());
         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setDelimiter(fileType.getDelimiter());

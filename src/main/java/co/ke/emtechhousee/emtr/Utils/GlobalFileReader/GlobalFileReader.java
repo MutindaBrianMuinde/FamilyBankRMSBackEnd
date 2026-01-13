@@ -48,9 +48,9 @@ public class GlobalFileReader {
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(@NonNull Long glMaintenanceId,
                                                                                  @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) {
 
-        ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(glMaintenanceId, "CORE", mgtType, action, request);
+        ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(glMaintenanceId, request.getSourceType(), mgtType, action, request);
 
-        List<TransactionRecord> transactionRecords = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, "CORE")
+        List<TransactionRecord> transactionRecords = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, request.getSourceType())
                 .map(reconFileConfig -> processTransactionsFiles(fileInfo, reconFileConfig, files, action))
                 .orElseThrow(() -> new FileReaderException("Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 

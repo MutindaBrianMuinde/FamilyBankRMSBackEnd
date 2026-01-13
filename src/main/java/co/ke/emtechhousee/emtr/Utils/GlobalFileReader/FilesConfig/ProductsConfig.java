@@ -29,6 +29,7 @@ public class ProductsConfig {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class FileTypeConfig {
         private Long glMaintenanceId;
+        private Long fileConfigId;
         private int sheetIndex;
         private int totalColumns;
         private String delimiter;

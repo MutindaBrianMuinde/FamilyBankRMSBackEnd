@@ -82,7 +82,7 @@ public class GFRService {
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
         try {
-            if (productConfigRepo.existsByGlMaintenanceId(req.getGlMaintenanceId())) {
+            if (productConfigRepo.existsByGlMaintenanceIdAndFileConfigId(req.getGlMaintenanceId(), req.getFileConfigId())) {
                 throw new DuplicateResourceException("Product config already exists");
             }
 
@@ -92,6 +92,7 @@ public class GFRService {
             // Create and save file type config
             GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
             filetypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+            filetypeConfig.setFileConfigId(req.getFileConfigId());
             filetypeConfig.setDelimiter(req.getDelimiter());
             filetypeConfig.setSkipLines(req.getSkipLines());
             filetypeConfig.setSheetIndex(req.getSheetIndex());
@@ -157,12 +158,14 @@ public class GFRService {
             // Create and save recon type config
             GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
             reconTypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+            reconTypeConfig.setFileConfigId(req.getFileConfigId());
              reconTypeConfig.setMgtType(req.getMgtType());
             reconTypeConfig.setFileTypes(List.of(filetypeConfig));
 
             // Create and save product config
             GFRProductConfig productConfig = new GFRProductConfig();
             productConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+            productConfig.setFileConfigId(req.getFileConfigId());
             productConfig.setCreatedAt(new Date());
             productConfig.setCreatedBy(getCurrentUser());
             productConfig.setReconTypes(List.of(reconTypeConfig));
@@ -397,12 +400,14 @@ public class GFRService {
 
         // Update product config
         existingProductConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+        existingProductConfig.setFileConfigId(req.getFileConfigId());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
 
         if (!existingProductConfig.getReconTypes().isEmpty()) {
             GFRReconTypeConfig existingReconType = existingProductConfig.getReconTypes().get(0);
             existingReconType.setGlMaintenanceId(req.getGlMaintenanceId());
+            existingReconType.setFileConfigId(req.getFileConfigId());
              existingReconType.setMgtType(req.getMgtType());
 
             if (!existingReconType.getFileTypes().isEmpty()) {
@@ -427,6 +432,7 @@ public class GFRService {
 
     private void updateFileTypeConfig(GFRFiletypeConfig existingFiletype, GFRProductConfigRequest req) {
         existingFiletype.setGlMaintenanceId(req.getGlMaintenanceId());
+        existingFiletype.setFileConfigId(req.getFileConfigId());
         existingFiletype.setDelimiter(req.getDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
@@ -517,6 +523,7 @@ public class GFRService {
     private GFRReconTypeConfig createReconTypeConfig(GFRProductConfigRequest req) {
         GFRReconTypeConfig reconTypeConfig = new GFRReconTypeConfig();
         reconTypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+        reconTypeConfig.setFileConfigId(req.getFileConfigId());
          reconTypeConfig.setMgtType(req.getMgtType());
 
         GFRFiletypeConfig filetypeConfig = createFileTypeConfig(req);
@@ -529,6 +536,7 @@ public class GFRService {
     private GFRFiletypeConfig createFileTypeConfig(GFRProductConfigRequest req) {
         GFRFiletypeConfig filetypeConfig = new GFRFiletypeConfig();
         filetypeConfig.setGlMaintenanceId(req.getGlMaintenanceId());
+        filetypeConfig.setFileConfigId(req.getFileConfigId());
         filetypeConfig.setDelimiter(req.getDelimiter());
         filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setSkipLines(req.getSkipLines());

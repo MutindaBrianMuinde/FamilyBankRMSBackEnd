@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -67,11 +68,6 @@ public class FileConfig {
         SETTLEMENT,
         CHARGES,
         COMMISSIONS
-    }
-
-    public enum SourceType {
-        SOURCE,
-        DESTINATION
     }
     
 }

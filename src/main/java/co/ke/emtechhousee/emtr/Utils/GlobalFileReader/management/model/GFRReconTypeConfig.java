@@ -20,6 +20,9 @@ public class GFRReconTypeConfig {
     private Long glMaintenanceId;
 
     @Column(nullable = false)
+    private Long fileConfigId;
+
+    @Column(nullable = false)
     private String mgtType;
 
     @OneToMany(targetEntity = GFRFiletypeConfig.class, cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
