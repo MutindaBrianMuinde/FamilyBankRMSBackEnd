@@ -19,6 +19,9 @@ public class GFRProductConfig {
     private Long glMaintenanceId;
 
     @Column(nullable = false)
+    private Long fileConfigId;
+
+    @Column(nullable = false)
     private Date createdAt;
 
     @Column(nullable = false)
