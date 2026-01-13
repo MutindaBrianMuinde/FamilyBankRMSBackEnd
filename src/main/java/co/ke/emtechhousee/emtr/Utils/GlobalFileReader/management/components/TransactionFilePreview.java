@@ -84,7 +84,7 @@ public class TransactionFilePreview {
                 "Reconciliation",
                 reconFiles,
                 "Process",
-                null);
+                GFRProductConfigRequest.builder().sourceType(sourceType).build());
 
         return transactions;
     }
