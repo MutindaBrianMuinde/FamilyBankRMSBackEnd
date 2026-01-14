@@ -93,7 +93,7 @@ public class ReconMgtService {
 
         if (existingRecon != null) {
             existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
-            existingRecon.setTimeTaken(executionDuration/1000);
+            existingRecon.setTimeTaken(executionDuration / 1000);
             if (isSuccess) {
                 existingRecon.setStatus(true);
                 existingRecon.setSummaryMessage(null); // Clear error on success
@@ -110,7 +110,7 @@ public class ReconMgtService {
             reconMgt.setReconDate(reconDate);
             reconMgt.setGlMaintenance(gl);
             reconMgt.setStatus(isSuccess);
-            reconMgt.setTimeTaken(executionDuration/1000);
+            reconMgt.setTimeTaken(executionDuration / 1000);
             reconMgt.setLoadingDate(new Date());
             reconMgt.setUpdatedOn(new Date());
             reconMgt.setRetryCount(1L);
@@ -118,5 +118,8 @@ public class ReconMgtService {
         }
     }
 
+    public void deleteReconMgmtByGlMaintanceId(GlMaintenance glMaintenance, Date reconDate) {
+        reconMgtRepo.deleteByGlMaintenanceAndReconDate(glMaintenance, reconDate);
+    }
 
 }

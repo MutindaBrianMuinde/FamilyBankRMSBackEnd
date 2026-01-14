@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.Glob
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
@@ -34,13 +35,11 @@ public class GlobalRollbackRequestService {
 
     private final GlobalRollbackRequestRepository globalRollbackRequestRepository;
     private final TransactionsRepository transactionsRepository;
-    private final ReconMgtRepo reconMgtRepo;
-
+    private final ReconMgtService reconMgtService;
     private final GLBalanceRepository glBalanceRepository;
 
     private final GlMaintenanceRepository glMaintenanceRepository;
 
-    private final GlMaintenanceService glMaintenanceService;
 
     // 1. Create a new request
     @Transactional
@@ -164,9 +163,9 @@ public class GlobalRollbackRequestService {
     }
 
     private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
-        glMaintenanceService.deleteGlMaintenance(glMaintenance.getId());
 
 
+        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance,targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 glMaintenance.getGlNumber(), targetDate);
         log.info(logMsg);

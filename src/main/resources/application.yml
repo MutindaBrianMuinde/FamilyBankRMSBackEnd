@@ -211,7 +211,7 @@ management:
 audit:
   log:
     time:
-      path: home/gathu/Documents/recon
+      path: /home/gathu/Documents/recon
 
 
 

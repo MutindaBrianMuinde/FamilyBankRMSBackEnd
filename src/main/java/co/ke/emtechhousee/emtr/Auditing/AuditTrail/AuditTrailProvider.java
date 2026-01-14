@@ -64,12 +64,12 @@ public class AuditTrailProvider {
         try {
             BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
                     auditFileGranularity,pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            String logs = String.join("\t", maskEmail(a.getUserEmail()), a.getActivity(), a.getEndpoint(),
-                    a.getModuleType(), a.getServiceType(), a.getEventType().toString(), a.getStatus().toString(),
-                    a.getIpAddress(), a.getDeviceId(), a.getHttpMethod(), a.getMetadata().toString());
+            String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()),nullSafe( a.getEndpoint()),
+                    nullSafe(a.getModuleType()),nullSafe( a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
+                    nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
             writer.write(logs);
             writer.newLine();
-
+            writer.flush();
         } catch (IOException e) {
             throw new IllegalArgumentException(e);
         }
@@ -147,8 +147,10 @@ public class AuditTrailProvider {
     }
 
     private String maskEmail(String email) {
-        String firstPart = email.split("@")[0];
-        String secondPart = email.split("@")[1];
+//        log.warn("Email current logged in as {}", email);
+        Boolean realEmail=email.contains("@");
+        String firstPart = realEmail?email.split("@")[0]:"";
+        String secondPart =realEmail? email.split("@")[1]:"";
         int firstPartLength = firstPart.length();
         if (firstPartLength > 2) {
             return firstPart.substring(0, 2) + "***" + secondPart;
@@ -156,7 +158,7 @@ public class AuditTrailProvider {
         } else if (firstPartLength > 1) {
             return firstPart.substring(0, 1) + "***" + secondPart;
         } else {
-            return "***" + secondPart;
+            return email;
         }
     }
 
@@ -184,6 +186,10 @@ public class AuditTrailProvider {
             case MINUTELY -> time.truncatedTo(ChronoUnit.MINUTES);
             case SECONDLY -> time.truncatedTo(ChronoUnit.SECONDS);
         };
+    }
+
+    private String nullSafe(Object value) {
+        return value == null ? "null" : value.toString();
     }
 
 }
