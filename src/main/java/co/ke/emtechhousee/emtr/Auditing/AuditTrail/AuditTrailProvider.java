@@ -35,9 +35,9 @@ public class AuditTrailProvider {
 
     private final AuditTrailRepo auditTrailRepo;
     private final HttpServletRequest request;
-    @Value("${audit.log.time}")
+    @Value("${audit.log.time.path}")
     private Path pathToLogFiles;
-    @Value("${audit.long.interval}")
+    @Value("${audit.log.interval}")
     private AuditFileGranularity auditFileGranularity;
 
     public AuditTrailProvider(AuditTrailRepo auditTrailRepo, HttpServletRequest request) {

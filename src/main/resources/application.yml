@@ -206,3 +206,13 @@ management:
     web:
       exposure:
         include: health,info,metrics
+
+
+audit:
+  log:
+    time:
+      path: home/gathu/Documents/recon
+
+
+
+    interval: DAILY
