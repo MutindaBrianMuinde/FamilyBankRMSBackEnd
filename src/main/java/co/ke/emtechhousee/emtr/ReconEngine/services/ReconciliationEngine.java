@@ -98,21 +98,21 @@ public class ReconciliationEngine {
                     .filter(TransactionPairIdentifier::getStatus)
                     .collect(Collectors.toList());
 
-            List<MatchingRuleConfig> rules = matchingConfig.getMatchingRuleConfigs().stream()
+            List<MatchingRuleConfig> mrcs = matchingConfig.getMatchingRuleConfigs().stream()
                     .filter(MatchingRuleConfig::getStatus)
                     .sorted(Comparator.comparingInt(MatchingRuleConfig::getPriority))
                     .collect(Collectors.toList());
 
-            if (tpis.isEmpty() || rules.isEmpty()) {
+            if (tpis.isEmpty() || mrcs.isEmpty()) {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No rules configured");
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No mrcs configured");
                 }
                 throw new ResourceNotFoundException("No TPIs or MRCs associated to specified matching config");
             }
 
-            log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), rules.size());
+            log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), mrcs.size());
 
             validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
@@ -140,33 +140,6 @@ public class ReconciliationEngine {
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, isCoreCombined, isThirdPartyCombined, moduleTypeId);
 
-//            log.info("=== First 5 CORE records");
-//            int coreLimit = Math.min(5, allCoreRecords.size());
-//            for (int i = 0; i < coreLimit; i++) {
-//                Transactions txn = allCoreRecords.get(i);
-//                log.info("Core[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
-//                        i,
-//                        txn.getRrn(),
-//                        txn.getTranAmount(),
-//                        txn.getTranType(),
-//                        txn.getTranDate(),
-//                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
-//                );
-//            }
-//
-//            log.info("First 5 THIRD-PARTY records");
-//            int tpLimit = Math.min(5, allThirdPartyRecords.size());
-//            for (int i = 0; i < tpLimit; i++) {
-//                Transactions txn = allThirdPartyRecords.get(i);
-//                log.info("ThirdParty[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
-//                        i,
-//                        txn.getRrn(),
-//                        txn.getTranAmount(),
-//                        txn.getTranType(),
-//                        txn.getTranDate(),
-//                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
-//                );
-//            }
 
             log.info(".........................................................................");
 
@@ -255,7 +228,7 @@ public class ReconciliationEngine {
 
             try {
                 ReconciliationResult result = reconcile(moduleType, gls, uniqueCoreTransactions, uniqueThirdPartyTransactions,
-                        coreDuplicates, thirdPartyDuplicates, tpis, rules, processingDate);
+                        coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate);
                 reconciliationSuccess = true;
                 return result;
             } catch (Exception e) {
