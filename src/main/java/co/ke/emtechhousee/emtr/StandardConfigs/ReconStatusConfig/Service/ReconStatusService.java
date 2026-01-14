@@ -920,7 +920,7 @@ public class ReconStatusService {
     private boolean evaluateSingleCondition(Map<String, Object> record, StatusCondition condition) {
         try {
             Object valueA = record.get(condition.getFieldA());
-            Object valueB = condition.getFieldB() == null ? condition.getLiteralValue() : record.get(condition.getFieldB());
+            Object valueB = (condition.getFieldB() == null || condition.getFieldB().isBlank()) ? condition.getLiteralValue() : record.get(condition.getFieldB());
 
             if (valueA == null || (valueB == null && !Objects.equals(condition.getOperationType(), ReconStatus.OperationType.REGEX_PATTERN_MATCH)))
                 return false;
