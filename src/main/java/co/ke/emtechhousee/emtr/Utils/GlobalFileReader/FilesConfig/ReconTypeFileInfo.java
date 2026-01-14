@@ -92,6 +92,12 @@ public class ReconTypeFileInfo {
     private ReferencePipeline referencePipeline;
     
     /**
+     * Balance configuration for extracting opening and closing balances.
+     * Contains rules for extracting balances from transaction files.
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig balanceConfig;
+    
+    /**
      * Raw file lines captured during preview operations.
      * Used for balance extraction and other operations that need raw file data.
      */

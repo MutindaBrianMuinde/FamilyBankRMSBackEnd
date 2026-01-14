@@ -86,8 +86,6 @@ public class TransactionFilePreview {
                 "Process",
                 GFRProductConfigRequest.builder().sourceType(sourceType).build());
 
-        System.out.println(transactions.getSecond().stream().peek(t-> t.getRrn()).collect(Collectors.toSet()));
-
         return transactions;
     }
 
@@ -136,8 +134,7 @@ public class TransactionFilePreview {
                 reconFiles,
                 "Preview",
                 previewRequest);
-        System.out.println(transactions.getSecond().stream().peek(t-> t.getRrn()).collect(Collectors.toSet()));
-        return transactions;
+         return transactions;
     }
 
     public List<File> listMatchingFiles(File directory, FileConfig config, String reconDate) {
