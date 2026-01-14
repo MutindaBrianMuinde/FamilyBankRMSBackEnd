@@ -140,33 +140,33 @@ public class ReconciliationEngine {
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, isCoreCombined, isThirdPartyCombined, moduleTypeId);
 
-            log.info("=== First 5 CORE records");
-            int coreLimit = Math.min(5, allCoreRecords.size());
-            for (int i = 0; i < coreLimit; i++) {
-                Transactions txn = allCoreRecords.get(i);
-                log.info("Core[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
-                        i,
-                        txn.getRrn(),
-                        txn.getTranAmount(),
-                        txn.getTranType(),
-                        txn.getTranDate(),
-                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
-                );
-            }
-
-            log.info("First 5 THIRD-PARTY records");
-            int tpLimit = Math.min(5, allThirdPartyRecords.size());
-            for (int i = 0; i < tpLimit; i++) {
-                Transactions txn = allThirdPartyRecords.get(i);
-                log.info("ThirdParty[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
-                        i,
-                        txn.getRrn(),
-                        txn.getTranAmount(),
-                        txn.getTranType(),
-                        txn.getTranDate(),
-                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
-                );
-            }
+//            log.info("=== First 5 CORE records");
+//            int coreLimit = Math.min(5, allCoreRecords.size());
+//            for (int i = 0; i < coreLimit; i++) {
+//                Transactions txn = allCoreRecords.get(i);
+//                log.info("Core[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
+//                        i,
+//                        txn.getRrn(),
+//                        txn.getTranAmount(),
+//                        txn.getTranType(),
+//                        txn.getTranDate(),
+//                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
+//                );
+//            }
+//
+//            log.info("First 5 THIRD-PARTY records");
+//            int tpLimit = Math.min(5, allThirdPartyRecords.size());
+//            for (int i = 0; i < tpLimit; i++) {
+//                Transactions txn = allThirdPartyRecords.get(i);
+//                log.info("ThirdParty[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
+//                        i,
+//                        txn.getRrn(),
+//                        txn.getTranAmount(),
+//                        txn.getTranType(),
+//                        txn.getTranDate(),
+//                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
+//                );
+//            }
 
             log.info(".........................................................................");
 
