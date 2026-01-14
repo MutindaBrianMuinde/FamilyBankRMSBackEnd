@@ -236,7 +236,7 @@ public class ReconciliationEngine {
             }
 
             log.info("Total data - Core: {}, ThirdParty: {}", allCoreRecords.size(), allThirdPartyRecords.size());
-            log.info("");
+            log.info(".........................................................................................................................................................");
             log.info("Total data - Unique Core: {}, Unique ThirdParty: {}", uniqueCoreTransactions.size(), uniqueThirdPartyTransactions.size());
             log.info("Core Duplicates: {}, ThirdParty Duplicates: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
 
