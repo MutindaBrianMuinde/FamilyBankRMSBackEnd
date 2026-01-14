@@ -33,4 +33,10 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate);
 
+    @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
+    List<Transactions> findByGlMaintenance_IdInAndStatusIn(
+            @Param("glIds") List<Long> glIds,
+            @Param("statuses") List<String> statuses
+    );
+
 }
