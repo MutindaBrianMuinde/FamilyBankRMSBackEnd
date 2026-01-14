@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
-import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

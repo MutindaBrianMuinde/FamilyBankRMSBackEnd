@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
-import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
@@ -10,7 +10,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.annotation.CreatedBy;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 @Entity
@@ -177,5 +179,17 @@ public class Transactions {
         this.updatedBy = unverifiedBy;
         this.updatedAt = LocalDateTime.now();
     }
+
+    @Transient
+    public Long getAgeInDays() {
+        if (CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status) && tranDate != null) {
+            return ChronoUnit.DAYS.between(
+                    tranDate.toInstant(),
+                    Instant.now()
+            );
+        }
+        return null;
+    }
+
 
 }

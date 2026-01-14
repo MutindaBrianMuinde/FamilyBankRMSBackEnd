@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
@@ -24,7 +26,7 @@ public class ReconTypeConfigProcessor {
         this.configurationLoader = configurationLoader;
     }
 
-    public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, String sourceType, String mgtType, String action, GFRProductConfigRequest request) {
+    public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, SourceType sourceType, String mgtType, String action, GFRProductConfigRequest request) {
         try {
 
             // 1. Load config from JSON file
@@ -33,7 +35,13 @@ public class ReconTypeConfigProcessor {
 
             //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")){
-                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType);
+                Long configId = null;
+                if (sourceType.name().equalsIgnoreCase("SOURCE")){
+                    configId = 1L;
+                }else {
+                    configId = 2L;
+                }
+                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, configId);
             } else if (action.equalsIgnoreCase("Preview")){
                 config = configurationLoader.mapPreviewToProductsConfig(request);
              }else {

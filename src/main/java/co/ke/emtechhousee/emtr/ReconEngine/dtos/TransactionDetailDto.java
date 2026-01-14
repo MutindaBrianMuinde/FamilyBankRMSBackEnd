@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
-import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

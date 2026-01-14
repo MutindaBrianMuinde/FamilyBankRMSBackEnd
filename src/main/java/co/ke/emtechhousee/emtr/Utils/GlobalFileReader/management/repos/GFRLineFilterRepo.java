@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 
 public interface GFRLineFilterRepo extends JpaRepository<GFRLineFilter, Long> {
-    @Query(nativeQuery = true, value = "select * from gfr_line_filters where filetype_config_id = :id LIMIT 1")
+    @Query(nativeQuery = true, value = "select * from gfr_line_filters where id = :id LIMIT 1")
     Optional<GFRLineFilter> findByFileType(Long id);
 
 }

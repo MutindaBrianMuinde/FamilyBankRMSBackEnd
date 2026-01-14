@@ -20,6 +20,7 @@ public class GFRFiletypeConfig {
     @Column(insertable = false, updatable = false)
     private Long id;
     private Long glMaintenanceId;
+    private Long fileConfigId;
     private String delimiter;
     private Integer skipLines;
     private Integer sheetIndex;

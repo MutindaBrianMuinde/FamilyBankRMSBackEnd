@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.SourceType;
 import lombok.Data;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;

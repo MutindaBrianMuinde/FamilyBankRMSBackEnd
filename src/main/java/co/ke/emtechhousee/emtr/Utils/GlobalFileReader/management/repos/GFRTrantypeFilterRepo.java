@@ -7,6 +7,6 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 
 public interface GFRTrantypeFilterRepo extends JpaRepository<GFRTrantypeFilter, Long> {
-    @Query(nativeQuery = true, value = "select * from gfr_trantype_filters where filetype_config_id = :id LIMIT 1")
+    @Query(nativeQuery = true, value = "select * from gfr_trantype_filters where id = :id LIMIT 1")
     Optional<GFRTrantypeFilter> findByFileType(Long id);
 }
