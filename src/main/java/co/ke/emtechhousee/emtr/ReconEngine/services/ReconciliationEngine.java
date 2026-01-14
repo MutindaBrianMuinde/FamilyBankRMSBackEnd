@@ -81,6 +81,7 @@ public class ReconciliationEngine {
             }
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
+
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
             if (matchingConfigOpt.isEmpty()) {
                 long executionEndTime = System.currentTimeMillis();
@@ -139,7 +140,37 @@ public class ReconciliationEngine {
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, isCoreCombined, isThirdPartyCombined, moduleTypeId);
 
-            //// Separate unique and duplicate transactions during map population
+            log.info("=== First 5 CORE records");
+            int coreLimit = Math.min(5, allCoreRecords.size());
+            for (int i = 0; i < coreLimit; i++) {
+                Transactions txn = allCoreRecords.get(i);
+                log.info("Core[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
+                        i,
+                        txn.getRrn(),
+                        txn.getTranAmount(),
+                        txn.getTranType(),
+                        txn.getTranDate(),
+                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
+                );
+            }
+
+            log.info("First 5 THIRD-PARTY records");
+            int tpLimit = Math.min(5, allThirdPartyRecords.size());
+            for (int i = 0; i < tpLimit; i++) {
+                Transactions txn = allThirdPartyRecords.get(i);
+                log.info("ThirdParty[{}]: rrn={}, amount={}, type={}, date={}, gl={}",
+                        i,
+                        txn.getRrn(),
+                        txn.getTranAmount(),
+                        txn.getTranType(),
+                        txn.getTranDate(),
+                        txn.getGlMaintenance() != null ? txn.getGlMaintenance().getGlName() : "?"
+                );
+            }
+
+            log.info(".........................................................................");
+
+            ////Separate unique and duplicate transactions during map population
             Map<String, Transactions> uniqueCoreTransactions = new HashMap<>();
             Map<String, Transactions> uniqueThirdPartyTransactions = new HashMap<>();
             List<Transactions> coreDuplicates = new ArrayList<>();
@@ -168,10 +199,8 @@ public class ReconciliationEngine {
             for (Transactions txn : allCoreRecords) {
                 if (coreDuplicateSet.contains(txn)) {
                     coreDuplicates.add(txn);
-                    log.info("CORE Duplicate found: RRN={} GL={}", txn.getRrn(), txn.getGlMaintenance().getGlName());
                 } else if (txn.getRrn() != null) {
                     uniqueCoreTransactions.put(txn.getRrn(), txn);
-                    log.info("CORE Unique transaction: RRN={} GL={}", txn.getRrn(), txn.getGlMaintenance().getGlName());
                 }
             }
 
@@ -182,6 +211,7 @@ public class ReconciliationEngine {
                 txn.setGlMaintenance(gl);
 
                 if (txn.getRrn() != null) {
+                    // Build TPI keys for this transaction
                     for (TransactionPairIdentifier tpi : tpis) {
                         Object val = getFieldValue(txn, tpi.getDestinationColumn());
                         if (val != null) {
@@ -200,14 +230,13 @@ public class ReconciliationEngine {
             for (Transactions txn : allThirdPartyRecords) {
                 if (thirdPartyDuplicateSet.contains(txn)) {
                     thirdPartyDuplicates.add(txn);
-                    log.info("THIRDPARTY Duplicate found: RRN={} GL={}", txn.getRrn(), txn.getGlMaintenance().getGlName());
                 } else if (txn.getRrn() != null) {
                     uniqueThirdPartyTransactions.put(txn.getRrn(), txn);
-                    log.info("THIRDPARTY Unique transaction: RRN={} GL={}", txn.getRrn(), txn.getGlMaintenance().getGlName());
                 }
             }
 
             log.info("Total data - Core: {}, ThirdParty: {}", allCoreRecords.size(), allThirdPartyRecords.size());
+            log.info("");
             log.info("Total data - Unique Core: {}, Unique ThirdParty: {}", uniqueCoreTransactions.size(), uniqueThirdPartyTransactions.size());
             log.info("Core Duplicates: {}, ThirdParty Duplicates: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
 
@@ -221,6 +250,8 @@ public class ReconciliationEngine {
                 }
                 throw new ResourceNotFoundException("No data found for Reconciliation");
             }
+
+
 
             try {
                 ReconciliationResult result = reconcile(moduleType, gls, uniqueCoreTransactions, uniqueThirdPartyTransactions,

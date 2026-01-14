@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
+import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -29,6 +30,7 @@ public class ReconHelperMethods {
     private final ReconStatusRepo reconStatusRepo;
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionsRepository transactionsRepository;
+    private final MockService mockService;
 
 
     public static long buildLockKey(Long moduleTypeId, Date processingDate) {
@@ -139,7 +141,7 @@ public class ReconHelperMethods {
         } else {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
-//                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
+//                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate)).orElse(Collections.emptyList());
                 int coreFirstIndex = allCoreRecords.size();
                 for (Transactions t : coreRecords) {
                     allCoreRecords.add(t);
@@ -160,7 +162,7 @@ public class ReconHelperMethods {
         } else {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
-//                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
+//                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate)).orElse(Collections.emptyList());
                 int thirdPartyFirstIndex = allThirdPartyRecords.size();
                 for (Transactions t : thirdPartyRecords) {
                     allThirdPartyRecords.add(t);
