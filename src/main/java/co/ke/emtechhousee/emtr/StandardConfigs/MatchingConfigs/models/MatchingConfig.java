@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Matchi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
 import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
@@ -33,6 +34,7 @@ public class MatchingConfig {
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
     @JoinColumn(name = "id")
+    @JsonIgnore
     private ModuleType moduleType;
 
 

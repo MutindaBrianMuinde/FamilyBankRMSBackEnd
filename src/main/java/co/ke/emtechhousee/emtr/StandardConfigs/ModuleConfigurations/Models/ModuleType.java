@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
@@ -64,6 +65,9 @@ public class ModuleType {
     @OneToMany(mappedBy = "moduleType", cascade = CascadeType.REMOVE)
     @JsonManagedReference
     private List<ReconStatus> reconStatuses;
+
+    @OneToOne(mappedBy = "moduleType", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private MatchingConfig matchingConfig;
 
 
     public void addReconStatus(ReconStatus reconStatus) {
