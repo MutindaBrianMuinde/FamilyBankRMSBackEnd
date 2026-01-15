@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
@@ -91,6 +92,16 @@ public class MatchingConfigService {
 
                 matchingConfig.getTransactionPairIdentifiers().add(pair);
             });
+        }
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier duplicateKeys = new DuplicateKeysIdentifier();
+
+            duplicateKeys.setMatchingConfig(matchingConfig);
+            duplicateKeys.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            duplicateKeys.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+            matchingConfig.setDuplicateKeysIdentifier(duplicateKeys);
+
         }
 
         // 6. Save ONCE
@@ -267,6 +278,7 @@ public class MatchingConfigService {
         response.setStatus(config.getStatus());
         response.setCreatedBy(config.getCreatedBy());
         response.setCreatedAt(config.getCreatedAt());
+        response.setDuplicateKey(config.getDuplicateKeysIdentifier());
 
         response.setRules(
                 config.getMatchingRuleConfigs().stream().map(rule -> {
