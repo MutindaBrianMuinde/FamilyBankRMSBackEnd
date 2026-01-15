@@ -426,7 +426,6 @@ public class ReconciliationEngine {
             Transactions coreTxn = entry.getValue();
 
             Optional<Transactions> matchedThirdParty = findPairer(coreTxn, uniqueThirdPartyTxns, tpis);
-
             if(matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
                 if (matchedTpRrns.contains(thirdPartyTxn.getRrn())){
@@ -434,16 +433,22 @@ public class ReconciliationEngine {
                 }
                 matchedTpRrns.add(thirdPartyTxn.getRrn());
 
-                boolean allRulesPass = applyAllRules(coreTxn, thirdPartyTxn, rules);
-
-                if (!allRulesPass) {
-                    markAsException(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate, "One or more validation rules failed");
+                Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
+                if (failedField.isPresent()) {
+                    markAsPending(
+                            coreTxn,
+                            coreTxn.getGlMaintenance(),
+                            SourceType.SOURCE,
+                            processingDate,
+                            "RULE MISMATCH",
+                            "Rule mismatch on field: " + failedField.get()
+                    );
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsException(coreTxn, coreGl, SourceType.SOURCE, processingDate, "Amount tolerance exceeded");
+                    markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate, "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
 
@@ -452,10 +457,10 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsException(coreTxn, coreGl, SourceType.SOURCE, processingDate,
-                                "WRONG_ACCOUNT: " + validator.errorDescription());
-                        markAsException(thirdPartyTxn, thirdPartyGl, SourceType.DESTINATION,
-                                processingDate, "WRONG_ACCOUNT: " + validator.errorDescription());
+                        markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
+                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(thirdPartyTxn, thirdPartyGl, SourceType.DESTINATION,
+                                processingDate, "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
                 }
@@ -466,8 +471,7 @@ public class ReconciliationEngine {
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
 
             } else {
-                markAsException(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
-                        "No pairer found");
+                markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate, "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
             }
         }
 
@@ -495,21 +499,16 @@ public class ReconciliationEngine {
         return Optional.empty();
     }
 
-    private boolean applyAllRules(Transactions coreTxn, Transactions thirdPartyTxn,
-                                  List<MatchingRuleConfig> rules) {
-
+    private Optional<String> ruleCheck(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules) {
         for (MatchingRuleConfig rule : rules) {
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 
-            boolean rulePasses = applyOperator(rule.getOperator(), coreValue, thirdPartyValue,
-                    rule.getValue(), rule.getPairGroup());
-
-            if (!rulePasses) {
-                return false;
+            if (!applyOperator(rule.getOperator(), coreValue, thirdPartyValue, rule.getValue(), rule.getPairGroup())) {
+                return Optional.of(rule.getSourceColumn());
             }
         }
-        return true;
+        return Optional.empty();
     }
 
     private boolean checkAllTolerances(Transactions coreTxn, Transactions thirdPartyTxn,
@@ -595,25 +594,18 @@ public class ReconciliationEngine {
         return Objects.equals(srcGroup, dstGroup);
     }
 
-    private void markAsException(Transactions transaction, GlMaintenance gl,
+    private void markAsPending(Transactions transaction, GlMaintenance gl,
                                  SourceType sourceType, Date processingDate,
-                                 String reason) {
-        transaction.setStatus(CONSTANTS.EXCEPTION);
-        transaction.setExceptionReason(getExceptionCategory(reason));
-        transaction.setDescription(reason);
+                                 String exceptionReason, String description) {
+        transaction.setStatus(CONSTANTS.PENDING);
+        transaction.setExceptionReason(exceptionReason);
+        transaction.setDescription(description);
         transaction.setGlMaintenance(gl);
         transaction.setSource(sourceType);
         transaction.setReconDate(processingDate);
         transaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
-    private String getExceptionCategory(String reason) {
-        if (reason.contains("WRONG_ACCOUNT")) return "Wrong Account Completion";
-        if (reason.contains("tolerance") || reason.contains("Amount")) return "Amount Mismatch";
-        if (reason.contains("validation") || reason.contains("rules")) return "Validation Failed";
-        if (reason.contains("No matching")) return "Unmatched Transaction";
-        return "Unmatched";
-    }
 
     private String getMatchingRuleName(List<TransactionPairIdentifier> tpis,
                                        Transactions coreTxn, Transactions thirdPartyTxn) {
@@ -747,8 +739,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl != null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsException(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription());
-                        markAsException(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription());
+                        markAsPending(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription(), null);
+                        markAsPending(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription(), null);
                         thirdPartyIterator.remove();
                         continue;
                     }
