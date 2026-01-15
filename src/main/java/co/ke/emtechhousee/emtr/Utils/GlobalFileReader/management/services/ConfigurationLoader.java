@@ -30,6 +30,8 @@ public class ConfigurationLoader {
     public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
             log.info("Loading product config from database {}", (glMaintenanceId + mgtType + "_CONFIG").toUpperCase());
+            log.info("Processing Gl maintenance id :: {}", glMaintenanceId);
+            log.info("Processing Gl File Config id :: {}", configId);
             Optional<GFRProductConfig> product = productRepository.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, configId);
             if (product.isEmpty()) {
                 log.info("File not found for provessing");
