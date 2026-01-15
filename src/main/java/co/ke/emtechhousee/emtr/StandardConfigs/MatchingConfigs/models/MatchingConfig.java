@@ -34,9 +34,7 @@ public class MatchingConfig {
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
     @JoinColumn(name = "id")
-    @JsonIgnore
     private ModuleType moduleType;
-
 
     @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MatchingRuleConfig> matchingRuleConfigs = new ArrayList<>();

@@ -66,10 +66,6 @@ public class ModuleType {
     @JsonManagedReference
     private List<ReconStatus> reconStatuses;
 
-    @OneToOne(mappedBy = "moduleType", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private MatchingConfig matchingConfig;
-
-
     public void addReconStatus(ReconStatus reconStatus) {
         this.reconStatuses.add(reconStatus);
         reconStatus.setModuleType(this);
