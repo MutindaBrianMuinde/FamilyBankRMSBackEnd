@@ -30,6 +30,8 @@ public class ConfigurationLoader {
     public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
             log.info("Loading product config from database {}", (glMaintenanceId + mgtType + "_CONFIG").toUpperCase());
+            log.info("Processing Gl maintenance id :: {}", glMaintenanceId);
+            log.info("Processing Gl File Config id :: {}", configId);
             Optional<GFRProductConfig> product = productRepository.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, configId);
             if (product.isEmpty()) {
                 log.info("File not found for provessing");
@@ -118,6 +120,36 @@ public class ConfigurationLoader {
             columnsMap.put(columnEntity.getColName(), column);
         }
         fileTypeConfig.setColumns(columnsMap);
+
+        // Map RRN Reference Pipeline from database entity
+        if (!ObjectUtils.isEmpty(fileType.getReferencePipeline())) {
+            ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
+            referencePipeline.setGlobalFallback(fileType.getReferencePipeline().getGlobalFallback());
+            
+            if (!ObjectUtils.isEmpty(fileType.getReferencePipeline().getRules())) {
+                referencePipeline.setRules(mapEntityRulesToProductConfigRules(fileType.getReferencePipeline().getRules()));
+            }
+            
+            fileTypeConfig.setReferencePipeline(referencePipeline);
+        }
+
+        // Map Balance Config from database entity
+        if (!ObjectUtils.isEmpty(fileType.getBalanceConfig())) {
+            ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
+            balanceConfig.setEnabled(fileType.getBalanceConfig().getEnabled());
+            
+            if (!ObjectUtils.isEmpty(fileType.getBalanceConfig().getOpeningBalanceRule())) {
+                balanceConfig.setOpeningBalanceRule(mapEntityBalanceRuleToProductConfigBalanceRule(
+                    fileType.getBalanceConfig().getOpeningBalanceRule()));
+            }
+            
+            if (!ObjectUtils.isEmpty(fileType.getBalanceConfig().getClosingBalanceRule())) {
+                balanceConfig.setClosingBalanceRule(mapEntityBalanceRuleToProductConfigBalanceRule(
+                    fileType.getBalanceConfig().getClosingBalanceRule()));
+            }
+            
+            fileTypeConfig.setBalanceConfig(balanceConfig);
+        }
 
         // Set file types
         recontypeConfig.setFileTypes(List.of(fileTypeConfig));
@@ -306,5 +338,120 @@ public class ConfigurationLoader {
             }).toList();
         }
         return new ArrayList<>();
+    }
+
+    /**
+     * Map RRN Reference Rules from database entities to ProductsConfig format
+     */
+    private List<ProductsConfig.ReferenceRule> mapEntityRulesToProductConfigRules(
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule> entityRules) {
+        
+        return entityRules.stream().map(entityRule -> {
+            ProductsConfig.ReferenceRule rule = new ProductsConfig.ReferenceRule();
+            rule.setName(entityRule.getName());
+            rule.setFallbackValue(entityRule.getFallbackValue());
+            rule.setPriorityOrder(entityRule.getPriorityOrder());
+            rule.setType(entityRule.getType() != null ? ProductsConfig.RuleType.valueOf(entityRule.getType().name()) : null);
+            rule.setConditionLogic(entityRule.getConditionLogic() != null ? ProductsConfig.ConditionLogic.valueOf(entityRule.getConditionLogic().name()) : null);
+            rule.setColIndex(entityRule.getColIndex());
+            rule.setStartPosition(entityRule.getStartPosition());
+            rule.setEndPosition(entityRule.getEndPosition());
+            
+            // Regex fields
+            rule.setRegex(entityRule.getRegex());
+            rule.setFlags(entityRule.getFlags());
+            rule.setCaptureGroup(entityRule.getCaptureGroup());
+            
+            // Substring fields
+            rule.setSubstrStart(entityRule.getSubstrStart());
+            rule.setSubstrLen(entityRule.getSubstrLen());
+            rule.setTrimResult(entityRule.getTrimResult());
+            
+            // Combine fields
+            rule.setCols(entityRule.getCols());
+            rule.setValueSeparator(entityRule.getValueSeparator());
+            rule.setPrefix(entityRule.getPrefix());
+            rule.setSuffix(entityRule.getSuffix());
+            
+            // XML fields
+            rule.setXmlPath(entityRule.getXmlPath());
+            rule.setAttributeName(entityRule.getAttributeName());
+            rule.setXmlPaths(entityRule.getXmlPaths());
+            
+            // Map conditions
+            if (!ObjectUtils.isEmpty(entityRule.getConditions())) {
+                rule.setConditions(mapEntityConditionsToProductConfigConditions(entityRule.getConditions()));
+            }
+            
+            return rule;
+        }).toList();
+    }
+
+    /**
+     * Map RuleConditions from database entity format to ProductsConfig format
+     */
+    private List<ProductsConfig.RuleCondition> mapEntityConditionsToProductConfigConditions(
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition> entityConditions) {
+        
+        return entityConditions.stream().map(entityCondition -> {
+            ProductsConfig.RuleCondition condition = new ProductsConfig.RuleCondition();
+            condition.setCol(entityCondition.getCol());
+            condition.setOperator(entityCondition.getOperator() != null ? 
+                ProductsConfig.ConditionOperator.valueOf(entityCondition.getOperator().name()) : null);
+            condition.setValue(entityCondition.getValue());
+            condition.setCaseSensitive(entityCondition.getCaseSensitive());
+            return condition;
+        }).toList();
+    }
+
+    /**
+     * Map Balance Rule from database entity to ProductsConfig format
+     */
+    private ProductsConfig.BalanceRule mapEntityBalanceRuleToProductConfigBalanceRule(
+            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule entityRule) {
+        
+        ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
+        balanceRule.setBalanceType(entityRule.getBalanceType() != null ? 
+            ProductsConfig.BalanceType.valueOf(entityRule.getBalanceType().name()) : null);
+        balanceRule.setEnabled(entityRule.getEnabled());
+        balanceRule.setExtractionMethod(entityRule.getExtractionMethod() != null ? 
+            ProductsConfig.BalanceExtractionMethod.valueOf(entityRule.getExtractionMethod().name()) : null);
+        
+        // Running Balance fields
+        balanceRule.setBalanceColumnIndex(entityRule.getBalanceColumnIndex());
+        
+        // Static value fields
+        balanceRule.setStaticColumnIndex(entityRule.getStaticColumnIndex());
+        balanceRule.setStaticRowPosition(entityRule.getStaticRowPosition() != null ? 
+            ProductsConfig.StaticRowPosition.valueOf(entityRule.getStaticRowPosition().name()) : null);
+        balanceRule.setStaticRowNumber(entityRule.getStaticRowNumber());
+        
+        // Row Identifier fields
+        balanceRule.setIdentifierColumnIndex(entityRule.getIdentifierColumnIndex());
+        balanceRule.setIdentifierValue(entityRule.getIdentifierValue());
+        balanceRule.setIdentifierMatchType(entityRule.getIdentifierMatchType() != null ? 
+            ProductsConfig.IdentifierMatchType.valueOf(entityRule.getIdentifierMatchType().name()) : null);
+        balanceRule.setValueColumnIndex(entityRule.getValueColumnIndex());
+        
+        // Calculation fields
+        balanceRule.setCalculationExpression(entityRule.getCalculationExpression());
+        balanceRule.setCalculationColumns(entityRule.getCalculationColumns());
+        
+        // Regex extraction fields
+        balanceRule.setRegexPattern(entityRule.getRegexPattern());
+        balanceRule.setRegexColumnIndex(entityRule.getRegexColumnIndex());
+        balanceRule.setRegexCaptureGroup(entityRule.getRegexCaptureGroup());
+        balanceRule.setRegexFlags(entityRule.getRegexFlags());
+        
+        // XML extraction fields
+        balanceRule.setXmlRecordPath(entityRule.getXmlRecordPath());
+        balanceRule.setXmlValuePath(entityRule.getXmlValuePath());
+        balanceRule.setXmlConditionPath(entityRule.getXmlConditionPath());
+        balanceRule.setXmlConditionValue(entityRule.getXmlConditionValue());
+        
+        // Common fields
+        balanceRule.setFallbackValue(entityRule.getFallbackValue());
+        
+        return balanceRule;
     }
 }

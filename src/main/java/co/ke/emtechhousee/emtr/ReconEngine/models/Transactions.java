@@ -32,7 +32,9 @@ public class Transactions {
     private String customerAccount;
     private String tranId;
     private String branch;
+    @Temporal(TemporalType.DATE)
     private Date tranDate;
+    @Temporal(TemporalType.DATE)
     private Date valueDate;
 
     private BigDecimal commissionAmount;

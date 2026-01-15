@@ -48,6 +48,9 @@ public class TransactionFilePreview {
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> processReconciliationFile(
             SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
+
+        log.info("Processing Gl maintenance id :: {}", glMaintenanceId);
+
         FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType)
                 .orElseThrow(() -> new RuntimeException(
                         sourceType + " file for selected date not available for processing"));
@@ -134,8 +137,7 @@ public class TransactionFilePreview {
                 reconFiles,
                 "Preview",
                 previewRequest);
-
-        return transactions;
+         return transactions;
     }
 
     public List<File> listMatchingFiles(File directory, FileConfig config, String reconDate) {
