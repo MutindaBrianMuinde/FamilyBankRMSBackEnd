@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -22,11 +24,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
@@ -44,7 +47,9 @@ public class GlobalRollbackRequestService {
     // 1. Create a new request
     @Transactional
     public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
-
+        if (dto.getReconDate().isBefore(LocalDate.now().minusDays(1))) {
+            throw new IllegalArgumentException("Roll back not allowed for date later than " + LocalDate.now().minusDays(1));
+        }
         // Validation: Check if the GL Maintenance ID actually exists
         GlobalRollbackRequest request = new GlobalRollbackRequest();
         request.setGlMaintenanceId(dto.getGlMaintenanceId());
@@ -155,6 +160,32 @@ public class GlobalRollbackRequestService {
 
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
         transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), targetDate);
+        List<Transactions> transactions = transactionsRepository.findByGlMaintenance(glMaintance);
+
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(targetDate);
+        cal.add(Calendar.DAY_OF_MONTH, -1);
+        Date previousDate = cal.getTime();
+
+        for (Transactions transaction : transactions) {
+            String outstandingTrackerStatus;
+
+            if (transaction.getOutstandingTracker() == null) {
+                continue;
+            }
+
+            outstandingTrackerStatus =
+                    transaction.getOutstandingTracker().stream()
+                            .filter(ot -> previousDate.equals(ot.reconDate())).findFirst()
+                            .orElse(null).status();
+            if (outstandingTrackerStatus != null) {
+
+                transaction.setStatus(outstandingTrackerStatus);
+            }
+
+        }
+        transactionsRepository.saveAll(transactions);
+
 
         String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
                 glMaintance.getGlNumber(), targetDate);
@@ -165,7 +196,7 @@ public class GlobalRollbackRequestService {
     private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
 
 
-        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance,targetDate);
+        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 glMaintenance.getGlNumber(), targetDate);
         log.info(logMsg);
