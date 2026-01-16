@@ -141,6 +141,7 @@ public class MatchingConfigService {
                 chargeIdentifier.setGlMaintenance(gl);
                 chargeIdentifier.setSourceType(dto.getSourceType());
                 chargeIdentifier.setIdentificationType(dto.getIdentificationType());
+                chargeIdentifier.setMatchingConfig(matchingConfig);
                 String json = null;
                 try {
                     json = objectMapper.writeValueAsString(dto.getConditions());
