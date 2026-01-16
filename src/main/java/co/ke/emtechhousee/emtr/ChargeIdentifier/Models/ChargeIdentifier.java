@@ -1,0 +1,39 @@
+package co.ke.emtechhousee.emtr.ChargeIdentifier.Models;
+
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Enum.ChargeIdentificationType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Date;
+
+@Entity
+@Table(name = "charge_identifier")
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ChargeIdentifier {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "module_type_id")
+    private ModuleType moduleType;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "gl_maintenance_id")
+    private GlMaintenance glMaintenance;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ChargeIdentificationType identificationType;
+    private SourceType sourceType;
+    @Column(columnDefinition = "LONGTEXT", nullable = false)
+    private String conditions;
+}
