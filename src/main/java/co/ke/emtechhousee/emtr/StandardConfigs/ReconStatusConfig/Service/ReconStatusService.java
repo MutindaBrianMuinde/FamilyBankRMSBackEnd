@@ -443,7 +443,7 @@ public class ReconStatusService {
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
                     sourceRecords.get(i).setStatus(reconStatus.getStatusName());
-                    sourceRecords.get(i).setExceptionReason(reconStatus.getReason());
+                    sourceRecords.get(i).setDescription(reconStatus.getReason());
                     globalProcessedSourceIndices.add(i);
                     recordsMatched++;
                 }
@@ -452,7 +452,7 @@ public class ReconStatusService {
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
                     destinationRecords.get(i).setStatus(reconStatus.getStatusName());
-                    destinationRecords.get(i).setExceptionReason(reconStatus.getReason());
+                    destinationRecords.get(i).setDescription(reconStatus.getReason());
                     globalProcessedDestIndices.add(i);
                     recordsMatched++;
                 }
