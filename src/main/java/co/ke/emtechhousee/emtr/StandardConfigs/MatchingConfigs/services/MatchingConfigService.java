@@ -47,7 +47,11 @@ public class MatchingConfigService {
     public MatchingConfigResponseDto create(MatchingConfigCreateRequest request) {
 
         // 1. Prevent duplicates
-        if (repository.existsByMatchingConfigNameAndModuleTypeId(request.getMatchingConfigName(), request.getModuleTypeId())) {
+        // if (repository.existsByMatchingConfigNameAndModuleTypeId(request.getMatchingConfigName(), request.getModuleTypeId())) {
+        //     throw new DuplicateKeyException("Matching config already exists for this module type");
+        // }
+
+        if (repository.existsByModuleTypeIdAndDeletedByIsNull(request.getModuleTypeId())) {
             throw new DuplicateKeyException("Matching config already exists for this module type");
         }
 
