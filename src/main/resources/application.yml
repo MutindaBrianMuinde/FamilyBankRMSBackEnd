@@ -1,4 +1,4 @@
-project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -211,7 +211,7 @@ management:
 audit:
   log:
     time:
-      path: /home/gathu/Documents/recon
+      path: src/main/resources/logs/audit/
 
 
 
