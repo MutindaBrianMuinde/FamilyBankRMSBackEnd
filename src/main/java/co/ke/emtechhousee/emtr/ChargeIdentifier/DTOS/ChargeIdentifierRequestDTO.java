@@ -5,19 +5,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 public class ChargeIdentifierRequestDTO {
 
-    private Long moduleTypeId;
-    private Long glMaintananceId;
+    private Long glMaintenanceId;
     private SourceType sourceType;
     private ChargeIdentificationType identificationType;
-
-
-    private Integer priority;
-    private List<ChargeRuleDTO> rules;
-
-    private String groupBy;
-    private String amountField;
+    private Map<String, Object> conditions;
 }
