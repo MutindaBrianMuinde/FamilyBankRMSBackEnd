@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
@@ -45,6 +46,9 @@ public class MatchingConfig {
 
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true, mappedBy = "matchingConfig")
     private DuplicateKeysIdentifier duplicateKeysIdentifier;
+    @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
+
 
     @Column(nullable = false)
     private Boolean status = true;

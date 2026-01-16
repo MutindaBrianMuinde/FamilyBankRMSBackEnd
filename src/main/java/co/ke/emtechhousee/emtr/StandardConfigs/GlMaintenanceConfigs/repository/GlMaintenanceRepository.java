@@ -22,10 +22,19 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
     Page<GlMaintenance> search(String keyword, Pageable pageable);
 
     @Query("""
-    select g from GlMaintenance g
-    where g.moduleType.id = :moduleTypeId
-    and g.status = true""")
+    SELECT g FROM GlMaintenance g
+    JOIN FETCH g.currency c
+    WHERE g.moduleType.id = :moduleTypeId
+    AND g.status = true
+    """)
     List<GlMaintenance> findActiveReconciliationGlsManagedUnderModuleType(Long moduleTypeId);
+
+    @Query("""
+    SELECT g.id FROM GlMaintenance g
+    WHERE g.moduleType.id = :moduleTypeId
+    AND g.status = true
+    """)
+    List<Long> findActiveReconciliationGlIdsManagedUnderModuleType(Long moduleTypeId);
 
 
 }

@@ -1,9 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.*;
-import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -61,6 +59,7 @@ public class ModuleType {
     private String createdBy;
     private String updatedBy;
     private String deletedBy;
+
 
     @OneToMany(mappedBy = "moduleType", cascade = CascadeType.REMOVE)
     @JsonManagedReference

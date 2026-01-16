@@ -175,7 +175,7 @@ public class ReconStatusService {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
 
-        Page<ReconStatus> page = reconStatusRepo.findAllRequests(pageable);
+        Page<ReconStatus> page = reconStatusRepo.findAllReconStatuses(pageable);
         return buildResponse(entityResponse, response, page);
     }
 

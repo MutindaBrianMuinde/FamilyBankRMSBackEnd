@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.DuplicateKeyResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
@@ -36,6 +40,8 @@ public class MatchingConfigService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final UserRepository userRepo;
     private final AuditTrailProvider audit;
+    private ChargeIdentifierRepository chargeIdentifierRepository;
+    private final GlMaintenanceRepository glMaintenanceRepo;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -110,6 +116,25 @@ public class MatchingConfigService {
 
         }
 
+        if (request.getChargeIdentifiers() != null) {
+
+            request.getChargeIdentifiers().forEach(dto -> {
+
+                GlMaintenance gl = glMaintenanceRepo.findById(dto.getGlMaintenanceId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("GL Maintenance not found: " + dto.getGlMaintenanceId())
+                        );
+
+                ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                chargeIdentifier.setModuleType(moduleType);
+                chargeIdentifier.setGlMaintenance(gl);
+                chargeIdentifier.setSourceType(dto.getSourceType());
+                chargeIdentifier.setIdentificationType(dto.getIdentificationType());
+                chargeIdentifier.setConditions(dto.getConditions());
+
+                matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
+            });
+        }
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
 
