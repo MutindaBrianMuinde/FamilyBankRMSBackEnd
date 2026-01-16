@@ -12,7 +12,7 @@ import java.util.List;
 @Repository
 public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     @Query(value = "SELECT r FROM ReconStatus r ORDER BY r.id DESC")
-    Page<ReconStatus> findAllRequests(Pageable pageable);
+    Page<ReconStatus> findAllReconStatuses(Pageable pageable);
 
     @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId ORDER BY r.id DESC")
     Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId);
