@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
+project-dir: /home/kennyweche/DevApps/fam-recon-data
 
 production: false
 
@@ -46,9 +46,9 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:mysql://localhost:3306/fam_recon_db_3?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    url: jdbc:mysql://localhost:3306/fam_recon_db2?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: root
-    password:
+    password: admin
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -56,13 +56,13 @@ spring:
 
   #mail configs
   mail:
-    host: mail.emtechhouse.co.ke
-    port: 587
+    host: zmail.emtechhouse.co.ke
+    port: 465
     sender: no-reply@emtechhouse.co.ke
-    password: '{Pass123$$}'
+    password: Pass@12345
     properties:
       mail:
-        smtp:
+        smtps:
           auth: true
           ssl:
             trust: '*'
@@ -211,11 +211,8 @@ management:
 audit:
   log:
     time:
-      path: /home/gathu/Documents/recon
+      path: src/main/resources/logs/audit/
 
 
 
     interval: DAILY
-
-
-
