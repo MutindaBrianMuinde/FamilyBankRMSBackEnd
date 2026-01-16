@@ -185,5 +185,37 @@ mail:
   imap-password: gfosjofwsfcidnzj
   use-imap: false
 
+#management:
+#  endpoint:
+#    health:
+#      show-details: always
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health,info,metrics
+management:
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+
+audit:
+  log:
+    time:
+      path: /home/gathu/Documents/recon
+
+
+
+    interval: DAILY
+
 
 
