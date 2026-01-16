@@ -144,6 +144,8 @@ public class ReconciliationEngine {
 
             log.info(".........................................................................");
 
+
+            /// //Seperate duplicates and unique records
             int coreSize = allCoreRecords.size();
             int tpSize = allThirdPartyRecords.size();
 
@@ -463,7 +465,7 @@ public class ReconciliationEngine {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, uniqueThirdPartyTxns, tpis, tpKeyFn);
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, uniqueThirdPartyTxns, tpis);
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
                 String thirdKey = tpKeyFn.apply(thirdPartyTxn);
@@ -511,8 +513,7 @@ public class ReconciliationEngine {
 
     private Optional<Transactions> findPairer(Transactions coreTxn,
                                               Map<String, Transactions> uniqueThirdPartyByDupKey,
-                                              List<TransactionPairIdentifier> tpis,
-                                              Function<Transactions, String> tpKeyFn) {
+                                              List<TransactionPairIdentifier> tpis) {
 
         for (TransactionPairIdentifier tpi : tpis) {
             Optional<Transactions> match = uniqueThirdPartyByDupKey.values().stream()
@@ -594,7 +595,9 @@ public class ReconciliationEngine {
         }
 
         if (regex == null || regex.isBlank()) {
-            return src.contains(dst) || dst.contains(src);
+            String s = src.toLowerCase();
+            String d = dst.toLowerCase();
+            return s.contains(d) || d.contains(s);
         }
 
         return regexGroupEquals(src, dst, regex, group);
