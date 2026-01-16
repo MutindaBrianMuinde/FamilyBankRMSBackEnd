@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operat
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -37,16 +38,13 @@ public class ChargeIdentifierService {
 
     public ChargeIdentifier create(ChargeIdentifierRequestDTO req) throws Exception {
 
-//        ModuleType moduleType = moduleTypeRepo.findById(req.getModuleTypeId())
-//                .orElseThrow(() -> new RuntimeException("ModuleType not found"));
-//        GlMaintenance glMaintenance = glMaintenanceRepository.findById(req.getGlMaintananceId())
-//                .orElseThrow(() -> new RuntimeException("GlMaintenance not found"));
+        GlMaintenance glMaintenance = glMaintenanceRepository.findById(req.getGlMaintenanceId())
+                .orElseThrow(() -> new RuntimeException("GlMaintenance not found"));
 
         String conditionsJson = buildConditions(req);
 
         ChargeIdentifier identifier = ChargeIdentifier.builder()
-//                .moduleType(moduleType)
-//                .glMaintenance(glMaintenance)
+                .glMaintenance(glMaintenance)
                 .sourceType(req.getSourceType())
                 .identificationType(req.getIdentificationType())
                 .conditions(conditionsJson)
@@ -55,35 +53,46 @@ public class ChargeIdentifierService {
         return chargeIdentifierRepo.save(identifier);
     }
 
-    private String buildConditions(ChargeIdentifierRequestDTO req) throws Exception {
+    private String buildConditions(ChargeIdentifierRequestDTO req) {
+
+        if (req.getConditions() == null || req.getConditions().isEmpty()) {
+            throw new IllegalArgumentException("Conditions are required");
+        }
 
         ObjectNode root = objectMapper.createObjectNode();
 
         switch (req.getIdentificationType()) {
 
-//            case COLUMN_MATCH -> {
-//                if (req.getRules() == null || req.getRules().isEmpty()) {
-//                    throw new RuntimeException("Rules are required for COLUMN_MATCH");
-//                }
-//
-//                root.put("priority", req.getPriority() != null ? req.getPriority() : 1);
-//                root.put("matchType", "ALL");
-//                root.set("rules", objectMapper.valueToTree(req.getRules()));
-//            }
+            case COLUMN_MATCH -> {
+                validateRequired(req.getConditions(), "column", "operator", "value");
+                root.setAll(objectMapper.convertValue(req.getConditions(), ObjectNode.class));
+            }
 
-//            case GROUP_AMOUNT -> {
-//                if (req.getGroupBy() == null || req.getAmountField() == null) {
-//                    throw new RuntimeException("groupBy and amountField are required for GROUP_AMOUNT");
-//                }
-//
-//                root.put("groupBy", req.getGroupBy());
-//                root.put("amountField", req.getAmountField());
-//                root.put("mainSelection", "MAX");
-//                root.put("restAreCharges", true);
-//            }
+            case GROUPING -> {
+                validateRequired(req.getConditions(), "column");
+                root.setAll(objectMapper.convertValue(req.getConditions(), ObjectNode.class));
+            }
+
+            default -> throw new IllegalArgumentException(
+                    "Unsupported identification type: " + req.getIdentificationType()
+            );
         }
 
-        return objectMapper.writeValueAsString(root);
+        try {
+            return objectMapper.writeValueAsString(root);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize charge identifier conditions", e);
+        }
+    }
+
+    private void validateRequired(Map<String, Object> map, String... keys) {
+        for (String key : keys) {
+            if (!map.containsKey(key) || map.get(key) == null) {
+                throw new IllegalArgumentException(
+                        "Missing required condition field: " + key
+                );
+            }
+        }
     }
 
 
@@ -102,7 +111,7 @@ public class ChargeIdentifierService {
                 case COLUMN_MATCH ->
                         applyColumnMatch(transactions, identifier);
 
-                case GROUP_AMOUNT ->
+                case GROUPING ->
                         applyGroupAmount(transactions, identifier);
             }
         }
@@ -183,30 +192,37 @@ public class ChargeIdentifierService {
 
         return switch (operator) {
 
-            case EQUALS ->
-                    Objects.equals(actual, expectedValue);
+            case EQUALS -> equalsSmart(actual, expectedValue);
 
-            case NOT_EQUALS ->
-                    !Objects.equals(actual, expectedValue);
+            case NOT_EQUALS -> !equalsSmart(actual, expectedValue);
 
-            case CONTAINS ->
-                    actual != null && actual.contains(expectedValue);
+            case CONTAINS -> actual != null && actual.contains(expectedValue);
 
-            case NOT_CONTAINS ->
-                    actual == null || !actual.contains(expectedValue);
+            case NOT_CONTAINS -> actual == null || !actual.contains(expectedValue);
 
-            case EMPTY ->
-                    actual == null || actual.isBlank();
+            case EMPTY -> actual == null || actual.isBlank();
 
-            case NOT_EMPTY ->
-                    actual != null && !actual.isBlank();
+            case NOT_EMPTY -> actual != null && !actual.isBlank();
 
-            case MATCH_REGEX ->
-                    actual != null && actual.matches(expectedValue);
+            case MATCH_REGEX -> actual != null && actual.matches(expectedValue);
 
-            case NOT_MATCH_REGEX ->
-                    actual == null || !actual.matches(expectedValue);
+            case NOT_MATCH_REGEX -> actual == null || !actual.matches(expectedValue);
         };
+    }
+
+    private boolean equalsSmart(Object actual, Object expected) {
+
+        if (actual == null || expected == null) {
+            return false;
+        }
+
+        if (actual instanceof Number && expected instanceof Number) {
+            BigDecimal a = new BigDecimal(actual.toString());
+            BigDecimal b = new BigDecimal(expected.toString());
+            return a.compareTo(b) == 0;
+        }
+
+        return Objects.equals(actual, expected);
     }
 
 
