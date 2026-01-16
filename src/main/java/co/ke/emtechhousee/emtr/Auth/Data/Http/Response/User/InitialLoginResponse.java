@@ -21,5 +21,5 @@ public class InitialLoginResponse implements Serializable {
     private String token = null;
 
     @Builder.Default
-    private Boolean hasAcceptedTerms = false;
+    private Boolean hasAcceptedTerms =false;
 }

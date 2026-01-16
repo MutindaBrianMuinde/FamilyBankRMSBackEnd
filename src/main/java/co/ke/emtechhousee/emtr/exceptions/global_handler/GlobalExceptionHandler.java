@@ -36,6 +36,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMailServiceException(MailServiceException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(),"MAIL_SERVICE_ERROR");
     }
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), "INVALID_ARGUMENT");
+    }
 
     private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
         ErrorResponse error = ErrorResponse.builder()
@@ -47,5 +51,6 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(status).body(error);
     }
+
 
 }

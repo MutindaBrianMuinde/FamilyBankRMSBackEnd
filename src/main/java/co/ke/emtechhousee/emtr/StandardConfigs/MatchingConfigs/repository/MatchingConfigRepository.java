@@ -44,7 +44,6 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
 
     Optional<MatchingConfig> findWithChildrenById(Long id);
 
-
-
+    boolean existsByModuleTypeIdAndDeletedByIsNull(Long moduleTypeId);
 
 }

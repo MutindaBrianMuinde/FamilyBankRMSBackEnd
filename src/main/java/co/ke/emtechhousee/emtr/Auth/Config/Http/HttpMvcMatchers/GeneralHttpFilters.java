@@ -32,13 +32,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/oauth2/callback/google/**").permitAll()
                         .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
                         .requestMatchers("/api/v1/analytics/**").permitAll()
-
-
-
-
-
-
-
+                        .requestMatchers("/actuator/**").permitAll()
 
                 );
     }
