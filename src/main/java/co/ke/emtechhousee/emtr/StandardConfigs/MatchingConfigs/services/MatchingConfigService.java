@@ -372,12 +372,24 @@ public class MatchingConfigService {
         if (config.getChargeIdentifiers() != null) {
             response.setChargeIdentifiers(
                     config.getChargeIdentifiers().stream().map(ci -> {
+
+                        Object conditionsObj = null;
+                        try {
+                            conditionsObj = objectMapper.readValue(
+                                    ci.getConditions(),
+                                    Object.class
+                            );
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to parse charge identifier conditions", e);
+                        }
+
                         ChargeIdentifierResponseDTO dto = new ChargeIdentifierResponseDTO();
                         dto.setId(ci.getId());
                         dto.setGlMaintenanceId(ci.getGlMaintenance().getId());
                         dto.setSourceType(ci.getSourceType());
                         dto.setIdentificationType(ci.getIdentificationType());
-                        dto.setConditions(ci.getConditions());
+                        dto.setConditions(conditionsObj);
+
                         return dto;
                     }).toList()
             );

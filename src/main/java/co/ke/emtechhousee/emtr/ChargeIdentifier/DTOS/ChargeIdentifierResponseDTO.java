@@ -17,5 +17,5 @@ public class ChargeIdentifierResponseDTO {
     private Long glMaintenanceId;
     private SourceType sourceType;
     private ChargeIdentificationType identificationType;
-    private String conditions;
+    private Object conditions;
 }
