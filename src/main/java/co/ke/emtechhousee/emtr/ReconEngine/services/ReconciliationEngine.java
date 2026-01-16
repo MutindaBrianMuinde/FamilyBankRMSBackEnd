@@ -142,6 +142,26 @@ public class ReconciliationEngine {
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, coreGlMap, thirdPartyGlMap, isCoreCombined, isThirdPartyCombined, moduleTypeId);
 
+            List<Transactions> chargesCore = new ArrayList<>();
+            List<Transactions> chargesThirdParty = new ArrayList<>();
+
+            allCoreRecords = allCoreRecords.stream()
+                    .filter(txn -> {
+                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
+                        if (isCharge) chargesCore.add(txn);
+                        return !isCharge;
+                    })
+                    .collect(Collectors.toList());
+
+
+            allThirdPartyRecords = allThirdPartyRecords.stream()
+                    .filter(txn -> {
+                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
+                        if (isCharge) chargesThirdParty.add(txn);
+                        return !isCharge;
+                    })
+                    .collect(Collectors.toList());
+
             log.info(".........................................................................");
 
 
@@ -267,7 +287,7 @@ public class ReconciliationEngine {
                 ReconciliationResult result = reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
                 reconciliationSuccess = true;
                 return result;
             } catch (Exception e) {
@@ -302,7 +322,9 @@ public class ReconciliationEngine {
                                            List<MatchingRuleConfig> rules,
                                            Date processingDate,
                                            Function<Transactions, String> coreKeyFn,
-                                           Function<Transactions, String> tpKeyFn) {
+                                           Function<Transactions, String> tpKeyFn,
+                                           List<Transactions> chargesCore,
+                                           List<Transactions> chargesThirdParty) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -386,7 +408,7 @@ public class ReconciliationEngine {
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
-        return persistResults(moduleType, gls, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, processingDate, unmatchedCore, unmatchedThirdParty);
+        return persistResults(moduleType, gls, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, processingDate, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty);
     }
 
 
@@ -810,6 +832,7 @@ public class ReconciliationEngine {
         matchResult2.matchedByRule.forEach(combined.matchedByRule::putIfAbsent);
         return combined;
     }
+
     protected ReconciliationResult persistResults(
             ModuleType moduleType,
             List<GlMaintenance> gls,
@@ -818,7 +841,9 @@ public class ReconciliationEngine {
             MatchResult matchResult,
             Date processingDate,
             List<Transactions> unmatchedCore,
-            List<Transactions> unmatchedThirdParty) {
+            List<Transactions> unmatchedThirdParty,
+            List<Transactions> chargesCore,
+            List<Transactions> chargesThirdParty) {
 
         List<MatchedPair> matchedPairs = new ArrayList<>();
         List<Transactions> transactionsToPersist = new ArrayList<>();
@@ -895,6 +920,19 @@ public class ReconciliationEngine {
                 transactionsToPersist.clear();
             }
         }
+
+        List<Transactions> allCharges = new ArrayList<>();
+        allCharges.addAll(chargesCore);
+        allCharges.addAll(chargesThirdParty);
+
+        for (int i = 0; i < allCharges.size(); i += BATCH_SIZE) {
+            int end = Math.min(i + BATCH_SIZE, allCharges.size());
+            List<Transactions> batch = allCharges.subList(i, end);
+            batch.forEach(entityManager::persist);
+            entityManager.flush();
+            entityManager.clear();
+        }
+
 
         if (!transactionsToPersist.isEmpty()) {
             saveBatchTransactions(transactionsToPersist);

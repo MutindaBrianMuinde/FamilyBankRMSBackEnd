@@ -11,10 +11,21 @@ import java.util.List;
 
 @Repository
 public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
-    @Query(value = "SELECT r FROM ReconStatus r ORDER BY r.id DESC")
-    Page<ReconStatus> findAllRequests(Pageable pageable);
+    @Query("""
+    SELECT DISTINCT r FROM ReconStatus r
+    JOIN FETCH r.moduleType m
+    LEFT JOIN FETCH r.conditions
+    ORDER BY r.id DESC
+    """)
+    Page<ReconStatus> findAllReconStatuses(Pageable pageable);
 
-    @Query(value = "SELECT r FROM ReconStatus r WHERE r.moduleType.id = :moduleTypeId ORDER BY r.id DESC")
+    @Query("""
+    SELECT DISTINCT r FROM ReconStatus r
+    JOIN FETCH r.moduleType m
+    LEFT JOIN FETCH r.conditions
+    WHERE r.moduleType.id = :moduleTypeId
+    ORDER BY r.id DESC
+    """)
     Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId);
 
     @Query(value = "SELECT DISTINCT r FROM ReconStatus r LEFT JOIN FETCH r.conditions WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
@@ -25,7 +36,8 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
 
     @Query("""
     SELECT DISTINCT r FROM ReconStatus r
-    LEFT JOIN r.conditions c
+    JOIN FETCH r.moduleType m
+    LEFT JOIN FETCH r.conditions c
     WHERE (:searchValue IS NULL OR :searchValue = ''
         OR r.statusName LIKE CONCAT('%', :searchValue, '%')
         OR r.reason LIKE CONCAT('%', :searchValue, '%')
