@@ -7,7 +7,7 @@ import java.util.List;
 public record DuplicateKeyResponseDTO(
 
         Long id,
-        MatchingConfig matchingConfig,
+        Long matchingConfigId,
 
 
         List<String> sourceColumns,

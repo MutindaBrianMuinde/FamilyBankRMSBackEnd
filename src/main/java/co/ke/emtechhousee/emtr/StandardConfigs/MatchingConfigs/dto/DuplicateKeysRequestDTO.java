@@ -6,7 +6,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingCo
 import java.util.List;
 
 public record DuplicateKeysRequestDTO(
-        MatchingConfig matchingConfig,
+        Long matchingConfigId,
 
 
         List<String> sourceColumns,

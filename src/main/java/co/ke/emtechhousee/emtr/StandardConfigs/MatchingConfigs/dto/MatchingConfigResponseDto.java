@@ -22,5 +22,5 @@ public class MatchingConfigResponseDto {
 
     private List<MatchingRuleConfigResponseDto> rules;
     private List<TransactionPairIdentifierResponse> pairIdentifiers;
-    private DuplicateKeysIdentifier duplicateKey;
+    private DuplicateKeyResponseDTO duplicateKeyResponseDTO;
 }
