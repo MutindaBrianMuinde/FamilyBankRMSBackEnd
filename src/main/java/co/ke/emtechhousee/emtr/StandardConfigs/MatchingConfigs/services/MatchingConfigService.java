@@ -21,7 +21,10 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,8 @@ public class MatchingConfigService {
     private final AuditTrailProvider audit;
     private ChargeIdentifierRepository chargeIdentifierRepository;
     private final GlMaintenanceRepository glMaintenanceRepo;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -116,13 +121,19 @@ public class MatchingConfigService {
 
         }
 
-        if (request.getChargeIdentifiers() != null) {
+        if (request.getChargeIdentifiers() != null && !request.getChargeIdentifiers().isEmpty()) {
+
+            if (matchingConfig.getChargeIdentifiers() == null) {
+                matchingConfig.setChargeIdentifiers(new ArrayList<>());
+            }
 
             request.getChargeIdentifiers().forEach(dto -> {
 
                 GlMaintenance gl = glMaintenanceRepo.findById(dto.getGlMaintenanceId())
                         .orElseThrow(() ->
-                                new ResourceNotFoundException("GL Maintenance not found: " + dto.getGlMaintenanceId())
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + dto.getGlMaintenanceId()
+                                )
                         );
 
                 ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
@@ -130,11 +141,18 @@ public class MatchingConfigService {
                 chargeIdentifier.setGlMaintenance(gl);
                 chargeIdentifier.setSourceType(dto.getSourceType());
                 chargeIdentifier.setIdentificationType(dto.getIdentificationType());
-                chargeIdentifier.setConditions((String) dto.getConditions());
+                String json = null;
+                try {
+                    json = objectMapper.writeValueAsString(dto.getConditions());
+                } catch (JsonProcessingException e) {
+                    throw new RuntimeException(e);
+                }
+                chargeIdentifier.setConditions(json);
 
                 matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
             });
         }
+
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
 
