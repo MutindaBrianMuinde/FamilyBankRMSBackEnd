@@ -160,16 +160,10 @@ public class ChargeIdentifierService {
         String groupBy = root.get("groupBy").asText();
         String amountField = root.get("amountField").asText();
 
-        Map<String, List<Transactions>> grouped =
-                transactions.stream()
-                        .collect(Collectors.groupingBy(
-                                tx -> String.valueOf(getFieldValue(tx, groupBy))
-                        ));
+        Map<String, List<Transactions>> grouped = transactions.stream().collect(Collectors.groupingBy(tx -> String.valueOf(getFieldValue(tx, groupBy))));
 
         for (List<Transactions> group : grouped.values()) {
-
             if (group.size() <= 1) continue;
-
             Transactions main = group.stream()
                     .max(Comparator.comparing(
                             tx -> (BigDecimal) getFieldValue(tx, amountField)
@@ -183,29 +177,16 @@ public class ChargeIdentifierService {
             }
         }
     }
-    private boolean evaluateRule(
-            Object fieldValue,
-            Operator operator,
-            String expectedValue) {
-
+    private boolean evaluateRule(Object fieldValue, Operator operator, String expectedValue) {
         String actual = fieldValue != null ? fieldValue.toString() : null;
-
         return switch (operator) {
-
             case EQUALS -> equalsSmart(actual, expectedValue);
-
             case NOT_EQUALS -> !equalsSmart(actual, expectedValue);
-
             case CONTAINS -> actual != null && actual.contains(expectedValue);
-
             case NOT_CONTAINS -> actual == null || !actual.contains(expectedValue);
-
             case EMPTY -> actual == null || actual.isBlank();
-
             case NOT_EMPTY -> actual != null && !actual.isBlank();
-
             case MATCH_REGEX -> actual != null && actual.matches(expectedValue);
-
             case NOT_MATCH_REGEX -> actual == null || !actual.matches(expectedValue);
         };
     }
