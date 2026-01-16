@@ -14,4 +14,5 @@ public class MatchingConfigCreateRequest {
     private Long moduleTypeId;
     private List<MatchingRuleConfigRequestDto> rules;
     private List<TransactionPairIdentifierRequest> pairIdentifiers;
+    private DuplicateKeysRequestDTO duplicateKeys;
 }

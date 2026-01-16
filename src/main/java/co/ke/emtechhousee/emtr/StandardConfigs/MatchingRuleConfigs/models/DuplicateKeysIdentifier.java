@@ -2,8 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -13,8 +12,14 @@ import java.util.List;
 
 @Entity
 @Table(name = "duplicate_keys_identifiers")
-@Data
-@RequiredArgsConstructor
+//@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Getter
+@Setter
+@Builder
+
+//@RequiredArgsConstructor
 public class DuplicateKeysIdentifier {
 
     @Id

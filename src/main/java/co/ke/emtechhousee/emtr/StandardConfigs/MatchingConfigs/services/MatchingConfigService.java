@@ -1,9 +1,11 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.DuplicateKeyResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
@@ -21,6 +23,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -96,6 +99,16 @@ public class MatchingConfigService {
                 matchingConfig.getTransactionPairIdentifiers().add(pair);
             });
         }
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier duplicateKeys = new DuplicateKeysIdentifier();
+
+            duplicateKeys.setMatchingConfig(matchingConfig);
+            duplicateKeys.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            duplicateKeys.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+            matchingConfig.setDuplicateKeysIdentifier(duplicateKeys);
+
+        }
 
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
@@ -122,7 +135,7 @@ public class MatchingConfigService {
     public Page<MatchingConfigResponseDto> search(String keyword, Pageable pageable) {
         Page<MatchingConfig> results = repository.search(keyword, pageable);
         audit.log("Matching Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS,
-                Map.of("Searching matching configs " , keyword), "Searced By " + getFullNameOrEmail());
+                Map.of("Searching matching configs ", keyword), "Searced By " + getFullNameOrEmail());
         return results.map(this::mapToDTO);
     }
 
@@ -300,6 +313,17 @@ public class MatchingConfigService {
                     return p;
                 }).toList()
         );
+        DuplicateKeysIdentifier dk = config.getDuplicateKeysIdentifier();
+
+        if (dk != null) {
+            DuplicateKeyResponseDTO duplicateKeyResponseDTO = new DuplicateKeyResponseDTO(
+                    dk.getId(),
+                    dk.getMatchingConfig().getId(), dk.getSourceColumns(), dk.getDestinationColumns()
+            );
+            response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
+
+
+        }
 
         return response;
     }
@@ -312,7 +336,7 @@ public class MatchingConfigService {
 
         audit.log("Matching Configs", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleted matching config ID", id), "Deleted By: " + getFullNameOrEmail());
 
-        repository.delete(entity); 
+        repository.delete(entity);
     }
 
 
