@@ -130,7 +130,7 @@ public class MatchingConfigService {
                 chargeIdentifier.setGlMaintenance(gl);
                 chargeIdentifier.setSourceType(dto.getSourceType());
                 chargeIdentifier.setIdentificationType(dto.getIdentificationType());
-                chargeIdentifier.setConditions(dto.getConditions());
+                chargeIdentifier.setConditions((String) dto.getConditions());
 
                 matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
             });

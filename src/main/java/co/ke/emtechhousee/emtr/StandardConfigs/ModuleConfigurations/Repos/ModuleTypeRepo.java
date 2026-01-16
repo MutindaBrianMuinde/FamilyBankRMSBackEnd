@@ -16,4 +16,6 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
             "LOWER(s.createdBy) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
             "LOWER(s.updatedBy) LIKE LOWER(CONCAT('%', :keyword, '%'))")
         Page<ModuleType> findBySearch(String keyword, Pageable pageable);
+
+
 }
