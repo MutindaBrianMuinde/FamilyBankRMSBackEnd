@@ -171,7 +171,7 @@ public class ReconHelperMethods {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
 
-                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.SOURCE);
+                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.DESTINATION);
 
                 if (!chargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
