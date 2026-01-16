@@ -9,9 +9,9 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNo
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.PreviewCacheService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRLineFilterRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.LineFilterRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
@@ -126,12 +126,24 @@ public class GFRService {
             
             filetypeConfig.setColumns(columnConfigs);
 
-            GFRLineFilter lineFilter = new GFRLineFilter();
-            lineFilter.setLineIdentifierType(req.getLineFilter().getLineIdentifierType());
-            lineFilter.setLineIdentifierValue(req.getLineFilter().getLineIdentifierValue());
-            lineFilter.setSkipHeaderLines(req.getLineFilter().getSkipHeaderLines());
-            lineFilter.setSkipFooterLines(req.getLineFilter().getSkipFooterLines());
-            lineFilter.setFiletypeConfig(filetypeConfig);
+            // Map multi-filter rules directly to filetypeConfig
+            if (req.getLineFilters() != null && !req.getLineFilters().isEmpty()) {
+                List<LineFilterRule> rules = req.getLineFilters().stream()
+                    .map(ruleReq -> {
+                        LineFilterRule rule = LineFilterRule.builder()
+                            .type(ruleReq.getType())
+                            .value(ruleReq.getValue())
+                            .enabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true)
+                            .priority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0)
+                            .regexFlags(ruleReq.getRegexFlags())
+                            .captureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0)
+                            .filetypeConfig(filetypeConfig)
+                            .build();
+                        return rule;
+                    })
+                    .collect(Collectors.toList());
+                filetypeConfig.setLineFilters(rules);
+            }
 
             GFRTrantypeFilter trantypeFilter = new GFRTrantypeFilter();
             trantypeFilter.setColName(req.getTrantypeFilter().getColName());
@@ -151,8 +163,7 @@ public class GFRService {
                 filetypeConfig.setBalanceConfig(balanceConfig);
             }
 
-            //update file config with tran type and line filters config
-            filetypeConfig.setLineFilter(lineFilter);
+            //update file config with tran type filter config
             filetypeConfig.setTrantypeFilter(trantypeFilter);
 
             // Create and save recon type config
@@ -414,7 +425,7 @@ public class GFRService {
                 GFRFiletypeConfig existingFiletype = existingReconType.getFileTypes().get(0);
                 updateFileTypeConfig(existingFiletype, req);
                 updateColumnConfigs(existingFiletype, req.getColumns());
-                updateLinesFilterConfig(existingFiletype, req.getLineFilter());
+                updateLinesFilterConfig(existingFiletype, req.getLineFilters());
                 updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
                 createReferencePipeline(req, existingFiletype);
                 updateBalanceConfig(existingFiletype, req.getBalanceConfig());
@@ -495,16 +506,54 @@ public class GFRService {
         filetypeConfig.getColumns().addAll(updatedColumns);
     }
 
-    private void updateLinesFilterConfig(GFRFiletypeConfig existingFiletype, GFRLineFilterRequest lineFilterRequest) {
-        GFRLineFilter lineFilter = new GFRLineFilter();
-        lineFilter.setId(lineFilterRequest.getId());
-        lineFilter.setLineIdentifierValue(lineFilterRequest.getLineIdentifierValue());
-        lineFilter.setLineIdentifierType(lineFilterRequest.getLineIdentifierType());
-        lineFilter.setSkipHeaderLines(lineFilterRequest.getSkipHeaderLines());
-        lineFilter.setSkipFooterLines(lineFilterRequest.getSkipFooterLines());
-        lineFilter.setFiletypeConfig(existingFiletype);
-
-        existingFiletype.setLineFilter(lineFilter);
+    private void updateLinesFilterConfig(GFRFiletypeConfig existingFiletype, List<LineFilterRuleRequest> lineFilterRules) {
+        // Create a map of existing rules by ID for efficient lookup
+        Map<Long, LineFilterRule> existingRulesMap = new HashMap<>();
+        if (existingFiletype.getLineFilters() != null) {
+            existingFiletype.getLineFilters().forEach(rule -> {
+                if (rule.getId() != null) {
+                    existingRulesMap.put(rule.getId(), rule);
+                }
+            });
+        } else {
+            existingFiletype.setLineFilters(new ArrayList<>());
+        }
+        
+        // Process incoming rules
+        List<LineFilterRule> updatedRules = new ArrayList<>();
+        if (lineFilterRules != null) {
+            for (LineFilterRuleRequest ruleReq : lineFilterRules) {
+                LineFilterRule rule;
+                
+                if (ruleReq.getId() != null && existingRulesMap.containsKey(ruleReq.getId())) {
+                    // Update existing rule
+                    rule = existingRulesMap.get(ruleReq.getId());
+                    rule.setType(ruleReq.getType());
+                    rule.setValue(ruleReq.getValue());
+                    rule.setEnabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true);
+                    rule.setPriority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0);
+                    rule.setRegexFlags(ruleReq.getRegexFlags());
+                    rule.setCaptureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0);
+                    existingRulesMap.remove(ruleReq.getId()); // Mark as processed
+                } else {
+                    // Create new rule
+                    rule = LineFilterRule.builder()
+                        .type(ruleReq.getType())
+                        .value(ruleReq.getValue())
+                        .enabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true)
+                        .priority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0)
+                        .regexFlags(ruleReq.getRegexFlags())
+                        .captureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0)
+                        .filetypeConfig(existingFiletype)
+                        .build();
+                }
+                updatedRules.add(rule);
+            }
+        }
+        
+        // Clear and set the updated list (orphanRemoval will delete unprocessed rules)
+        existingFiletype.getLineFilters().clear();
+        existingFiletype.getLineFilters().addAll(updatedRules);
     }
 
     private void updateTranTypeFilterConfig(GFRFiletypeConfig existingFiletype, GFRTrantypeFilterRequest tranTypeFilterRequest) {

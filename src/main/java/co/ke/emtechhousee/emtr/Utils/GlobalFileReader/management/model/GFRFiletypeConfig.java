@@ -38,8 +38,8 @@ public class GFRFiletypeConfig {
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     private List<GFRFileColumnConfig> columns = new ArrayList<>();
 
-    @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private GFRLineFilter lineFilter;
+    @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private List<LineFilterRule> lineFilters = new ArrayList<>();
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private GFRTrantypeFilter trantypeFilter;

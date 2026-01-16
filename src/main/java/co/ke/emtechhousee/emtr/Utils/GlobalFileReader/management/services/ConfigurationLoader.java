@@ -25,7 +25,6 @@ public class ConfigurationLoader {
     private final GFRFiletypeConfigRepo fileTypeRepository;
     private final GFRFileColumnConfigRepo columnRepository;
     private final GFRTrantypeFilterRepo trantypeFilterRepository;
-    private final GFRLineFilterRepo lineFilterRepository;
 
     public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
@@ -46,10 +45,7 @@ public class ConfigurationLoader {
             GFRTrantypeFilter trantypeFilter = trantypeFilterRepository.findByFileType(gfileType.getId())
                     .orElseThrow(() -> new ProductConfigNotFoundException("Transaction type filters for GFR configuration not found"));
 
-            GFRLineFilter lineFilter = lineFilterRepository.findByFileType(gfileType.getId())
-                    .orElseThrow(() -> new ProductConfigNotFoundException("Transaction type filters for GFR configuration not found"));
-
-            return mapToProductsConfig(product.get(), gfrReconType, gfileType, lineFilter, trantypeFilter);
+            return mapToProductsConfig(product.get(), gfrReconType, gfileType, trantypeFilter);
         } catch (Exception e) {
             e.printStackTrace();
             throw new ProductConfigNotFoundException("Product GFR configurations not found");
@@ -59,7 +55,6 @@ public class ConfigurationLoader {
     private ProductsConfig mapToProductsConfig(GFRProductConfig product,
                                                GFRReconTypeConfig reconType,
                                                GFRFiletypeConfig fileType,
-                                               GFRLineFilter lineFilter,
                                                GFRTrantypeFilter trantypeFilter
     ) {
         ProductsConfig config = new ProductsConfig();
@@ -82,12 +77,24 @@ public class ConfigurationLoader {
         fileTypeConfig.setNamespace(fileType.getNamespace());
         fileTypeConfig.setUseNamespace(fileType.getUseNamespace());
 
-        // setup Linefilters
+        // Map line filter rules
         ProductsConfig.LineFilter lineFilterConfig = new ProductsConfig.LineFilter();
-        lineFilterConfig.setLineIdentifierType(lineFilter.getLineIdentifierType());
-        lineFilterConfig.setLineIdentifierValue(lineFilter.getLineIdentifierValue());
-        lineFilterConfig.setSkipHeaderLines(lineFilter.getSkipHeaderLines());
-        lineFilterConfig.setSkipFooterLines(lineFilter.getSkipFooterLines());
+        if (fileType.getLineFilters() != null && !fileType.getLineFilters().isEmpty()) {
+            List<ProductsConfig.LineFilterRule> rules = fileType.getLineFilters().stream()
+                .map(rule -> {
+                    ProductsConfig.LineFilterRule ruleConfig = new ProductsConfig.LineFilterRule();
+                    ruleConfig.setId(rule.getId());
+                    ruleConfig.setType(rule.getType());
+                    ruleConfig.setValue(rule.getValue());
+                    ruleConfig.setEnabled(rule.getEnabled());
+                    ruleConfig.setPriority(rule.getPriority());
+                    ruleConfig.setRegexFlags(rule.getRegexFlags());
+                    ruleConfig.setCaptureGroup(rule.getCaptureGroup());
+                    return ruleConfig;
+                })
+                .toList();
+            lineFilterConfig.setLineFilters(rules);
+        }
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilterConfig = new ProductsConfig.TrantypeFilter();
@@ -176,12 +183,24 @@ public class ConfigurationLoader {
         fileTypeConfig.setNamespace(request.getNamespace());
         fileTypeConfig.setUseNamespace(request.getUseNamespace());
 
-        // setup Linefilters
+        // Map line filter rules
         ProductsConfig.LineFilter lineFilter = new ProductsConfig.LineFilter();
-        lineFilter.setLineIdentifierType(request.getLineFilter().getLineIdentifierType());
-        lineFilter.setLineIdentifierValue(request.getLineFilter().getLineIdentifierValue());
-        lineFilter.setSkipHeaderLines(request.getLineFilter().getSkipHeaderLines());
-        lineFilter.setSkipFooterLines(request.getLineFilter().getSkipFooterLines());
+        if (request.getLineFilters() != null && !request.getLineFilters().isEmpty()) {
+            List<ProductsConfig.LineFilterRule> rules = request.getLineFilters().stream()
+                .map(ruleReq -> {
+                    ProductsConfig.LineFilterRule ruleConfig = new ProductsConfig.LineFilterRule();
+                    ruleConfig.setId(ruleReq.getId());
+                    ruleConfig.setType(ruleReq.getType());
+                    ruleConfig.setValue(ruleReq.getValue());
+                    ruleConfig.setEnabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true);
+                    ruleConfig.setPriority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0);
+                    ruleConfig.setRegexFlags(ruleReq.getRegexFlags());
+                    ruleConfig.setCaptureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0);
+                    return ruleConfig;
+                })
+                .toList();
+            lineFilter.setLineFilters(rules);
+        }
 
         // setup trantype filters
         ProductsConfig.TrantypeFilter trantypeFilter = new ProductsConfig.TrantypeFilter();
