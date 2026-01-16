@@ -422,11 +422,14 @@ public class ReconStatusService {
                 candidates = processCondition(candidates, condition);
             }
 
+            int recordsMatched = 0;
+
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
                     sourceRecords.get(i).setStatus(reconStatus.getStatusName());
                     sourceRecords.get(i).setExceptionReason(reconStatus.getReason());
                     globalProcessedSourceIndices.add(i);
+                    recordsMatched++;
                 }
             }
 
@@ -435,10 +438,11 @@ public class ReconStatusService {
                     destinationRecords.get(i).setStatus(reconStatus.getStatusName());
                     destinationRecords.get(i).setExceptionReason(reconStatus.getReason());
                     globalProcessedDestIndices.add(i);
+                    recordsMatched++;
                 }
             }
 
-            log.info("----- Done Processing ReconStatus: {} -----", reconStatus.getStatusName());
+            log.info("----- Done Processing ReconStatus: {}. Records Matched: {} -----", reconStatus.getStatusName(), recordsMatched);
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
