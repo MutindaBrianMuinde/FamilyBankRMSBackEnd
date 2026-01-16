@@ -251,16 +251,7 @@ public class ReconciliationEngine {
             log.info("Total data - Unique Core: {}, Unique ThirdParty: {}", uniqueCoreTransactions.size(), uniqueThirdPartyTransactions.size());
             log.info("Core Duplicates: {}, ThirdParty Duplicates: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
 
-            if (uniqueCoreTransactions.isEmpty() && uniqueThirdPartyTransactions.isEmpty() &&
-                    coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
-                reconciliationSuccess = true;
-                long executionEndTime = System.currentTimeMillis();
-                long executionDuration = executionEndTime - executionStartTime;
-                for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, true, "No data found");
-                }
-                throw new ResourceNotFoundException("No data found for Reconciliation");
-            }
+
 
 
 

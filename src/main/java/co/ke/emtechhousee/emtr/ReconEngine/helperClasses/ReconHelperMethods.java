@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -29,6 +32,8 @@ public class ReconHelperMethods {
     private final ReconStatusRepo reconStatusRepo;
     private final TransactionFilePreview transactionFilePreview;
     private final TransactionsRepository transactionsRepository;
+    private final ChargeIdentifierRepository chargeIdentifierRepo;
+    private final ChargeIdentifierService chargeIdentificationService;
 
 
     public static long buildLockKey(Long moduleTypeId, Date processingDate) {
@@ -103,7 +108,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr,  Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws FileNotFoundException, FilerException {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr,  Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws Exception {
 
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
@@ -136,12 +141,22 @@ public class ReconHelperMethods {
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
+
                 List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+
+                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.SOURCE);
+
+                if (!chargeIdentifiers.isEmpty()) {
+                    chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                }
+
                 int coreFirstIndex = allCoreRecords.size();
+
                 for (Transactions t : coreRecords) {
                     allCoreRecords.add(t);
                     coreGlMap.put(coreFirstIndex++, gl);
                 }
+
                 log.info("GL {}: {} core records", gl.getGlName(), coreRecords.size());
             }
         }
@@ -155,6 +170,12 @@ public class ReconHelperMethods {
         } else {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+
+                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.SOURCE);
+
+                if (!chargeIdentifiers.isEmpty()) {
+                    chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                }
                 int thirdPartyFirstIndex = allThirdPartyRecords.size();
                 for (Transactions t : thirdPartyRecords) {
                     allThirdPartyRecords.add(t);

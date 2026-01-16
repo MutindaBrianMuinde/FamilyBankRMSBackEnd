@@ -37,9 +37,9 @@ public class ReconTypeConfigProcessor {
             if (action.equalsIgnoreCase("Process")){
                 Long configId = null;
                 if (sourceType.name().equalsIgnoreCase("SOURCE")){
-                    configId = 3L;
+                    configId = 1L;
                 }else {
-                    configId = 4L;
+                    configId = 2L;
                 }
                 config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, configId);
             } else if (action.equalsIgnoreCase("Preview")){

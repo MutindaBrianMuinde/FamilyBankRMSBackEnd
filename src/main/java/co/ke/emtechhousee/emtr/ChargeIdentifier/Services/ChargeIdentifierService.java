@@ -3,18 +3,26 @@ package co.ke.emtechhousee.emtr.ChargeIdentifier.Services;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierRequestDTO;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+import static io.hypersistence.utils.common.ReflectionUtils.getFieldValue;
 
 @Service
 @RequiredArgsConstructor
@@ -82,4 +90,124 @@ public class ChargeIdentifierService {
     public boolean existsForGlAndSource(Long glMaintenanceId, SourceType sourceType) {
         return chargeIdentifierRepo.existsByGlMaintenance_IdAndSourceType(glMaintenanceId, sourceType);
     }
+
+    public void identifyCharges(
+            List<Transactions> transactions,
+            List<ChargeIdentifier> identifiers) throws Exception {
+
+        for (ChargeIdentifier identifier : identifiers) {
+
+            switch (identifier.getIdentificationType()) {
+
+                case COLUMN_MATCH ->
+                        applyColumnMatch(transactions, identifier);
+
+                case GROUP_AMOUNT ->
+                        applyGroupAmount(transactions, identifier);
+            }
+        }
+    }
+
+    private void applyColumnMatch(
+            List<Transactions> transactions,
+            ChargeIdentifier identifier) throws Exception {
+
+        JsonNode root = objectMapper.readTree(identifier.getConditions());
+        JsonNode rules = root.get("rules");
+
+        for (Transactions tx : transactions) {
+
+            if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
+                continue;
+            }
+
+            boolean matchesAll = true;
+
+            for (JsonNode rule : rules) {
+
+                String field = rule.get("field").asText();
+                Operator operator = Operator.valueOf(rule.get("operator").asText());
+                String value = rule.has("value") ? rule.get("value").asText() : null;
+
+                Object fieldValue = getFieldValue(tx, field);
+
+                if (!evaluateRule(fieldValue, operator, value)) {
+                    matchesAll = false;
+                    break;
+                }
+            }
+
+            if (matchesAll) {
+                tx.setStatus(CONSTANTS.CHARGE);
+            }
+        }
+    }
+    private void applyGroupAmount(
+            List<Transactions> transactions,
+            ChargeIdentifier identifier) throws Exception {
+
+        JsonNode root = objectMapper.readTree(identifier.getConditions());
+
+        String groupBy = root.get("groupBy").asText();
+        String amountField = root.get("amountField").asText();
+
+        Map<String, List<Transactions>> grouped =
+                transactions.stream()
+                        .collect(Collectors.groupingBy(
+                                tx -> String.valueOf(getFieldValue(tx, groupBy))
+                        ));
+
+        for (List<Transactions> group : grouped.values()) {
+
+            if (group.size() <= 1) continue;
+
+            Transactions main = group.stream()
+                    .max(Comparator.comparing(
+                            tx -> (BigDecimal) getFieldValue(tx, amountField)
+                    ))
+                    .orElse(null);
+
+            for (Transactions tx : group) {
+                if (!tx.equals(main)) {
+                    tx.setStatus(CONSTANTS.CHARGE);
+                }
+            }
+        }
+    }
+    private boolean evaluateRule(
+            Object fieldValue,
+            Operator operator,
+            String expectedValue) {
+
+        String actual = fieldValue != null ? fieldValue.toString() : null;
+
+        return switch (operator) {
+
+            case EQUALS ->
+                    Objects.equals(actual, expectedValue);
+
+            case NOT_EQUALS ->
+                    !Objects.equals(actual, expectedValue);
+
+            case CONTAINS ->
+                    actual != null && actual.contains(expectedValue);
+
+            case NOT_CONTAINS ->
+                    actual == null || !actual.contains(expectedValue);
+
+            case EMPTY ->
+                    actual == null || actual.isBlank();
+
+            case NOT_EMPTY ->
+                    actual != null && !actual.isBlank();
+
+            case MATCH_REGEX ->
+                    actual != null && actual.matches(expectedValue);
+
+            case NOT_MATCH_REGEX ->
+                    actual == null || !actual.matches(expectedValue);
+        };
+    }
+
+
 }
