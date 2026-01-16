@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierResponseDTO;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -366,6 +367,20 @@ public class MatchingConfigService {
             response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
 
 
+        }
+
+        if (config.getChargeIdentifiers() != null) {
+            response.setChargeIdentifiers(
+                    config.getChargeIdentifiers().stream().map(ci -> {
+                        ChargeIdentifierResponseDTO dto = new ChargeIdentifierResponseDTO();
+                        dto.setId(ci.getId());
+                        dto.setGlMaintenanceId(ci.getGlMaintenance().getId());
+                        dto.setSourceType(ci.getSourceType());
+                        dto.setIdentificationType(ci.getIdentificationType());
+                        dto.setConditions(ci.getConditions());
+                        return dto;
+                    }).toList()
+            );
         }
 
         return response;
