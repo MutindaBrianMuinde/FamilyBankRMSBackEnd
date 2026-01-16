@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ChargeIdentifier.Models;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Enum.ChargeIdentificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -36,4 +37,7 @@ public class ChargeIdentifier {
     private SourceType sourceType;
     @Column(columnDefinition = "LONGTEXT", nullable = false)
     private String conditions;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "matching_config_id", nullable = false)
+    private MatchingConfig matchingConfig;
 }

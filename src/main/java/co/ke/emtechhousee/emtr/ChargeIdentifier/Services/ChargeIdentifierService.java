@@ -45,7 +45,6 @@ public class ChargeIdentifierService {
         String conditionsJson = buildConditions(req);
 
         ChargeIdentifier identifier = ChargeIdentifier.builder()
-                .moduleType(moduleType)
                 .glMaintenance(glMaintenance)
                 .sourceType(req.getSourceType())
                 .identificationType(req.getIdentificationType())

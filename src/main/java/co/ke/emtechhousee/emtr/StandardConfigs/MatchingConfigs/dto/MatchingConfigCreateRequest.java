@@ -15,4 +15,5 @@ public class MatchingConfigCreateRequest {
     private List<MatchingRuleConfigRequestDto> rules;
     private List<TransactionPairIdentifierRequest> pairIdentifiers;
     private DuplicateKeysRequestDTO duplicateKeys;
+    private List<ChargeIdentifierCreateRequest> chargeIdentifiers;
 }
