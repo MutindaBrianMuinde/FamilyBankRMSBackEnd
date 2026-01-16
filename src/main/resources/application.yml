@@ -172,6 +172,9 @@ mail:
     - invoices
     - "Gathu CV Document.pdf"
     - KIDS.pdf
+    - "FAMILY BANK LIMITED RFP FOR THE ACQUISITION OF A RECONCILIATION SYSTEM-1.pdf"
+    - "FAMILY"
+    - pset2.docx
   intervals: 86400
   download-intervals: "0 0 * * * *"
 
@@ -181,8 +184,8 @@ mail:
 
   imap-host: imap.gmail.com  # or outlook: outlook.office365.com
   imap-port: 993
-  imap-username: sgathuh@gmail.com
-  imap-password: istepjushbgnbnws
+  imap-username: mutindabrianmuinde@gmail.com
+  imap-password: zxixfxkebokdfmfc
   use-imap: false
 
 #management:
@@ -212,7 +215,4 @@ audit:
   log:
     time:
       path: src/main/resources/logs/audit/
-
-
-
     interval: DAILY

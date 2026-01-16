@@ -265,7 +265,6 @@ public class MatchingConfigService {
         rule.setStatus(dto.getStatus());
     }
 
-
     private void applyPairUpdates(TransactionPairIdentifier pair, TransactionPairIdentifierUpdateRequest dto) {
         pair.setOperator(dto.getOperator());
         pair.setSourceColumn(dto.getSourceColumn());
@@ -318,7 +317,7 @@ public class MatchingConfigService {
         if (dk != null) {
             DuplicateKeyResponseDTO duplicateKeyResponseDTO = new DuplicateKeyResponseDTO(
                     dk.getId(),
-                    dk.getMatchingConfig().getId(), dk.getSourceColumns(), dk.getDestinationColumns()
+                    dk.getSourceColumns(), dk.getDestinationColumns()
             );
             response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
 
