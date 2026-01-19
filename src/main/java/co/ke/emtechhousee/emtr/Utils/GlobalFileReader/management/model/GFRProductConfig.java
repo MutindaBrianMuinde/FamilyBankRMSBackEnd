@@ -22,6 +22,9 @@ public class GFRProductConfig {
     private Long fileConfigId;
 
     @Column(nullable = false)
+    private String configName;
+
+    @Column(nullable = false)
     private Date createdAt;
 
     @Column(nullable = false)

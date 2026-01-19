@@ -21,6 +21,7 @@ public class GFRFiletypeConfig {
     private Long id;
     private Long glMaintenanceId;
     private Long fileConfigId;
+    private String configName;
     private String delimiter;
     private Integer skipLines;
     private Integer sheetIndex;
