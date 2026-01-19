@@ -11,7 +11,9 @@ import org.springframework.data.annotation.CreatedBy;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
@@ -181,14 +183,20 @@ public class Transactions {
     }
 
     @Transient
-    public Long getAgeInDays() {
-        if (CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status) && tranDate != null) {
-            return ChronoUnit.DAYS.between(
-                    tranDate.toInstant(),
-                    Instant.now()
-            );
+    public long getAgeInDays() {
+        if (!CONSTANTS.EXCEPTION.equalsIgnoreCase(this.status) || tranDate == null) {
+            return 0L;
         }
-        return null;
+
+        LocalDate tranLocalDate = Instant.ofEpochMilli(tranDate.getTime())
+                .atZone(ZoneOffset.UTC)
+                .toLocalDate();
+
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+        long days = ChronoUnit.DAYS.between(tranLocalDate, today);
+
+        return days >= 0 ? days : 0;
     }
 
 
