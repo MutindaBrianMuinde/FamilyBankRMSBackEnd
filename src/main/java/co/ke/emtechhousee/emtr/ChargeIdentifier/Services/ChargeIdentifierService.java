@@ -68,7 +68,7 @@ public class ChargeIdentifierService {
                 root.setAll(objectMapper.convertValue(req.getConditions(), ObjectNode.class));
             }
 
-            case GROUPING -> {
+            case GROUP_AMOUNT -> {
                 validateRequired(req.getConditions(), "column");
                 root.setAll(objectMapper.convertValue(req.getConditions(), ObjectNode.class));
             }
@@ -111,7 +111,7 @@ public class ChargeIdentifierService {
                 case COLUMN_MATCH ->
                         applyColumnMatch(transactions, identifier);
 
-                case GROUPING ->
+                case GROUP_AMOUNT ->
                         applyGroupAmount(transactions, identifier);
             }
         }

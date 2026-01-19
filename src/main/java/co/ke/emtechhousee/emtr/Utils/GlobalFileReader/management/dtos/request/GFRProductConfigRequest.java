@@ -10,6 +10,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
@@ -43,7 +44,8 @@ public class GFRProductConfigRequest {
     private Boolean useNamespace;
 
     private List<GFRColumnConfigRequest> columns;
-    private GFRLineFilterRequest lineFilter;
+    @Builder.Default
+    private List<LineFilterRuleRequest> lineFilters = new ArrayList<>();
     private GFRTrantypeFilterRequest trantypeFilter;
     private ReferencePipelineRequest referencePipeline;
     private BalanceConfigRequest balanceConfig;
