@@ -1,0 +1,15 @@
+package co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS;
+
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Enum.ChargeIdentificationType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import lombok.Data;
+
+import java.util.Map;
+@Data
+public class ChargeIdentifierUpdateDTO {
+    private Long id;
+    private Long glMaintenanceId;
+    private SourceType sourceType;
+    private ChargeIdentificationType identificationType;
+    private Map<String, Object> conditions;
+}
