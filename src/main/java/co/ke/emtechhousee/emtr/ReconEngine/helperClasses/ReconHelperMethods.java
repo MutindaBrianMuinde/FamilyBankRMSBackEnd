@@ -108,24 +108,18 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr,  Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, Map<Integer, GlMaintenance> coreGlMap, Map<Integer, GlMaintenance> thirdPartyGlMap, boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate,
+                           List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords,
+                           boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws Exception {
 
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
 
         log.info("Found {} out standing core items and {} outstanding thirdparty items", outStandingCoreItems.size(), outstandingThirdPartyItems.size());
+        allCoreRecords.addAll(outStandingCoreItems);
 
-        int currentIndex = 0;
-        for (Transactions item : outStandingCoreItems) {
-            allCoreRecords.add(item);
-            coreGlMap.put(currentIndex++, item.getGlMaintenance());
-        }
+        allThirdPartyRecords.addAll(outstandingThirdPartyItems);
 
-        currentIndex = 0;
-        for (Transactions item : outstandingThirdPartyItems) {
-            allThirdPartyRecords.add(item);
-            thirdPartyGlMap.put(currentIndex++, item.getGlMaintenance());
-        }
         Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
         if (isCoreCombined || isThirdPartyCombined) {
             for (GlMaintenance gl : validatedGls) {
@@ -136,25 +130,25 @@ public class ReconHelperMethods {
 
         if (isCoreCombined) {
             List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
-            int startIndex = allCoreRecords.size();
-            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, coreGlMap, "CORE", startIndex);
+
+
+            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");  // ← UPDATED CALL (no startIndex, no glMap)
+
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-
                 List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
 
-                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.SOURCE);
+                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
+
 
                 if (!chargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
                 }
 
-                int coreFirstIndex = allCoreRecords.size();
-
                 for (Transactions t : coreRecords) {
+                    t.setGlMaintenance(gl);
                     allCoreRecords.add(t);
-                    coreGlMap.put(coreFirstIndex++, gl);
                 }
 
                 log.info("GL {}: {} core records", gl.getGlName(), coreRecords.size());
@@ -163,24 +157,26 @@ public class ReconHelperMethods {
 
         if (isThirdPartyCombined) {
             List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
-            int startIndex = allThirdPartyRecords.size();
-            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, thirdPartyGlMap, "THIRDPARTY", startIndex);
-            log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
 
+            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");  // ← UPDATED CALL
+
+
+            log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
                 List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
 
-                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(),SourceType.DESTINATION);
+                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
 
                 if (!chargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                 }
-                int thirdPartyFirstIndex = allThirdPartyRecords.size();
+
                 for (Transactions t : thirdPartyRecords) {
+                    t.setGlMaintenance(gl);
                     allThirdPartyRecords.add(t);
-                    thirdPartyGlMap.put(thirdPartyFirstIndex++, gl);
                 }
+
                 log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
             }
         }
@@ -190,14 +186,12 @@ public class ReconHelperMethods {
     private void mapTransactionsToGl(List<Transactions> transactions,
                                      Map<String, GlMaintenance> glNoStatementAccMap,
                                      List<Transactions> targetList,
-                                     Map<Integer, GlMaintenance> glMap,
-                                     String source,
-                                     int startIndex) {
+                                     String source) {
         for (Transactions t : transactions) {
             GlMaintenance mappedGl = findMatchingGl(t, glNoStatementAccMap);
             if (mappedGl != null) {
+                t.setGlMaintenance(mappedGl);
                 targetList.add(t);
-                glMap.put(startIndex++, mappedGl);
             } else {
                 log.warn("Could not map {} transaction RRN {} to any GL. GL Account: {}, Statement Account: {}",
                         source, t.getRrn(), t.getGlAccount(), t.getStatementAccount());
@@ -221,8 +215,6 @@ public class ReconHelperMethods {
         return null;
     }
 
-    public record Validator(boolean isValid, String errorDescription) {}
-
     private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, SourceType sourceType) {
         List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
         if(outstandingStatuses.isEmpty()) {
@@ -230,6 +222,8 @@ public class ReconHelperMethods {
         }
         return transactionsRepository.findOutstandingItemsByModuleAndStatuses(moduleTypeId, sourceType, outstandingStatuses, processingDate);
     }
+
+    public record Validator(boolean isValid, String errorDescription) {}
 
     public ManualExecutionRequest.ManualMatchStatus validateAndConvertStatus(String status) {
         ManualExecutionRequest.ManualMatchStatus statusEnum =
