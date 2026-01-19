@@ -28,10 +28,6 @@ public class ReconciliationResult {
     private double matchRatePercentage;
     private String summaryMessage;
     private boolean requiresManualReview;
-    private List<MatchedPair> matchedPairs;
-    private List<ExceptionRecord> exceptions;
-    private List<ExceptionRecord> coreExceptions;
-    private List<ExceptionRecord> thirdPartyExceptions;
     private Map<String, List<Integer>> duplicateCoreIndices;
     private Map<String, List<Integer>> duplicateThirdPartyIndices;
     private List<ReconciliationResult> individualGLResults;
