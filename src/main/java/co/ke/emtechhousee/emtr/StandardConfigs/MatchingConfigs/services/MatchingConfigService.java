@@ -269,6 +269,24 @@ public class MatchingConfigService {
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
 
+
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier dk = config.getDuplicateKeysIdentifier();
+            if (dk == null) {
+                dk = new DuplicateKeysIdentifier();
+                dk.setMatchingConfig(config);
+                dk.setCreatedBy(getFullNameOrEmail());
+                dk.setCreatedAt(LocalDateTime.now());
+                dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+                dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+            }
+            dk.setMatchingConfig(config);
+            dk.setUpdatedBy(getFullNameOrEmail());
+            dk.setUpdatedAt(LocalDateTime.now());
+            dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+        }
         // Update main config audit fields
         config.setUpdatedBy(getFullNameOrEmail());
         config.setUpdatedAt(LocalDateTime.now());
@@ -342,11 +360,10 @@ public class MatchingConfigService {
         if (dk != null) {
             DuplicateKeyResponseDTO duplicateKeyResponseDTO = new DuplicateKeyResponseDTO(
                     dk.getId(),
-                    dk.getSourceColumns(), dk.getDestinationColumns()
+                    dk.getSourceColumns(),
+                    dk.getDestinationColumns()
             );
             response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
-
-
         }
 
         return response;

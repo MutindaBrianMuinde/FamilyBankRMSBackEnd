@@ -12,4 +12,5 @@ public class MatchingConfigUpdateRequest {
     private Boolean status;
     private List<MatchingRuleConfigUpdateRequest> rules;
     private List<TransactionPairIdentifierUpdateRequest> pairIdentifiers;
+    private DuplicateKeyUpdateRequest duplicateKeys;
 }
