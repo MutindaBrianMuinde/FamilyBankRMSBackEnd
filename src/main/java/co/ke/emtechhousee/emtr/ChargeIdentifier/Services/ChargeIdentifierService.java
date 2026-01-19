@@ -196,8 +196,8 @@ public class ChargeIdentifierService {
             };
         }
 
-        String actualStr = actual.toString();
-        String expectedStr = expected != null ? expected.toString() : "";
+        String actualStr = actual.toString().toLowerCase();
+        String expectedStr = expected != null ? expected.toString().toLowerCase() : "";
 
         return switch (operator) {
 
