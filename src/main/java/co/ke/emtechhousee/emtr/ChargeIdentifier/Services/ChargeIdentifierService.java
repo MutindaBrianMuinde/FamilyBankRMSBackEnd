@@ -122,43 +122,38 @@ public class ChargeIdentifierService {
             ChargeIdentifier identifier) throws Exception {
 
         JsonNode root = objectMapper.readTree(identifier.getConditions());
-        JsonNode rules = root.get("rules");
+
+        String column = root.get("column").asText();
+        Operator operator = Operator.valueOf(root.get("operator").asText());
+        JsonNode valueNode = root.get("value");
+
+        Object expectedValue = valueNode != null && !valueNode.isNull()
+                ? valueNode.asText()
+                : null;
 
         for (Transactions tx : transactions) {
+
 
             if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
                 continue;
             }
 
-            boolean matchesAll = true;
+            Object actualValue = getFieldValue(tx, column);
 
-            for (JsonNode rule : rules) {
-
-                String field = rule.get("field").asText();
-                Operator operator = Operator.valueOf(rule.get("operator").asText());
-                String value = rule.has("value") ? rule.get("value").asText() : null;
-
-                Object fieldValue = getFieldValue(tx, field);
-
-                if (!evaluateRule(fieldValue, operator, value)) {
-                    matchesAll = false;
-                    break;
-                }
-            }
-
-            if (matchesAll) {
+            if (evaluateRule(actualValue, operator, expectedValue)) {
                 tx.setStatus(CONSTANTS.CHARGE);
             }
         }
     }
+
     private void applyGroupAmount(
             List<Transactions> transactions,
             ChargeIdentifier identifier) throws Exception {
 
         JsonNode root = objectMapper.readTree(identifier.getConditions());
 
-        String groupBy = root.get("groupBy").asText();
-        String amountField = root.get("amountField").asText();
+        String groupBy = root.get("column").asText();
+
 
         Map<String, List<Transactions>> grouped = transactions.stream().collect(Collectors.groupingBy(tx -> String.valueOf(getFieldValue(tx, groupBy))));
 
@@ -166,7 +161,7 @@ public class ChargeIdentifierService {
             if (group.size() <= 1) continue;
             Transactions main = group.stream()
                     .max(Comparator.comparing(
-                            tx -> (BigDecimal) getFieldValue(tx, amountField)
+                            tx -> (BigDecimal) tx.getTranAmount()
                     ))
                     .orElse(null);
 
@@ -177,34 +172,67 @@ public class ChargeIdentifierService {
             }
         }
     }
-    private boolean evaluateRule(Object fieldValue, Operator operator, String expectedValue) {
-        String actual = fieldValue != null ? fieldValue.toString() : null;
-        return switch (operator) {
-            case EQUALS -> equalsSmart(actual, expectedValue);
-            case NOT_EQUALS -> !equalsSmart(actual, expectedValue);
-            case CONTAINS -> actual != null && actual.contains(expectedValue);
-            case NOT_CONTAINS -> actual == null || !actual.contains(expectedValue);
-            case EMPTY -> actual == null || actual.isBlank();
-            case NOT_EMPTY -> actual != null && !actual.isBlank();
-            case MATCH_REGEX -> actual != null && actual.matches(expectedValue);
-            case NOT_MATCH_REGEX -> actual == null || !actual.matches(expectedValue);
-        };
-    }
+    private boolean evaluateRule(Object actual, Operator operator, Object expected) {
 
-    private boolean equalsSmart(Object actual, Object expected) {
+        if (operator == Operator.EMPTY) {
+            return actual == null || actual.toString().trim().isEmpty();
+        }
+        if (operator == Operator.NOT_EMPTY) {
+            return actual != null && !actual.toString().trim().isEmpty();
+        }
 
-        if (actual == null || expected == null) {
+        if (actual == null) {
             return false;
         }
 
-        if (actual instanceof Number && expected instanceof Number) {
-            BigDecimal a = new BigDecimal(actual.toString());
-            BigDecimal b = new BigDecimal(expected.toString());
-            return a.compareTo(b) == 0;
+        if (actual instanceof Number && isNumeric(expected)) {
+            BigDecimal actualNum = new BigDecimal(actual.toString());
+            BigDecimal expectedNum = new BigDecimal(expected.toString());
+
+            return switch (operator) {
+                case EQUALS -> actualNum.compareTo(expectedNum) == 0;
+                case NOT_EQUALS -> actualNum.compareTo(expectedNum) != 0;
+                default -> false;
+            };
         }
 
-        return Objects.equals(actual, expected);
+        String actualStr = actual.toString();
+        String expectedStr = expected != null ? expected.toString() : "";
+
+        return switch (operator) {
+
+            case EQUALS ->
+                    actualStr.equals(expectedStr);
+
+            case NOT_EQUALS ->
+                    !actualStr.equals(expectedStr);
+
+            case CONTAINS ->
+                    actualStr.contains(expectedStr);
+
+            case NOT_CONTAINS ->
+                    !actualStr.contains(expectedStr);
+
+            case MATCH_REGEX ->
+                    actualStr.matches(expectedStr);
+
+            case NOT_MATCH_REGEX ->
+                    !actualStr.matches(expectedStr);
+
+            default -> false;
+        };
     }
+
+    private boolean isNumeric(Object value) {
+        if (value == null) return false;
+        try {
+            new BigDecimal(value.toString());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
 
 
 }
