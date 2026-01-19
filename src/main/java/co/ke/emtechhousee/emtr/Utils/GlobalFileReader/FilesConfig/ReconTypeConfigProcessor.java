@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -35,13 +37,7 @@ public class ReconTypeConfigProcessor {
 
             //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")){
-                Long configId = null;
-                if (sourceType.name().equalsIgnoreCase("SOURCE")){
-                    configId = 3L;
-                }else {
-                    configId = 4L;
-                }
-                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, configId);
+                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, request.getFileConfigId());
             } else if (action.equalsIgnoreCase("Preview")){
                 config = configurationLoader.mapPreviewToProductsConfig(request);
              }else {
@@ -74,10 +70,23 @@ public class ReconTypeConfigProcessor {
             String namespace = matchedFileTypeConfig.getNamespace();
             Boolean useNamespace = matchedFileTypeConfig.getUseNamespace();
 
-            String lineFilterIdentifier = matchedFileTypeConfig.getLineFilter().getLineIdentifierType();
-            String lineFilterValue = matchedFileTypeConfig.getLineFilter().getLineIdentifierValue();
-            int skipHeaderLines = matchedFileTypeConfig.getLineFilter().getSkipHeaderLines();
-            int skipFooterLines = matchedFileTypeConfig.getLineFilter().getSkipFooterLines();
+            // Map multi-filter rules
+            List<LineFilterRuleInfo> lineFilters = null;
+            if (matchedFileTypeConfig.getLineFilter() != null &&
+                matchedFileTypeConfig.getLineFilter().getLineFilters() != null && 
+                !matchedFileTypeConfig.getLineFilter().getLineFilters().isEmpty()) {
+                lineFilters = matchedFileTypeConfig.getLineFilter().getLineFilters().stream()
+                    .map(rule -> LineFilterRuleInfo.builder()
+                        .id(rule.getId())
+                        .type(rule.getType())
+                        .value(rule.getValue())
+                        .enabled(rule.getEnabled() != null ? rule.getEnabled() : true)
+                        .priority(rule.getPriority() != null ? rule.getPriority() : 0)
+                        .regexFlags(rule.getRegexFlags())
+                        .captureGroup(rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 0)
+                        .build())
+                    .collect(Collectors.toList());
+            }
 
             // Extract TrantypeFilter configuration
             String trantypeIdentifier = null;
@@ -227,11 +236,8 @@ public class ReconTypeConfigProcessor {
                     .namespace(namespace)
                     .useNamespace(useNamespace)
 
-                    .lineFilterIdentifier(lineFilterIdentifier)
-                    .lineFilterValue(lineFilterValue)
-                    .skipHeaderLines(skipHeaderLines)
-                    .skipFooterLines(skipFooterLines)
-
+                    // Multi-filter system
+                    .lineFilters(lineFilters)
 
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
