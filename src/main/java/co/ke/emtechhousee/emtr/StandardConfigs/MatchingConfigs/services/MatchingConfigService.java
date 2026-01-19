@@ -153,6 +153,7 @@ public class MatchingConfigService {
                 matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
             });
         }
+
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
 
@@ -283,6 +284,8 @@ public class MatchingConfigService {
                 }
             }
         }
+
+
 
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
