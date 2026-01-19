@@ -11,6 +11,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Entity
@@ -40,4 +41,8 @@ public class ChargeIdentifier {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "matching_config_id", nullable = false)
     private MatchingConfig matchingConfig;
+    private String createdBy;
+    private LocalDateTime createdAt;
+    private String updatedBy;
+    private LocalDateTime updatedAt;
 }

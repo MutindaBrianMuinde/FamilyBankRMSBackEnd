@@ -1,14 +1,13 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierRequestDTO;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierResponseDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierUpdateDTO;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.DuplicateKeyResponseDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
@@ -286,8 +285,48 @@ public class MatchingConfigService {
             }
         }
 
+
+
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
+
+
+         /* =======================
+           CHARGE IDENTIFIERS
+           ======================= */
+        Map<Long, ChargeIdentifier> existingChargeIdentifier = config.getChargeIdentifiers()
+                .stream()
+                .collect(Collectors.toMap(ChargeIdentifier::getId, x -> x));
+
+        List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
+
+        if (request.getPairIdentifiers() != null) {
+            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
+
+                if (chargeIdentifierUpdateDTO.getId() == null) {
+                    ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                    chargeIdentifier.setMatchingConfig(config);
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setCreatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setCreatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                } else {
+                    ChargeIdentifier chargeIdentifier = existingChargeIdentifier.get(chargeIdentifierUpdateDTO.getId());
+                    if (chargeIdentifier == null) {
+                        throw new ResourceNotFoundException("Invalid charge identifier id: " + chargeIdentifierUpdateDTO.getId());
+                    }
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setUpdatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setUpdatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                }
+            }
+        }
+
+        config.getChargeIdentifiers().clear();
+        config.getChargeIdentifiers().addAll(chargeIdentifiers);
+
+
 
         // Update main config audit fields
         config.setUpdatedBy(getFullNameOrEmail());
@@ -318,6 +357,20 @@ public class MatchingConfigService {
         pair.setPairGroup(dto.getGroup());
         pair.setStatus(dto.getStatus());
     }
+
+    private void applyChargeUpdates(ChargeIdentifier chargeIdentifier, ChargeIdentifierUpdateDTO dto) {
+        chargeIdentifier.setSourceType(dto.getSourceType());
+        String json = null;
+        try {
+            json = objectMapper.writeValueAsString(dto.getConditions());
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
+        chargeIdentifier.setConditions(json);
+
+
+    }
+
 
 
     private MatchingConfigResponseDto mapToResponse(MatchingConfig config) {

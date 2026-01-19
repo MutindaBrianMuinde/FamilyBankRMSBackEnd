@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierUpdateDTO;
 import lombok.Data;
 import java.util.List;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigUpdateRequest;
@@ -12,4 +13,6 @@ public class MatchingConfigUpdateRequest {
     private Boolean status;
     private List<MatchingRuleConfigUpdateRequest> rules;
     private List<TransactionPairIdentifierUpdateRequest> pairIdentifiers;
+    private List<DuplicateKeyUpdateRequestDTO> duplicateKeys;
+    private List<ChargeIdentifierUpdateDTO> chargeIdentifier;
 }
