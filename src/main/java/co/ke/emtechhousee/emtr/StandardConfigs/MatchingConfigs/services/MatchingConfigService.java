@@ -207,6 +207,8 @@ public class MatchingConfigService {
         MatchingConfig config = repository.findWithChildrenById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching config not found"));
 
+
+
         // Update main fields
         config.setMatchingConfigName(request.getMatchingConfigName());
         //config.setStatus(request.getStatus());
@@ -291,6 +293,23 @@ public class MatchingConfigService {
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
 
 
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier dk = config.getDuplicateKeysIdentifier();
+            if (dk == null) {
+                dk = new DuplicateKeysIdentifier();
+                dk.setMatchingConfig(config);
+                dk.setCreatedBy(getFullNameOrEmail());
+                dk.setCreatedAt(LocalDateTime.now());
+                dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+                dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+            }
+            dk.setMatchingConfig(config);
+            dk.setUpdatedBy(getFullNameOrEmail());
+            dk.setUpdatedAt(LocalDateTime.now());
+            dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+        }
          /* =======================
            CHARGE IDENTIFIERS
            ======================= */
@@ -300,12 +319,23 @@ public class MatchingConfigService {
 
         List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
 
-        if (request.getPairIdentifiers() != null) {
-            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
+        if (request.getChargeIdentifiers() != null) {
+            ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
 
+            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifiers()) {
+                GlMaintenance gl = glMaintenanceRepo.findById(chargeIdentifierUpdateDTO.getGlMaintenanceId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + chargeIdentifierUpdateDTO.getGlMaintenanceId()
+                                )
+                        );
                 if (chargeIdentifierUpdateDTO.getId() == null) {
                     ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                    chargeIdentifier.setGlMaintenance(gl);
+                    chargeIdentifier.setModuleType(moduleType);
                     chargeIdentifier.setMatchingConfig(config);
+                    chargeIdentifier.setIdentificationType(chargeIdentifierUpdateDTO.getIdentificationType());
                     applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
                     chargeIdentifier.setCreatedBy(getFullNameOrEmail());
                     chargeIdentifier.setCreatedAt(LocalDateTime.now());
@@ -415,11 +445,10 @@ public class MatchingConfigService {
         if (dk != null) {
             DuplicateKeyResponseDTO duplicateKeyResponseDTO = new DuplicateKeyResponseDTO(
                     dk.getId(),
-                    dk.getSourceColumns(), dk.getDestinationColumns()
+                    dk.getSourceColumns(),
+                    dk.getDestinationColumns()
             );
             response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
-
-
         }
 
         if (config.getChargeIdentifiers() != null) {

@@ -433,35 +433,29 @@ public class DynamicAnalyticsService {
                 case "customerAccount" -> cell.setCellValue(t.getCustomerAccount());
                 case "refNum" -> cell.setCellValue(t.getRefNum());
                 case "tranDate" -> {
-                    if (t.getTranDate() != null)
-                        cell.setCellValue(t.getTranDate().toString());
+                    if (t.getTranDate() != null) {
+                        CellStyle dateStyle = row.getSheet().getWorkbook().createCellStyle();
+                        CreationHelper createHelper = row.getSheet().getWorkbook().getCreationHelper();
+                        dateStyle.setDataFormat(createHelper.createDataFormat().getFormat("yyyy-MM-dd"));
+                        cell.setCellStyle(dateStyle);
+                        cell.setCellValue(t.getTranDate());
+                    }
                 }
                 case "tranType" -> cell.setCellValue(t.getTranType());
-                case "tranAmount" -> {
-                    if (t.getTranAmount() != null)
-                        cell.setCellValue(t.getTranAmount().doubleValue());
-                }
-                case "feeAmount" -> {
-                    if (t.getFeeAmount() != null)
-                        cell.setCellValue(t.getFeeAmount().doubleValue());
-                }
-                case "totalAmount" -> {
-                    if (t.getTotalAmount() != null)
-                        cell.setCellValue(t.getTotalAmount().doubleValue());
-                }
+                case "tranAmount" -> cell.setCellValue(t.getTranAmount() != null ? t.getTranAmount().doubleValue() : 0);
+                case "feeAmount" -> cell.setCellValue(t.getFeeAmount() != null ? t.getFeeAmount().doubleValue() : 0);
+                case "totalAmount" -> cell.setCellValue(t.getTotalAmount() != null ? t.getTotalAmount().doubleValue() : 0);
                 case "status" -> cell.setCellValue(t.getStatus());
                 case "phoneNumber" -> cell.setCellValue(t.getPhoneNumber());
                 case "tranRemarks" -> cell.setCellValue(t.getTranRemarks());
                 case "tranParticular" -> cell.setCellValue(t.getTranParticular());
                 case "description" -> cell.setCellValue(t.getDescription());
                 case "exceptionReason" -> cell.setCellValue(t.getExceptionReason());
-                case "ageInDays" -> {
-                    if (t.getAgeInDays() != null)
-                        cell.setCellValue(t.getAgeInDays());
-                }
+                case "ageInDays" -> cell.setCellValue(t.getAgeInDays());
             }
         }
     }
+
 
 
 
