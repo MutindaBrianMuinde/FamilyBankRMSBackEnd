@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -537,8 +538,8 @@ public class ReconciliationEngine {
 
                 result.coreToThirdParty.put(coreKey, thirdKey);
                 result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
-                buildMatchedTransaction(coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
-                buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
+                buildMatchedTransaction(coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
+                buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
                 markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
@@ -832,8 +833,8 @@ public class ReconciliationEngine {
                 }
 
                 matchResult.coreToThirdParty.putIfAbsent(core.getRrn(), matchedTp.getRrn());
-                buildMatchedTransaction(core, "MANY_TO_MANY_RRN_MATCH");
-                buildMatchedTransaction(matchedTp, "MANY_TO_MANY_RRN_MATCH");
+                buildMatchedTransaction(core, "MANY_TO_MANY_RRN_MATCH", processingDate);
+                buildMatchedTransaction(matchedTp, "MANY_TO_MANY_RRN_MATCH", processingDate);
                 matchResult.matchedByRule.putIfAbsent(core.getRrn(), "MANY_TO_MANY_RRN_MATCH");
 
                 matchedThirdPartyRrns.add(matchedTp.getRrn());
@@ -946,10 +947,23 @@ public class ReconciliationEngine {
         entityManager.clear();
     }
 
-    private void buildMatchedTransaction(Transactions original, String matchingRule) {
-        original.setStatus(CONSTANTS.MATCH);
+    private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
-        original.setDescription(String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn()));
+        original.setStatusUpdate(CONSTANTS.MATCH);
+        boolean isNewTransaction = original.getReconDate() != null &&
+                original.getReconDate().toInstant()
+                        .truncatedTo(ChronoUnit.DAYS)
+                        .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
+        if (isNewTransaction) {
+            original.setStatus(CONSTANTS.MATCH);
+        }
+        String desc = String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn());
+
+        if (!isNewTransaction) {
+            desc += " (carried forward from " + original.getReconDate() + ")";
+        }
+
+        original.setDescription(desc);
     }
 
 
