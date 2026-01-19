@@ -57,5 +57,20 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 @Param("status") String status,
                 @Param("source") SourceType source
         );
-    }
+
+        @Query("""
+        SELECT t 
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+          AND t.glMaintenance.id IN :glMaintenanceIds
+          AND t.source = :source
+        ORDER BY t.tranDate DESC
+        """)
+        List<Transactions> findByReconDateAndModuleIdAndSource(
+                @Param("reconDate") String reconDate,
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                @Param("source") SourceType source
+        );}
 
