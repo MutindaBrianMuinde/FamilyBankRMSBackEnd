@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
+project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
 
 production: false
 
@@ -184,8 +184,8 @@ mail:
 
   imap-host: imap.gmail.com  # or outlook: outlook.office365.com
   imap-port: 993
-  imap-username: mutindabrianmuinde@gmail.com
-  imap-password: zxixfxkebokdfmfc
+  imap-username: sgathuh@gmail.com
+  imap-password: gfosjofwsfcidnzj
   use-imap: false
 
 #management:

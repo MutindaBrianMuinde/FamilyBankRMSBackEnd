@@ -153,6 +153,7 @@ public class MatchingConfigService {
                 matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
             });
         }
+
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
 
@@ -284,6 +285,8 @@ public class MatchingConfigService {
             }
         }
 
+
+
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
 
@@ -305,7 +308,6 @@ public class MatchingConfigService {
             dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
 
         }
-
          /* =======================
            CHARGE IDENTIFIERS
            ======================= */
@@ -315,7 +317,7 @@ public class MatchingConfigService {
 
         List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
 
-        if (request.getPairIdentifiers() != null) {
+        if (request.getChargeIdentifier() != null) {
             for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
 
                 if (chargeIdentifierUpdateDTO.getId() == null) {

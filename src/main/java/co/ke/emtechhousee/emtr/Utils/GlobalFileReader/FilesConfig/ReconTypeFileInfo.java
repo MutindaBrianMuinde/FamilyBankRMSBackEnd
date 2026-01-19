@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -16,10 +17,7 @@ public class ReconTypeFileInfo {
     private int sheetIndex;
     private int totalColumns;
 
-    private String lineFilterIdentifier;
-    private String lineFilterValue;
-    private int skipHeaderLines;
-    private int skipFooterLines;
+    private List<LineFilterRuleInfo> lineFilters;
 
     private int skipLines;
     private String delimiter;
