@@ -130,7 +130,7 @@ public class ReconHelperMethods {
         }
 
         if (isCoreCombined) {
-            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
 //            List<Transactions> combinedCoreRecords = Optional.ofNullable(mockService.getCoreTips(validatedGls.get(0).getId(), processingDate))
 //                    .orElse(Collections.emptyList());
             int startIndex = allCoreRecords.size();
@@ -138,7 +138,7 @@ public class ReconHelperMethods {
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
 //                List<Transactions> coreRecords = Optional.ofNullable(mockService.getCoreTips(gl.getId(), processingDate))
                 int coreFirstIndex = allCoreRecords.size();
                 for (Transactions t : coreRecords) {
@@ -150,7 +150,7 @@ public class ReconHelperMethods {
         }
 
         if (isThirdPartyCombined) {
-            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
 //            List<Transactions> combinedThirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(validatedGls.get(0).getId(), processingDate))
 //                    .orElse(Collections.emptyList());
             int startIndex = allThirdPartyRecords.size();
@@ -159,7 +159,7 @@ public class ReconHelperMethods {
 
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr).getSecond()).orElse(Collections.emptyList()));
+                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
 //                List<Transactions> thirdPartyRecords = Optional.ofNullable(mockService.getThirdPartyTips(gl.getId(), processingDate))
                 int thirdPartyFirstIndex = allThirdPartyRecords.size();
                 for (Transactions t : thirdPartyRecords) {
