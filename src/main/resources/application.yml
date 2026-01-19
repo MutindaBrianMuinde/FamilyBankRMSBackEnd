@@ -46,9 +46,11 @@ spring:
       platform: all
 
   datasource:
+
     url: jdbc:mysql://localhost:3306/fam_recon_db_3?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: root
     password:
+
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
