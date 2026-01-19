@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -281,36 +283,44 @@ public class DynamicAnalyticsService {
                 .build();
     }
 
-    /**
-     * Generate Excel report for specific status
-     */
+
     public byte[] generateExcelReport(Date date, Long moduleId, String status)
             throws Exception {
+
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
         String dateStr = sdf.format(date);
 
-        // Get GL Maintenance IDs for this module and date
         List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
 
         if (glMaintenanceIds.isEmpty()) {
             throw new RuntimeException("No data found for the given date and module");
         }
 
-        List<Transactions> transactions = analyticsRepository
-                .findByReconDateAndModuleIdAndStatusAndSource(
-                        dateStr, glMaintenanceIds, status, SourceType.SOURCE);
+        boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
+
+        List<Transactions> transactions;
+
+        if (allStatuses) {
+            transactions = analyticsRepository
+                    .findByReconDateAndModuleIdAndSource(
+                            dateStr, glMaintenanceIds, SourceType.SOURCE);
+        } else {
+            transactions = analyticsRepository
+                    .findByReconDateAndModuleIdAndStatusAndSource(
+                            dateStr, glMaintenanceIds, status, SourceType.SOURCE);
+        }
 
         if (transactions.isEmpty()) {
             throw new RuntimeException("No data found for the specified criteria");
         }
 
-        // Determine which columns have data
-        Set<String> columnsWithData = determineColumnsWithData(transactions);
+        boolean includeAge = CONSTANTS.EXCEPTION.equalsIgnoreCase(status);
 
+        // 🔹 Workbook & Sheet
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("Transactions");
 
-        // Create header style
+        // 🔹 Header style (UNCHANGED from your original)
         CellStyle headerStyle = workbook.createCellStyle();
         Font headerFont = workbook.createFont();
         headerFont.setBold(true);
@@ -318,24 +328,22 @@ public class DynamicAnalyticsService {
         headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
         headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // Create header row
+        // 🔹 Determine columns
+        List<String> columns = determineColumnsWithData(transactions, includeAge);
+
+        // 🔹 Header
         Row headerRow = sheet.createRow(0);
-        List<String> headers = getHeadersForColumns(columnsWithData);
-        for (int i = 0; i < headers.size(); i++) {
-            Cell cell = headerRow.createCell(i);
-            cell.setCellValue(headers.get(i));
-            cell.setCellStyle(headerStyle);
-        }
+        createHeader(headerRow, headerStyle, columns);
 
-        // Populate data rows
+        // 🔹 Data rows
         int rowNum = 1;
-        for (Transactions transaction : transactions) {
+        for (Transactions t : transactions) {
             Row row = sheet.createRow(rowNum++);
-            populateRow(row, transaction, columnsWithData);
+            populateRow(row, t, columns);
         }
 
-        // Auto-size columns
-        for (int i = 0; i < headers.size(); i++) {
+        // 🔹 Autosize
+        for (int i = 0; i < columns.size(); i++) {
             sheet.autoSizeColumn(i);
         }
 
@@ -346,92 +354,116 @@ public class DynamicAnalyticsService {
         return outputStream.toByteArray();
     }
 
-    private Set<String> determineColumnsWithData(List<Transactions> transactions) {
-        Set<String> columnsWithData = new HashSet<>();
-
-        // Always include basic columns
-        columnsWithData.add("id");
-        columnsWithData.add("tranId");
-        columnsWithData.add("tranDate");
-        columnsWithData.add("totalAmount");
-        columnsWithData.add("status");
-
-        for (Transactions t : transactions) {
-            if (t.getRrn() != null) columnsWithData.add("rrn");
-            if (t.getCustomerAccount() != null) columnsWithData.add("customerAccount");
-            if (t.getRefNum() != null) columnsWithData.add("refNum");
-            if (t.getTranRemarks() != null) columnsWithData.add("tranRemarks");
-            if (t.getTranParticular() != null) columnsWithData.add("tranParticular");
-            if (t.getTranType() != null) columnsWithData.add("tranType");
-            if (t.getTranAmount() != null) columnsWithData.add("tranAmount");
-            if (t.getFeeAmount() != null) columnsWithData.add("feeAmount");
-            if (t.getPhoneNumber() != null) columnsWithData.add("phoneNumber");
-            if (t.getDescription() != null) columnsWithData.add("description");
-            if (t.getExceptionReason() != null) columnsWithData.add("exceptionReason");
+    private void createHeader(Row headerRow, CellStyle style, List<String> columns) {
+        for (int i = 0; i < columns.size(); i++) {
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(COLUMN_HEADERS.get(columns.get(i)));
+            cell.setCellStyle(style);
         }
-
-        return columnsWithData;
     }
 
-    private List<String> getHeadersForColumns(Set<String> columns) {
-        Map<String, String> headerMap = new LinkedHashMap<>();
-        headerMap.put("id", "ID");
-        headerMap.put("tranId", "Transaction ID");
-        headerMap.put("rrn", "RRN");
-        headerMap.put("customerAccount", "Customer Account");
-        headerMap.put("refNum", "Reference Number");
-        headerMap.put("tranDate", "Transaction Date");
-        headerMap.put("tranType", "Transaction Type");
-        headerMap.put("tranAmount", "Transaction Amount");
-        headerMap.put("feeAmount", "Fee Amount");
-        headerMap.put("totalAmount", "Total Amount");
-        headerMap.put("status", "Status");
-        headerMap.put("phoneNumber", "Phone Number");
-        headerMap.put("tranRemarks", "Remarks");
-        headerMap.put("tranParticular", "Particulars");
-        headerMap.put("description", "Description");
-        headerMap.put("exceptionReason", "Exception Reason");
 
-        return headerMap.entrySet().stream()
-                .filter(e -> columns.contains(e.getKey()))
-                .map(Map.Entry::getValue)
-                .collect(Collectors.toList());
+    private List<String> determineColumnsWithData(List<Transactions> transactions, boolean includeAge) {
+        List<String> columns = new ArrayList<>();
+
+        for (String key : COLUMN_HEADERS.keySet()) {
+            if ("ageInDays".equals(key)) {
+                if (includeAge) columns.add(key);
+                continue;
+            }
+
+            boolean hasData = transactions.stream().anyMatch(t -> switch (key) {
+                case "id" -> t.getId() != null;
+                case "tranId" -> t.getTranId() != null;
+                case "rrn" -> t.getRrn() != null;
+                case "customerAccount" -> t.getCustomerAccount() != null;
+                case "refNum" -> t.getRefNum() != null;
+                case "tranDate" -> t.getTranDate() != null;
+                case "tranType" -> t.getTranType() != null;
+                case "tranAmount" -> t.getTranAmount() != null;
+                case "feeAmount" -> t.getFeeAmount() != null;
+                case "totalAmount" -> t.getTotalAmount() != null;
+                case "status" -> t.getStatus() != null;
+                case "phoneNumber" -> t.getPhoneNumber() != null;
+                case "tranRemarks" -> t.getTranRemarks() != null;
+                case "tranParticular" -> t.getTranParticular() != null;
+                case "description" -> t.getDescription() != null;
+                case "exceptionReason" -> t.getExceptionReason() != null;
+                default -> false;
+            });
+
+            if (hasData) {
+                columns.add(key);
+            }
+        }
+        return columns;
+    }
+    private static final Map<String, String> COLUMN_HEADERS = new LinkedHashMap<>();
+
+    static {
+        COLUMN_HEADERS.put("id", "ID");
+        COLUMN_HEADERS.put("tranId", "Transaction ID");
+        COLUMN_HEADERS.put("rrn", "RRN");
+        COLUMN_HEADERS.put("customerAccount", "Customer Account");
+        COLUMN_HEADERS.put("refNum", "Reference Number");
+        COLUMN_HEADERS.put("tranDate", "Transaction Date");
+        COLUMN_HEADERS.put("tranType", "Transaction Type");
+        COLUMN_HEADERS.put("tranAmount", "Transaction Amount");
+        COLUMN_HEADERS.put("feeAmount", "Fee Amount");
+        COLUMN_HEADERS.put("totalAmount", "Total Amount");
+        COLUMN_HEADERS.put("status", "Status");
+        COLUMN_HEADERS.put("phoneNumber", "Phone Number");
+        COLUMN_HEADERS.put("tranRemarks", "Remarks");
+        COLUMN_HEADERS.put("tranParticular", "Particulars");
+        COLUMN_HEADERS.put("description", "Description");
+        COLUMN_HEADERS.put("exceptionReason", "Exception Reason");
+        COLUMN_HEADERS.put("ageInDays", "Age (Days)");
     }
 
-    private void populateRow(Row row, Transactions transaction, Set<String> columns) {
-        int cellNum = 0;
 
-        if (columns.contains("id"))
-            row.createCell(cellNum++).setCellValue(transaction.getId());
-        if (columns.contains("tranId"))
-            row.createCell(cellNum++).setCellValue(transaction.getTranId());
-        if (columns.contains("rrn"))
-            row.createCell(cellNum++).setCellValue(transaction.getRrn());
-        if (columns.contains("customerAccount"))
-            row.createCell(cellNum++).setCellValue(transaction.getCustomerAccount());
-        if (columns.contains("refNum"))
-            row.createCell(cellNum++).setCellValue(transaction.getRefNum());
-        if (columns.contains("tranDate") && transaction.getTranDate() != null)
-            row.createCell(cellNum++).setCellValue(transaction.getTranDate().toString());
-        if (columns.contains("tranType"))
-            row.createCell(cellNum++).setCellValue(transaction.getTranType());
-        if (columns.contains("tranAmount") && transaction.getTranAmount() != null)
-            row.createCell(cellNum++).setCellValue(transaction.getTranAmount().doubleValue());
-        if (columns.contains("feeAmount") && transaction.getFeeAmount() != null)
-            row.createCell(cellNum++).setCellValue(transaction.getFeeAmount().doubleValue());
-        if (columns.contains("totalAmount") && transaction.getTotalAmount() != null)
-            row.createCell(cellNum++).setCellValue(transaction.getTotalAmount().doubleValue());
-        if (columns.contains("status"))
-            row.createCell(cellNum++).setCellValue(transaction.getStatus());
-        if (columns.contains("phoneNumber"))
-            row.createCell(cellNum++).setCellValue(transaction.getPhoneNumber());
-        if (columns.contains("tranRemarks"))
-            row.createCell(cellNum++).setCellValue(transaction.getTranRemarks());
-        if (columns.contains("tranParticular"))
-            row.createCell(cellNum++).setCellValue(transaction.getTranParticular());
-        if (columns.contains("description"))
-            row.createCell(cellNum++).setCellValue(transaction.getDescription());
-        if (columns.contains("exceptionReason"))
-            row.createCell(cellNum++).setCellValue(transaction.getExceptionReason());
+
+
+    private void populateRow(Row row, Transactions t, List<String> columns) {
+        for (int i = 0; i < columns.size(); i++) {
+            Cell cell = row.createCell(i);
+            switch (columns.get(i)) {
+                case "id" -> cell.setCellValue(t.getId());
+                case "tranId" -> cell.setCellValue(t.getTranId());
+                case "rrn" -> cell.setCellValue(t.getRrn());
+                case "customerAccount" -> cell.setCellValue(t.getCustomerAccount());
+                case "refNum" -> cell.setCellValue(t.getRefNum());
+                case "tranDate" -> {
+                    if (t.getTranDate() != null)
+                        cell.setCellValue(t.getTranDate().toString());
+                }
+                case "tranType" -> cell.setCellValue(t.getTranType());
+                case "tranAmount" -> {
+                    if (t.getTranAmount() != null)
+                        cell.setCellValue(t.getTranAmount().doubleValue());
+                }
+                case "feeAmount" -> {
+                    if (t.getFeeAmount() != null)
+                        cell.setCellValue(t.getFeeAmount().doubleValue());
+                }
+                case "totalAmount" -> {
+                    if (t.getTotalAmount() != null)
+                        cell.setCellValue(t.getTotalAmount().doubleValue());
+                }
+                case "status" -> cell.setCellValue(t.getStatus());
+                case "phoneNumber" -> cell.setCellValue(t.getPhoneNumber());
+                case "tranRemarks" -> cell.setCellValue(t.getTranRemarks());
+                case "tranParticular" -> cell.setCellValue(t.getTranParticular());
+                case "description" -> cell.setCellValue(t.getDescription());
+                case "exceptionReason" -> cell.setCellValue(t.getExceptionReason());
+                case "ageInDays" -> {
+                    if (t.getAgeInDays() != null)
+                        cell.setCellValue(t.getAgeInDays());
+                }
+            }
+        }
     }
+
+
+
+
 }

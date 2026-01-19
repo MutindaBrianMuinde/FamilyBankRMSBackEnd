@@ -1,13 +1,13 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierRequestDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierResponseDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierUpdateDTO;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.DuplicateKeyResponseDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
@@ -21,7 +21,10 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,8 @@ public class MatchingConfigService {
     private final AuditTrailProvider audit;
     private ChargeIdentifierRepository chargeIdentifierRepository;
     private final GlMaintenanceRepository glMaintenanceRepo;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -116,13 +121,19 @@ public class MatchingConfigService {
 
         }
 
-        if (request.getChargeIdentifiers() != null) {
+        if (request.getChargeIdentifiers() != null && !request.getChargeIdentifiers().isEmpty()) {
+
+            if (matchingConfig.getChargeIdentifiers() == null) {
+                matchingConfig.setChargeIdentifiers(new ArrayList<>());
+            }
 
             request.getChargeIdentifiers().forEach(dto -> {
 
                 GlMaintenance gl = glMaintenanceRepo.findById(dto.getGlMaintenanceId())
                         .orElseThrow(() ->
-                                new ResourceNotFoundException("GL Maintenance not found: " + dto.getGlMaintenanceId())
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + dto.getGlMaintenanceId()
+                                )
                         );
 
                 ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
@@ -130,7 +141,14 @@ public class MatchingConfigService {
                 chargeIdentifier.setGlMaintenance(gl);
                 chargeIdentifier.setSourceType(dto.getSourceType());
                 chargeIdentifier.setIdentificationType(dto.getIdentificationType());
-                chargeIdentifier.setConditions(dto.getConditions());
+                chargeIdentifier.setMatchingConfig(matchingConfig);
+                String json = null;
+                try {
+                    json = objectMapper.writeValueAsString(dto.getConditions());
+                } catch (JsonProcessingException e) {
+                    throw new RuntimeException(e);
+                }
+                chargeIdentifier.setConditions(json);
 
                 matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
             });
@@ -287,6 +305,44 @@ public class MatchingConfigService {
             dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
 
         }
+
+         /* =======================
+           CHARGE IDENTIFIERS
+           ======================= */
+        Map<Long, ChargeIdentifier> existingChargeIdentifier = config.getChargeIdentifiers()
+                .stream()
+                .collect(Collectors.toMap(ChargeIdentifier::getId, x -> x));
+
+        List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
+
+        if (request.getPairIdentifiers() != null) {
+            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
+
+                if (chargeIdentifierUpdateDTO.getId() == null) {
+                    ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                    chargeIdentifier.setMatchingConfig(config);
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setCreatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setCreatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                } else {
+                    ChargeIdentifier chargeIdentifier = existingChargeIdentifier.get(chargeIdentifierUpdateDTO.getId());
+                    if (chargeIdentifier == null) {
+                        throw new ResourceNotFoundException("Invalid charge identifier id: " + chargeIdentifierUpdateDTO.getId());
+                    }
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setUpdatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setUpdatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                }
+            }
+        }
+
+        config.getChargeIdentifiers().clear();
+        config.getChargeIdentifiers().addAll(chargeIdentifiers);
+
+
+
         // Update main config audit fields
         config.setUpdatedBy(getFullNameOrEmail());
         config.setUpdatedAt(LocalDateTime.now());
@@ -316,6 +372,20 @@ public class MatchingConfigService {
         pair.setPairGroup(dto.getGroup());
         pair.setStatus(dto.getStatus());
     }
+
+    private void applyChargeUpdates(ChargeIdentifier chargeIdentifier, ChargeIdentifierUpdateDTO dto) {
+        chargeIdentifier.setSourceType(dto.getSourceType());
+        String json = null;
+        try {
+            json = objectMapper.writeValueAsString(dto.getConditions());
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
+        chargeIdentifier.setConditions(json);
+
+
+    }
+
 
 
     private MatchingConfigResponseDto mapToResponse(MatchingConfig config) {
@@ -364,6 +434,32 @@ public class MatchingConfigService {
                     dk.getDestinationColumns()
             );
             response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
+        }
+
+        if (config.getChargeIdentifiers() != null) {
+            response.setChargeIdentifiers(
+                    config.getChargeIdentifiers().stream().map(ci -> {
+
+                        Object conditionsObj = null;
+                        try {
+                            conditionsObj = objectMapper.readValue(
+                                    ci.getConditions(),
+                                    Object.class
+                            );
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to parse charge identifier conditions", e);
+                        }
+
+                        ChargeIdentifierResponseDTO dto = new ChargeIdentifierResponseDTO();
+                        dto.setId(ci.getId());
+                        dto.setGlMaintenanceId(ci.getGlMaintenance().getId());
+                        dto.setSourceType(ci.getSourceType());
+                        dto.setIdentificationType(ci.getIdentificationType());
+                        dto.setConditions(conditionsObj);
+
+                        return dto;
+                    }).toList()
+            );
         }
 
         return response;
