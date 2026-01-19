@@ -317,7 +317,7 @@ public class MatchingConfigService {
 
         List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
 
-        if (request.getPairIdentifiers() != null) {
+        if (request.getChargeIdentifier() != null) {
             for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
 
                 if (chargeIdentifierUpdateDTO.getId() == null) {
