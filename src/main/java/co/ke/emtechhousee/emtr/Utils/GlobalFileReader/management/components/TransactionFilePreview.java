@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.util.Pair;
@@ -45,48 +46,56 @@ public class TransactionFilePreview {
      * @param reconDate Reconciliation date in yyyy-MM-dd format
      * @return Pair of file configuration and transaction records
      */
-    public Pair<ReconTypeFileInfo, List<TransactionRecord>> processReconciliationFile(
+    public List<TransactionRecord> processReconciliationFile(
             SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
-        FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType)
-                .orElseThrow(() -> new RuntimeException(
-                        sourceType + " file for selected date not available for processing"));
+        List<TransactionRecord> transactionRecords = new ArrayList<>();
 
-        SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
-                .orElseThrow(() -> new RuntimeException(
-                        sourceType + " file configuration not found"));
+        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
 
-        File fileDir = new File(sourceLocation.getLocalPath());
-        if (!fileDir.isDirectory() || !fileDir.exists()) {
-            throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+        if (reconFileConfigs.isEmpty()) {
+            throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
 
-        List<File> reconFiles;
+        for (FileConfig reconFileConfig : reconFileConfigs) {
+            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(
+                            sourceType + " file configuration not found"));
 
-        switch (reconFileConfig.getFileExtension().toLowerCase()) {
-            case ".txt", ".csv", ".xml" -> {
-                reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+            File fileDir = new File(sourceLocation.getLocalPath());
+            if (!fileDir.isDirectory() || !fileDir.exists()) {
+                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
             }
-            default -> throw new FilerException(
-                    "Unsupported file extension: " + reconFileConfig.getFileExtension());
+
+            List<File> reconFiles;
+
+            switch (reconFileConfig.getFileExtension().toLowerCase()) {
+                case ".txt", ".csv", ".xml" -> {
+                    reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+                }
+                default -> throw new FilerException(
+                        "Unsupported file extension: " + reconFileConfig.getFileExtension());
+            }
+
+            if (reconFiles.isEmpty()) {
+                log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
+                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+                throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s",
+                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+            }
+
+            // Load configuration from database and process with action "Process"
+            var transactions = globalFileReader.readTransactionsFile(
+                    glMaintenanceId,
+                    "Reconciliation",
+                    reconFiles,
+                    "Process",
+                    GFRProductConfigRequest.builder().fileConfigId(reconFileConfig.getId()).sourceType(sourceType).build());
+
+            transactionRecords.addAll(transactions.getSecond());
         }
 
-        if (reconFiles.isEmpty()) {
-            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
-                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
-            throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", 
-                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
-        }
-
-        // Load configuration from database and process with action "Process"
-        var transactions = globalFileReader.readTransactionsFile(
-                glMaintenanceId,
-                "Reconciliation",
-                reconFiles,
-                "Process",
-                GFRProductConfigRequest.builder().sourceType(sourceType).build());
-
-        return transactions;
+        return transactionRecords;
     }
 
     /**

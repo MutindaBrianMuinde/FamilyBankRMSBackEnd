@@ -37,13 +37,7 @@ public class ReconTypeConfigProcessor {
 
             //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")){
-                Long configId = null;
-                if (sourceType.name().equalsIgnoreCase("SOURCE")){
-                    configId = 1L;
-                }else {
-                    configId = 2L;
-                }
-                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, configId);
+                config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, request.getFileConfigId());
             } else if (action.equalsIgnoreCase("Preview")){
                 config = configurationLoader.mapPreviewToProductsConfig(request);
              }else {
