@@ -207,6 +207,8 @@ public class MatchingConfigService {
         MatchingConfig config = repository.findWithChildrenById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching config not found"));
 
+
+
         // Update main fields
         config.setMatchingConfigName(request.getMatchingConfigName());
         //config.setStatus(request.getStatus());
@@ -317,12 +319,23 @@ public class MatchingConfigService {
 
         List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
 
-        if (request.getChargeIdentifier() != null) {
-            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifier()) {
+        if (request.getChargeIdentifiers() != null) {
+            ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
 
+            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifiers()) {
+                GlMaintenance gl = glMaintenanceRepo.findById(chargeIdentifierUpdateDTO.getGlMaintenanceId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + chargeIdentifierUpdateDTO.getGlMaintenanceId()
+                                )
+                        );
                 if (chargeIdentifierUpdateDTO.getId() == null) {
                     ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                    chargeIdentifier.setGlMaintenance(gl);
+                    chargeIdentifier.setModuleType(moduleType);
                     chargeIdentifier.setMatchingConfig(config);
+                    chargeIdentifier.setIdentificationType(chargeIdentifierUpdateDTO.getIdentificationType());
                     applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
                     chargeIdentifier.setCreatedBy(getFullNameOrEmail());
                     chargeIdentifier.setCreatedAt(LocalDateTime.now());
