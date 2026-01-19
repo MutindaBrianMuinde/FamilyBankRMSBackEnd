@@ -23,6 +23,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
@@ -31,6 +32,7 @@ import jakarta.transaction.Transactional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.xmlbeans.impl.xb.xsdschema.Public;
 import org.springframework.stereotype.Service;
 
 import java.lang.reflect.Field;
@@ -99,23 +101,22 @@ public class ReconciliationEngine {
 
             MatchingConfig matchingConfig = matchingConfigOpt.get();
 
-            List<TransactionPairIdentifier> tpis = matchingConfig.getTransactionPairIdentifiers().stream()
-                    .filter(TransactionPairIdentifier::getStatus)
-                    .collect(Collectors.toList());
-
-            List<MatchingRuleConfig> mrcs = matchingConfig.getMatchingRuleConfigs().stream()
-                    .filter(MatchingRuleConfig::getStatus)
-                    .sorted(Comparator.comparingInt(MatchingRuleConfig::getPriority))
-                    .collect(Collectors.toList());
-
-            if (tpis.isEmpty() || mrcs.isEmpty()) {
+            ValidationOutcome validationOutcome;
+            try {
+                validationOutcome = checkEngineConfigs(matchingConfig);
+            } catch (InvalidConfigException e) {
                 long executionEndTime = System.currentTimeMillis();
                 long executionDuration = executionEndTime - executionStartTime;
                 for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No mrcs configured");
+                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, e.getMessage());
                 }
-                throw new ResourceNotFoundException("No TPIs or MRCs associated to specified matching config");
+                throw e;
             }
+
+            List<TransactionPairIdentifier> tpis = validationOutcome.activeTpis;
+            List<MatchingRuleConfig> mrcs = validationOutcome.activeMrcs;
+            DuplicateKeysIdentifier dupConfig = validationOutcome.dupConfig;
+
 
             log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), mrcs.size());
 
@@ -181,7 +182,6 @@ public class ReconciliationEngine {
             List<Transactions> coreDuplicates = new ArrayList<>(Math.min(200_000, coreSize / 10));
             List<Transactions> thirdPartyDuplicates = new ArrayList<>(Math.min(200_000, tpSize / 10));
 
-            DuplicateKeysIdentifier dupConfig = matchingConfig.getDuplicateKeysIdentifier();
             List<String> coreColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
                     ? dupConfig.getSourceColumns() : List.of();
             List<String> tpColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
@@ -324,6 +324,39 @@ public class ReconciliationEngine {
             varianceTracking.cleanUp();
             lockRegistry.release(lockKey);
         }
+    }
+
+    public ValidationOutcome checkEngineConfigs(MatchingConfig matchingConfig) throws InvalidConfigException {
+        if (matchingConfig == null) {
+            throw new InvalidConfigException("MatchingConfig is null—cannot proceed with reconciliation.");
+        }
+        List<TransactionPairIdentifier> activeTpis = Optional.ofNullable(matchingConfig.getTransactionPairIdentifiers())
+                .orElse(Collections.emptyList())
+                .stream()
+                .filter(tpi -> Boolean.TRUE.equals(tpi.getStatus()))
+                .collect(Collectors.toList());
+
+        if (activeTpis.isEmpty()) {
+            throw new InvalidConfigException("Pairing is impossible, Please configure atleast one active TPI.");
+        }
+
+        List<MatchingRuleConfig> activeMrcs = Optional.ofNullable(matchingConfig.getMatchingRuleConfigs())
+                .orElse(Collections.emptyList())
+                .stream()
+                .filter(mrc -> Boolean.TRUE.equals(mrc.getStatus()))
+                .sorted(Comparator.comparingInt(MatchingRuleConfig::getPriority))
+                .collect(Collectors.toList());
+
+        boolean assumeMatchesWithoutRules = activeMrcs.isEmpty();
+        if (assumeMatchesWithoutRules) {
+            log.warn("No active mrcs found, pairs identified will be assumed to be matches");
+        }
+        DuplicateKeysIdentifier dupConfig = matchingConfig.getDuplicateKeysIdentifier();
+        if (dupConfig == null || !Boolean.TRUE.equals(dupConfig.getStatus())) {
+            throw new InvalidConfigException("System cannot seperate duplicates from unique transactions, please configure one identifier");
+        }
+
+        return new ValidationOutcome(activeTpis, activeMrcs, dupConfig);
     }
 
 
@@ -476,14 +509,6 @@ public class ReconciliationEngine {
     private static class MatchResult {
         final Map<String, String> coreToThirdParty = new HashMap<>();
         final Map<String, String> matchedByRule = new HashMap<>();
-    }
-
-    @Getter
-    public static class GlStatistics {
-        private int matches = 0;
-        private int exceptions = 0;
-        public void incrementMatches() { this.matches++; }
-        public void incrementExceptions() { this.exceptions++; }
     }
 
     private MatchResult matchRecordsOneToOne(Map<String, Transactions> uniqueCoreTxns,
@@ -864,9 +889,6 @@ public class ReconciliationEngine {
 
         List<Transactions> transactionsToPersist = new ArrayList<>();
 
-        Map<Long, GlStatistics> glStats = new HashMap<>();
-        gls.forEach(gl -> glStats.put(gl.getId(), new GlStatistics()));
-
         long persistenceStartTime = System.currentTimeMillis();
         log.info("Persisting cross-GL reconciliation results for module: {}", moduleType.getModuleName());
 
@@ -1089,5 +1111,51 @@ public class ReconciliationEngine {
         if (amt != null) {
             txn.setTranAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
         }
+        amt = txn.getFeeAmount();
+        if (amt != null) {
+            txn.setFeeAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+        amt = txn.getCommissionAmount();
+        if (amt != null) {
+            txn.setCommissionAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+        amt = txn.getFxAmount();
+        if (amt != null) {
+            txn.setFxAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+        amt = txn.getTotalAmount();
+        if (amt != null) {
+            txn.setTotalAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+        amt = txn.getRate();
+        if (amt != null) {
+            txn.setRate(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+        amt = txn.getColumnA();
+        if (amt != null) {
+            txn.setColumnA(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+
+        amt = txn.getColumnB();
+        if (amt != null) {
+            txn.setColumnB(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+
+        amt = txn.getColumnC();
+        if (amt != null) {
+            txn.setColumnC(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+
+        amt = txn.getColumnD();
+        if (amt != null) {
+            txn.setColumnD(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
+
+        amt = txn.getColumnE();
+        if (amt != null) {
+            txn.setColumnE(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
+        }
     }
+
+    public record ValidationOutcome(List<TransactionPairIdentifier> activeTpis, List<MatchingRuleConfig> activeMrcs, DuplicateKeysIdentifier dupConfig) {}
 }
