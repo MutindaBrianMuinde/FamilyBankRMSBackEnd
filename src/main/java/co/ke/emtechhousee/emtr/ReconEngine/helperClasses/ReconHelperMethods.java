@@ -36,8 +36,8 @@ public class ReconHelperMethods {
     private final ChargeIdentifierService chargeIdentificationService;
 
 
-    public static long buildLockKey(Long moduleTypeId, Date processingDate) {
-        return Objects.hash(moduleTypeId, processingDate.getTime());
+    public static long buildLockKey(Long moduleTypeId) {
+        return Objects.hash(moduleTypeId);
     }
 
     public Validator validator(Transactions transaction1, Transactions transaction2,
@@ -131,6 +131,7 @@ public class ReconHelperMethods {
         if (isCoreCombined) {
             List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
 
+
             mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");  // ← UPDATED CALL (no startIndex, no glMap)
 
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
@@ -139,6 +140,7 @@ public class ReconHelperMethods {
                 List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
 
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
+
 
                 if (!chargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
@@ -157,6 +159,7 @@ public class ReconHelperMethods {
             List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
 
             mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");  // ← UPDATED CALL
+
 
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
         } else {

@@ -60,19 +60,19 @@ public class AuditTrailProvider {
 
         auditTrailRepo.save(a);
 
-
-        try {
-            BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
-                    auditFileGranularity,pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()),nullSafe( a.getEndpoint()),
-                    nullSafe(a.getModuleType()),nullSafe( a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
-                    nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
-            writer.write(logs);
-            writer.newLine();
-            writer.flush();
-        } catch (IOException e) {
-            throw new IllegalArgumentException(e);
-        }
+//
+//        try {
+//            BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
+//                    auditFileGranularity,pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+//            String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()),nullSafe( a.getEndpoint()),
+//                    nullSafe(a.getModuleType()),nullSafe( a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
+//                    nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
+//            writer.write(logs);
+//            writer.newLine();
+//            writer.flush();
+//        } catch (IOException e) {
+//            throw new IllegalArgumentException(e);
+//        }
     }
 
     private AuditTrail buildBase(String moduleType, String serviceType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String activity) {

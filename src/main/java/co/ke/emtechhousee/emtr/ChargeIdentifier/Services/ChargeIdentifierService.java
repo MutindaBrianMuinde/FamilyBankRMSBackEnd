@@ -103,71 +103,105 @@ public class ChargeIdentifierService {
     public void identifyCharges(
             List<Transactions> transactions,
             List<ChargeIdentifier> identifiers) throws Exception {
-
         for (ChargeIdentifier identifier : identifiers) {
-
             switch (identifier.getIdentificationType()) {
-
-                case COLUMN_MATCH ->
-                        applyColumnMatch(transactions, identifier);
-
-                case GROUP_AMOUNT ->
-                        applyGroupAmount(transactions, identifier);
+                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier);
+                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier);
             }
         }
     }
 
-    private void applyColumnMatch(
-            List<Transactions> transactions,
-            ChargeIdentifier identifier) throws Exception {
+    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier) {
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(identifier.getConditions());
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid JSON conditions", e
+            );
+        }
+        JsonNode columnNode = root.get("column");
+        if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing or empty 'column'"
+            );
+        }
+        String column = columnNode.asText();
+        JsonNode operatorNode = root.get("operator");
+        if (operatorNode == null || operatorNode.isNull() || operatorNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing 'operator'"
+            );
+        }
 
-        JsonNode root = objectMapper.readTree(identifier.getConditions());
-        JsonNode rules = root.get("rules");
-
+        Operator operator;
+        try {
+            operator = Operator.valueOf(operatorNode.asText());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid operator '"
+                            + operatorNode.asText() + "'"
+            );
+        }
+        JsonNode valueNode = root.get("value");
+        Object expectedValue = (valueNode != null && !valueNode.isNull())
+                ? valueNode.asText()
+                : null;
         for (Transactions tx : transactions) {
-
             if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
                 continue;
             }
-
-            boolean matchesAll = true;
-
-            for (JsonNode rule : rules) {
-
-                String field = rule.get("field").asText();
-                Operator operator = Operator.valueOf(rule.get("operator").asText());
-                String value = rule.has("value") ? rule.get("value").asText() : null;
-
-                Object fieldValue = getFieldValue(tx, field);
-
-                if (!evaluateRule(fieldValue, operator, value)) {
-                    matchesAll = false;
-                    break;
-                }
+            Object actualValue;
+            try {
+                actualValue = getFieldValue(tx, column);
+            } catch (Exception e) {
+                throw new IllegalStateException(
+                        "Charge Identifier not properly configured: column '"
+                                + column + "' does not exist on Transactions"
+                );
             }
 
-            if (matchesAll) {
+            if (evaluateRule(actualValue, operator, expectedValue)) {
                 tx.setStatus(CONSTANTS.CHARGE);
             }
         }
     }
+
+
     private void applyGroupAmount(
             List<Transactions> transactions,
-            ChargeIdentifier identifier) throws Exception {
+            ChargeIdentifier identifier) {
 
-        JsonNode root = objectMapper.readTree(identifier.getConditions());
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(identifier.getConditions());
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid JSON conditions", e
+            );
+        }
 
-        String groupBy = root.get("groupBy").asText();
-        String amountField = root.get("amountField").asText();
+        JsonNode columnNode = root.get("column");
 
-        Map<String, List<Transactions>> grouped = transactions.stream().collect(Collectors.groupingBy(tx -> String.valueOf(getFieldValue(tx, groupBy))));
+        if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing or empty 'column' in conditions"
+            );
+        }
+
+        String groupBy = columnNode.asText();
+
+        Map<String, List<Transactions>> grouped =
+                transactions.stream()
+                        .collect(Collectors.groupingBy(
+                                tx -> String.valueOf(getFieldValue(tx, groupBy))
+                        ));
 
         for (List<Transactions> group : grouped.values()) {
             if (group.size() <= 1) continue;
+
             Transactions main = group.stream()
-                    .max(Comparator.comparing(
-                            tx -> (BigDecimal) getFieldValue(tx, amountField)
-                    ))
+                    .max(Comparator.comparing(tx -> (BigDecimal) tx.getTranAmount()))
                     .orElse(null);
 
             for (Transactions tx : group) {
@@ -177,34 +211,50 @@ public class ChargeIdentifierService {
             }
         }
     }
-    private boolean evaluateRule(Object fieldValue, Operator operator, String expectedValue) {
-        String actual = fieldValue != null ? fieldValue.toString() : null;
+
+    private boolean evaluateRule(Object actual, Operator operator, Object expected) {
+        if (operator == Operator.EMPTY) {
+            return actual == null || actual.toString().trim().isEmpty();
+        }
+        if (operator == Operator.NOT_EMPTY) {
+            return actual != null && !actual.toString().trim().isEmpty();
+        }
+        if (actual == null) {
+            return false;
+        }
+        if (actual instanceof Number && isNumeric(expected)) {
+            BigDecimal actualNum = new BigDecimal(actual.toString());
+            BigDecimal expectedNum = new BigDecimal(expected.toString());
+
+            return switch (operator) {
+                case EQUALS -> actualNum.compareTo(expectedNum) == 0;
+                case NOT_EQUALS -> actualNum.compareTo(expectedNum) != 0;
+                default -> false;
+            };
+        }
+        String actualStr = actual.toString().toLowerCase();
+        String expectedStr = expected != null ? expected.toString().toLowerCase() : "";
         return switch (operator) {
-            case EQUALS -> equalsSmart(actual, expectedValue);
-            case NOT_EQUALS -> !equalsSmart(actual, expectedValue);
-            case CONTAINS -> actual != null && actual.contains(expectedValue);
-            case NOT_CONTAINS -> actual == null || !actual.contains(expectedValue);
-            case EMPTY -> actual == null || actual.isBlank();
-            case NOT_EMPTY -> actual != null && !actual.isBlank();
-            case MATCH_REGEX -> actual != null && actual.matches(expectedValue);
-            case NOT_MATCH_REGEX -> actual == null || !actual.matches(expectedValue);
+            case EQUALS -> actualStr.equals(expectedStr);
+            case NOT_EQUALS -> !actualStr.equals(expectedStr);
+            case CONTAINS -> actualStr.contains(expectedStr);
+            case NOT_CONTAINS -> !actualStr.contains(expectedStr);
+            case MATCH_REGEX -> actualStr.matches(expectedStr);
+            case NOT_MATCH_REGEX -> !actualStr.matches(expectedStr);
+            default -> false;
         };
     }
 
-    private boolean equalsSmart(Object actual, Object expected) {
-
-        if (actual == null || expected == null) {
+    private boolean isNumeric(Object value) {
+        if (value == null) return false;
+        try {
+            new BigDecimal(value.toString());
+            return true;
+        } catch (Exception e) {
             return false;
         }
-
-        if (actual instanceof Number && expected instanceof Number) {
-            BigDecimal a = new BigDecimal(actual.toString());
-            BigDecimal b = new BigDecimal(expected.toString());
-            return a.compareTo(b) == 0;
-        }
-
-        return Objects.equals(actual, expected);
     }
+
 
 
 }

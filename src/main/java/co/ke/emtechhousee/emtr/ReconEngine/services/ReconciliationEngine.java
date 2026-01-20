@@ -73,9 +73,9 @@ public class ReconciliationEngine {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
-        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId, reconDate);
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
-            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleTypeId + " and date " + reconDate);
+            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
 
         List<GlMaintenance> validatedGls = null;
@@ -254,6 +254,8 @@ public class ReconciliationEngine {
                         }
                     });
 
+
+
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
                 Date finalProcessingDate = processingDate;
@@ -277,6 +279,7 @@ public class ReconciliationEngine {
                         ));
             }
 
+
             thirdPartyDuplicates = tpGroups.values().parallelStream()
                     .filter(group -> group.size() > 1)
                     .flatMap(List::stream)
@@ -291,6 +294,8 @@ public class ReconciliationEngine {
                             uniqueThirdParty.put(dupKey, t);
                         }
                     });
+
+
 
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);

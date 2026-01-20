@@ -120,6 +120,7 @@ public class TransactionFilePreview {
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
+        log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
         List<File> reconFiles;
 
