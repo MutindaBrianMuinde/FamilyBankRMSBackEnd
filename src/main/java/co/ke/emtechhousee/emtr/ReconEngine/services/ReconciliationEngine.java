@@ -71,9 +71,9 @@ public class ReconciliationEngine {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
-        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId, reconDate);
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
-            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleTypeId + " and date " + reconDate);
+            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
 
         List<GlMaintenance> validatedGls = null;
@@ -239,16 +239,22 @@ public class ReconciliationEngine {
             }
 
             for (var group : coreGroups.values()) {
+                if (group.isEmpty()) continue;
+
+                Transactions unique = group.getFirst();
+                String key = coreKeyFn.apply(unique);
+
+                if (key != null) {
+                    uniqueCore.put(key, unique);
+                }
+
                 if (group.size() > 1) {
-                    coreDuplicates.addAll(group);
-                } else {
-                    Transactions t = group.getFirst();
-                    String dupKey = coreKeyFn.apply(t);
-                    if (dupKey != null) {
-                        uniqueCore.put(dupKey, t);
-                    }
+                    group.stream()
+                            .skip(1)
+                            .forEach(coreDuplicates::add);
                 }
             }
+
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -274,16 +280,22 @@ public class ReconciliationEngine {
             }
 
             for (var group : tpGroups.values()) {
+                if (group.isEmpty()) continue;
+
+                Transactions unique = group.getFirst();
+                String key = tpKeyFn.apply(unique);
+
+                if (key != null) {
+                    uniqueThirdParty.put(key, unique);
+                }
+
                 if (group.size() > 1) {
-                    thirdPartyDuplicates.addAll(group);
-                } else {
-                    Transactions t = group.getFirst();
-                    String dupKey = tpKeyFn.apply(t);
-                    if (dupKey != null) {
-                        uniqueThirdParty.put(dupKey, t);
-                    }
+                    group.stream()
+                            .skip(1)
+                            .forEach(thirdPartyDuplicates::add);
                 }
             }
+
 
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);

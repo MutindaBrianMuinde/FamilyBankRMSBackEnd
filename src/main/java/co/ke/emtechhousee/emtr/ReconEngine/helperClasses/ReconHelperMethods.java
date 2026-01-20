@@ -36,8 +36,8 @@ public class ReconHelperMethods {
     private final ChargeIdentifierService chargeIdentificationService;
 
 
-    public static long buildLockKey(Long moduleTypeId, Date processingDate) {
-        return Objects.hash(moduleTypeId, processingDate.getTime());
+    public static long buildLockKey(Long moduleTypeId) {
+        return Objects.hash(moduleTypeId);
     }
 
     public Validator validator(Transactions transaction1, Transactions transaction2,

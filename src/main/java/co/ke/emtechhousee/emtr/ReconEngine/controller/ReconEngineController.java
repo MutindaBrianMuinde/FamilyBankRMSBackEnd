@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Date;
 import java.util.Map;
 
+
+@Slf4j
 @RequiredArgsConstructor
 @RequestMapping("api/v1/recon")
 @RestController
@@ -113,21 +116,36 @@ public class ReconEngineController {
 
 
     @PostMapping("/init")
-    public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) throws Exception {
-        Object result = reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
+    public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
+        try {
+            Object result = reconciliationEngine.executeReconciliation(
+                    reconRequest.getModuleTypeId(),
+                    reconRequest.getProcessingDate()
+            );
 
-        if (result instanceof ReconSuccess s) {
+            if (result instanceof ReconSuccess s) {
+                return ResponseEntity
+                        .status(s.getStatus())
+                        .body(Map.of(
+                                "status", s.getStatus().value(),
+                                "message", s.getMessage(),
+                                "errorCode", s.getCode()
+                        ));
+            }
+
+            return ResponseEntity.ok(result);
+
+        } catch (Exception e) {
+
+            log.error("Reconciliation initiation failed", e);
+
             return ResponseEntity
-                    .status(s.getStatus())
-                    .body(Map.of(
-                            "status", s.getStatus().value(),
-                            "message", s.getMessage(),
-                            "errorCode", s.getCode()
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("status", HttpStatus.BAD_REQUEST.value(), "message", e.getMessage() != null ? e.getMessage()
+                                    : "Reconciliation failed due to an unexpected error",
+                            "errorCode", "RECON_INIT_ERROR"
                     ));
         }
-
-        return ResponseEntity.ok(result);
-
     }
 
 

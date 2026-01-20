@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -35,9 +36,14 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
 
 
     public String getFullNameOrEmail() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return "Anonymous";
+        }
+        String email = auth.getName();
         return userRepo.findByEmail(email)
-                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+                .map(user -> user.getFirstName() + " " + user.getLastName())
+                .orElse(email);
     }
 
     @Override
