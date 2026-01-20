@@ -111,27 +111,62 @@ public class ChargeIdentifierService {
         }
     }
 
-    private void applyColumnMatch(
-            List<Transactions> transactions,
-            ChargeIdentifier identifier) throws Exception {
-        JsonNode root = objectMapper.readTree(identifier.getConditions());
-        String column = root.get("column").asText();
-        Operator operator = Operator.valueOf(root.get("operator").asText());
-        JsonNode valueNode = root.get("value");
+    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier) {
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(identifier.getConditions());
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid JSON conditions", e
+            );
+        }
+        JsonNode columnNode = root.get("column");
+        if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing or empty 'column'"
+            );
+        }
+        String column = columnNode.asText();
+        JsonNode operatorNode = root.get("operator");
+        if (operatorNode == null || operatorNode.isNull() || operatorNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing 'operator'"
+            );
+        }
 
-        Object expectedValue = valueNode != null && !valueNode.isNull()
+        Operator operator;
+        try {
+            operator = Operator.valueOf(operatorNode.asText());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid operator '"
+                            + operatorNode.asText() + "'"
+            );
+        }
+        JsonNode valueNode = root.get("value");
+        Object expectedValue = (valueNode != null && !valueNode.isNull())
                 ? valueNode.asText()
                 : null;
         for (Transactions tx : transactions) {
             if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
                 continue;
             }
-            Object actualValue = getFieldValue(tx, column);
+            Object actualValue;
+            try {
+                actualValue = getFieldValue(tx, column);
+            } catch (Exception e) {
+                throw new IllegalStateException(
+                        "Charge Identifier not properly configured: column '"
+                                + column + "' does not exist on Transactions"
+                );
+            }
+
             if (evaluateRule(actualValue, operator, expectedValue)) {
                 tx.setStatus(CONSTANTS.CHARGE);
             }
         }
     }
+
 
     private void applyGroupAmount(
             List<Transactions> transactions,
