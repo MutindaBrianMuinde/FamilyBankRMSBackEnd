@@ -135,16 +135,38 @@ public class ChargeIdentifierService {
 
     private void applyGroupAmount(
             List<Transactions> transactions,
-            ChargeIdentifier identifier) throws Exception {
-        JsonNode root = objectMapper.readTree(identifier.getConditions());
-        String groupBy = root.get("column").asText();
-        Map<String, List<Transactions>> grouped = transactions.stream().collect(Collectors.groupingBy(tx -> String.valueOf(getFieldValue(tx, groupBy))));
+            ChargeIdentifier identifier) {
+
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(identifier.getConditions());
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: invalid JSON conditions", e
+            );
+        }
+
+        JsonNode columnNode = root.get("column");
+
+        if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing or empty 'column' in conditions"
+            );
+        }
+
+        String groupBy = columnNode.asText();
+
+        Map<String, List<Transactions>> grouped =
+                transactions.stream()
+                        .collect(Collectors.groupingBy(
+                                tx -> String.valueOf(getFieldValue(tx, groupBy))
+                        ));
+
         for (List<Transactions> group : grouped.values()) {
             if (group.size() <= 1) continue;
+
             Transactions main = group.stream()
-                    .max(Comparator.comparing(
-                            tx -> (BigDecimal) tx.getTranAmount()
-                    ))
+                    .max(Comparator.comparing(tx -> (BigDecimal) tx.getTranAmount()))
                     .orElse(null);
 
             for (Transactions tx : group) {
@@ -154,6 +176,7 @@ public class ChargeIdentifierService {
             }
         }
     }
+
     private boolean evaluateRule(Object actual, Operator operator, Object expected) {
         if (operator == Operator.EMPTY) {
             return actual == null || actual.toString().trim().isEmpty();
