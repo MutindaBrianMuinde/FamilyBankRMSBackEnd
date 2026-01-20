@@ -143,7 +143,7 @@ public class ReconHelperMethods {
 
 
                 if (!chargeIdentifiers.isEmpty()) {
-                    chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                    chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers, SourceType.SOURCE);
                 }
 
                 for (Transactions t : coreRecords) {
@@ -169,7 +169,7 @@ public class ReconHelperMethods {
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
 
                 if (!chargeIdentifiers.isEmpty()) {
-                    chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                    chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers, SourceType.DESTINATION);
                 }
 
                 for (Transactions t : thirdPartyRecords) {

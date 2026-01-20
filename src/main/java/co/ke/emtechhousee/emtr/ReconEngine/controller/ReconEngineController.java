@@ -132,17 +132,14 @@ public class ReconEngineController {
                                 "errorCode", s.getCode()
                         ));
             }
-
             return ResponseEntity.ok(result);
-
         } catch (Exception e) {
-
             log.error("Reconciliation initiation failed", e);
-
             return ResponseEntity
                     .status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("status", HttpStatus.BAD_REQUEST.value(), "message", e.getMessage() != null ? e.getMessage()
-                                    : "Reconciliation failed due to an unexpected error",
+                    .body(Map.of(
+                            "status", HttpStatus.BAD_REQUEST.value(),
+                            "message", "Reconciliation failed. Please contact support if the problem persists.",
                             "errorCode", "RECON_INIT_ERROR"
                     ));
         }

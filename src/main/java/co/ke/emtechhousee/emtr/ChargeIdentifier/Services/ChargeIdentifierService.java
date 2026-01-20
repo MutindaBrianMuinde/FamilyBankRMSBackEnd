@@ -102,16 +102,17 @@ public class ChargeIdentifierService {
 
     public void identifyCharges(
             List<Transactions> transactions,
-            List<ChargeIdentifier> identifiers) throws Exception {
+            List<ChargeIdentifier> identifiers, SourceType sourceType) throws Exception {
         for (ChargeIdentifier identifier : identifiers) {
             switch (identifier.getIdentificationType()) {
-                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier);
-                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier);
+                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier, sourceType);
+                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier, sourceType);
             }
         }
     }
 
-    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier) {
+    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier, SourceType sourceType) {
+         applyColumnMatch(transactions, identifier, sourceType);
         JsonNode root;
         try {
             root = objectMapper.readTree(identifier.getConditions());
@@ -168,10 +169,7 @@ public class ChargeIdentifierService {
     }
 
 
-    private void applyGroupAmount(
-            List<Transactions> transactions,
-            ChargeIdentifier identifier) {
-
+    private void applyGroupAmount(List<Transactions> transactions, ChargeIdentifier identifier, SourceType sourceType) {
         JsonNode root;
         try {
             root = objectMapper.readTree(identifier.getConditions());
@@ -182,7 +180,6 @@ public class ChargeIdentifierService {
         }
 
         JsonNode columnNode = root.get("column");
-
         if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
             throw new IllegalStateException(
                     "Charge Identifier not properly configured: missing or empty 'column' in conditions"
@@ -193,9 +190,20 @@ public class ChargeIdentifierService {
 
         Map<String, List<Transactions>> grouped =
                 transactions.stream()
-                        .collect(Collectors.groupingBy(
-                                tx -> String.valueOf(getFieldValue(tx, groupBy))
-                        ));
+                        .collect(Collectors.groupingBy(tx -> {
+
+                            Object fieldValue;
+                            try {
+                                fieldValue = getFieldValue(tx, groupBy);
+                            } catch (Exception e) {
+                                throw new IllegalStateException(
+                                        "Charge Identifier not properly configured: invalid column '" +
+                                                groupBy + "'"
+                                );
+                            }
+
+                            return normalizeGroupKey(fieldValue);
+                        }));
 
         for (List<Transactions> group : grouped.values()) {
             if (group.size() <= 1) continue;
@@ -207,10 +215,21 @@ public class ChargeIdentifierService {
             for (Transactions tx : group) {
                 if (!tx.equals(main)) {
                     tx.setStatus(CONSTANTS.CHARGE);
+                    tx.setSource(sourceType);
                 }
             }
         }
     }
+    private String normalizeGroupKey(Object value) {
+        if (value == null) {
+            return "NULL";
+        }
+        if (value instanceof char[]) {
+            return new String((char[]) value);
+        }
+        return value.toString();
+    }
+
 
     private boolean evaluateRule(Object actual, Operator operator, Object expected) {
         if (operator == Operator.EMPTY) {
