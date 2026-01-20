@@ -103,16 +103,10 @@ public class ChargeIdentifierService {
     public void identifyCharges(
             List<Transactions> transactions,
             List<ChargeIdentifier> identifiers) throws Exception {
-
         for (ChargeIdentifier identifier : identifiers) {
-
             switch (identifier.getIdentificationType()) {
-
-                case COLUMN_MATCH ->
-                        applyColumnMatch(transactions, identifier);
-
-                case GROUP_AMOUNT ->
-                        applyGroupAmount(transactions, identifier);
+                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier);
+                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier);
             }
         }
     }
@@ -120,9 +114,7 @@ public class ChargeIdentifierService {
     private void applyColumnMatch(
             List<Transactions> transactions,
             ChargeIdentifier identifier) throws Exception {
-
         JsonNode root = objectMapper.readTree(identifier.getConditions());
-
         String column = root.get("column").asText();
         Operator operator = Operator.valueOf(root.get("operator").asText());
         JsonNode valueNode = root.get("value");
@@ -130,16 +122,11 @@ public class ChargeIdentifierService {
         Object expectedValue = valueNode != null && !valueNode.isNull()
                 ? valueNode.asText()
                 : null;
-
         for (Transactions tx : transactions) {
-
-
             if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
                 continue;
             }
-
             Object actualValue = getFieldValue(tx, column);
-
             if (evaluateRule(actualValue, operator, expectedValue)) {
                 tx.setStatus(CONSTANTS.CHARGE);
             }
@@ -149,14 +136,9 @@ public class ChargeIdentifierService {
     private void applyGroupAmount(
             List<Transactions> transactions,
             ChargeIdentifier identifier) throws Exception {
-
         JsonNode root = objectMapper.readTree(identifier.getConditions());
-
         String groupBy = root.get("column").asText();
-
-
         Map<String, List<Transactions>> grouped = transactions.stream().collect(Collectors.groupingBy(tx -> String.valueOf(getFieldValue(tx, groupBy))));
-
         for (List<Transactions> group : grouped.values()) {
             if (group.size() <= 1) continue;
             Transactions main = group.stream()
@@ -173,18 +155,15 @@ public class ChargeIdentifierService {
         }
     }
     private boolean evaluateRule(Object actual, Operator operator, Object expected) {
-
         if (operator == Operator.EMPTY) {
             return actual == null || actual.toString().trim().isEmpty();
         }
         if (operator == Operator.NOT_EMPTY) {
             return actual != null && !actual.toString().trim().isEmpty();
         }
-
         if (actual == null) {
             return false;
         }
-
         if (actual instanceof Number && isNumeric(expected)) {
             BigDecimal actualNum = new BigDecimal(actual.toString());
             BigDecimal expectedNum = new BigDecimal(expected.toString());
@@ -195,30 +174,15 @@ public class ChargeIdentifierService {
                 default -> false;
             };
         }
-
         String actualStr = actual.toString().toLowerCase();
         String expectedStr = expected != null ? expected.toString().toLowerCase() : "";
-
         return switch (operator) {
-
-            case EQUALS ->
-                    actualStr.equals(expectedStr);
-
-            case NOT_EQUALS ->
-                    !actualStr.equals(expectedStr);
-
-            case CONTAINS ->
-                    actualStr.contains(expectedStr);
-
-            case NOT_CONTAINS ->
-                    !actualStr.contains(expectedStr);
-
-            case MATCH_REGEX ->
-                    actualStr.matches(expectedStr);
-
-            case NOT_MATCH_REGEX ->
-                    !actualStr.matches(expectedStr);
-
+            case EQUALS -> actualStr.equals(expectedStr);
+            case NOT_EQUALS -> !actualStr.equals(expectedStr);
+            case CONTAINS -> actualStr.contains(expectedStr);
+            case NOT_CONTAINS -> !actualStr.contains(expectedStr);
+            case MATCH_REGEX -> actualStr.matches(expectedStr);
+            case NOT_MATCH_REGEX -> !actualStr.matches(expectedStr);
             default -> false;
         };
     }
