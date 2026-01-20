@@ -302,6 +302,7 @@ public class MatchingConfigService {
                 dk.setCreatedAt(LocalDateTime.now());
                 dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
                 dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+                config.setDuplicateKeysIdentifier(dk);
             }
             dk.setMatchingConfig(config);
             dk.setUpdatedBy(getFullNameOrEmail());
