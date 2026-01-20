@@ -40,15 +40,27 @@ spring:
       ddl-auto: update
     database-platform: org.hibernate.dialect.MySQLDialect
     show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 20000
+          fetch_size: 100
+          batch_versioned_data: true
+        order_inserts: true
+        order_updates: true
+        generate_statistics: false
+        format_sql: false
   sql:
     init:
       mode: always
       platform: all
 
   datasource:
+
     url: jdbc:mysql://197.155.71.138:3325/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: recon
     password: recon@2026
+
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
