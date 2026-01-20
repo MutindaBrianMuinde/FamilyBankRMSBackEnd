@@ -46,9 +46,9 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
-    username: root
-    password: root
+    url: jdbc:mysql://197.155.71.138:3325/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    username: recon
+    password: recon@2026
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -56,13 +56,13 @@ spring:
 
   #mail configs
   mail:
-    host: mail.emtechhouse.co.ke
-    port: 587
+    host: zmail.emtechhouse.co.ke
+    port: 465
     sender: no-reply@emtechhouse.co.ke
-    password: '{Pass123$$}'
+    password: Pass@12345
     properties:
       mail:
-        smtp:
+        smtps:
           auth: true
           ssl:
             trust: '*'
@@ -172,6 +172,9 @@ mail:
     - invoices
     - "Gathu CV Document.pdf"
     - KIDS.pdf
+    - "FAMILY BANK LIMITED RFP FOR THE ACQUISITION OF A RECONCILIATION SYSTEM-1.pdf"
+    - "FAMILY"
+    - pset2.docx
   intervals: 86400
   download-intervals: "0 0 * * * *"
 
@@ -185,5 +188,31 @@ mail:
   imap-password: gfosjofwsfcidnzj
   use-imap: false
 
+#management:
+#  endpoint:
+#    health:
+#      show-details: always
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health,info,metrics
+management:
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
 
 
+audit:
+  log:
+    time:
+      path: src/main/resources/logs/audit/
+    interval: DAILY
