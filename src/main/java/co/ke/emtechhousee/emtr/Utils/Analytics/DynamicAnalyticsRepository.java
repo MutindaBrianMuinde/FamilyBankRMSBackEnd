@@ -27,14 +27,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR :status = '*'
             OR t.status = :status
           )
-      AND t.source = :source
     ORDER BY t.tranDate DESC
 """)
-        Page<Transactions> findByReconDateAndModuleIdAndStatusAndSource(
+        Page<Transactions> findByReconDateAndModuleIdAndStatus(
                 @Param("reconDate") String reconDate,
                 @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
                 @Param("status") String status,
-                @Param("source") SourceType source,
                 Pageable pageable
         );
 
@@ -48,14 +46,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
           AND t.glMaintenance.id IN :glMaintenanceIds
           AND t.status = :status
-          AND t.source = :source
-        ORDER BY t.tranDate DESC
+        ORDER BY t.refNum DESC
         """)
-        List<Transactions> findByReconDateAndModuleIdAndStatusAndSource(
+        List<Transactions> findByReconDateAndModuleIdAndStatus(
                 @Param("reconDate") String reconDate,
                 @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-                @Param("status") String status,
-                @Param("source") SourceType source
+                @Param("status") String status
         );
 
         @Query("""
@@ -65,12 +61,10 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH gm.moduleType mt
         WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
           AND t.glMaintenance.id IN :glMaintenanceIds
-          AND t.source = :source
-        ORDER BY t.tranDate DESC
+        ORDER BY t.refNum DESC
         """)
-        List<Transactions> findByReconDateAndModuleIdAndSource(
+        List<Transactions> findByReconDateAndModuleId(
                 @Param("reconDate") String reconDate,
-                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-                @Param("source") SourceType source
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds
         );}
 
