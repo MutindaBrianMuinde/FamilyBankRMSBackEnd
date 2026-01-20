@@ -42,7 +42,6 @@ public class DynamicAnalyticsService {
             FROM transactions t
             INNER JOIN gl_maintenance gm ON t.gl_maintenance_id = gm.id
             WHERE t.recon_date = :reconDate
-            AND t.source = 'SOURCE'
             AND gm.module_type_id = :moduleId
             """;
 
@@ -111,7 +110,6 @@ public class DynamicAnalyticsService {
             FROM transactions
             WHERE recon_date = :reconDate
             AND gl_maintenance_id = :glMaintenanceId
-            AND source = 'SOURCE'
             GROUP BY status
             """;
 
@@ -200,8 +198,8 @@ public class DynamicAnalyticsService {
             }
 
             Page<Transactions> transactions = analyticsRepository
-                    .findByReconDateAndModuleIdAndStatusAndSource(
-                            dateStr, glMaintenanceIds, status, SourceType.SOURCE, pageable);
+                    .findByReconDateAndModuleIdAndStatus(
+                            dateStr, glMaintenanceIds, status, pageable);
 
             // Convert to DTOs to avoid lazy loading issues
             List<TransactionDTO> dtoList = transactions.getContent().stream()
@@ -302,12 +300,12 @@ public class DynamicAnalyticsService {
 
         if (allStatuses) {
             transactions = analyticsRepository
-                    .findByReconDateAndModuleIdAndSource(
-                            dateStr, glMaintenanceIds, SourceType.SOURCE);
+                    .findByReconDateAndModuleId(
+                            dateStr, glMaintenanceIds);
         } else {
             transactions = analyticsRepository
-                    .findByReconDateAndModuleIdAndStatusAndSource(
-                            dateStr, glMaintenanceIds, status, SourceType.SOURCE);
+                    .findByReconDateAndModuleIdAndStatus(
+                            dateStr, glMaintenanceIds, status);
         }
 
         if (transactions.isEmpty()) {
@@ -342,10 +340,6 @@ public class DynamicAnalyticsService {
             populateRow(row, t, columns);
         }
 
-        // 🔹 Autosize
-        for (int i = 0; i < columns.size(); i++) {
-            sheet.autoSizeColumn(i);
-        }
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
@@ -373,7 +367,6 @@ public class DynamicAnalyticsService {
             }
 
             boolean hasData = transactions.stream().anyMatch(t -> switch (key) {
-                case "id" -> t.getId() != null;
                 case "tranId" -> t.getTranId() != null;
                 case "rrn" -> t.getRrn() != null;
                 case "customerAccount" -> t.getCustomerAccount() != null;
@@ -389,8 +382,10 @@ public class DynamicAnalyticsService {
                 case "tranParticular" -> t.getTranParticular() != null;
                 case "description" -> t.getDescription() != null;
                 case "exceptionReason" -> t.getExceptionReason() != null;
+                case "source" -> t.getSource() != null;
                 default -> false;
             });
+
 
             if (hasData) {
                 columns.add(key);
@@ -401,7 +396,6 @@ public class DynamicAnalyticsService {
     private static final Map<String, String> COLUMN_HEADERS = new LinkedHashMap<>();
 
     static {
-        COLUMN_HEADERS.put("id", "ID");
         COLUMN_HEADERS.put("tranId", "Transaction ID");
         COLUMN_HEADERS.put("rrn", "RRN");
         COLUMN_HEADERS.put("customerAccount", "Customer Account");
@@ -418,6 +412,8 @@ public class DynamicAnalyticsService {
         COLUMN_HEADERS.put("description", "Description");
         COLUMN_HEADERS.put("exceptionReason", "Exception Reason");
         COLUMN_HEADERS.put("ageInDays", "Age (Days)");
+        COLUMN_HEADERS.put("source", "Source");
+
     }
 
 
@@ -427,7 +423,6 @@ public class DynamicAnalyticsService {
         for (int i = 0; i < columns.size(); i++) {
             Cell cell = row.createCell(i);
             switch (columns.get(i)) {
-                case "id" -> cell.setCellValue(t.getId());
                 case "tranId" -> cell.setCellValue(t.getTranId());
                 case "rrn" -> cell.setCellValue(t.getRrn());
                 case "customerAccount" -> cell.setCellValue(t.getCustomerAccount());
@@ -452,6 +447,11 @@ public class DynamicAnalyticsService {
                 case "description" -> cell.setCellValue(t.getDescription());
                 case "exceptionReason" -> cell.setCellValue(t.getExceptionReason());
                 case "ageInDays" -> cell.setCellValue(t.getAgeInDays());
+                case "source" -> cell.setCellValue(
+                        t.getSource() != null ? t.getSource().name() : ""
+                );
+
+
             }
         }
     }
