@@ -402,14 +402,14 @@ public class ReconciliationEngine {
         Map<String, Transactions> allCoreTransactionsByDupKey;
         Map<String, Transactions> allThirdPartyTransactionsByDupKey;
         if (hasManyToManyMatching) {
-            allCoreTransactionsByDupKey = new HashMap<>(uniqueCoreTransactions);
+            allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
             Map<String, Transactions> finalAllCoreTransactionsByDupKey = allCoreTransactionsByDupKey;
             coreDuplicates.forEach(txn -> {
                 String key = coreKeyFn.apply(txn);
                 if(key != null) finalAllCoreTransactionsByDupKey.putIfAbsent(key, txn);
             });
 
-            allThirdPartyTransactionsByDupKey = new HashMap<>(uniqueThirdPartyTransactions);
+            allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
             Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey = allThirdPartyTransactionsByDupKey;
             thirdPartyDuplicates.forEach(txn ->  {
                 String key = tpKeyFn.apply(txn);
@@ -451,14 +451,14 @@ public class ReconciliationEngine {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
         }
 
-        allCoreTransactionsByDupKey = new HashMap<>(uniqueCoreTransactions);
+        allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         Map<String, Transactions> finalAllCoreTransactionsByDupKey1 = allCoreTransactionsByDupKey;
         coreDuplicates.forEach(txn -> {
             String key = coreKeyFn.apply(txn);
             if (key != null) finalAllCoreTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        allThirdPartyTransactionsByDupKey = new HashMap<>(uniqueThirdPartyTransactions);
+        allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
         Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey1 = allThirdPartyTransactionsByDupKey;
         thirdPartyDuplicates.forEach(txn -> {
             String key = tpKeyFn.apply(txn);
@@ -536,7 +536,7 @@ public class ReconciliationEngine {
                                              Function<Transactions, String> tpKeyFn) {
 
         MatchResult result = new MatchResult();
-        Set<String> matchedTpKeys = new HashSet<>();
+        Set<String> matchedTpKeys = ConcurrentHashMap.newKeySet();
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
