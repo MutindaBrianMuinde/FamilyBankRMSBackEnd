@@ -35,5 +35,5 @@ public interface GFRProductConfigRepo extends JpaRepository<GFRProductConfig, Lo
 
     boolean existsByGlMaintenanceIdAndFileConfigId(Long glMaintenanceId, Long fileConfigId);
 
-    Optional<GFRProductConfig> findByGlMaintenanceId(@Param("glMaintenanceId") Long glMaintenanceId);
+    Optional<GFRProductConfig> findByGlMaintenanceIdAndFileConfigId(@Param("glMaintenanceId") Long glMaintenanceId, Long configId);
 }

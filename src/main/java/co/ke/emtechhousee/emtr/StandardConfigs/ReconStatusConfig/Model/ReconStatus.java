@@ -90,6 +90,17 @@ public class ReconStatus {
     private Boolean isActive = true;
 
 
+    @Transient
+    public String getModuleName() {
+        return moduleType != null ? moduleType.getModuleName() : null;
+    }
+
+    @Transient
+    public Long getModuleTypeId() {
+        return moduleType != null ? moduleType.getId() : null;
+    }
+
+
     public void addCondition(StatusCondition condition) {
         conditions.add(condition);
         condition.setReconStatus(this);

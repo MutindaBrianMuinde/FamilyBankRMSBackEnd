@@ -175,7 +175,7 @@ public class ReconStatusService {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
 
-        Page<ReconStatus> page = reconStatusRepo.findAllRequests(pageable);
+        Page<ReconStatus> page = reconStatusRepo.findAllReconStatuses(pageable);
         return buildResponse(entityResponse, response, page);
     }
 
@@ -438,23 +438,27 @@ public class ReconStatusService {
                 candidates = processCondition(candidates, condition);
             }
 
+            int recordsMatched = 0;
+
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
                     sourceRecords.get(i).setStatus(reconStatus.getStatusName());
-                    sourceRecords.get(i).setExceptionReason(reconStatus.getReason());
+                    sourceRecords.get(i).setDescription(reconStatus.getReason());
                     globalProcessedSourceIndices.add(i);
+                    recordsMatched++;
                 }
             }
 
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
                     destinationRecords.get(i).setStatus(reconStatus.getStatusName());
-                    destinationRecords.get(i).setExceptionReason(reconStatus.getReason());
+                    destinationRecords.get(i).setDescription(reconStatus.getReason());
                     globalProcessedDestIndices.add(i);
+                    recordsMatched++;
                 }
             }
 
-            log.info("----- Done Processing ReconStatus: {} -----", reconStatus.getStatusName());
+            log.info("----- Done Processing ReconStatus: {}. Records Matched: {} -----", reconStatus.getStatusName(), recordsMatched);
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
@@ -936,7 +940,7 @@ public class ReconStatusService {
     private boolean evaluateSingleCondition(Map<String, Object> record, StatusCondition condition) {
         try {
             Object valueA = record.get(condition.getFieldA());
-            Object valueB = condition.getFieldB() == null ? condition.getLiteralValue() : record.get(condition.getFieldB());
+            Object valueB = (condition.getFieldB() == null || condition.getFieldB().isBlank()) ? condition.getLiteralValue() : record.get(condition.getFieldB());
 
             if (valueA == null || (valueB == null && !Objects.equals(condition.getOperationType(), ReconStatus.OperationType.REGEX_PATTERN_MATCH)))
                 return false;

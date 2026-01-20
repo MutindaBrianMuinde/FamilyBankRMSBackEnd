@@ -1,9 +1,12 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
 import org.hibernate.annotations.Type;
 import jakarta.persistence.*;
@@ -35,12 +38,17 @@ public class MatchingConfig {
     @JoinColumn(name = "id")
     private ModuleType moduleType;
 
-
     @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MatchingRuleConfig> matchingRuleConfigs = new ArrayList<>();
 
     @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<TransactionPairIdentifier> transactionPairIdentifiers = new ArrayList<>();
+
+    @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true, mappedBy = "matchingConfig")
+    private DuplicateKeysIdentifier duplicateKeysIdentifier;
+    @OneToMany(mappedBy = "matchingConfig", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
+
 
     @Column(nullable = false)
     private Boolean status = true;

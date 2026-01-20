@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
@@ -16,6 +17,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.List;
 
 @Entity
 @Table(name = "transactions")
@@ -32,7 +34,9 @@ public class Transactions {
     private String customerAccount;
     private String tranId;
     private String branch;
+    @Temporal(TemporalType.DATE)
     private Date tranDate;
+    @Temporal(TemporalType.DATE)
     private Date valueDate;
 
     private BigDecimal commissionAmount;
@@ -80,6 +84,7 @@ public class Transactions {
     @Enumerated(EnumType.STRING)
     private SourceType source;
     private String status;
+    private String statusUpdate;
     private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
@@ -150,6 +155,9 @@ public class Transactions {
     @CreatedBy
     private String createdBy;
     private String updatedBy;
+
+    @ElementCollection
+    private List<OutstandingTracker> outstandingTracker;
 
     @PrePersist
     @PreUpdate

@@ -1,9 +1,15 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.services;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigCreateRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigResponseDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.MatchingConfigUpdateRequest;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierRequestDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierResponseDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierUpdateDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
@@ -15,12 +21,16 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -33,6 +43,10 @@ public class MatchingConfigService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final UserRepository userRepo;
     private final AuditTrailProvider audit;
+    private ChargeIdentifierRepository chargeIdentifierRepository;
+    private final GlMaintenanceRepository glMaintenanceRepo;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -44,7 +58,11 @@ public class MatchingConfigService {
     public MatchingConfigResponseDto create(MatchingConfigCreateRequest request) {
 
         // 1. Prevent duplicates
-        if (repository.existsByMatchingConfigNameAndModuleTypeId(request.getMatchingConfigName(), request.getModuleTypeId())) {
+        // if (repository.existsByMatchingConfigNameAndModuleTypeId(request.getMatchingConfigName(), request.getModuleTypeId())) {
+        //     throw new DuplicateKeyException("Matching config already exists for this module type");
+        // }
+
+        if (repository.existsByModuleTypeIdAndDeletedByIsNull(request.getModuleTypeId())) {
             throw new DuplicateKeyException("Matching config already exists for this module type");
         }
 
@@ -92,6 +110,49 @@ public class MatchingConfigService {
                 matchingConfig.getTransactionPairIdentifiers().add(pair);
             });
         }
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier duplicateKeys = new DuplicateKeysIdentifier();
+
+            duplicateKeys.setMatchingConfig(matchingConfig);
+            duplicateKeys.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            duplicateKeys.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+            matchingConfig.setDuplicateKeysIdentifier(duplicateKeys);
+
+        }
+
+        if (request.getChargeIdentifiers() != null && !request.getChargeIdentifiers().isEmpty()) {
+
+            if (matchingConfig.getChargeIdentifiers() == null) {
+                matchingConfig.setChargeIdentifiers(new ArrayList<>());
+            }
+
+            request.getChargeIdentifiers().forEach(dto -> {
+
+                GlMaintenance gl = glMaintenanceRepo.findById(dto.getGlMaintenanceId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + dto.getGlMaintenanceId()
+                                )
+                        );
+
+                ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                chargeIdentifier.setModuleType(moduleType);
+                chargeIdentifier.setGlMaintenance(gl);
+                chargeIdentifier.setSourceType(dto.getSourceType());
+                chargeIdentifier.setIdentificationType(dto.getIdentificationType());
+                chargeIdentifier.setMatchingConfig(matchingConfig);
+                String json = null;
+                try {
+                    json = objectMapper.writeValueAsString(dto.getConditions());
+                } catch (JsonProcessingException e) {
+                    throw new RuntimeException(e);
+                }
+                chargeIdentifier.setConditions(json);
+
+                matchingConfig.getChargeIdentifiers().add(chargeIdentifier);
+            });
+        }
 
         // 6. Save ONCE
         MatchingConfig saved = repository.save(matchingConfig);
@@ -118,7 +179,7 @@ public class MatchingConfigService {
     public Page<MatchingConfigResponseDto> search(String keyword, Pageable pageable) {
         Page<MatchingConfig> results = repository.search(keyword, pageable);
         audit.log("Matching Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS,
-                Map.of("Searching matching configs " , keyword), "Searced By " + getFullNameOrEmail());
+                Map.of("Searching matching configs ", keyword), "Searced By " + getFullNameOrEmail());
         return results.map(this::mapToDTO);
     }
 
@@ -145,6 +206,8 @@ public class MatchingConfigService {
 
         MatchingConfig config = repository.findWithChildrenById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Matching config not found"));
+
+
 
         // Update main fields
         config.setMatchingConfigName(request.getMatchingConfigName());
@@ -224,8 +287,76 @@ public class MatchingConfigService {
             }
         }
 
+
+
         config.getTransactionPairIdentifiers().clear();
         config.getTransactionPairIdentifiers().addAll(updatedPairs);
+
+
+        if (request.getDuplicateKeys() != null) {
+            DuplicateKeysIdentifier dk = config.getDuplicateKeysIdentifier();
+            if (dk == null) {
+                dk = new DuplicateKeysIdentifier();
+                dk.setMatchingConfig(config);
+                dk.setCreatedBy(getFullNameOrEmail());
+                dk.setCreatedAt(LocalDateTime.now());
+                dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+                dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+            }
+            dk.setMatchingConfig(config);
+            dk.setUpdatedBy(getFullNameOrEmail());
+            dk.setUpdatedAt(LocalDateTime.now());
+            dk.setSourceColumns(request.getDuplicateKeys().sourceColumns());
+            dk.setDestinationColumns(request.getDuplicateKeys().destinationColumns());
+
+        }
+         /* =======================
+           CHARGE IDENTIFIERS
+           ======================= */
+        Map<Long, ChargeIdentifier> existingChargeIdentifier = config.getChargeIdentifiers()
+                .stream()
+                .collect(Collectors.toMap(ChargeIdentifier::getId, x -> x));
+
+        List<ChargeIdentifier> chargeIdentifiers = new ArrayList<>();
+
+        if (request.getChargeIdentifiers() != null) {
+            ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+
+            for (ChargeIdentifierUpdateDTO chargeIdentifierUpdateDTO : request.getChargeIdentifiers()) {
+                GlMaintenance gl = glMaintenanceRepo.findById(chargeIdentifierUpdateDTO.getGlMaintenanceId())
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "GL Maintenance not found: " + chargeIdentifierUpdateDTO.getGlMaintenanceId()
+                                )
+                        );
+                if (chargeIdentifierUpdateDTO.getId() == null) {
+                    ChargeIdentifier chargeIdentifier = new ChargeIdentifier();
+                    chargeIdentifier.setGlMaintenance(gl);
+                    chargeIdentifier.setModuleType(moduleType);
+                    chargeIdentifier.setMatchingConfig(config);
+                    chargeIdentifier.setIdentificationType(chargeIdentifierUpdateDTO.getIdentificationType());
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setCreatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setCreatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                } else {
+                    ChargeIdentifier chargeIdentifier = existingChargeIdentifier.get(chargeIdentifierUpdateDTO.getId());
+                    if (chargeIdentifier == null) {
+                        throw new ResourceNotFoundException("Invalid charge identifier id: " + chargeIdentifierUpdateDTO.getId());
+                    }
+                    applyChargeUpdates(chargeIdentifier, chargeIdentifierUpdateDTO);
+                    chargeIdentifier.setUpdatedBy(getFullNameOrEmail());
+                    chargeIdentifier.setUpdatedAt(LocalDateTime.now());
+                    chargeIdentifiers.add(chargeIdentifier);
+                }
+            }
+        }
+
+        config.getChargeIdentifiers().clear();
+        config.getChargeIdentifiers().addAll(chargeIdentifiers);
+
+
 
         // Update main config audit fields
         config.setUpdatedBy(getFullNameOrEmail());
@@ -248,7 +379,6 @@ public class MatchingConfigService {
         rule.setStatus(dto.getStatus());
     }
 
-
     private void applyPairUpdates(TransactionPairIdentifier pair, TransactionPairIdentifierUpdateRequest dto) {
         pair.setOperator(dto.getOperator());
         pair.setSourceColumn(dto.getSourceColumn());
@@ -257,6 +387,20 @@ public class MatchingConfigService {
         pair.setPairGroup(dto.getGroup());
         pair.setStatus(dto.getStatus());
     }
+
+    private void applyChargeUpdates(ChargeIdentifier chargeIdentifier, ChargeIdentifierUpdateDTO dto) {
+        chargeIdentifier.setSourceType(dto.getSourceType());
+        String json = null;
+        try {
+            json = objectMapper.writeValueAsString(dto.getConditions());
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
+        chargeIdentifier.setConditions(json);
+
+
+    }
+
 
 
     private MatchingConfigResponseDto mapToResponse(MatchingConfig config) {
@@ -296,6 +440,42 @@ public class MatchingConfigService {
                     return p;
                 }).toList()
         );
+        DuplicateKeysIdentifier dk = config.getDuplicateKeysIdentifier();
+
+        if (dk != null) {
+            DuplicateKeyResponseDTO duplicateKeyResponseDTO = new DuplicateKeyResponseDTO(
+                    dk.getId(),
+                    dk.getSourceColumns(),
+                    dk.getDestinationColumns()
+            );
+            response.setDuplicateKeyResponseDTO(duplicateKeyResponseDTO);
+        }
+
+        if (config.getChargeIdentifiers() != null) {
+            response.setChargeIdentifiers(
+                    config.getChargeIdentifiers().stream().map(ci -> {
+
+                        Object conditionsObj = null;
+                        try {
+                            conditionsObj = objectMapper.readValue(
+                                    ci.getConditions(),
+                                    Object.class
+                            );
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to parse charge identifier conditions", e);
+                        }
+
+                        ChargeIdentifierResponseDTO dto = new ChargeIdentifierResponseDTO();
+                        dto.setId(ci.getId());
+                        dto.setGlMaintenanceId(ci.getGlMaintenance().getId());
+                        dto.setSourceType(ci.getSourceType());
+                        dto.setIdentificationType(ci.getIdentificationType());
+                        dto.setConditions(conditionsObj);
+
+                        return dto;
+                    }).toList()
+            );
+        }
 
         return response;
     }
@@ -308,7 +488,7 @@ public class MatchingConfigService {
 
         audit.log("Matching Configs", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleted matching config ID", id), "Deleted By: " + getFullNameOrEmail());
 
-        repository.delete(entity); 
+        repository.delete(entity);
     }
 
 

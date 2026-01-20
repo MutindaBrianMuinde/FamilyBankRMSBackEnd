@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -16,10 +17,7 @@ public class ReconTypeFileInfo {
     private int sheetIndex;
     private int totalColumns;
 
-    private String lineFilterIdentifier;
-    private String lineFilterValue;
-    private int skipHeaderLines;
-    private int skipFooterLines;
+    private List<LineFilterRuleInfo> lineFilters;
 
     private int skipLines;
     private String delimiter;
@@ -90,6 +88,12 @@ public class ReconTypeFileInfo {
      * Contains ordered rules for extracting reference numbers from transaction data.
      */
     private ReferencePipeline referencePipeline;
+    
+    /**
+     * Balance configuration for extracting opening and closing balances.
+     * Contains rules for extracting balances from transaction files.
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig balanceConfig;
     
     /**
      * Raw file lines captured during preview operations.

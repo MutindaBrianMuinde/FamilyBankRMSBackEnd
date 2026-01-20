@@ -6,12 +6,15 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.ba
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -41,7 +44,8 @@ public class GFRProductConfigRequest {
     private Boolean useNamespace;
 
     private List<GFRColumnConfigRequest> columns;
-    private GFRLineFilterRequest lineFilter;
+    @Builder.Default
+    private List<LineFilterRuleRequest> lineFilters = new ArrayList<>();
     private GFRTrantypeFilterRequest trantypeFilter;
     private ReferencePipelineRequest referencePipeline;
     private BalanceConfigRequest balanceConfig;

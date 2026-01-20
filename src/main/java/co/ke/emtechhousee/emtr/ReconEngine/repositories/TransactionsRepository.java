@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,4 +34,11 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate);
 
+    @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
+    List<Transactions> findByGlMaintenance_IdInAndStatusIn(
+            @Param("glIds") List<Long> glIds,
+            @Param("statuses") List<String> statuses
+    );
+
+    List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
 }

@@ -10,5 +10,5 @@ import java.util.Optional;
 
 @Repository
 public interface GFRFiletypeConfigRepo extends JpaRepository<GFRFiletypeConfig, Long> {
-    Optional<GFRFiletypeConfig> findByGlMaintenanceId(Long glMaintenanceId);
+    Optional<GFRFiletypeConfig> findByGlMaintenanceIdAndFileConfigId(Long glMaintenanceId, Long configId);
 }

@@ -1,9 +1,12 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto;
 
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierRequestDTO;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.DTOS.ChargeIdentifierResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.MatchingRuleConfigResponseDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.TransactionPairIdentifierResponse;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,4 +24,6 @@ public class MatchingConfigResponseDto {
 
     private List<MatchingRuleConfigResponseDto> rules;
     private List<TransactionPairIdentifierResponse> pairIdentifiers;
+    private DuplicateKeyResponseDTO duplicateKeyResponseDTO;
+    private List<ChargeIdentifierResponseDTO> chargeIdentifiers;
 }
