@@ -102,17 +102,16 @@ public class ChargeIdentifierService {
 
     public void identifyCharges(
             List<Transactions> transactions,
-            List<ChargeIdentifier> identifiers, SourceType sourceType) throws Exception {
+            List<ChargeIdentifier> identifiers) throws Exception {
         for (ChargeIdentifier identifier : identifiers) {
             switch (identifier.getIdentificationType()) {
-                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier, sourceType);
-                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier, sourceType);
+                case COLUMN_MATCH -> applyColumnMatch(transactions, identifier);
+                case GROUP_AMOUNT -> applyGroupAmount(transactions, identifier);
             }
         }
     }
 
-    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier, SourceType sourceType) {
-         applyColumnMatch(transactions, identifier, sourceType);
+    private void applyColumnMatch(List<Transactions> transactions, ChargeIdentifier identifier) {
         JsonNode root;
         try {
             root = objectMapper.readTree(identifier.getConditions());
@@ -169,7 +168,7 @@ public class ChargeIdentifierService {
     }
 
 
-    private void applyGroupAmount(List<Transactions> transactions, ChargeIdentifier identifier, SourceType sourceType) {
+    private void applyGroupAmount(List<Transactions> transactions, ChargeIdentifier identifier) {
         JsonNode root;
         try {
             root = objectMapper.readTree(identifier.getConditions());
@@ -215,7 +214,6 @@ public class ChargeIdentifierService {
             for (Transactions tx : group) {
                 if (!tx.equals(main)) {
                     tx.setStatus(CONSTANTS.CHARGE);
-                    tx.setSource(sourceType);
                 }
             }
         }
