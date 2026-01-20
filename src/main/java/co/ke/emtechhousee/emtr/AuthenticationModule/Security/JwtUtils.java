@@ -29,7 +29,7 @@ public class JwtUtils {
     // token validity constants
 //    private static final long ACCESS_TOKEN_VALIDITY_MS  = 30 * 1_000L;           //  30 Seconds - for testing
     public static final long REFRESH_TOKEN_VALIDITY_MS = 7 * 24 * 60 * 60 * 1_000L; //  7 days - infosec recommendation
-    private static final long ACCESS_TOKEN_VALIDITY_MS  = 5 * 60 * 1_000L;           //  5 minutes - infosec recommendation
+    private static final long ACCESS_TOKEN_VALIDITY_MS  = 24 * 60 * 60 * 1_000L;           //  5 minutes - infosec recommendation
 
     @Value("${users.app.jwtExpirationMs}")
     private int jwtExpirationMs;
