@@ -36,8 +36,6 @@ import org.springframework.stereotype.Service;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -247,7 +245,8 @@ public class ReconciliationEngine {
             coreGroups.values().parallelStream()
                     .filter(group -> group.size() == 1)
                     .forEach(group -> {
-                        Transactions t = group.get(0);
+                        Transactions t = group.getFirst();
+                        assert coreKeyFn != null;
                         String dupKey = coreKeyFn.apply(t);
                         if (dupKey != null) {
                             uniqueCore.put(dupKey, t);
@@ -288,7 +287,8 @@ public class ReconciliationEngine {
             tpGroups.values().parallelStream()
                     .filter(group -> group.size() == 1)
                     .forEach(group -> {
-                        Transactions t = group.get(0);
+                        Transactions t = group.getFirst();
+                        assert tpKeyFn != null;
                         String dupKey = tpKeyFn.apply(t);
                         if (dupKey != null) {
                             uniqueThirdParty.put(dupKey, t);
@@ -512,7 +512,7 @@ public class ReconciliationEngine {
 
         BigDecimal tolerance = BigDecimal.ZERO;
         if (!rules.isEmpty()) {
-            MatchingRuleConfig ruleConfig = rules.get(0);
+            MatchingRuleConfig ruleConfig = rules.getFirst();
             tolerance = ruleConfig.getTolerance() != null ? ruleConfig.getTolerance() :
                     (coreMap.isEmpty() ? BigDecimal.ZERO : coreMap.values().iterator().next().getGlMaintenance().getTolerance());
         }
@@ -952,7 +952,7 @@ public class ReconciliationEngine {
 
                     return Stream.of(coreTxn, thirdPartyTxn);
                 })
-                .collect(Collectors.toList());
+                .toList();
 
         log.info("Collected {} matched transactions", matchedTransactions.size());
         allTransactions.addAll(matchedTransactions);
