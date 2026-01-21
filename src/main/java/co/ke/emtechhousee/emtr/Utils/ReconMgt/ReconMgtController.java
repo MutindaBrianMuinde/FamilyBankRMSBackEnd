@@ -18,21 +18,7 @@ public class ReconMgtController {
         this.reconMgtService = reconMgtService;
     }
 
-    @GetMapping("/allRecordsByType")
-    public ResponseEntity<?> fetchAllRecords(String type){
-        return ResponseEntity.ok().body(this.reconMgtService.getAllReconciliationsByName(type));
-    }
 
-    @GetMapping("/recon-management-records-by-recon-type")
-    public ResponseEntity<?> fetchReconManagementRecordsByReconType(@RequestParam(required = false) String type){
-        AtomicReference<ReconMgt> response = new AtomicReference<>(new ReconMgt());
-        if (Objects.equals(type, "ALL")){
-            response.set(reconMgtService.getAllRecords());
-        }else{
-            response.set(reconMgtService.getAllReconciliationsByName(type));
-        }
 
-        return ResponseEntity.ok().body(response.get());
-    }
 
 }
