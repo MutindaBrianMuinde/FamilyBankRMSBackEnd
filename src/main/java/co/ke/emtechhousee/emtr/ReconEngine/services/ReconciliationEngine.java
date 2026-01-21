@@ -218,14 +218,9 @@ public class ReconciliationEngine {
 
             Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
             if (coreKeyFn != null) {
-                Date finalProcessingDate1 = processingDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
                             txn.setStatus(CONSTANTS.PENDING);
-                            txn.setSource(SourceType.SOURCE);
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate1);
-                            }
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -258,14 +253,9 @@ public class ReconciliationEngine {
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
-                Date finalProcessingDate = processingDate;
                 tpGroups = allThirdPartyRecords.parallelStream()
                         .peek(txn -> {
                             txn.setStatus(CONSTANTS.PENDING);
-                            txn.setSource(SourceType.DESTINATION);
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate);
-                            }
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -551,15 +541,13 @@ public class ReconciliationEngine {
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
-                            "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
+                    markAsPending(coreTxn, coreTxn.getGlMaintenance(),"RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
-                            "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
+                    markAsPending(coreTxn, coreGl, "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
 
@@ -568,10 +556,8 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
-                        markAsPending(thirdPartyTxn, thirdPartyGl, SourceType.DESTINATION, processingDate,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(coreTxn, coreGl, "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(thirdPartyTxn, thirdPartyGl, "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
                 }
@@ -582,8 +568,7 @@ public class ReconciliationEngine {
                 buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
-                        "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
+                markAsPending(coreTxn, coreTxn.getGlMaintenance(), "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
             }
         }
 
@@ -707,14 +692,11 @@ public class ReconciliationEngine {
     }
 
     private void markAsPending(Transactions transaction, GlMaintenance gl,
-                               SourceType sourceType, Date processingDate,
                                String exceptionReason, String description) {
         transaction.setStatus(CONSTANTS.PENDING);
         transaction.setExceptionReason(exceptionReason);
         transaction.setDescription(description);
         transaction.setGlMaintenance(gl);
-        transaction.setSource(sourceType);
-        transaction.setReconDate(processingDate);
         transaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
@@ -850,8 +832,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl != null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription(), null);
-                        markAsPending(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription(), null);
+                        markAsPending(core, coreGl, validator.errorDescription(), null);
+                        markAsPending(thirdParty, thirdPartyGl, validator.errorDescription(), null);
                         thirdPartyIterator.remove();
                         continue;
                     }
