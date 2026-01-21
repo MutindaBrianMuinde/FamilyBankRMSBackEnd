@@ -28,10 +28,12 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -66,7 +68,7 @@ public class ReconciliationEngine {
     @PersistenceContext
     private EntityManager entityManager;
 
-    @Transactional(rollbackOn = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
@@ -350,6 +352,7 @@ public class ReconciliationEngine {
                 .orElse(Collections.emptyList())
                 .stream()
                 .filter(tpi -> Boolean.TRUE.equals(tpi.getStatus()))
+                .sorted(Comparator.comparingLong(TransactionPairIdentifier::getId))
                 .collect(Collectors.toList());
 
         if (activeTpis.isEmpty()) {
@@ -536,18 +539,21 @@ public class ReconciliationEngine {
                                              Function<Transactions, String> tpKeyFn) {
 
         MatchResult result = new MatchResult();
-        Set<String> matchedTpKeys = ConcurrentHashMap.newKeySet();
+        Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, uniqueThirdPartyTxns, tpis);
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis);
+
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
                 String thirdKey = tpKeyFn.apply(thirdPartyTxn);
-                if (thirdKey == null || matchedTpKeys.contains(thirdKey)) continue;
-                matchedTpKeys.add(thirdKey);
+
+                if (thirdKey == null) continue;
+
+                availableThirdParty.remove(thirdKey);
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
