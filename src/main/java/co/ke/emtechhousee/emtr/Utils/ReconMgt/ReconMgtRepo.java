@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRF
 import lombok.NonNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Date;
@@ -31,8 +32,16 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Boolean existsByReconDateAndModuleType(Date reconDate, ModuleType moduleType);
     Boolean existsByModuleType(ModuleType moduleType);
 
-    @Query(nativeQuery = true,
-            value = "SELECT * FROM recon_mgt WHERE module_type=:moduleType AND status='COMPLETED' order by recon_date desc limit 1")
-    Optional<ReconMgt> getLastReconRecord(ModuleType moduleType);
+    @Query(nativeQuery = true, value = """
+          SELECT *
+          FROM recon_mgt
+          WHERE module_type_id = :moduleTypeId
+            AND status = 'COMPLETED'
+          ORDER BY recon_date DESC
+          LIMIT 1
+          """
+    )
+    Optional<ReconMgt> getLastReconRecord(@Param("moduleTypeId") Long moduleTypeId);
+
 
 }
