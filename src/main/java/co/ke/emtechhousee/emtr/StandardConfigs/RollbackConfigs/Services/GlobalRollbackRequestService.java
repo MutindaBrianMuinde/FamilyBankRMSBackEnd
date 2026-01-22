@@ -127,7 +127,7 @@ public class GlobalRollbackRequestService {
 
 
                 performTransactionDeletion(glInfo, targetDate, logBuilder);
-                performReconMgtDeletion(glInfo, targetDate, logBuilder);
+//                performReconMgtDeletion(glInfo, targetDate, logBuilder);
                 performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
             }
             // --- Finalize ---
@@ -193,15 +193,15 @@ public class GlobalRollbackRequestService {
         logBuilder.append(logMsg);
     }
 
-    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
-
-
-        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
-        String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
-                glMaintenance.getGlNumber(), targetDate);
-        log.info(logMsg);
-        logBuilder.append(logMsg);
-    }
+//    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
+//
+//
+//        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
+//        String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
+//                glMaintenance.getGlNumber(), targetDate);
+//        log.info(logMsg);
+//        logBuilder.append(logMsg);
+//    }
 
     private void performGlBalanceDeletion(String glAccount, Date targetDate, StringBuilder logBuilder) {
         glBalanceRepository.deleteByGlAccountAndReconDate(glAccount, targetDate);

@@ -8,12 +8,18 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.processing.FilerException;
@@ -21,6 +27,8 @@ import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 
 @Component
@@ -34,6 +42,7 @@ public class ReconHelperMethods {
     private final TransactionsRepository transactionsRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepo;
     private final ChargeIdentifierService chargeIdentificationService;
+    private final ReconMgtRepo reconMgtRepo;
 
 
     public static long buildLockKey(Long moduleTypeId) {
@@ -110,8 +119,8 @@ public class ReconHelperMethods {
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate,
                            List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords,
-                           boolean isCoreCombined, boolean isThirdPartyCombined, Long moduleTypeId) throws Exception {
-
+                           boolean isCoreCombined, boolean isThirdPartyCombined, ModuleType moduleType) throws Exception {
+        Long moduleTypeId = moduleType.getId();
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
 
@@ -129,7 +138,7 @@ public class ReconHelperMethods {
         }
 
         if (isCoreCombined) {
-            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE);
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
 
 
             mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");  // ← UPDATED CALL (no startIndex, no glMap)
@@ -137,7 +146,7 @@ public class ReconHelperMethods {
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE);
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
 
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
 
@@ -156,7 +165,7 @@ public class ReconHelperMethods {
         }
 
         if (isThirdPartyCombined) {
-            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION);
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType);
 
             mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");  // ← UPDATED CALL
 
@@ -164,7 +173,7 @@ public class ReconHelperMethods {
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION);
+                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType);
 
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
 
@@ -250,7 +259,7 @@ public class ReconHelperMethods {
     }
 
 
-    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType) {
+    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
@@ -317,6 +326,7 @@ public class ReconHelperMethods {
                         .columnZ(txn.getColumnZ())
                         .reconDate(reconDate)
                         .source(sourceType)
+                        .moduleType(moduleType)
                         .build())
                 .toList();
     }
@@ -334,6 +344,60 @@ public class ReconHelperMethods {
         }
     }
 
+    public ResponseEntity<EntityResponse<?>> validatePreconditions(Date reconDate, ModuleType moduleType) {
+        if (checkReconAlreadyDone(reconDate, moduleType)) {
+            EntityResponse<?> response = EntityResponse.builder()
+                    .message("Reconciliation already exists for this date.")
+                    .statusCode(409)
+                    .reconStatus(false)
+                    .reconDate(reconDate)
+                    .build();
+
+            return ResponseEntity.status(409).body(response);
+        }else {
+            try {
+                checkPreviousReconExists(reconDate, moduleType);
+            } catch (RuntimeException e) {
+                EntityResponse<?> response = EntityResponse.builder()
+                        .message(e.getMessage())
+                        .statusCode(400)
+                        .reconStatus(false)
+                        .reconDate(reconDate)
+                        .build();
+
+                return ResponseEntity.badRequest().body(response);
+            }
+        }
+
+        return null;
+    }
+
+
+    public boolean checkReconAlreadyDone(Date reconDate, ModuleType moduleType) {
+        return  reconMgtRepo.findByModuleTypeAndStatusAndReconDate(moduleType, ReconMgtStatus.COMPLETED, reconDate).isPresent();
+    }
+
+    public void checkPreviousReconExists(Date reconDate, ModuleType moduleType) {
+        LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate previous = current.minusDays(1);
+        Date previousDate = Date.from(previous.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        String lastReconDate = getLastReconDate(moduleType);
+        boolean isFirstRecon = !reconMgtRepo.existsByModuleType(moduleType);
+        if (!isFirstRecon) {
+            boolean previousExists = reconMgtRepo.existsByReconDateAndModuleType(previousDate, moduleType);
+            if (!previousExists) {
+                throw new RuntimeException("The reconciliation for the previous day is not available. Reconciliations must be performed sequentially. The last initiated reconciliation date is " + lastReconDate);
+            }
+        }
+    }
+
+    public String getLastReconDate(ModuleType moduleType) {
+        Optional<ReconMgt> lastReconOpt = reconMgtRepo.getLastReconRecord(moduleType);
+        Optional<Date> lastReconDateOpt = lastReconOpt.map(ReconMgt::getReconDate);
+        return lastReconDateOpt
+                .map(date -> new SimpleDateFormat("yyyy-MM-dd").format(date))
+                .orElse(null);
+    }
 
 
 }
