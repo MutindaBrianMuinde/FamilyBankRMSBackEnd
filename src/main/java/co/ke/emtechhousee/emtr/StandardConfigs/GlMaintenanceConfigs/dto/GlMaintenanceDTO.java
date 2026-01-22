@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -33,6 +34,17 @@ public class GlMaintenanceDTO {
     private String currencyName;
 
     private BigDecimal tolerance;
+
     private Integer accessFee = 0;
-    private Boolean status = true;
+
+    private Boolean status;
+
+    private String reason;
+
+    private ApprovalStatus ApprovalStatus;
+
+    private String createdBy;
+
+    private String verifiedBy;
+
 }

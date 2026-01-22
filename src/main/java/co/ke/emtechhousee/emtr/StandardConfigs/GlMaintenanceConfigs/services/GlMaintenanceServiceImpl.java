@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
@@ -54,6 +55,10 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
         GlMaintenance entity = mapToEntity(dto, currency, moduleType);
+        entity.setApprovalStatus(ApprovalStatus.PENDING);
+        entity.setStatus(false);
+        entity.setRequestedBy(getFullNameOrEmail());
+        entity.setCreatedBy(getFullNameOrEmail());
         GlMaintenance saved = glMaintenanceRepository.save(entity);
         audit.log("GL Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("creating Account number", dto), "Created By: " + getFullNameOrEmail());
         return mapToDTO(saved);
@@ -82,7 +87,10 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setCurrency(currency);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
-        existing.setStatus(dto.getStatus());
+        existing.setApprovalStatus(ApprovalStatus.PENDING);
+        existing.setReason(null);
+        existing.setVerifiedBy(null);
+        existing.setStatus(false);
         existing.setUpdatedBy(getFullNameOrEmail());
 
         GlMaintenance updated = glMaintenanceRepository.save(existing);
@@ -91,6 +99,61 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
         return mapToDTO(updated);
     }
+
+    @Transactional
+    public GlMaintenanceDTO approve(Long id) {
+
+        GlMaintenance gl = glMaintenanceRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("GL not found"));
+
+        if (gl.getApprovalStatus() != ApprovalStatus.PENDING) {
+            throw new ResourceNotFoundException("Only pending requests can be approved");
+        }
+
+        String checker = getFullNameOrEmail();
+
+        if (checker.equals(gl.getRequestedBy())) {
+            throw new ResourceNotFoundException("Maker cannot approve own request");
+        }
+
+        gl.setApprovalStatus(ApprovalStatus.APPROVED);
+        gl.setStatus(true);
+        gl.setVerifiedBy(checker);
+        gl.setUpdatedBy(checker);
+
+        audit.log("GL Maintenance", AuditEventType.APPROVE, AuditEventStatus.SUCCESS, Map.of("glId", id), "Approved By " + checker);
+
+        return mapToDTO(gl);
+    }
+
+    @Transactional
+    public GlMaintenanceDTO reject(Long id, String reason) {
+
+        if (reason == null || reason.isBlank()) {
+            throw new ResourceNotFoundException("Rejection reason is required and cannot be empty");
+        }
+
+        GlMaintenance gl = glMaintenanceRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("GL not found"));
+
+        if (gl.getApprovalStatus() != ApprovalStatus.PENDING) {
+            throw new IllegalStateException("Only pending requests can be rejected");
+        }
+
+        String checker = getFullNameOrEmail();
+
+        gl.setApprovalStatus(ApprovalStatus.REJECTED);
+        gl.setReason(reason);
+        gl.setVerifiedBy(checker);
+        gl.setUpdatedBy(checker);
+        gl.setStatus(false);
+
+        audit.log("GL Maintenance", AuditEventType.REJECT, AuditEventStatus.SUCCESS, Map.of("glId", id, "reason", reason), "Rejected By " + checker);
+
+        return mapToDTO(gl);
+    }
+
+
 
     @Override
     public GlMaintenanceDTO getGlMaintenanceById(Long id) {
@@ -143,6 +206,10 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());
         dto.setStatus(entity.getStatus());
+        dto.setReason(entity.getReason());
+        dto.setApprovalStatus(entity.getApprovalStatus());
+        dto.setCreatedBy(entity.getCreatedBy());
+        dto.setVerifiedBy(entity.getVerifiedBy());
     
         return dto;
     }
@@ -156,9 +223,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         entity.setCurrency(currency);
         entity.setTolerance(dto.getTolerance());
         entity.setAccessFee(dto.getAccessFee());
-        entity.setStatus(dto.getStatus());
         entity.setCreatedBy(getFullNameOrEmail());
-        entity.setUpdatedBy(getFullNameOrEmail());
         return entity;
     }
 }

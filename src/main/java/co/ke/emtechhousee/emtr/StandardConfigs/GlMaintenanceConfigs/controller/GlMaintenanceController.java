@@ -111,7 +111,7 @@ public class GlMaintenanceController {
                 .body(resource);
     }
 
-   @PostMapping(value = "/bulk-import", consumes = "multipart/form-data")
+    @PostMapping(value = "/bulk-import", consumes = "multipart/form-data")
     public ResponseEntity<ExcelImportResponse> bulkImport(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             ExcelImportResponse response = new ExcelImportResponse();
@@ -122,6 +122,17 @@ public class GlMaintenanceController {
         log.info("Received file to import .... {}", file.getOriginalFilename());
         ExcelImportResponse response = excelService.importGlMaintenance(file);
         return ResponseEntity.ok(response);
+    }
+
+
+    @PostMapping("/approve/{id}")
+    public ResponseEntity<GlMaintenanceDTO> approve(@PathVariable Long id) {
+        return ResponseEntity.ok(service.approve(id));
+    }
+
+    @PostMapping("/reject/{id}")
+    public ResponseEntity<GlMaintenanceDTO> reject(@PathVariable Long id, @RequestParam String reason) {
+        return ResponseEntity.ok(service.reject(id, reason));
     }
 
 }
