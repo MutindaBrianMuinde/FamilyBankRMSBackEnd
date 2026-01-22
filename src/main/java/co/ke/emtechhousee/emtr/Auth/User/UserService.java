@@ -145,16 +145,19 @@ public class UserService {
                         throw new MailServiceException("We couldn’t complete your login at this time. Please try again later. If the issue persists, contact your system administrator.");
                     }
                 } else {
+                    log.info("Passwords do not match");
                     //to-do lock user if password is invalid 5 times
                     response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
                     audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
                 }
             } else {
+                log.info("Account is inactive");
                 response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
                                                                                                            "inactive. Please contact your system admin.").build());
                 audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
             }
         }, () -> {
+            log.info("Error login no user account found");
             response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
             audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
         });

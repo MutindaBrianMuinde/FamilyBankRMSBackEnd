@@ -129,7 +129,7 @@ public class ReconHelperMethods {
         }
 
         if (isCoreCombined) {
-            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE);
 
 
             mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");  // ← UPDATED CALL (no startIndex, no glMap)
@@ -137,7 +137,7 @@ public class ReconHelperMethods {
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE);
 
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
 
@@ -156,7 +156,7 @@ public class ReconHelperMethods {
         }
 
         if (isThirdPartyCombined) {
-            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()));
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION);
 
             mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");  // ← UPDATED CALL
 
@@ -164,7 +164,7 @@ public class ReconHelperMethods {
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()));
+                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION);
 
                 List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
 
@@ -250,7 +250,7 @@ public class ReconHelperMethods {
     }
 
 
-    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords) {
+    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
@@ -315,6 +315,8 @@ public class ReconHelperMethods {
                         .columnX(txn.getColumnX())
                         .columnY(txn.getColumnY())
                         .columnZ(txn.getColumnZ())
+                        .reconDate(reconDate)
+                        .source(sourceType)
                         .build())
                 .toList();
     }

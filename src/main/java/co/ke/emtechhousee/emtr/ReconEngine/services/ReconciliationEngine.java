@@ -28,12 +28,12 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.transaction.Transactional;
-import lombok.Getter;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.xmlbeans.impl.xb.xsdschema.Public;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -41,10 +41,12 @@ import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -66,7 +68,7 @@ public class ReconciliationEngine {
     @PersistenceContext
     private EntityManager entityManager;
 
-    @Transactional(rollbackOn = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         long executionStartTime = System.currentTimeMillis();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
@@ -174,12 +176,11 @@ public class ReconciliationEngine {
             /// //Seperate duplicates and unique records
             int coreSize = allCoreRecords.size();
             int tpSize = allThirdPartyRecords.size();
-
-            Map<String, Transactions> uniqueCore = new HashMap<>((int) (coreSize * 0.75f + 1), 0.95f);
-            Map<String, Transactions> uniqueThirdParty = new HashMap<>((int) (tpSize * 0.75f + 1), 0.95f);
-
-            List<Transactions> coreDuplicates = new ArrayList<>(Math.min(200_000, coreSize / 10));
-            List<Transactions> thirdPartyDuplicates = new ArrayList<>(Math.min(200_000, tpSize / 10));
+            String createdBy = subsidiaryConfigImpl.getFullNameOrEmail();
+            Map<String, Transactions> uniqueCore = new ConcurrentHashMap<>((int) (coreSize * 0.75f + 1));
+            Map<String, Transactions> uniqueThirdParty = new ConcurrentHashMap<>((int) (tpSize * 0.75f + 1));
+            List<Transactions> coreDuplicates = new CopyOnWriteArrayList<>();
+            List<Transactions> thirdPartyDuplicates = new CopyOnWriteArrayList<>();
 
             List<String> coreColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
                     ? dupConfig.getSourceColumns() : List.of();
@@ -217,15 +218,10 @@ public class ReconciliationEngine {
 
             Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
             if (coreKeyFn != null) {
-                Date finalProcessingDate1 = processingDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
                             txn.setStatus(CONSTANTS.PENDING);
-                            txn.setSource(SourceType.SOURCE);
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate1);
-                            }
-                            txn.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+                            txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
                             String key = coreKeyFn.apply(txn);
@@ -238,35 +234,30 @@ public class ReconciliationEngine {
                         ));
             }
 
-            for (var group : coreGroups.values()) {
-                if (group.isEmpty()) continue;
+            coreDuplicates = coreGroups.values().parallelStream()
+                    .filter(group -> group.size() > 1)
+                    .flatMap(List::stream)
+                    .collect(Collectors.toList());
 
-                Transactions unique = group.getFirst();
-                String key = coreKeyFn.apply(unique);
+            coreGroups.values().parallelStream()
+                    .filter(group -> group.size() == 1)
+                    .forEach(group -> {
+                        Transactions t = group.getFirst();
+                        assert coreKeyFn != null;
+                        String dupKey = coreKeyFn.apply(t);
+                        if (dupKey != null) {
+                            uniqueCore.put(dupKey, t);
+                        }
+                    });
 
-                if (key != null) {
-                    uniqueCore.put(key, unique);
-                }
-
-                if (group.size() > 1) {
-                    group.stream()
-                            .skip(1)
-                            .forEach(coreDuplicates::add);
-                }
-            }
 
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
-                Date finalProcessingDate = processingDate;
                 tpGroups = allThirdPartyRecords.parallelStream()
                         .peek(txn -> {
                             txn.setStatus(CONSTANTS.PENDING);
-                            txn.setSource(SourceType.DESTINATION);
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate);
-                            }
-                            txn.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
+                            txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
                             String key = tpKeyFn.apply(txn);
@@ -279,22 +270,23 @@ public class ReconciliationEngine {
                         ));
             }
 
-            for (var group : tpGroups.values()) {
-                if (group.isEmpty()) continue;
 
-                Transactions unique = group.getFirst();
-                String key = tpKeyFn.apply(unique);
+            thirdPartyDuplicates = tpGroups.values().parallelStream()
+                    .filter(group -> group.size() > 1)
+                    .flatMap(List::stream)
+                    .collect(Collectors.toList());
 
-                if (key != null) {
-                    uniqueThirdParty.put(key, unique);
-                }
+            tpGroups.values().parallelStream()
+                    .filter(group -> group.size() == 1)
+                    .forEach(group -> {
+                        Transactions t = group.getFirst();
+                        assert tpKeyFn != null;
+                        String dupKey = tpKeyFn.apply(t);
+                        if (dupKey != null) {
+                            uniqueThirdParty.put(dupKey, t);
+                        }
+                    });
 
-                if (group.size() > 1) {
-                    group.stream()
-                            .skip(1)
-                            .forEach(thirdPartyDuplicates::add);
-                }
-            }
 
 
 
@@ -319,13 +311,14 @@ public class ReconciliationEngine {
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
                 reconciliationSuccess = true;
+                varianceTracking.persistAllVariances(validatedGls, processingDate);
                 return result;
             } catch (Exception e) {
                 reconciliationSuccess = false;
                 audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED,
                         Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                         "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-                throw new RuntimeException("The engine has failed, please contact your system admin for assistance");
+                throw new RuntimeException("The engine has failed, please contact your system admin for assistance" + e);
             }
 
         } finally {
@@ -350,6 +343,7 @@ public class ReconciliationEngine {
                 .orElse(Collections.emptyList())
                 .stream()
                 .filter(tpi -> Boolean.TRUE.equals(tpi.getStatus()))
+                .sorted(Comparator.comparingLong(TransactionPairIdentifier::getId))
                 .collect(Collectors.toList());
 
         if (activeTpis.isEmpty()) {
@@ -402,14 +396,14 @@ public class ReconciliationEngine {
         Map<String, Transactions> allCoreTransactionsByDupKey;
         Map<String, Transactions> allThirdPartyTransactionsByDupKey;
         if (hasManyToManyMatching) {
-            allCoreTransactionsByDupKey = new HashMap<>(uniqueCoreTransactions);
+            allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
             Map<String, Transactions> finalAllCoreTransactionsByDupKey = allCoreTransactionsByDupKey;
             coreDuplicates.forEach(txn -> {
-               String key = coreKeyFn.apply(txn);
-               if(key != null) finalAllCoreTransactionsByDupKey.putIfAbsent(key, txn);
+                String key = coreKeyFn.apply(txn);
+                if(key != null) finalAllCoreTransactionsByDupKey.putIfAbsent(key, txn);
             });
 
-            allThirdPartyTransactionsByDupKey = new HashMap<>(uniqueThirdPartyTransactions);
+            allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
             Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey = allThirdPartyTransactionsByDupKey;
             thirdPartyDuplicates.forEach(txn ->  {
                 String key = tpKeyFn.apply(txn);
@@ -420,13 +414,13 @@ public class ReconciliationEngine {
                     coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, tpKeyFn);
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
-           allCoreTransactionsByDupKey.forEach((key, txn) -> {
-               if (!matchedCoreKeys.contains(key)) unmatchedCore.add(txn);
-           });
+            allCoreTransactionsByDupKey.forEach((key, txn) -> {
+                if (!matchedCoreKeys.contains(key)) unmatchedCore.add(txn);
+            });
 
-           allThirdPartyTransactionsByDupKey.forEach((key, txn) -> {
-               if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
-           });
+            allThirdPartyTransactionsByDupKey.forEach((key, txn) -> {
+                if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
+            });
 
 
         } else {
@@ -451,21 +445,21 @@ public class ReconciliationEngine {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
         }
 
-        allCoreTransactionsByDupKey = new HashMap<>(uniqueCoreTransactions);
+        allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         Map<String, Transactions> finalAllCoreTransactionsByDupKey1 = allCoreTransactionsByDupKey;
         coreDuplicates.forEach(txn -> {
             String key = coreKeyFn.apply(txn);
             if (key != null) finalAllCoreTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        allThirdPartyTransactionsByDupKey = new HashMap<>(uniqueThirdPartyTransactions);
+        allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
         Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey1 = allThirdPartyTransactionsByDupKey;
         thirdPartyDuplicates.forEach(txn -> {
             String key = tpKeyFn.apply(txn);
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
+//        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
 
         audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
@@ -512,7 +506,7 @@ public class ReconciliationEngine {
 
         BigDecimal tolerance = BigDecimal.ZERO;
         if (!rules.isEmpty()) {
-            MatchingRuleConfig ruleConfig = rules.get(0);
+            MatchingRuleConfig ruleConfig = rules.getFirst();
             tolerance = ruleConfig.getTolerance() != null ? ruleConfig.getTolerance() :
                     (coreMap.isEmpty() ? BigDecimal.ZERO : coreMap.values().iterator().next().getGlMaintenance().getTolerance());
         }
@@ -523,8 +517,8 @@ public class ReconciliationEngine {
     }
 
     private static class MatchResult {
-        final Map<String, String> coreToThirdParty = new HashMap<>();
-        final Map<String, String> matchedByRule = new HashMap<>();
+        final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
+        final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
     }
 
     private MatchResult matchRecordsOneToOne(Map<String, Transactions> uniqueCoreTxns,
@@ -536,30 +530,31 @@ public class ReconciliationEngine {
                                              Function<Transactions, String> tpKeyFn) {
 
         MatchResult result = new MatchResult();
-        Set<String> matchedTpKeys = new HashSet<>();
+        Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, uniqueThirdPartyTxns, tpis);
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis);
+
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
                 String thirdKey = tpKeyFn.apply(thirdPartyTxn);
-                if (thirdKey == null || matchedTpKeys.contains(thirdKey)) continue;
-                matchedTpKeys.add(thirdKey);
+
+                if (thirdKey == null) continue;
+
+                availableThirdParty.remove(thirdKey);
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
-                            "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
+                    markAsPending(coreTxn, coreTxn.getGlMaintenance(),"RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
-                            "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
+                    markAsPending(coreTxn, coreGl, "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
 
@@ -568,10 +563,8 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
-                        markAsPending(thirdPartyTxn, thirdPartyGl, SourceType.DESTINATION, processingDate,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(coreTxn, coreGl, "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(thirdPartyTxn, thirdPartyGl, "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
                 }
@@ -582,8 +575,7 @@ public class ReconciliationEngine {
                 buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
-                        "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
+                markAsPending(coreTxn, coreTxn.getGlMaintenance(), "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
             }
         }
 
@@ -707,14 +699,11 @@ public class ReconciliationEngine {
     }
 
     private void markAsPending(Transactions transaction, GlMaintenance gl,
-                                 SourceType sourceType, Date processingDate,
-                                 String exceptionReason, String description) {
+                               String exceptionReason, String description) {
         transaction.setStatus(CONSTANTS.PENDING);
         transaction.setExceptionReason(exceptionReason);
         transaction.setDescription(description);
         transaction.setGlMaintenance(gl);
-        transaction.setSource(sourceType);
-        transaction.setReconDate(processingDate);
         transaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
@@ -850,8 +839,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl != null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription(), null);
-                        markAsPending(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription(), null);
+                        markAsPending(core, coreGl, validator.errorDescription(), null);
+                        markAsPending(thirdParty, thirdPartyGl, validator.errorDescription(), null);
                         thirdPartyIterator.remove();
                         continue;
                     }
@@ -901,103 +890,102 @@ public class ReconciliationEngine {
             List<Transactions> chargesCore,
             List<Transactions> chargesThirdParty) {
 
-        List<Transactions> transactionsToPersist = new ArrayList<>();
 
         long persistenceStartTime = System.currentTimeMillis();
         log.info("Persisting cross-GL reconciliation results for module: {}", moduleType.getModuleName());
 
-        int BATCH_SIZE = 10000;
+        int BATCH_SIZE = 20000;
 
-        Map<String, Transactions> coreByRrn =
-                coreTransactionsMap.values().stream()
-                        .filter(t -> t.getRrn() != null)
-                        .collect(Collectors.toMap(
-                                Transactions::getRrn,
-                                Function.identity(),
-                                (a, b) -> a
-                        ));
+        Map<String, Transactions> coreByRrn = coreTransactionsMap.values().parallelStream()
+                .filter(t -> t.getRrn() != null)
+                .collect(Collectors.toConcurrentMap(
+                        Transactions::getRrn,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
 
-        Map<String, Transactions> thirdPartyByRrn =
-                thirdPartyTransactionsMap.values().stream()
-                        .filter(t -> t.getRrn() != null)
-                        .collect(Collectors.toMap(
-                                Transactions::getRrn,
-                                Function.identity(),
-                                (a, b) -> a
-                        ));
+        Map<String, Transactions> thirdPartyByRrn = thirdPartyTransactionsMap.values().parallelStream()
+                .filter(t -> t.getRrn() != null)
+                .collect(Collectors.toConcurrentMap(
+                        Transactions::getRrn,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+        int estimatedSize = (matchResult.coreToThirdParty.size() * 2) +
+                unmatchedCore.size() +
+                unmatchedThirdParty.size() +
+                chargesCore.size() +
+                chargesThirdParty.size();
 
-        for (Map.Entry<String, String> entry : matchResult.coreToThirdParty.entrySet()) {
-            String coreKey = entry.getKey();
-            String thirdPartyKey = entry.getValue();
+        List<Transactions> allTransactions = new ArrayList<>(estimatedSize);
 
-            Transactions coreTxn =
-                    coreTransactionsMap.get(coreKey) != null
-                            ? coreTransactionsMap.get(coreKey)
-                            : coreByRrn.get(coreKey);
+        List<Transactions> matchedTransactions = matchResult.coreToThirdParty.entrySet().parallelStream()
+                .flatMap(entry -> {
+                    String coreKey = entry.getKey();
+                    String thirdPartyKey = entry.getValue();
 
-            Transactions thirdPartyTxn =
-                    thirdPartyTransactionsMap.get(thirdPartyKey) != null
-                            ? thirdPartyTransactionsMap.get(thirdPartyKey)
-                            : thirdPartyByRrn.get(thirdPartyKey);
+                    Transactions coreTxn = coreTransactionsMap.get(coreKey);
+                    if (coreTxn == null) {
+                        coreTxn = coreByRrn.get(coreKey);
+                    }
 
-            if (coreTxn == null || thirdPartyTxn == null) {
-                log.warn("Matched pair has null transaction: core={}, thirdParty={}", coreKey, thirdPartyKey);
-                continue;
-            }
+                    Transactions thirdPartyTxn = thirdPartyTransactionsMap.get(thirdPartyKey);
+                    if (thirdPartyTxn == null) {
+                        thirdPartyTxn = thirdPartyByRrn.get(thirdPartyKey);
+                    }
 
-            transactionsToPersist.add(coreTxn);
-            transactionsToPersist.add(thirdPartyTxn);
+                    if (coreTxn == null || thirdPartyTxn == null) {
+                        log.warn("Matched pair has null transaction: core={}, thirdParty={}", coreKey, thirdPartyKey);
+                        return Stream.empty();
+                    }
 
-            if (transactionsToPersist.size() >= BATCH_SIZE) {
-                saveBatchTransactions(transactionsToPersist);
-                transactionsToPersist.clear();
-            }
-        }
+                    return Stream.of(coreTxn, thirdPartyTxn);
+                })
+                .toList();
 
-        for (Transactions exceptionTransaction : unmatchedCore) {
-            transactionsToPersist.add(exceptionTransaction);
-            if (transactionsToPersist.size() >= BATCH_SIZE) {
-                saveBatchTransactions(transactionsToPersist);
-                transactionsToPersist.clear();
-            }
-        }
+        log.info("Collected {} matched transactions", matchedTransactions.size());
+        allTransactions.addAll(matchedTransactions);
+        allTransactions.addAll(unmatchedCore);
+        allTransactions.addAll(unmatchedThirdParty);
+        allTransactions.addAll(chargesCore);
+        allTransactions.addAll(chargesThirdParty);
 
-        for (Transactions exceptionTransaction : unmatchedThirdParty) {
-            transactionsToPersist.add(exceptionTransaction);
-            if (transactionsToPersist.size() >= BATCH_SIZE) {
-                saveBatchTransactions(transactionsToPersist);
-                transactionsToPersist.clear();
-            }
-        }
-
-        List<Transactions> allCharges = new ArrayList<>();
-        allCharges.addAll(chargesCore);
-        allCharges.addAll(chargesThirdParty);
-
-        for (int i = 0; i < allCharges.size(); i += BATCH_SIZE) {
-            int end = Math.min(i + BATCH_SIZE, allCharges.size());
-            transactionsRepository.saveAll(allCharges.subList(i, end));
-            entityManager.flush();
-            entityManager.clear();
-        }
-
-        if (!transactionsToPersist.isEmpty()) {
-            saveBatchTransactions(transactionsToPersist);
-        }
-
+        log.info("Total transactions to persist: {}", allTransactions.size());
+        saveInBatches(allTransactions, BATCH_SIZE);
         long persistenceEndTime = System.currentTimeMillis();
-        log.info("Results persisted in {} ms", persistenceEndTime - persistenceStartTime);
+        long duration = persistenceEndTime - persistenceStartTime;
+        log.info("Results persisted in {} ms (~{} records/sec)",
+                duration,
+                (allTransactions.size() * 1000L) / Math.max(duration, 1));
 
         return new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
+    private void saveInBatches(List<Transactions> transactions, int batchSize) {
+        if (transactions.isEmpty()) {
+            return;
+        }
 
-    private void saveBatchTransactions(List<Transactions> transactions) {
-        if (transactions.isEmpty()) return;
-        transactionsRepository.saveAll(transactions);
-        entityManager.flush();
-        entityManager.clear();
+        int totalBatches = (transactions.size() + batchSize - 1) / batchSize;
+        log.info("Saving {} transactions in {} batches of {}",
+                transactions.size(), totalBatches, batchSize);
+
+        for (int i = 0; i < transactions.size(); i += batchSize) {
+            int end = Math.min(i + batchSize, transactions.size());
+            List<Transactions> batch = transactions.subList(i, end);
+
+            transactionsRepository.saveAll(batch);
+            entityManager.flush();
+            entityManager.clear();
+
+            int currentBatch = (i / batchSize) + 1;
+            if (currentBatch % 5 == 0 || currentBatch == totalBatches) {
+                log.info("Progress: {}/{} batches saved ({} records)",
+                        currentBatch, totalBatches, end);
+            }
+        }
     }
+
 
     private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
@@ -1200,6 +1188,7 @@ public class ReconciliationEngine {
             txn.setColumnE(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
         }
     }
+
 
     public record ValidationOutcome(List<TransactionPairIdentifier> activeTpis, List<MatchingRuleConfig> activeMrcs, DuplicateKeysIdentifier dupConfig) {}
 }

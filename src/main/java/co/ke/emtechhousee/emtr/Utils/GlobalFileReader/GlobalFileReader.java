@@ -92,6 +92,15 @@ public class GlobalFileReader {
                         transactionRecordList.addAll(fileTypeReaders.processedXLSXTransactionsFile(fileInfo, file));
                     }
                 }
+                case "xls" -> {
+                    if (isPreview) {
+                        FileReadResult result = fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+                        transactionRecordList.addAll(result.getTransactions());
+                        allRawLines.addAll(result.getRawFileLines());
+                    } else {
+                        transactionRecordList.addAll(fileTypeReaders.processedXLSXTransactionsFile(fileInfo, file));
+                    }
+                }
                 case "csv" -> {
                     if (isPreview) {
                         FileReadResult result = fileTypeReaders.processedCSVFinacleFileWithRawLines(fileInfo, file);

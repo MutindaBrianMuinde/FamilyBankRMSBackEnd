@@ -16,6 +16,9 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     @Query(nativeQuery = true, value = "SELECT * FROM recon_mgt WHERE type = :type ORDER BY id DESC")
     List<ReconMgt> findAllByType(@NonNull String type);
 
+
+    Optional<ReconMgt> findTopByGlMaintenanceAndStatusOrderByReconDateDesc(GlMaintenance glMaintenance,Boolean status);
+
     @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")
     List<GFRFileReconType> getFileTypeAndReconTypes();
 
