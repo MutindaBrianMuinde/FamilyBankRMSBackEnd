@@ -79,6 +79,8 @@ public class ReconciliationEngine {
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
+        ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
+        if(preConditionCheck != null) return preConditionCheck;
 
         List<GlMaintenance> validatedGls = null;
         Date processingDate = null;
