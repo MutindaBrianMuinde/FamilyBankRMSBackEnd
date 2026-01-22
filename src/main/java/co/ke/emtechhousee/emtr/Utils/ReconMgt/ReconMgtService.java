@@ -47,7 +47,7 @@ public class ReconMgtService {
 //        }
 //    }
 
-    public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime) {
+    public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
         GeneralAnalytics analytics = dynamicAnalyticsRepository.getAnalyticsByReconDateAndModuleTypeId(reconDate, moduleType.getId());
         ReconMgt reconMgt = new ReconMgt();
         reconMgt.setTotalRecords(analytics.getTotalRecords());
@@ -57,6 +57,7 @@ public class ReconMgtService {
         reconMgt.setReconDate(reconDate);
         reconMgt.setStartTime(startTime);
         reconMgt.setEndTime(endTime);
+        reconMgt.setStatus(status);
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
         reconMgt.setProcessingTimeSeconds(processingTimeSeconds);
         reconMgtRepo.save(reconMgt);

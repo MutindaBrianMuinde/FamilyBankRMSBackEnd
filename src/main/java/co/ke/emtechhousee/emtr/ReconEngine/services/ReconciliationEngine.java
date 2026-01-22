@@ -25,6 +25,7 @@ import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -65,7 +66,6 @@ public class ReconciliationEngine {
     private final AuditTrailProvider audit;
     private final ReconStatusService reconStatusService;
     private final ReconMgtService reconMgtService;
-    private final ReconMgtRepo reconMgtRepo;
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
@@ -81,12 +81,13 @@ public class ReconciliationEngine {
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
-        ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
-        if(preConditionCheck != null) return preConditionCheck;
-
         List<GlMaintenance> validatedGls = null;
         Date processingDate = null;
         try {
+            ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
+            if(preConditionCheck != null) return preConditionCheck;
+
+
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             processingDate = helperMethods.parseProcessingDate(processingDateStr);
 
@@ -320,7 +321,7 @@ public class ReconciliationEngine {
 
         } finally {
             // save mgt
-            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now());
+            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(), ReconMgtStatus.COMPLETED);
             varianceTracking.cleanUp();
             lockRegistry.release(lockKey);
         }
