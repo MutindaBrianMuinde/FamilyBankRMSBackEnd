@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,17 +10,19 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.util.Date;
 import java.util.Objects;
 
 @Service @Slf4j
-public class MailService {
+public class MailService extends BaseMailService{
 
     @Autowired
     JavaMailSender javaMailSender;
 
     @Value("${spring.mail.sender}")
     private String fromEmail;
+
 
     public void sendEmail(String to, String message, String subject) throws MailServiceException {
         try{
@@ -69,4 +72,19 @@ public class MailService {
             throw new MailServiceException(Objects.requireNonNull(e.getMessage()).split(";")[0]);
         }
     }
+
+    public void sendEmail(String to, String subject, String bodyContent, Boolean formatted) throws MessagingException, IOException {
+        if (formatted != null && formatted) {
+            sendEmailFormated(to, subject, bodyContent);
+        } else {
+            // Send plain text email
+            try {
+                sendEmail(to, bodyContent, subject);
+            } catch (MailServiceException e) {
+                log.error("Failed to send plain text email: {}", e.getMessage());
+                throw new MessagingException(e.getMessage());
+            }
+        }
+    }
+
 }

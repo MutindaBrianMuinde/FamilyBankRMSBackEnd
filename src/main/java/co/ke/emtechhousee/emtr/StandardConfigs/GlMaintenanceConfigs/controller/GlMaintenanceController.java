@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -91,6 +92,32 @@ public class GlMaintenanceController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/approval-status/{approvalStatus}")
+    public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> getAllByApprovalStatus(@PathVariable String approvalStatus, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "asc") String direction) {
+
+        ApprovalStatus status;
+        try {
+            status = ApprovalStatus.valueOf(approvalStatus.toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "Invalid approval status. Allowed values: PENDING, APPROVED, REJECTED"
+            );
+        }
+
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending()  : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<GlMaintenanceDTO> pagedResult = service.getAllByApprovalStatus(status, pageable);
+
+        String message = pagedResult.isEmpty() ? "No GL maintenance accounts found." : "GL maintenance records fetched successfully.";
+
+        ApiResponse<PagedResponse<GlMaintenanceDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+
+        return ResponseEntity.ok(response);
+    }
+
+
     @GetMapping("/status/{status}")
     public ResponseEntity<List<GlMaintenanceDTO>> getGlMaintenanceByStatus(@PathVariable Boolean status) {
         List<GlMaintenanceDTO> list = service.getGlMaintenanceByStatus(status);
@@ -111,7 +138,7 @@ public class GlMaintenanceController {
                 .body(resource);
     }
 
-   @PostMapping(value = "/bulk-import", consumes = "multipart/form-data")
+    @PostMapping(value = "/bulk-import", consumes = "multipart/form-data")
     public ResponseEntity<ExcelImportResponse> bulkImport(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             ExcelImportResponse response = new ExcelImportResponse();
@@ -122,6 +149,17 @@ public class GlMaintenanceController {
         log.info("Received file to import .... {}", file.getOriginalFilename());
         ExcelImportResponse response = excelService.importGlMaintenance(file);
         return ResponseEntity.ok(response);
+    }
+
+
+    @PostMapping("/approve/{id}")
+    public ResponseEntity<GlMaintenanceDTO> approve(@PathVariable Long id) {
+        return ResponseEntity.ok(service.approve(id));
+    }
+
+    @PostMapping("/reject/{id}")
+    public ResponseEntity<GlMaintenanceDTO> reject(@PathVariable Long id, @RequestParam String reason) {
+        return ResponseEntity.ok(service.reject(id, reason));
     }
 
 }
