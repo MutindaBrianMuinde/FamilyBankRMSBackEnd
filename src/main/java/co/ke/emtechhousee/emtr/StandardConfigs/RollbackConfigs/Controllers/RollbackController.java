@@ -43,7 +43,7 @@ public class RollbackController {
                 : Sort.Direction.DESC;
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy[0]));
-        Page<GlobalRollbackRequest> data = service.getAllRequests(pageable);
+      var data = service.getAllRequests(pageable);
 
         String message = data.getContent().isEmpty() ? "No rollback records found." : "Rollback history retrieved successfully.";
 

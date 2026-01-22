@@ -1,20 +1,19 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.GlMaintenanceService;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlobalRollbackResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
+import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
@@ -24,17 +23,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
 @Slf4j
-public class GlobalRollbackRequestService {
+public class GlobalRollbackRequestService extends BaseConfig {
 
     private final GlobalRollbackRequestRepository globalRollbackRequestRepository;
     private final TransactionsRepository transactionsRepository;
@@ -47,12 +43,13 @@ public class GlobalRollbackRequestService {
     // 1. Create a new request
     @Transactional
     public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
-        if (dto.getReconDate().isBefore(LocalDate.now().minusDays(1))) {
-            throw new IllegalArgumentException("Roll back not allowed for date later than " + LocalDate.now().minusDays(1));
-        }
+//        if (dto.getReconDate().isBefore(LocalDate.now().minusDays(1))) {
+//            throw new IllegalArgumentException("Roll back not allowed for date later than " + LocalDate.now().minusDays(1));
+//        }
         // Validation: Check if the GL Maintenance ID actually exists
         GlobalRollbackRequest request = new GlobalRollbackRequest();
         request.setGlMaintenanceId(dto.getGlMaintenanceId());
+        request.setRequestedBy(getCurrentEmail());
         for (Long glMaintanceId : dto.getGlMaintenanceId()) {
             boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
@@ -72,9 +69,24 @@ public class GlobalRollbackRequestService {
 
     }
 
-    public Page<GlobalRollbackRequest> getAllRequests(Pageable pageable) {
-        return globalRollbackRequestRepository.findAll(pageable);
+    public Page<GlobalRollbackResponseDTO> getAllRequests(Pageable pageable) {
+
+        Page<GlobalRollbackRequest> page =
+                globalRollbackRequestRepository.findAll(pageable);
+
+        return page.map(gr -> {
+
+            List<String> glNames = glMaintenanceRepository
+                    .findAllById(gr.getGlMaintenanceId())
+                    .stream()
+                    .map(GlMaintenance::getGlName)
+                    .toList();
+
+            return GlobalRollbackResponseDTO
+                    .fromGlobalRollbackRequest(gr, glNames);
+        });
     }
+
 
     public GlobalRollbackRequest getRequestById(Long id) {
         return globalRollbackRequestRepository.findById(id)
@@ -90,13 +102,15 @@ public class GlobalRollbackRequestService {
         }
 
         if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
+            request.setVerifiedAt(LocalDateTime.now());
+            processRequest(verifyRollbackRequestDto.getEntityId());
             request.setRequestStatus(RequestStatus.APPROVED);
         } else {
             request.setRequestStatus(RequestStatus.REJECTED);
+            request.setProcessingStatus(ProcessingStatus.COMPLETED);
         }
         request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
-        request.setVerifiedAt(LocalDateTime.now());
-        processRequest(verifyRollbackRequestDto.getEntityId());
+
 
         return globalRollbackRequestRepository.save(request);
     }
@@ -127,7 +141,7 @@ public class GlobalRollbackRequestService {
 
 
                 performTransactionDeletion(glInfo, targetDate, logBuilder);
-                performReconMgtDeletion(glInfo, targetDate, logBuilder);
+//                performReconMgtDeletion(glInfo, targetDate, logBuilder);
                 performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
             }
             // --- Finalize ---
@@ -193,15 +207,15 @@ public class GlobalRollbackRequestService {
         logBuilder.append(logMsg);
     }
 
-    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
-
-
-        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
-        String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
-                glMaintenance.getGlNumber(), targetDate);
-        log.info(logMsg);
-        logBuilder.append(logMsg);
-    }
+//    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
+//
+//
+//        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
+//        String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
+//                glMaintenance.getGlNumber(), targetDate);
+//        log.info(logMsg);
+//        logBuilder.append(logMsg);
+//    }
 
     private void performGlBalanceDeletion(String glAccount, Date targetDate, StringBuilder logBuilder) {
         glBalanceRepository.deleteByGlAccountAndReconDate(glAccount, targetDate);

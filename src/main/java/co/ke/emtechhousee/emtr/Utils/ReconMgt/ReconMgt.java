@@ -1,14 +1,13 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Instant;
 import java.util.Date;
 
 @AllArgsConstructor
@@ -29,26 +28,21 @@ public class ReconMgt {
     @Builder.Default
     private String initiatedBy = initUser();
     private Date reconDate;
-    private Boolean status;
-    private Long moduleTypeId;
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date startTime;
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date endTime;
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date processingTime;
-    private Integer manualMatched;
-    //TODO: Remove this field
-    private String type;
-    // TODO: Remove this field
+    private ReconMgtStatus status;
     @ManyToOne
-    private GlMaintenance glMaintenance;
+    @JoinColumn(name = "module_type_id")
+    private ModuleType moduleType;
+    private Instant startTime;
+    private Instant endTime;
+    @Column(name = "processing_time_seconds")
+    private Long processingTimeSeconds;
+    private Integer totalRecords;
+    private Integer manualMatched;
     private Integer totalMatches;
-    private Integer totalUnmatches;
+    private Integer totalNonMatched;
     private String summaryMessage;
     private Long retryCount = 0L;
     private String glAccount;
-    private ModuleType.ProcessType processType;
     @Temporal(TemporalType.DATE)
     private Date startDate;
     @Temporal(TemporalType.DATE)

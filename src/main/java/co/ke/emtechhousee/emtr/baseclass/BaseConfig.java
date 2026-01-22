@@ -1,0 +1,50 @@
+package co.ke.emtechhousee.emtr.baseclass;
+
+
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseCookie;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+
+import java.util.UUID;
+
+@Service
+public class BaseConfig {
+    protected void setCookies(HttpServletResponse response,String name,String value) {
+        ResponseCookie cookie = ResponseCookie.from(name, value)
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Strict")
+                .path("/")
+                .maxAge(86400)
+                .build();
+        response.addHeader("Set-Cookie", cookie.toString());
+
+
+    }
+    protected String setDeviceId() {
+//        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+//       var atr=  attributes != null ? attributes.getRequest().getHeader("User-Agent"): "";
+//       atr.substring(0,atr.indexOf(";"));
+
+         return UUID.randomUUID().toString();
+    }
+
+    protected String getCookieValue(HttpServletRequest request, String name) {
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if (name.equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+
+    protected String getCurrentEmail() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+}
