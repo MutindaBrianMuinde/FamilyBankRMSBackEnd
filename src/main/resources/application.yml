@@ -189,7 +189,7 @@ mail:
 
   secret-file-location:  src/main/resources
 
-  configurable: true
+  configurable: false
 
   imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
   imap-port: 993

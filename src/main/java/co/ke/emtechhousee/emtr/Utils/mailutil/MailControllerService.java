@@ -24,10 +24,11 @@ public class MailControllerService {
     private final MailService mailService;
     @PostMapping("/download")
     public String downloadAttachments(@RequestBody ScheduledTimeIntervalRequest scheduledTimeIntervalRequest) throws Exception {
+        var dateTo=scheduledTimeIntervalRequest.dateTo()==null?LocalDate.now():scheduledTimeIntervalRequest.dateTo();
         long scheduledTimeInterval =
                 ChronoUnit.MICROS.between(
-                        scheduledTimeIntervalRequest.dateFrom(),
-                        scheduledTimeIntervalRequest.dateTo()
+                        scheduledTimeIntervalRequest.dateFrom().atStartOfDay(),
+                        dateTo.atTime(22, 59, 59)
                 );
         mailService.readInboxAndDownloadAttachments(scheduledTimeInterval);
 
