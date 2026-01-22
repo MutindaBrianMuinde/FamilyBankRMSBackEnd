@@ -34,6 +34,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
                         .requestMatchers("/api/v1/analytics/**").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/mail/**").permitAll()
 
                 );
     }

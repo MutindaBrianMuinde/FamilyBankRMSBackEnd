@@ -16,10 +16,10 @@ import java.util.Map;
 @Component
 public class JWTUtil {
 
-    @Value("${users.app.jwtSecret}")
+    @Value("${jwt.jwtSecret}")
     private String secret;
 
-    @Value("${jwt.jwtExpirationMs}")
+    @Value("${jwt.jwtExpirationMinutes}")
     private String expirationTime;
 
     private Key key;
@@ -54,7 +54,7 @@ public class JWTUtil {
     private String doGenerateToken(String username) {
         Long expirationTimeLong = Long.parseLong(expirationTime); //in second
         final Date createdDate = new Date();
-        final Date expirationDate = new Date(createdDate.getTime() + expirationTimeLong * 1000);
+        final Date expirationDate = new Date(createdDate.getTime() + expirationTimeLong * 1000*60);
 
         return Jwts.builder()
                 .setSubject(username)

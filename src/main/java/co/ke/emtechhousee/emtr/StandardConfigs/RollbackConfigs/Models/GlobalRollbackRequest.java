@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlResponse;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -24,6 +25,9 @@ public class GlobalRollbackRequest {
 //    @Column(nullable = false)
     @ElementCollection
     private List<Long> glMaintenanceId;
+
+//    private List<GlResponse>  glResponse;
+
 
     @Column(nullable = false)
     private LocalDate reconDate;

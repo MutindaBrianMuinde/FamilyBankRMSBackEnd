@@ -300,25 +300,21 @@ public class DynamicAnalyticsService {
 
         if (allStatuses) {
             transactions = analyticsRepository
-                    .findByReconDateAndModuleId(
-                            dateStr, glMaintenanceIds);
+                    .findByReconDateAndModuleId(dateStr, glMaintenanceIds);
         } else {
             transactions = analyticsRepository
                     .findByReconDateAndModuleIdAndStatus(
                             dateStr, glMaintenanceIds, status);
         }
 
-        if (transactions.isEmpty()) {
+        if (transactions == null || transactions.isEmpty()) {
             throw new RuntimeException("No data found for the specified criteria");
         }
 
         boolean includeAge = CONSTANTS.EXCEPTION.equalsIgnoreCase(status);
 
-        // 🔹 Workbook & Sheet
         Workbook workbook = new XSSFWorkbook();
-        Sheet sheet = workbook.createSheet("Transactions");
 
-        // 🔹 Header style (UNCHANGED from your original)
         CellStyle headerStyle = workbook.createCellStyle();
         Font headerFont = workbook.createFont();
         headerFont.setBold(true);
@@ -326,20 +322,53 @@ public class DynamicAnalyticsService {
         headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
         headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // 🔹 Determine columns
-        List<String> columns = determineColumnsWithData(transactions, includeAge);
+        List<Transactions> sourceTransactions = transactions.stream()
+                .filter(t -> t.getSource() != null
+                        && "SOURCE".equalsIgnoreCase(t.getSource().name()))
+                .toList();
 
-        // 🔹 Header
-        Row headerRow = sheet.createRow(0);
-        createHeader(headerRow, headerStyle, columns);
+        List<Transactions> destinationTransactions = transactions.stream()
+                .filter(t -> t.getSource() != null
+                        && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
+                .toList();
 
-        // 🔹 Data rows
-        int rowNum = 1;
-        for (Transactions t : transactions) {
-            Row row = sheet.createRow(rowNum++);
-            populateRow(row, t, columns);
+        if (!sourceTransactions.isEmpty()) {
+
+            Sheet sourceSheet = workbook.createSheet("Source");
+
+            List<String> sourceColumns =
+                    determineColumnsWithData(sourceTransactions, includeAge);
+
+            Row sourceHeader = sourceSheet.createRow(0);
+            createHeader(sourceHeader, headerStyle, sourceColumns);
+
+            int rowNum = 1;
+            for (Transactions t : sourceTransactions) {
+                Row row = sourceSheet.createRow(rowNum++);
+                populateRow(row, t, sourceColumns);
+                adjustColumnWidths(sourceSheet, sourceColumns);
+
+            }
         }
 
+        if (!destinationTransactions.isEmpty()) {
+
+            Sheet destinationSheet = workbook.createSheet("Destination");
+
+            List<String> destinationColumns =
+                    determineColumnsWithData(destinationTransactions, includeAge);
+
+            Row destinationHeader = destinationSheet.createRow(0);
+            createHeader(destinationHeader, headerStyle, destinationColumns);
+
+            int rowNum = 1;
+            for (Transactions t : destinationTransactions) {
+                Row row = destinationSheet.createRow(rowNum++);
+                populateRow(row, t, destinationColumns);
+                adjustColumnWidths(destinationSheet, destinationColumns);
+
+            }
+        }
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
@@ -347,6 +376,26 @@ public class DynamicAnalyticsService {
 
         return outputStream.toByteArray();
     }
+
+    private void adjustColumnWidths(Sheet sheet, List<String> columns) {
+
+        int defaultWidth = 15 * 256;
+
+        for (int i = 0; i < columns.size(); i++) {
+            sheet.setColumnWidth(i, defaultWidth);
+
+            String col = columns.get(i);
+
+            // Make long-text columns bigger
+            if ("tranParticular".equals(col)) {
+                sheet.setColumnWidth(i, 50 * 256); // very wide
+            } else if ("tranRemarks".equals(col)) {
+                sheet.setColumnWidth(i, 30 * 256);
+            }
+        }
+    }
+
+
 
     private void createHeader(Row headerRow, CellStyle style, List<String> columns) {
         for (int i = 0; i < columns.size(); i++) {

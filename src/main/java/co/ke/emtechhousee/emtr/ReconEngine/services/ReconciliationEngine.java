@@ -311,6 +311,7 @@ public class ReconciliationEngine {
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
                 reconciliationSuccess = true;
+                varianceTracking.persistAllVariances(validatedGls, processingDate);
                 return result;
             } catch (Exception e) {
                 reconciliationSuccess = false;
@@ -458,7 +459,7 @@ public class ReconciliationEngine {
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
+//        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
 
         audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
