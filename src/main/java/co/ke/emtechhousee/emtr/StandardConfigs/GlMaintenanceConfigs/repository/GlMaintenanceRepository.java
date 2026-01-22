@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,6 +36,8 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
     AND g.status = true
     """)
     List<Long> findActiveReconciliationGlIdsManagedUnderModuleType(Long moduleTypeId);
+
+    Page<GlMaintenance> findByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
 
 
 }

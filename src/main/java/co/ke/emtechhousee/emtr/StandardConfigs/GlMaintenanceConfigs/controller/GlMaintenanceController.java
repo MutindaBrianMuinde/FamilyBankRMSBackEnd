@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -90,6 +91,32 @@ public class GlMaintenanceController {
         service.deleteGlMaintenance(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/approval-status/{approvalStatus}")
+    public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> getAllByApprovalStatus(@PathVariable String approvalStatus, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "asc") String direction) {
+
+        ApprovalStatus status;
+        try {
+            status = ApprovalStatus.valueOf(approvalStatus.toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "Invalid approval status. Allowed values: PENDING, APPROVED, REJECTED"
+            );
+        }
+
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending()  : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<GlMaintenanceDTO> pagedResult = service.getAllByApprovalStatus(status, pageable);
+
+        String message = pagedResult.isEmpty() ? "No GL maintenance accounts found." : "GL maintenance records fetched successfully.";
+
+        ApiResponse<PagedResponse<GlMaintenanceDTO>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+
+        return ResponseEntity.ok(response);
+    }
+
 
     @GetMapping("/status/{status}")
     public ResponseEntity<List<GlMaintenanceDTO>> getGlMaintenanceByStatus(@PathVariable Boolean status) {

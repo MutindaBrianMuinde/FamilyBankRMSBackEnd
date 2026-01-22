@@ -137,7 +137,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
             .orElseThrow(() -> new ResourceNotFoundException("GL not found"));
 
         if (gl.getApprovalStatus() != ApprovalStatus.PENDING) {
-            throw new IllegalStateException("Only pending requests can be rejected");
+            throw new ResourceNotFoundException("Only pending requests can be rejected");
         }
 
         String checker = getFullNameOrEmail();
@@ -165,6 +165,12 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     @Override
     public Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable) {
         Page<GlMaintenance> entityPage = glMaintenanceRepository.findAll(pageable);
+        return entityPage.map(this::mapToDTO);
+    }
+
+    @Override
+    public Page<GlMaintenanceDTO> getAllByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable) {
+        Page<GlMaintenance> entityPage = glMaintenanceRepository.findByApprovalStatus(approvalStatus, pageable);
         return entityPage.map(this::mapToDTO);
     }
 
