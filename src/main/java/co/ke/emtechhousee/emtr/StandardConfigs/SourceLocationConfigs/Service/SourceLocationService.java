@@ -16,9 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.LocalDateTime;
 import java.util.*;
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
-
-
 
 
 @Service
@@ -71,6 +68,7 @@ public class SourceLocationService {
                 .createdBy(getFullNameOrEmail())
                 .createdAt(LocalDateTime.now())
                 .reconFileConfig(reconFileConfig)
+                .fileNames(request.getFileNames())
                 .build();
 
         SourceLocation savedSource = sourceLocationRepository.save(sourceLocation);

@@ -87,4 +87,6 @@ public class SourceLocationRequest {
     private List<ApiHeaderRequestDto> apiHeaders;
     
     private List<ApiAttributeRequestDto> apiAttributes;
+
+    private List<String> fileNames;
 }

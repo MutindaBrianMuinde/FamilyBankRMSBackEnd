@@ -12,6 +12,8 @@ import co.ke.emtechhousee.emtr.Auth.User.Request.AuthRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +29,7 @@ import java.util.regex.Pattern;
 @RestController
 @AllArgsConstructor
 @RequestMapping("api/v1/authentication")
-public class AuthHandler {
+public class AuthHandler  {
     private final OtpService otpService;
     private final AuditTrailProvider audit;
     private final ExceptionLogger exceptionLogger;
@@ -36,9 +38,9 @@ public class AuthHandler {
     UserService userService;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginUserRequest body) {
+    public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest) {
         try {
-            InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword());
+            InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword(),httpServletRequest);
             return ResponseEntity.ok().body(response);
         } catch (Exception e) {
             System.out.println("Error");
@@ -61,10 +63,10 @@ public class AuthHandler {
         return ResponseEntity.ok().body(response);
     }
 
-    @PostMapping("otp")
-    public ResponseEntity<?> otp(@RequestBody OtpRequest otp) {
+    @PostMapping("/otp")
+    public ResponseEntity<?> otp(@RequestBody OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
         try {
-            return ResponseEntity.ok().body(this.userService.otp(otp));
+            return ResponseEntity.ok().body(this.userService.otp(otp, httpServletResponse,httpServletRequest));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new OtpResponse(null, e.getMessage()));
         }

@@ -1,7 +1,9 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.mail.MessagingException;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
 
 @RestController
 @RequestMapping("mail")
@@ -10,6 +12,9 @@ public class MailController {
     public MailController(MailService mailService) {
         this.mailService = mailService;
     }
-
+    @PostMapping("/send-mail")
+public void sendMail(@RequestParam String to, @RequestParam String subject, @RequestParam String bodyContent) throws MessagingException, IOException {
+        mailService.sendEmail(to, subject, bodyContent,Boolean.TRUE);
+    }
 
 }
