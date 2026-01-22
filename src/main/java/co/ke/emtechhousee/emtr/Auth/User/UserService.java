@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.User.UserRoleData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
+import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
@@ -33,6 +34,8 @@ import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +48,7 @@ import org.springframework.util.ObjectUtils;
 
 import java.sql.Timestamp;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -52,7 +56,7 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class UserService {
+public class UserService extends BaseConfig {
     private final UserRepository userRepository;
 
     private final RoleConfigRepository roleConfigRepository;
@@ -94,7 +98,7 @@ public class UserService {
         }
     }
 
-    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password) {
+    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password,HttpServletRequest httpServletRequest) {
         AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
 
         userRepository.findByEmail(email.trim()).ifPresentOrElse(user -> {
@@ -102,7 +106,7 @@ public class UserService {
                 if (!otpService.validateLoginRetries(email)) {
                     updateUserStatus(email, "Locked");
                     response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
-                                                                                                             "retries have been reached. Your account has been locked. Contact your system admin").build());
+                            "retries have been reached. Your account has been locked. Contact your system admin").build());
                     audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
                     return;
                 }
@@ -114,9 +118,11 @@ public class UserService {
 
                 lastLogin.add(Calendar.MINUTE, 10);
 
-                if (user.getIsLoggedIn() == 1 && lastLogin.after(now)) {
+                if (user.getIsLoggedIn() == 1 && lastLogin.after(now)
+//                        &&getCookieValue(httpServletRequest,"deviceId")!= null
+                ) {
                     response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
-                                                                                                             "login to have more than one session").build());
+                            "login to have more than one session").build());
                     audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
                     return;
                 }
@@ -128,16 +134,22 @@ public class UserService {
 
                     if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
                         response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
-                                                                                                                    " Is Deactivated").build());
+                                " Is Deactivated").build());
                         return;
                     }
 
                     String token = jwtUtils.generateJwtAccessToken(userData, false);
                     String otp = this.otpService.generateOTP(userData.getEmail(), token);
                     log.info("Otp is: {}", otp);
+                    log.warn("userDetails {}", userData);
+                    CompletableFuture.runAsync(() ->
+                            mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP")
+                    );
                     try {
-                        if (production) mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP");
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
+                        if (production)
+                            mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP");
+                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
+                                .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
                         audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
                     } catch (MailServiceException e) {
                         log.error("Login mail service error {}", e.getMessage());
@@ -151,7 +163,7 @@ public class UserService {
                 }
             } else {
                 response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
-                                                                                                           "inactive. Please contact your system admin.").build());
+                        "inactive. Please contact your system admin.").build());
                 audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
             }
         }, () -> {
@@ -190,9 +202,10 @@ public class UserService {
                 user.setPasswords(userPasswords);
 
                 try {
-                    if (production) mailService.sendEmail(user.getEmail(),
-                            "Your ReconMaster password is: " + password + "  Do not share your password with anyone",
-                            "ReconMaster password");
+                    if (production)
+                        mailService.sendEmail(user.getEmail(),
+                                "Your ReconMaster password is: " + password + "  Do not share your password with anyone",
+                                "ReconMaster password");
 
                     user = userRepository.save(user);
 
@@ -212,11 +225,11 @@ public class UserService {
                 }
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                                                                                                        "role is not active").build());
+                        "role is not active").build());
                 audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
             }
         }, () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                                                                                                         "role is not found").build())));
+                "role is not found").build())));
         return res.get();
     }
 
@@ -307,7 +320,7 @@ public class UserService {
                     otpService.resetAllRetries(email);
                 }
                 case "Locked" ->
-                        audit.log("USER ACCOUNTS", AuditEventType.LOCK, AuditEventStatus.SUCCESS, null,"Locking user:", user.get().getEmail());
+                        audit.log("USER ACCOUNTS", AuditEventType.LOCK, AuditEventStatus.SUCCESS, null, "Locking user:", user.get().getEmail());
                 case "Deleted" ->
                         audit.log("USER ACCOUNTS", AuditEventType.DELETE, AuditEventStatus.SUCCESS, null, "Deleting user:", user.get().getEmail());
             }
@@ -359,14 +372,14 @@ public class UserService {
                     audit.log("USERS ACCOUNT", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
                 } else {
                     response.set(AuthEntityResponse.builder().message("The previous  password you provided is " +
-                                                                      "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
+                            "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
                 }
 
             } else {
 
 
                 response.set(AuthEntityResponse.builder().message(String.format("Account with the email %s is not " +
-                                                                                "active ", email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
+                        "active ", email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
 
             }
         }, () -> {
@@ -612,7 +625,7 @@ public class UserService {
             if (production)
                 try {
                     mailService.sendEmail(email, "Your email have been reset successfully: Use the following password to to " +
-                                                 "login: " + password, "Password Reset");
+                            "login: " + password, "Password Reset");
                 } catch (MailServiceException e) {
                     audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
@@ -626,7 +639,7 @@ public class UserService {
         }
     }
 
-    public LoginResponse otp(OtpRequest otp) throws MaximumRetriesException {
+    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) throws MaximumRetriesException {
         String otpEmail = otp.getEmail();
         AtomicReference<LoginResponse> response = new AtomicReference<>();
         UserData userData = getUserDetails(otpEmail).getUser();
@@ -665,7 +678,8 @@ public class UserService {
 
             user.setLastLogin(new Timestamp(System.currentTimeMillis()));
             user.setIsLoggedIn(1);
-            userRepository.save(user);
+            var deviceId = setDeviceId();
+
 
             LoginData authResponse = LoginData.builder()
                     .token(accessToken)
@@ -680,6 +694,15 @@ public class UserService {
                     .build();
             response.set(LoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").user(authResponse).build());
             audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
+            if (httpServletRequest.getCookies() == null) {
+                setCookies(httpServletResponse, "deviceId", deviceId);
+                user.setDeviceId(deviceId);
+
+            }
+
+            userRepository.save(user);
+
+
         } else {
             audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed for user: ", otpEmail, " invalid OTP");
             throw new ResourceValidationException("Invalid OTP please resend or try to login in again");

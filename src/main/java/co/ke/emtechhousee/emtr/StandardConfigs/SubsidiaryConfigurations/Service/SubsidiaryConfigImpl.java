@@ -13,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -21,19 +20,18 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
+public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
     private final UserRepository userRepo;
     private final SubsidiaryConfigRepo subsidiaryConfigRepo;
     private final AuditTrailProvider audit;
 
-
+    @Override
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepo.findByEmail(email)
@@ -108,7 +106,6 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService{
         return subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
     }
-
 
 
     @Override

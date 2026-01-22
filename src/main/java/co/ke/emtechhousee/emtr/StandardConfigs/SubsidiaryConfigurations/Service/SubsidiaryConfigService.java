@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import java.util.Map;
 
 public interface SubsidiaryConfigService {
+    String getFullNameOrEmail();
+
     void create(SubsidiaryRequestDTO dto) throws DuplicateKeyException;
     Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws ApiException;
     Map<String, String> softDelete(Long id) throws ApiException;

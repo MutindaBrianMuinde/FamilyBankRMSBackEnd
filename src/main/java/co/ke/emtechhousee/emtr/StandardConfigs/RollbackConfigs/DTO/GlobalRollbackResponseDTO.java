@@ -1,0 +1,57 @@
+package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+
+public record GlobalRollbackResponseDTO(
+        Long id,
+
+        List<Long> glMaintenanceId,
+
+        List<String> glMaintenanceName,
+
+        LocalDate reconDate,
+
+
+        String reason,
+
+        String requestedBy,
+
+        LocalDateTime createdAt,
+
+
+        RequestStatus requestStatus,
+
+        String verifiedBy,
+
+        LocalDateTime verifiedAt,
+
+
+        String verifierRemarks,
+
+
+        ProcessingStatus processingStatus,
+
+        String processedBy,
+
+        LocalDateTime processedAt,
+
+        String processingLog
+) {
+    public static GlobalRollbackResponseDTO fromGlobalRollbackRequest(GlobalRollbackRequest globalRollbackRequest, List<String> glMaintenanceName) {
+
+        return new GlobalRollbackResponseDTO(globalRollbackRequest.getId(),
+                globalRollbackRequest.getGlMaintenanceId(),glMaintenanceName,globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
+                globalRollbackRequest.getRequestedBy(),globalRollbackRequest.getCreatedAt(),globalRollbackRequest.getRequestStatus(),
+                globalRollbackRequest.getVerifiedBy(),globalRollbackRequest.getVerifiedAt(),globalRollbackRequest.getVerifierRemarks(),
+                globalRollbackRequest.getProcessingStatus(),globalRollbackRequest.getProcessedBy(),globalRollbackRequest.getProcessedAt(),
+                globalRollbackRequest.getProcessingLog()
+                );
+    }
+}

@@ -56,6 +56,8 @@ public class User implements Serializable {
 
     private Boolean hasAcceptedTerms = false;
 
+    private String deviceId;
+
     @CreationTimestamp
     @JsonFormat(pattern = "dd-MMM-yyyy HH:mm:ss")
     @Column(name = "creation_date", nullable = false)
