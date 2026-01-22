@@ -56,11 +56,9 @@ spring:
       platform: all
 
   datasource:
-
-    url: jdbc:mysql://localhost/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
-    username: root
-    password: admin
-
+    url: jdbc:mysql://197.155.71.138:3325/fam_recon_db_2?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    username: recon
+    password: recon@2026
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
