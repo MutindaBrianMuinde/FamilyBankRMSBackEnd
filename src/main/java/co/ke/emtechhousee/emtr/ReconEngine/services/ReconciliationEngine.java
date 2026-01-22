@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -221,7 +221,9 @@ public class ReconciliationEngine {
                 Date finalProcessingDate1 = processingDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
-                            txn.setStatus(CONSTANTS.PENDING);
+                           if(txn.getStatus() == null) {
+                               txn.setStatus(CONSTANTS.PENDING);
+                           }
                             txn.setSource(SourceType.SOURCE);
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate1);
@@ -262,7 +264,9 @@ public class ReconciliationEngine {
                 Date finalProcessingDate = processingDate;
                 tpGroups = allThirdPartyRecords.parallelStream()
                         .peek(txn -> {
-                            txn.setStatus(CONSTANTS.PENDING);
+                            if(txn.getStatus() == null) {
+                                txn.setStatus(CONSTANTS.PENDING);
+                            }
                             txn.setSource(SourceType.DESTINATION);
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate);
@@ -558,14 +562,14 @@ public class ReconciliationEngine {
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
+                    markAsPending(coreTxn,  processingDate,
                             "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
+                    markAsPending(coreTxn,  processingDate,
                             "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
@@ -575,9 +579,9 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(coreTxn, coreGl, SourceType.SOURCE, processingDate,
+                        markAsPending(coreTxn, processingDate,
                                 "WRONG_ACCOUNT: " + validator.errorDescription(), null);
-                        markAsPending(thirdPartyTxn, thirdPartyGl, SourceType.DESTINATION, processingDate,
+                        markAsPending(thirdPartyTxn, processingDate,
                                 "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
@@ -589,7 +593,7 @@ public class ReconciliationEngine {
                 buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                markAsPending(coreTxn, coreTxn.getGlMaintenance(), SourceType.SOURCE, processingDate,
+                markAsPending(coreTxn, processingDate,
                         "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
             }
         }
@@ -713,16 +717,11 @@ public class ReconciliationEngine {
         return Objects.equals(srcGroup, dstGroup);
     }
 
-    private void markAsPending(Transactions transaction, GlMaintenance gl,
-                               SourceType sourceType, Date processingDate,
+    private void markAsPending(Transactions transaction, Date processingDate,
                                String exceptionReason, String description) {
-        transaction.setStatus(CONSTANTS.PENDING);
+        transaction.setLastCheckedDate(processingDate);
         transaction.setExceptionReason(exceptionReason);
         transaction.setDescription(description);
-        transaction.setGlMaintenance(gl);
-        transaction.setSource(sourceType);
-        transaction.setReconDate(processingDate);
-        transaction.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
     }
 
 
@@ -857,8 +856,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl != null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(core, coreGl, SourceType.SOURCE, processingDate, validator.errorDescription(), null);
-                        markAsPending(thirdParty, thirdPartyGl, SourceType.DESTINATION, processingDate, validator.errorDescription(), null);
+                        markAsPending(core,  processingDate, validator.errorDescription(), null);
+                        markAsPending(thirdParty, processingDate, validator.errorDescription(), null);
                         thirdPartyIterator.remove();
                         continue;
                     }
@@ -1014,14 +1013,37 @@ public class ReconciliationEngine {
                         .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
-        }
-        String desc = String.format("Matched via rule: %s | Original RRN: %s", matchingRule, original.getRrn());
+            original.setStatusUpdate(CONSTANTS.MATCH);
+            original.setMatchDate(new Date());
+            original.setLastCheckedDate(processingDate);
 
-        if (!isNewTransaction) {
-            desc += " (carried forward from " + original.getReconDate() + ")";
+            String desc = String.format("Matched via rule: %s | Original RRN: %s",
+                    matchingRule, original.getRrn());
+            original.setDescription(desc);
+
+        } else {
+            original.setStatusUpdate(CONSTANTS.MATCH);
+            original.setMatchDate(new Date());  // When it matched
+            original.setLastCheckedDate(processingDate);
+
+            long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
+            String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
+                            "First seen: %s | Matched after %d day(s)",
+                    matchingRule,
+                    original.getRrn(),
+                    original.getReconDate(),
+                    daysToMatch);
+            original.setDescription(desc);
+        }
+    }
+
+    private long calculateDaysBetween(Date startDate, Date endDate) {
+        if (startDate == null || endDate == null) {
+            return 0;
         }
 
-        original.setDescription(desc);
+        long diffInMillis = endDate.getTime() - startDate.getTime();
+        return diffInMillis / (1000 * 60 * 60 * 24);
     }
 
 
@@ -1129,31 +1151,6 @@ public class ReconciliationEngine {
                 yield null;
             }
         });
-    }
-
-    private void keepVariance(MatchResult matchResult,
-                              Map<String, Transactions> coreTransactionsMap,
-                              Map<String, Transactions> thirdPartyTransactionsMap) {
-
-        if (matchResult == null) return;
-
-        for (Map.Entry<String, String> entry : matchResult.coreToThirdParty.entrySet()) {
-            String coreRrn = entry.getKey();
-            String thirdPartyRrn = entry.getValue();
-
-            Transactions coreTxn = coreTransactionsMap.get(coreRrn);
-            Transactions thirdPartyTxn = thirdPartyTransactionsMap.get(thirdPartyRrn);
-
-            if (coreTxn != null && coreTxn.getGlMaintenance() != null && coreTxn.getTranAmount() != null) {
-                varianceTracking.recordMatchedTxn(coreTxn.getGlMaintenance(),
-                        coreTxn.getTranType(), coreTxn.getTranAmount());
-            }
-
-            if (thirdPartyTxn != null && thirdPartyTxn.getGlMaintenance() != null && thirdPartyTxn.getTranAmount() != null) {
-                varianceTracking.recordMatchedTxn(thirdPartyTxn.getGlMaintenance(),
-                        thirdPartyTxn.getTranType(), thirdPartyTxn.getTranAmount());
-            }
-        }
     }
 
     private void normalizeAmount(Transactions txn) {

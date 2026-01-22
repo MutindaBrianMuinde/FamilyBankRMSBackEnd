@@ -75,6 +75,7 @@ public class Transactions {
 
     private Date reconDate;
     private Date matchDate;
+    private Date lastCheckedDate;
     @CreationTimestamp
     private Date processedDate;
 
