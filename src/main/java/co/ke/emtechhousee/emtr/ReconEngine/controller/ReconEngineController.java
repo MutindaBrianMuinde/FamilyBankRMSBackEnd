@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ManualExecutionRequestDetailDto;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ManualExecutionRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
@@ -9,6 +12,9 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -37,6 +43,8 @@ public class ReconEngineController {
     private final ReconciliationEngine reconciliationEngine;
     private final ManualExecution manualMatcher;
     private final ReconHelperMethods helperMethods;
+    private final AuditTrailProvider audit;
+    private final ModuleTypeRepo moduleTypeRepo;
 
     @PostMapping("/requestManualMatch")
     public ResponseEntity<ManualExecutionRequestDetailDto> createManualMatchRequest(
@@ -118,30 +126,17 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            Object result = reconciliationEngine.executeReconciliation(
-                    reconRequest.getModuleTypeId(),
-                    reconRequest.getProcessingDate()
-            );
-
-            if (result instanceof ReconSuccess s) {
-                return ResponseEntity
-                        .status(s.getStatus())
-                        .body(Map.of(
-                                "status", s.getStatus().value(),
-                                "message", s.getMessage(),
-                                "errorCode", s.getCode()
-                        ));
-            }
-            return ResponseEntity.ok(result);
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
         } catch (Exception e) {
-            log.error("Reconciliation initiation failed", e);
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of(
-                            "status", HttpStatus.BAD_REQUEST.value(),
-                            "message", "Reconciliation failed. Please contact support if the problem persists.",
-                            "errorCode", "RECON_INIT_ERROR"
-                    ));
+            log.error("Error during reconciliation init: {}", e.getMessage(), e);
+
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .reconStatus(false)
+                    .build();
+
+            return ResponseEntity.badRequest().body(errorResponse);
         }
     }
 

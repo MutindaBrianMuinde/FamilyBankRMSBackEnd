@@ -1,11 +1,13 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.*;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
@@ -13,31 +15,31 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.Matchi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,19 +71,19 @@ public class ReconciliationEngine {
     private EntityManager entityManager;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public ReconciliationResult executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
-        long executionStartTime = System.currentTimeMillis();
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
+        Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
+        ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
+        if(preConditionCheck != null) return preConditionCheck;
 
         List<GlMaintenance> validatedGls = null;
         Date processingDate = null;
-        boolean reconciliationSuccess = false;
-
         try {
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             processingDate = helperMethods.parseProcessingDate(processingDateStr);
@@ -94,11 +96,6 @@ public class ReconciliationEngine {
 
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
             if (matchingConfigOpt.isEmpty()) {
-                long executionEndTime = System.currentTimeMillis();
-                long executionDuration = executionEndTime - executionStartTime;
-                for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "No matching config configured");
-                }
                 throw new ResourceNotFoundException("No matching configurations associated to this module");
             }
 
@@ -108,11 +105,8 @@ public class ReconciliationEngine {
             try {
                 validationOutcome = checkEngineConfigs(matchingConfig);
             } catch (InvalidConfigException e) {
-                long executionEndTime = System.currentTimeMillis();
-                long executionDuration = executionEndTime - executionStartTime;
-                for (GlMaintenance gl : gls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, e.getMessage());
-                }
+
+
                 throw e;
             }
 
@@ -125,15 +119,8 @@ public class ReconciliationEngine {
 
             validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
-                Optional<ReconMgt> existingRecon = reconMgtRepo.findByGlMaintenanceAndReconDate(gl, processingDate);
-                if (existingRecon.isPresent() && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
-                    throw new ResourceValidationException("Reconciliation for GL " + gl.getGlName() + " has already been done for date " + processingDate);
-                }
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
-                    long executionEndTime = System.currentTimeMillis();
-                    long executionDuration = executionEndTime - executionStartTime;
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, false, "GL not eligible");
                     throw new ResourceValidationException("One or more gls are not eligible for RECON");
                 }
                 validatedGls.add(validatedGl);
@@ -145,10 +132,12 @@ public class ReconciliationEngine {
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleTypeId);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleType);
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
-
+            if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
+                throw new ResourceNotFoundException("No data found for Reconciliation");
+            }
             List<Transactions> chargesCore = new ArrayList<>();
             List<Transactions> chargesThirdParty = new ArrayList<>();
 
@@ -179,8 +168,8 @@ public class ReconciliationEngine {
             String createdBy = subsidiaryConfigImpl.getFullNameOrEmail();
             Map<String, Transactions> uniqueCore = new ConcurrentHashMap<>((int) (coreSize * 0.75f + 1));
             Map<String, Transactions> uniqueThirdParty = new ConcurrentHashMap<>((int) (tpSize * 0.75f + 1));
-            List<Transactions> coreDuplicates = new CopyOnWriteArrayList<>();
-            List<Transactions> thirdPartyDuplicates = new CopyOnWriteArrayList<>();
+            List<Transactions> coreDuplicates;
+            List<Transactions> thirdPartyDuplicates;
 
             List<String> coreColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
                     ? dupConfig.getSourceColumns() : List.of();
@@ -294,42 +283,28 @@ public class ReconciliationEngine {
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
             log.info("Duplicates - Core: {}, ThirdParty: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
 
-            if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() &&
-                    coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
-                reconciliationSuccess = true;
-                long executionEndTime = System.currentTimeMillis();
-                long executionDuration = executionEndTime - executionStartTime;
-                for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, true, "No data found");
-                }
-                throw new ResourceNotFoundException("No data found for Reconciliation");
+            if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
+                throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
-
             try {
                 ReconciliationResult result = reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
-                reconciliationSuccess = true;
-                varianceTracking.persistAllVariances(validatedGls, processingDate);
-                return result;
+                String successMessage = "Reconciliation completed successfully for date: " + reconDate;
+                EntityResponse<Object> successResponse = EntityResponse.builder()
+                        .message(successMessage)
+                        .statusCode(200)
+                        .reconStatus(true)
+                        .build();
+                return ResponseEntity.ok(successResponse);
             } catch (Exception e) {
-                reconciliationSuccess = false;
-                audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.FAILED,
-                        Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
-                        "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-                throw new RuntimeException("The engine has failed, please contact your system admin for assistance" + e);
+                throw new RuntimeException("Reconciliation failed, please contact your system admin for assistance" + e);
             }
 
         } finally {
-            long executionEndTime = System.currentTimeMillis();
-            long executionDuration = executionEndTime - executionStartTime;
-            if (processingDate != null && validatedGls != null && !validatedGls.isEmpty()) {
-                for (GlMaintenance gl : validatedGls) {
-                    reconMgtService.saveExecutionDetails(gl, processingDate, executionDuration, reconciliationSuccess,
-                            reconciliationSuccess ? "Success" : "Failed");
-                }
-            }
+            // save mgt
+            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now());
             varianceTracking.cleanUp();
             lockRegistry.release(lockKey);
         }
@@ -459,7 +434,7 @@ public class ReconciliationEngine {
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-//        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
+        keepVariance(matchResult, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey);
 
         audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),

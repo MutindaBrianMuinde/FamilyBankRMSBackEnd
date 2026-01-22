@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.models;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
 import lombok.*;
@@ -81,6 +82,10 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
+    private ModuleType moduleType;
 
     @Enumerated(EnumType.STRING)
     private SourceType source;
