@@ -99,17 +99,15 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMs: 86400000
+  jwtExpirationMinutes: 5
+  jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
+  refreshTokenDays: 7
+
   password:
     encoder:
       secret: mysecret
       iteration: 33
       keylength: 256
-
-users:
-  app:
-    jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
-    jwtExpirationMs: 43200000
 
 organisation:
   enableMaker: "true"
@@ -191,7 +189,7 @@ mail:
 
   secret-file-location:  src/main/resources
 
-  configurable: false
+  configurable: true
 
   imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
   imap-port: 993
