@@ -53,8 +53,19 @@ public class ReconMgtService {
 //    }
 
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
+        ReconMgt reconMgt = reconMgtRepo
+                .findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate)
+                .orElse(new ReconMgt());
+
+        long retryCount = reconMgt.getRetryCount() == null
+                ? 0L
+                : reconMgt.getRetryCount();
+
+        if (reconMgt.getId() != null) {
+            retryCount++;
+        }
         GeneralAnalytics analytics = dynamicAnalyticsRepository.getAnalyticsByReconDateAndModuleTypeId(reconDate, moduleType.getId());
-        ReconMgt reconMgt = new ReconMgt();
+
         reconMgt.setTotalRecords(analytics.getTotalRecords());
         reconMgt.setTotalMatches(analytics.getTotalMatches());
         reconMgt.setTotalNonMatched(analytics.getTotalNonMatched());
@@ -63,6 +74,7 @@ public class ReconMgtService {
         reconMgt.setStartTime(startTime);
         reconMgt.setEndTime(endTime);
         reconMgt.setStatus(status);
+        reconMgt.setRetryCount(retryCount);
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
         reconMgt.setProcessingTimeSeconds(processingTimeSeconds);
         reconMgtRepo.save(reconMgt);
