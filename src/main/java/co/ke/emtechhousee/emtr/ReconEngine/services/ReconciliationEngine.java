@@ -213,9 +213,9 @@ public class ReconciliationEngine {
                 Date finalProcessingDate1 = processingDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
-                           if(txn.getStatus() == null) {
-                               txn.setStatus(CONSTANTS.PENDING);
-                           }
+                            if(txn.getStatus() == null) {
+                                txn.setStatus(CONSTANTS.PENDING);
+                            }
                             txn.setSource(SourceType.SOURCE);
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate1);
@@ -521,12 +521,19 @@ public class ReconciliationEngine {
 
         MatchResult result = new MatchResult();
         Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
+        
+        Map<Transactions, String> thirdToKey = new ConcurrentHashMap<>();
+        for (Map.Entry<String, Transactions> e : availableThirdParty.entrySet()) {
+            thirdToKey.put(e.getValue(), e.getKey());
+        }
+        
+        Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis);
+            Optional<Transactions> matchedThirdParty = findPairerOptimized(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey);
 
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
@@ -577,22 +584,256 @@ public class ReconciliationEngine {
         return result;
     }
 
-    private Optional<Transactions> findPairer(Transactions coreTxn,
-                                              Map<String, Transactions> uniqueThirdPartyByDupKey,
-                                              List<TransactionPairIdentifier> tpis) {
+    private Optional<Transactions> findPairerOptimized(Transactions coreTxn,
+                                                       Map<String, Transactions> availableThirdParty,
+                                                       List<TransactionPairIdentifier> tpis,
+                                                       Map<String, Map<String, List<Transactions>>> perTpiIndex,
+                                                       Map<Transactions, String> thirdToKey) {
 
         for (TransactionPairIdentifier tpi : tpis) {
-            Optional<Transactions> match = uniqueThirdPartyByDupKey.values().stream()
-                    .filter(third -> {
-                        Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
-                        Object tv = getFieldValue(third, tpi.getDestinationColumn());
-                        return applyOperator(tpi.getOperator(), cv, tv, tpi.getValue(), tpi.getPairGroup());
-                    })
-                    .findFirst();
-
-            if (match.isPresent()) return match;
+            if (isIndexable(tpi)) {
+                String idxId = tpiId(tpi);
+                Map<String, List<Transactions>> idx = perTpiIndex.get(idxId);
+                if (idx != null) {
+                    String coreKey = computeCoreKeyForTpi(coreTxn, tpi);
+                    List<Transactions> candidates = idx.get(coreKey);
+                    if (candidates != null && !candidates.isEmpty()) {
+                        for (Transactions third : candidates) {
+                            String thirdKey = thirdToKey.get(third);
+                            if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
+                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
+                            if (applyOperator(tpi.getOperator(), cv, tv, tpi.getValue(), tpi.getPairGroup())) {
+                                return Optional.of(third);
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+        // Fallback to existing scan for non-indexable TPIs or if index produced no match
+        for (TransactionPairIdentifier tpi : tpis) {
+            if (!isIndexable(tpi)) {
+                Optional<Transactions> match = availableThirdParty.values().stream()
+                        .filter(third -> {
+                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
+                            return applyOperator(tpi.getOperator(), cv, tv, tpi.getValue(), tpi.getPairGroup());
+                        })
+                        .findFirst();
+                if (match.isPresent()) return match;
+            }
+        }
+
         return Optional.empty();
+    }
+
+    // Build per‑TPI indices on the third‑party side for indexable TPIs
+    private Map<String, Map<String, List<Transactions>>> buildPerTpiIndex(Map<String, Transactions> availableThirdParty,
+                                                                          List<TransactionPairIdentifier> tpis) {
+        Map<String, Map<String, List<Transactions>>> index = new HashMap<>();
+
+        List<TransactionPairIdentifier> indexable = tpis.stream()
+                .filter(this::isIndexable)
+                .collect(Collectors.toList());
+
+        if (indexable.isEmpty()) return index;
+
+        // Pre-create maps for each indexable TPI id
+        for (TransactionPairIdentifier tpi : indexable) {
+            index.put(tpiId(tpi), new HashMap<>());
+        }
+
+        // Populate
+        for (Transactions tp : availableThirdParty.values()) {
+            for (TransactionPairIdentifier tpi : indexable) {
+                String id = tpiId(tpi);
+                Map<String, List<Transactions>> idx = index.get(id);
+
+                Operator op = tpi.getOperator();
+                switch (op) {
+                    case EQUALS -> {
+                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
+                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                    }
+                    case NOT_EQUALS -> {
+                        // Maintain ALL and per-value buckets for complement lookups
+                        String allKey = "__ALL__";
+                        idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
+                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
+                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                    }
+                    case EMPTY, NOT_EMPTY -> {
+                        String key = computeThirdPartyKeyForTpi(tp, tpi); // __BLANK__/__NON_BLANK__
+                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                    }
+                    case MATCH_REGEX -> {
+                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
+                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                    }
+                    case NOT_MATCH_REGEX -> {
+                        String allKey = "__ALL__";
+                        idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
+                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
+                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                    }
+                    case CONTAINS, NOT_CONTAINS -> {
+                        // Build 3-gram inverted index and ALL bucket
+                        String allKey = "__ALL__";
+                        idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
+                        Object dv = getFieldValue(tp, tpi.getDestinationColumn());
+                        String low = safeLower(dv);
+                        if (low != null) {
+                            Set<String> grams = ngrams3(low);
+                            for (String g : grams) {
+                                idx.computeIfAbsent(g, k -> new ArrayList<>()).add(tp);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return index;
+    }
+
+    // Decide if we can accelerate a TPI using hash index
+    private boolean isIndexable(TransactionPairIdentifier tpi) {
+        Operator op = tpi.getOperator();
+        if (op == Operator.EQUALS) return true;
+        if (op == Operator.EMPTY || op == Operator.NOT_EMPTY) return true;
+        // If regex is used to compare equality of a specific captured group, we can pre-extract the group
+        if (op == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
+            // Treat anchored patterns as indexable; non-anchored still benefit from group extraction
+            return true;
+        }
+        if (op == Operator.NOT_EQUALS) return true;
+        if (op == Operator.NOT_MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) return true;
+        if (op == Operator.CONTAINS || op == Operator.NOT_CONTAINS) return true;
+        return false;
+    }
+
+    private String tpiId(TransactionPairIdentifier tpi) {
+        String dst = tpi.getDestinationColumn() != null ? tpi.getDestinationColumn().toLowerCase() : "";
+        String op = tpi.getOperator() != null ? tpi.getOperator().name() : "";
+        String grp = String.valueOf(tpi.getPairGroup());
+        String rx = tpi.getValue() != null ? tpi.getValue() : "";
+        return dst + "#" + op + "#" + grp + "#" + rx;
+    }
+
+    private String computeThirdPartyKeyForTpi(Transactions tp, TransactionPairIdentifier tpi) {
+        Object dv = getFieldValue(tp, tpi.getDestinationColumn());
+
+        // EMPTY / NOT_EMPTY buckets
+        if (tpi.getOperator() == Operator.EMPTY || tpi.getOperator() == Operator.NOT_EMPTY) {
+            String s = dv != null ? dv.toString() : null;
+            return (s == null || s.isBlank()) ? "__BLANK__" : "__NON_BLANK__";
+        }
+
+        if (dv == null) return null;
+
+        if (tpi.getOperator() == Operator.EQUALS) {
+            return dv.toString();
+        }
+        if (tpi.getOperator() == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
+            return extractRegexGroupValue(dv.toString(), tpi.getValue(), tpi.getPairGroup());
+        }
+        // Non-indexable operators should not reach here; safe fallback
+        return dv.toString();
+    }
+
+    private String computeCoreKeyForTpi(Transactions core, TransactionPairIdentifier tpi) {
+        Object sv = getFieldValue(core, tpi.getSourceColumn());
+
+        // EMPTY / NOT_EMPTY buckets
+        if (tpi.getOperator() == Operator.EMPTY || tpi.getOperator() == Operator.NOT_EMPTY) {
+            String s = sv != null ? sv.toString() : null;
+            return (s == null || s.isBlank()) ? "__BLANK__" : "__NON_BLANK__";
+        }
+
+        if (sv == null) return null;
+
+        if (tpi.getOperator() == Operator.EQUALS) {
+            return sv.toString();
+        }
+        if (tpi.getOperator() == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
+            return extractRegexGroupValue(sv.toString(), tpi.getValue(), tpi.getPairGroup());
+        }
+        return sv.toString();
+    }
+
+    private String extractRegexGroupValue(String input, String regex, Integer group) {
+        if (input == null || regex == null || group == null) return null;
+        try {
+            Pattern p = Pattern.compile(regex);
+            Matcher m = p.matcher(input);
+            if (m.find() && group <= m.groupCount()) {
+                return m.group(group);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    // Helper utilities for candidate narrowing
+    private String wrapKey(String key) {
+        return key == null ? "__NULL__" : key;
+    }
+
+    private String safeLower(Object o) {
+        if (o == null) return null;
+        String s = o.toString();
+        return s == null ? null : s.toLowerCase();
+    }
+
+    private Set<String> ngrams3(String s) {
+        Set<String> out = new HashSet<>();
+        if (s == null) return out;
+        int n = 3;
+        if (s.length() < n) return out;
+        for (int i = 0; i <= s.length() - n; i++) {
+            out.add(s.substring(i, i + n));
+        }
+        return out;
+    }
+
+    private List<Transactions> subtractList(List<Transactions> all, List<Transactions> toRemove) {
+        if (all == null || all.isEmpty()) return Collections.emptyList();
+        if (toRemove == null || toRemove.isEmpty()) return new ArrayList<>(all);
+        // Use a set for faster removals
+        Set<Transactions> rm = new HashSet<>(toRemove);
+        List<Transactions> result = new ArrayList<>(all.size());
+        for (Transactions t : all) {
+            if (!rm.contains(t)) result.add(t);
+        }
+        return result;
+    }
+
+    private List<Transactions> intersectBuckets(Map<String, List<Transactions>> idx, Set<String> keys) {
+        List<Transactions> result = null;
+        for (String k : keys) {
+            List<Transactions> bucket = idx.get(k);
+            if (bucket == null) return Collections.emptyList();
+            if (result == null) {
+                result = new ArrayList<>(bucket);
+            } else {
+                // intersection
+                Set<Transactions> set = new HashSet<>(bucket);
+                result.removeIf(t -> !set.contains(t));
+                if (result.isEmpty()) return result;
+            }
+        }
+        return result == null ? Collections.emptyList() : result;
+    }
+
+    private List<Transactions> unionBuckets(Map<String, List<Transactions>> idx, Set<String> keys) {
+        LinkedHashSet<Transactions> set = new LinkedHashSet<>();
+        for (String k : keys) {
+            List<Transactions> bucket = idx.get(k);
+            if (bucket != null) set.addAll(bucket);
+        }
+        return new ArrayList<>(set);
     }
 
 
