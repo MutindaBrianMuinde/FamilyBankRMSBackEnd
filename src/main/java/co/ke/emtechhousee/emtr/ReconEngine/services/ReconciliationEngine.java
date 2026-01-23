@@ -23,7 +23,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconSt
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
@@ -33,6 +32,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -46,7 +46,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -533,7 +532,7 @@ public class ReconciliationEngine {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairerOptimized(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey);
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey);
 
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
@@ -584,52 +583,108 @@ public class ReconciliationEngine {
         return result;
     }
 
-    private Optional<Transactions> findPairerOptimized(Transactions coreTxn,
-                                                       Map<String, Transactions> availableThirdParty,
-                                                       List<TransactionPairIdentifier> tpis,
-                                                       Map<String, Map<String, List<Transactions>>> perTpiIndex,
-                                                       Map<Transactions, String> thirdToKey) {
+    private Optional<Transactions> findPairer(Transactions coreTxn,
+                                              Map<String, Transactions> availableThirdParty,
+                                              List<TransactionPairIdentifier> tpis,
+                                              Map<String, Map<String, List<Transactions>>> perTpiIndex,
+                                              Map<Transactions, String> thirdToKey) {
+
 
         for (TransactionPairIdentifier tpi : tpis) {
-            if (isIndexable(tpi)) {
-                String idxId = tpiId(tpi);
-                Map<String, List<Transactions>> idx = perTpiIndex.get(idxId);
-                if (idx != null) {
-                    String coreKey = computeCoreKeyForTpi(coreTxn, tpi);
-                    List<Transactions> candidates = idx.get(coreKey);
-                    if (candidates != null && !candidates.isEmpty()) {
-                        for (Transactions third : candidates) {
-                            String thirdKey = thirdToKey.get(third);
-                            if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
-                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
-                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
-                            if (applyOperator(tpi.getOperator(), cv, tv, tpi.getValue(), tpi.getPairGroup())) {
-                                return Optional.of(third);
-                            }
+            String idxId = tpiId(tpi);
+            Map<String, List<Transactions>> idx = perTpiIndex.get(idxId);
+
+            List<Transactions> candidates = null;
+            Operator op = tpi.getOperator();
+
+            if (idx != null) {
+                switch (op) {
+                    case EQUALS -> {
+                        String key = wrapKey(computeCoreKeyForTpi(coreTxn, tpi));
+                        candidates = idx.get(key);
+                    }
+                    case NOT_EQUALS -> {
+                        String allKey = "__ALL__";
+                        List<Transactions> all = idx.get(allKey);
+                        String key = wrapKey(computeCoreKeyForTpi(coreTxn, tpi));
+                        List<Transactions> eq = idx.get(key);
+                        candidates = subtractList(all, eq);
+                    }
+                    case EMPTY, NOT_EMPTY -> {
+                        String key = computeCoreKeyForTpi(coreTxn, tpi);
+                        candidates = idx.get(key);
+                    }
+                    case MATCH_REGEX -> {
+                        String key = computeCoreKeyForTpi(coreTxn, tpi);
+                        if (key != null) {
+                            key = wrapKey(key);
+                            candidates = idx.get(key);
+                        } else {
+                            candidates = Collections.emptyList();
+                        }
+                    }
+                    case NOT_MATCH_REGEX -> {
+                        String allKey = "__ALL__";
+                        List<Transactions> all = idx.get(allKey);
+                        String key = computeCoreKeyForTpi(coreTxn, tpi);
+                        List<Transactions> grp = (key == null) ? Collections.emptyList() : idx.get(wrapKey(key));
+                        candidates = subtractList(all, grp);
+                    }
+                    case CONTAINS -> {
+                        Object sv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                        String low = safeLower(sv);
+                        Set<String> grams = ngrams3(low);
+                        if (grams == null || grams.isEmpty()) {
+                            candidates = null;
+                        } else {
+                            candidates = intersectBuckets(idx, grams);
+                        }
+                    }
+                    case NOT_CONTAINS -> {
+                        String allKey = "__ALL__";
+                        List<Transactions> all = idx.get(allKey);
+                        Object sv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                        String low = safeLower(sv);
+                        Set<String> grams = ngrams3(low);
+                        if (grams == null || grams.isEmpty()) {
+                            candidates = all;
+                        } else {
+                            List<Transactions> uni = unionBuckets(idx, grams);
+                            candidates = subtractList(all, uni);
                         }
                     }
                 }
             }
-        }
 
-        // Fallback to existing scan for non-indexable TPIs or if index produced no match
-        for (TransactionPairIdentifier tpi : tpis) {
-            if (!isIndexable(tpi)) {
+            if (candidates == null) {
                 Optional<Transactions> match = availableThirdParty.values().stream()
                         .filter(third -> {
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                             Object tv = getFieldValue(third, tpi.getDestinationColumn());
-                            return applyOperator(tpi.getOperator(), cv, tv, tpi.getValue(), tpi.getPairGroup());
+                            return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
                         })
                         .findFirst();
                 if (match.isPresent()) return match;
+                continue;
+            }
+
+            if (!candidates.isEmpty()) {
+                for (Transactions third : candidates) {
+                    String thirdKey = thirdToKey.get(third);
+                    if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
+                    Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                    Object tv = getFieldValue(third, tpi.getDestinationColumn());
+                    if (applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup())) {
+                        return Optional.of(third);
+                    }
+                }
             }
         }
 
         return Optional.empty();
     }
 
-    // Build per‑TPI indices on the third‑party side for indexable TPIs
+
     private Map<String, Map<String, List<Transactions>>> buildPerTpiIndex(Map<String, Transactions> availableThirdParty,
                                                                           List<TransactionPairIdentifier> tpis) {
         Map<String, Map<String, List<Transactions>>> index = new HashMap<>();
@@ -640,12 +695,11 @@ public class ReconciliationEngine {
 
         if (indexable.isEmpty()) return index;
 
-        // Pre-create maps for each indexable TPI id
         for (TransactionPairIdentifier tpi : indexable) {
             index.put(tpiId(tpi), new HashMap<>());
         }
 
-        // Populate
+
         for (Transactions tp : availableThirdParty.values()) {
             for (TransactionPairIdentifier tpi : indexable) {
                 String id = tpiId(tpi);
@@ -658,28 +712,33 @@ public class ReconciliationEngine {
                         idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
                     }
                     case NOT_EQUALS -> {
-                        // Maintain ALL and per-value buckets for complement lookups
+
                         String allKey = "__ALL__";
                         idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
                         String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
                         idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
                     }
                     case EMPTY, NOT_EMPTY -> {
-                        String key = computeThirdPartyKeyForTpi(tp, tpi); // __BLANK__/__NON_BLANK__
+                        String key = computeThirdPartyKeyForTpi(tp, tpi);
                         idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
                     }
                     case MATCH_REGEX -> {
-                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
-                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                        String key = computeThirdPartyKeyForTpi(tp, tpi);
+                        if (key != null) {
+                            key = wrapKey(key);
+                            idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                        }
                     }
                     case NOT_MATCH_REGEX -> {
                         String allKey = "__ALL__";
                         idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
-                        String key = wrapKey(computeThirdPartyKeyForTpi(tp, tpi));
-                        idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                        String key = computeThirdPartyKeyForTpi(tp, tpi);
+                        if (key != null) {
+                            key = wrapKey(key);
+                            idx.computeIfAbsent(key, k -> new ArrayList<>()).add(tp);
+                        }
                     }
                     case CONTAINS, NOT_CONTAINS -> {
-                        // Build 3-gram inverted index and ALL bucket
                         String allKey = "__ALL__";
                         idx.computeIfAbsent(allKey, k -> new ArrayList<>()).add(tp);
                         Object dv = getFieldValue(tp, tpi.getDestinationColumn());
@@ -698,14 +757,12 @@ public class ReconciliationEngine {
         return index;
     }
 
-    // Decide if we can accelerate a TPI using hash index
+
     private boolean isIndexable(TransactionPairIdentifier tpi) {
         Operator op = tpi.getOperator();
         if (op == Operator.EQUALS) return true;
         if (op == Operator.EMPTY || op == Operator.NOT_EMPTY) return true;
-        // If regex is used to compare equality of a specific captured group, we can pre-extract the group
         if (op == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
-            // Treat anchored patterns as indexable; non-anchored still benefit from group extraction
             return true;
         }
         if (op == Operator.NOT_EQUALS) return true;
@@ -725,28 +782,17 @@ public class ReconciliationEngine {
     private String computeThirdPartyKeyForTpi(Transactions tp, TransactionPairIdentifier tpi) {
         Object dv = getFieldValue(tp, tpi.getDestinationColumn());
 
-        // EMPTY / NOT_EMPTY buckets
-        if (tpi.getOperator() == Operator.EMPTY || tpi.getOperator() == Operator.NOT_EMPTY) {
-            String s = dv != null ? dv.toString() : null;
-            return (s == null || s.isBlank()) ? "__BLANK__" : "__NON_BLANK__";
-        }
-
-        if (dv == null) return null;
-
-        if (tpi.getOperator() == Operator.EQUALS) {
-            return dv.toString();
-        }
-        if (tpi.getOperator() == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
-            return extractRegexGroupValue(dv.toString(), tpi.getValue(), tpi.getPairGroup());
-        }
-        // Non-indexable operators should not reach here; safe fallback
-        return dv.toString();
+        return getStringForTPI(tpi, dv);
     }
 
     private String computeCoreKeyForTpi(Transactions core, TransactionPairIdentifier tpi) {
         Object sv = getFieldValue(core, tpi.getSourceColumn());
 
-        // EMPTY / NOT_EMPTY buckets
+        return getStringForTPI(tpi, sv);
+    }
+
+    @Nullable
+    private String getStringForTPI(TransactionPairIdentifier tpi, Object sv) {
         if (tpi.getOperator() == Operator.EMPTY || tpi.getOperator() == Operator.NOT_EMPTY) {
             String s = sv != null ? sv.toString() : null;
             return (s == null || s.isBlank()) ? "__BLANK__" : "__NON_BLANK__";
@@ -776,7 +822,7 @@ public class ReconciliationEngine {
         return null;
     }
 
-    // Helper utilities for candidate narrowing
+    
     private String wrapKey(String key) {
         return key == null ? "__NULL__" : key;
     }
@@ -801,7 +847,6 @@ public class ReconciliationEngine {
     private List<Transactions> subtractList(List<Transactions> all, List<Transactions> toRemove) {
         if (all == null || all.isEmpty()) return Collections.emptyList();
         if (toRemove == null || toRemove.isEmpty()) return new ArrayList<>(all);
-        // Use a set for faster removals
         Set<Transactions> rm = new HashSet<>(toRemove);
         List<Transactions> result = new ArrayList<>(all.size());
         for (Transactions t : all) {
@@ -818,7 +863,6 @@ public class ReconciliationEngine {
             if (result == null) {
                 result = new ArrayList<>(bucket);
             } else {
-                // intersection
                 Set<Transactions> set = new HashSet<>(bucket);
                 result.removeIf(t -> !set.contains(t));
                 if (result.isEmpty()) return result;
@@ -944,7 +988,7 @@ public class ReconciliationEngine {
 
     private String getMatchingRuleName(List<TransactionPairIdentifier> tpis,
                                        Transactions coreTxn, Transactions thirdPartyTxn) {
-        // Return the TPI that successfully paired them
+
         for (TransactionPairIdentifier tpi : tpis) {
             Object coreValue = getFieldValue(coreTxn, tpi.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, tpi.getDestinationColumn());
