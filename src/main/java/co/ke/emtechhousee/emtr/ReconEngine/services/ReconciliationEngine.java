@@ -82,6 +82,7 @@ public class ReconciliationEngine {
         }
         List<GlMaintenance> validatedGls;
         Date processingDate = null;
+        boolean success = false;
         try {
             ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
             if(preConditionCheck != null) return preConditionCheck;
@@ -307,16 +308,19 @@ public class ReconciliationEngine {
                         .statusCode(200)
                         .reconStatus(true)
                         .build();
+                success = true;
                 return ResponseEntity.ok(successResponse);
             } catch (Exception e) {
-                throw new RuntimeException("Reconciliation failed, please contact your system admin for assistance" + e);
+                lockRegistry.release(lockKey);
+                throw new RuntimeException("Reconciliation failed, please contact your system admin for assistance", e);
             }
 
         } finally {
-            // save mgt
-            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(), ReconMgtStatus.COMPLETED);
+            // save mgt with appropriate status
+            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(),
+                        success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
             varianceTracking.cleanUp();
-            lockRegistry.release(lockKey);
+                lockRegistry.release(lockKey);
         }
     }
 
