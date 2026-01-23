@@ -11,7 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
-import co.ke.emtechhousee.emtr.ReconEngine.services.Reconciler;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
@@ -45,8 +45,7 @@ public class ReconEngineController {
     private final ManualExecution manualMatcher;
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
-    private final ModuleTypeRepo moduleTypeRepo;
-    private final Reconciler reconciler;
+    private final ReconLockRegistry lockRegistry;
 
     @PostMapping("/requestManualMatch")
     public ResponseEntity<ManualExecutionRequestDetailDto> createManualMatchRequest(
@@ -131,6 +130,7 @@ public class ReconEngineController {
             return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
+            lockRegistry.release(reconRequest.getModuleTypeId());
 
             EntityResponse<Object> errorResponse = EntityResponse.builder()
                     .message("Error: " + e.getMessage())
