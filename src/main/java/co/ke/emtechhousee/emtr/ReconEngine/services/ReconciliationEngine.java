@@ -80,7 +80,7 @@ public class ReconciliationEngine {
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
-        List<GlMaintenance> validatedGls = null;
+        List<GlMaintenance> validatedGls;
         Date processingDate = null;
         try {
             ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
@@ -104,13 +104,7 @@ public class ReconciliationEngine {
             MatchingConfig matchingConfig = matchingConfigOpt.get();
 
             ValidationOutcome validationOutcome;
-            try {
-                validationOutcome = checkEngineConfigs(matchingConfig);
-            } catch (InvalidConfigException e) {
-
-
-                throw e;
-            }
+            validationOutcome = checkEngineConfigs(matchingConfig);
 
             List<TransactionPairIdentifier> tpis = validationOutcome.activeTpis;
             List<MatchingRuleConfig> mrcs = validationOutcome.activeMrcs;
@@ -303,7 +297,7 @@ public class ReconciliationEngine {
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
             try {
-                ReconciliationResult result = reconcile(moduleType, gls,
+                reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
@@ -361,18 +355,18 @@ public class ReconciliationEngine {
     }
 
 
-    private ReconciliationResult reconcile(ModuleType moduleType, List<GlMaintenance> gls,
-                                           Map<String, Transactions> uniqueCoreTransactions,
-                                           Map<String, Transactions> uniqueThirdPartyTransactions,
-                                           List<Transactions> coreDuplicates,
-                                           List<Transactions> thirdPartyDuplicates,
-                                           List<TransactionPairIdentifier> tpis,
-                                           List<MatchingRuleConfig> rules,
-                                           Date processingDate,
-                                           Function<Transactions, String> coreKeyFn,
-                                           Function<Transactions, String> tpKeyFn,
-                                           List<Transactions> chargesCore,
-                                           List<Transactions> chargesThirdParty) {
+    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls,
+                           Map<String, Transactions> uniqueCoreTransactions,
+                           Map<String, Transactions> uniqueThirdPartyTransactions,
+                           List<Transactions> coreDuplicates,
+                           List<Transactions> thirdPartyDuplicates,
+                           List<TransactionPairIdentifier> tpis,
+                           List<MatchingRuleConfig> rules,
+                           Date processingDate,
+                           Function<Transactions, String> coreKeyFn,
+                           Function<Transactions, String> tpKeyFn,
+                           List<Transactions> chargesCore,
+                           List<Transactions> chargesThirdParty) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -454,7 +448,7 @@ public class ReconciliationEngine {
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
-        return persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty);
+        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty);
     }
 
 
