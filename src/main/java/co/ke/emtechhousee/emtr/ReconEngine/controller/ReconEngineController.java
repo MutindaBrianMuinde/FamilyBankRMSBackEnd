@@ -1,17 +1,12 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ManualExecution;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
+import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
@@ -27,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Map;
 
@@ -39,7 +35,7 @@ import java.util.Map;
 public class ReconEngineController {
 
     private final ReconciliationEngine reconciliationEngine;
-    private final ManualExecution manualMatcher;
+    private final ManualExecutionService manualExecutionService;
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
 
@@ -63,7 +59,7 @@ public class ReconEngineController {
                 Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        Page<ManualExecutionRequestDetailDto> data = manualMatcher.getRequests(
+        Page<ManualExecutionRequestDetailDto> data = manualExecutionService.getRequests(
                 glId, reconDate, statusEnum, actionEnum, pageable);
 
         String feedback = data.getContent().isEmpty() ?
@@ -82,7 +78,7 @@ public class ReconEngineController {
             @RequestParam(required = false) String action) {
 
         ManualExecutionRequest.ActionType actionEnum = helperMethods.validateAndConvertAction(action);
-        Map<String, Long> counts = manualMatcher.getAnalyticsCounts(glId, reconDate, actionEnum);
+        Map<String, Long> counts = manualExecutionService.getAnalyticsCounts(glId, reconDate, actionEnum);
 
         String feedback = "Analytics counts fetched successfully.";
         ApiResponse<Map<String, Long>> response = ResponseBuilder.success(counts, feedback);
@@ -92,7 +88,7 @@ public class ReconEngineController {
 
     @PutMapping("/reviewManualExecutionRequest")
     public ResponseEntity<ApiResponse<ManualExecutionRequestDetailDto>> reviewManualMatchRequest(@RequestBody ReviewManualExecutionRequestDto reviewManualMatchRequestDto) {
-        ManualExecutionRequestDetailDto manualMatchRequestDetailDto = manualMatcher.reviewManualMatchRequest(reviewManualMatchRequestDto);
+        ManualExecutionRequestDetailDto manualMatchRequestDetailDto = manualExecutionService.reviewManualMatchRequest(reviewManualMatchRequestDto);
         String action = reviewManualMatchRequestDto.isApprove() ? "approved" : "rejected";
         String message = String.format("Manual match request %s successfully %s.", reviewManualMatchRequestDto.getRequestId(), action);
 
@@ -102,7 +98,7 @@ public class ReconEngineController {
 
     @PostMapping("/executeManualExecution")
     public ResponseEntity<ApiResponse<Map<String, String>>> executeManualMatch(@RequestBody Long requestId) {
-        manualMatcher.executeManualMatch(requestId);
+        manualExecutionService.executeManualMatch(requestId);
 
         String message = String.format("Manual match request #%s executed successfully.", requestId);
         Map<String, String> result = Map.of(
@@ -118,7 +114,7 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
@@ -131,6 +127,35 @@ public class ReconEngineController {
             return ResponseEntity.badRequest().body(errorResponse);
         }
     }
+
+
+    @GetMapping("/check-exists")
+    public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(@RequestBody ReconRequestDto reconRequest)
+    {
+        try {
+            // Convert string date to Date object
+            String reconDateStr = reconRequest.getReconDate();
+            Date reconDate = helperMethods.parseProcessingDate((reconDateStr));
+            boolean exists = helperMethods.checkReconAlreadyExists(reconDate, reconRequest.getModuleTypeId());
+
+            return ResponseEntity.ok(
+                    EntityResponse.builder()
+                            .message(exists ? "true" : "false")
+                            .statusCode(HttpStatus.OK.value())
+                            .reconDate(reconDate)
+                            .build()
+            );
+
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error checking reconciliation existence: " + e.getMessage())
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build()
+                    );
+        }
+    }
+
 
 
 }

@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -43,6 +44,7 @@ public class ReconHelperMethods {
     private final ChargeIdentifierRepository chargeIdentifierRepo;
     private final ChargeIdentifierService chargeIdentificationService;
     private final ReconMgtRepo reconMgtRepo;
+    private final ModuleTypeRepo moduleTypeRepo;
 
 
     public static long buildLockKey(Long moduleTypeId) {
@@ -396,6 +398,12 @@ public class ReconHelperMethods {
                 .map(date -> new SimpleDateFormat("yyyy-MM-dd").format(date))
                 .orElse(null);
     }
+
+    public boolean checkReconAlreadyExists(Date reconDate, Long moduleTypeId) {
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+        return  reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
+    }
+
 
 
 }
