@@ -52,6 +52,9 @@ public class ModuleType {
     @Column(name = "posting_file", nullable = false)
     private Boolean postingFile = false;
 
+    @Column(name = "has_bridge_file", nullable = false)
+    private Boolean hasBridgeFile = false;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
     @UpdateTimestamp
