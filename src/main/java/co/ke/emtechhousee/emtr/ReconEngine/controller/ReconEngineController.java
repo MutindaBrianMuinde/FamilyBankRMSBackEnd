@@ -3,10 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.controller;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ManualExecutionRequestDetailDto;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ManualExecutionRequestDto;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReviewManualExecutionRequestDto;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
@@ -45,14 +42,8 @@ public class ReconEngineController {
     private final ManualExecution manualMatcher;
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
-    private final ReconLockRegistry lockRegistry;
 
-    @PostMapping("/requestManualMatch")
-    public ResponseEntity<ManualExecutionRequestDetailDto> createManualMatchRequest(
-            @RequestBody ManualExecutionRequestDto requestDto) {
-        ManualExecutionRequestDetailDto response = manualMatcher.createManualMatchRequest(requestDto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
+
 
     @GetMapping("/getAllManualTriggerRequests")
     public ResponseEntity<ApiResponse<PagedResponse<ManualExecutionRequestDetailDto>>> getRequests(
@@ -130,7 +121,6 @@ public class ReconEngineController {
             return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getProcessingDate());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
-            lockRegistry.release(reconRequest.getModuleTypeId());
 
             EntityResponse<Object> errorResponse = EntityResponse.builder()
                     .message("Error: " + e.getMessage())

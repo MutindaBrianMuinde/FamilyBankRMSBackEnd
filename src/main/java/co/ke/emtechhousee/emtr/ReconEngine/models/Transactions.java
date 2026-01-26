@@ -163,6 +163,9 @@ public class Transactions {
     private String createdBy;
     private String updatedBy;
 
+    @Builder.Default
+    private String manualMatchFlag = "N";
+
     @ElementCollection
     private List<OutstandingTracker> outstandingTracker;
 
