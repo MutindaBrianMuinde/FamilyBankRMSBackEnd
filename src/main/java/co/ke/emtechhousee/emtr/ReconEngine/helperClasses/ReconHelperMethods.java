@@ -117,9 +117,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate,
-                           List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords,
-                           boolean isCoreCombined, boolean isThirdPartyCombined, ModuleType moduleType) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, boolean isCoreCombined, boolean isThirdPartyCombined, ModuleType moduleType) throws Exception {
         Long moduleTypeId = moduleType.getId();
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
@@ -141,7 +139,7 @@ public class ReconHelperMethods {
             List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
 
 
-            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");  // ← UPDATED CALL (no startIndex, no glMap)
+            mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords, "CORE");
 
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
@@ -167,7 +165,7 @@ public class ReconHelperMethods {
         if (isThirdPartyCombined) {
             List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType);
 
-            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");  // ← UPDATED CALL
+            mapTransactionsToGl(combinedThirdPartyRecords, glNoStatementAccMap, allThirdPartyRecords, "THIRDPARTY");
 
 
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());

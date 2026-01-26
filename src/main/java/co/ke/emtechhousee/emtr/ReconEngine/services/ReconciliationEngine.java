@@ -287,9 +287,6 @@ public class ReconciliationEngine {
                         }
                     });
 
-
-
-
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
             log.info("Duplicates - Core: {}, ThirdParty: {}", coreDuplicates.size(), thirdPartyDuplicates.size());

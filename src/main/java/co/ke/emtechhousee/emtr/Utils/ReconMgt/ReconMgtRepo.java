@@ -15,8 +15,18 @@ import java.util.Optional;
 
 @Repository
 public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
-    @Query(nativeQuery = true, value = "SELECT * FROM recon_mgt WHERE module_type = :module_type ORDER BY id DESC")
-    List<ReconMgt> findAllByModuleType(@NonNull String module_type);
+    @Query(nativeQuery = true, value = "SELECT * FROM recon_mgt WHERE module_type_id = :moduleTypeId AND recon_date = :reconDate ORDER BY id DESC")
+    Optional<ReconMgt> findByModuleTypeIdAndReconDate(@Param("moduleTypeId") Long moduleTypeId, @Param("reconDate") Date reconDate);
+
+    @Query(nativeQuery = true, value = """
+          SELECT *
+          FROM recon_mgt
+          WHERE module_type_id = :moduleTypeId
+          ORDER BY recon_date DESC
+          LIMIT 1
+          """
+    )
+    List<ReconMgt> findAllByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
 
 
     @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")

@@ -1,10 +1,8 @@
 //package co.ke.emtechhousee.emtr.ReconEngine.services;
 //
 //import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionSplitResult;
-//import co.ke.emtechhousee.emtr.ReconEngine.enums.SourceType;
 //import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 //import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
-//import co.ke.emtechhousee.emtr.ReconEngine.mock.MockService;
 //import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 //import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 //import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -21,6 +19,7 @@
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
+//import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 //import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 //import jakarta.persistence.EntityManager;
 //import jakarta.persistence.PersistenceContext;
@@ -33,6 +32,7 @@
 //import java.lang.reflect.Field;
 //import java.math.BigDecimal;
 //import java.text.SimpleDateFormat;
+//import java.time.Instant;
 //import java.util.*;
 //import java.util.stream.Collectors;
 //
@@ -45,7 +45,7 @@
 //    private final ModuleTypeRepo moduleTypeRepo;
 //    private final GlMaintenanceRepository glMaintenanceRepository;
 //    private final  MatchingConfigRepository matchingConfigRepository;
-//    private final MockService mockService;
+//
 //    private final ReconHelperMethods reconHelperMethods;
 //    private final ReconMgtService reconMgtService;
 //    private final TransactionsRepository transactionRepository;
@@ -53,15 +53,26 @@
 //    private EntityManager entityManager;
 //
 //    @Transactional
-//    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, Date reconDate) {
+//    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String reconDateStr) {
+//        Date reconDate;
+//        try {
+//            reconDate = new SimpleDateFormat("yyyy-MM-dd").parse(reconDateStr);
+//        } catch (Exception e) {
+//            EntityResponse<Object> response = new EntityResponse<>();
+//            response.setMessage("Invalid date format. Please use 'yyyy-MM-dd'.");
+//            response.setStatusCode(400);
+//            response.setReconStatus(false);
+//            return ResponseEntity.badRequest().body(response);
+//        }
 //
 //        log.info("Starting reconciliation for ModuleType: {} on Date: {}", moduleTypeId, reconDate);
+//        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module Type not found"));
 //
 //        EntityResponse<Object> response = new EntityResponse<>();
 //        response.setReconDate(reconDate);
 //
 //        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
-//        long executionStartTime = System.currentTimeMillis();
+//        Instant executionStartTime = Instant.now();
 //
 //        if (!lockRegistry.tryAcquire(lockKey)) {
 //            response.setMessage("Reconciliation already running for this module");
@@ -69,16 +80,12 @@
 //            response.setReconStatus(false);
 //            return ResponseEntity.status(409).body(response);
 //        }
-//
 //        boolean reconciliationSuccess = false;
-//        boolean hasUnreconciledGl = false;
 //        List<GlMaintenance> validatedGls = new ArrayList<>();
-//        List<Transactions> coreForRecon = new ArrayList<>();
-//        List<Transactions> tpForRecon = new ArrayList<>();
 //
 //        try {
 //
-//            ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module Type not found"));
+//
 //            List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
 //
 //            if (gls.isEmpty()) {
@@ -102,40 +109,24 @@
 //
 //            for (GlMaintenance gl : gls) {
 //
-//                Optional<ReconMgt> existingRecon =
-//                        reconMgtRepo.findByGlMaintenanceAndReconDate(gl, reconDate);
-//
-//                if (existingRecon.isPresent()
-//                        && Boolean.TRUE.equals(existingRecon.get().getStatus())) {
-//                    continue;
-//                }
-//
-//                hasUnreconciledGl = true;
 //
 //                GlMaintenance validated = validateAndLoadGl(gl.getId(), moduleType);
 //                if (validated != null) {
 //                    validatedGls.add(validated);
 //                }
 //
-//                coreTransactions.addAll(mockService.getCoreTips(reconDate, gl));
-//                thirdPartyTransactions.addAll(mockService.getThirdPartyTips(reconDate, gl));
 //            }
-//
-//            if (!hasUnreconciledGl) {
-//                response.setMessage("All GLs under this module have already been reconciled");
-//                response.setStatusCode(200);
-//                response.setReconStatus(true);
-//                return ResponseEntity.ok(response);
-//            }
+//            boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
+//            boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
+//            reconHelperMethods.getRecords(validatedGls, reconDateStr, reconDate, coreTransactions, thirdPartyTransactions,isCoreCombined, isThirdPartyCombined, moduleType);
 //
 //            TransactionSplitResult coreSplit = splitDuplicates(coreTransactions);
 //            TransactionSplitResult tpSplit = splitDuplicates(thirdPartyTransactions);
 //
-//            coreForRecon.addAll(reconHelperMethods.getOutstandingTransactions(moduleTypeId, reconDate, SourceType.SOURCE));
-//            coreForRecon.addAll(coreSplit.getUnique());
 //
-//            tpForRecon.addAll(reconHelperMethods.getOutstandingTransactions(moduleTypeId, reconDate, SourceType.DESTINATION));
-//            tpForRecon.addAll(tpSplit.getUnique());
+//            List<Transactions> coreForRecon = new ArrayList<>(coreSplit.getUnique());
+//
+//            List<Transactions> tpForRecon = new ArrayList<>(tpSplit.getUnique());
 //
 //            log.info("Recon input Core: {}, TP: {}", coreForRecon.size(), tpForRecon.size());
 //
@@ -166,12 +157,7 @@
 //            return ResponseEntity.status(500).body(response);
 //
 //        } finally {
-//            long executionDuration = System.currentTimeMillis() - executionStartTime;
-//            String executedAt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-//            for (GlMaintenance gl : validatedGls) {
-//                ReconciliationResult result = buildReconciliationResult(gl, moduleTypeId, reconDate, executedAt, coreForRecon,tpForRecon, reconciliationSuccess, validatedGls.size());
-//                reconMgtService.saveExecutionDetails(gl, reconDate, executionDuration, result);
-//            }
+//            reconMgtService.saveReconMgtDetails(moduleType, reconDate, executionStartTime, Instant.now(), ReconMgtStatus.COMPLETED);
 //            lockRegistry.release(lockKey);
 //        }
 //    }
@@ -192,39 +178,6 @@
 //        entityManager.clear();
 //    }
 //
-//    private ReconciliationResult buildReconciliationResult(
-//            GlMaintenance gl,
-//            Long moduleTypeId,
-//            Date reconDate,
-//            String executedAt,
-//            List<Transactions> coreItems, List<Transactions> tpItems, boolean success, int glsProcessed) {
-//
-//        int matchedCore = (int) coreItems.stream().filter(tx -> CONSTANTS.MATCH.equals(tx.getStatus())).count();
-//
-//        int exceptionCore = (int) coreItems.stream().filter(tx -> CONSTANTS.EXCEPTION.equals(tx.getStatus())).count();
-//
-//        int denominator = Math.min(coreItems.size(), tpItems.size());
-//
-//        double matchRate = denominator == 0 ? 0.0 : ((double) matchedCore / denominator) * 100;
-//
-//        ReconciliationResult result = new ReconciliationResult();
-//        result.setGlMaintenanceId(gl.getId());
-//        result.setGlName(gl.getGlName());
-//        result.setModuleTypeId(moduleTypeId);
-//        result.setProcessingDate(reconDate);
-//        result.setExecutedAt(executedAt);
-//        result.setStatus(success ? "SUCCESS" : "FAILED");
-//        result.setTotalCoreRecords(coreItems.size());
-//        result.setTotalThirdPartyRecords(tpItems.size());
-//        result.setMatchedCount(matchedCore);
-//        result.setExceptionCount(exceptionCore);
-//        result.setGlsProcessed(glsProcessed);
-//        result.setMatchRatePercentage(matchRate);
-//
-//        return result;
-//    }
-//
-//
 //
 //    private void reconcileTransactions(List<Transactions> coreItems, List<Transactions> tpItems, MatchingConfig matchingConfig) {
 //        List<TransactionPairIdentifier> tpis = matchingConfig.getTransactionPairIdentifiers().stream().filter(TransactionPairIdentifier::getStatus).sorted(Comparator.comparing(TransactionPairIdentifier::getId)).toList();
@@ -240,7 +193,6 @@
 //
 //            matchCoreWithThirdParty(activeCore, activeTp, tpi, ruleConfigs);
 //
-//            // remove matched records to not be considered in the next tpi loop
 //            activeCore = activeCore.stream()
 //                    .filter(t -> t.getStatus() == null)
 //                    .toList();
@@ -401,30 +353,31 @@
 //            String destValue,
 //            BigDecimal tolerance
 //    ) {
-//
 //        String src = sourceValue != null ? sourceValue.trim() : null;
 //        String dst = destValue != null ? destValue.trim() : null;
 //
+//        BigDecimal srcNum = convertToBigDecimal(src);
+//        BigDecimal dstNum = convertToBigDecimal(dst);
 //
-//        if (tolerance != null
-//                && tolerance.compareTo(BigDecimal.ZERO) > 0
-//                && src != null
-//                && dst != null) {
+//        boolean bothNumeric = srcNum != null && dstNum != null;
 //
-//            BigDecimal srcNum = convertToBigDecimal(src);
-//            BigDecimal dstNum = convertToBigDecimal(dst);
+//        if (bothNumeric) {
+//            BigDecimal diff = srcNum.subtract(dstNum).abs();
 //
-//            if (srcNum != null && dstNum != null) {
-//                BigDecimal diff = srcNum.subtract(dstNum).abs();
-//
+//            if (tolerance != null && tolerance.compareTo(BigDecimal.ZERO) > 0) {
 //                return switch (operator) {
 //                    case EQUALS -> diff.compareTo(tolerance) <= 0;
 //                    case NOT_EQUALS -> diff.compareTo(tolerance) > 0;
 //                    default -> false;
 //                };
 //            }
-//        }
 //
+//            return switch (operator) {
+//                case EQUALS -> srcNum.compareTo(dstNum) == 0;
+//                case NOT_EQUALS -> srcNum.compareTo(dstNum) != 0;
+//                default -> false;
+//            };
+//        }
 //
 //        return switch (operator) {
 //
@@ -462,8 +415,6 @@
 //        return String.join("|",
 //                tx.getRrn(),
 //                toStr(tx.getTranAmount()),
-//                toStr(tx.getDebitAmount()),
-//                toStr(tx.getCreditAmount()),
 //                toStr(tx.getFeeAmount()),
 //                tx.getTranType(),
 //                tx.getTranId(),
