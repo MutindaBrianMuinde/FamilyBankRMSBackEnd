@@ -75,6 +75,7 @@ public class ReconciliationEngine {
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+        log.info("Processing date", processingDateStr);
         Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {

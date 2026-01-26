@@ -130,31 +130,22 @@ public class ReconEngineController {
 
 
     @GetMapping("/check-exists")
-    public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(@RequestBody ReconRequestDto reconRequest)
-    {
-        try {
-            // Convert string date to Date object
-            String reconDateStr = reconRequest.getReconDate();
-            Date reconDate = helperMethods.parseProcessingDate((reconDateStr));
-            boolean exists = helperMethods.checkReconAlreadyExists(reconDate, reconRequest.getModuleTypeId());
+    public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(
+            @RequestParam("reconDate")
+            @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam("moduleTypeId") Long moduleTypeId
+    ) {
+        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId);
 
-            return ResponseEntity.ok(
-                    EntityResponse.builder()
-                            .message(exists ? "true" : "false")
-                            .statusCode(HttpStatus.OK.value())
-                            .reconDate(reconDate)
-                            .build()
-            );
-
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(EntityResponse.builder()
-                            .message("Error checking reconciliation existence: " + e.getMessage())
-                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
-                            .build()
-                    );
-        }
+        return ResponseEntity.ok(
+                EntityResponse.builder()
+                        .message(String.valueOf(exists))
+                        .statusCode(HttpStatus.OK.value())
+                        .reconDate(reconDate)
+                        .build()
+        );
     }
+
 
 
 
