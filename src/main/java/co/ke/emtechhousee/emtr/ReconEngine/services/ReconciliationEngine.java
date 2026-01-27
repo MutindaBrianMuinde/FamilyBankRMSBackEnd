@@ -75,12 +75,12 @@ public class ReconciliationEngine {
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        log.info("Processing date", processingDateStr);
         Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
+        boolean hasBridgeFile = moduleType.getHasBridgeFile();
         List<GlMaintenance> validatedGls;
         Date processingDate = null;
         boolean success = false;
@@ -126,11 +126,13 @@ public class ReconciliationEngine {
 
             List<Transactions> allCoreRecords = new ArrayList<>();
             List<Transactions> allThirdPartyRecords = new ArrayList<>();
+            List<Transactions> bridgedRecords = new ArrayList<>();
+
 
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleType);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType);
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
@@ -299,7 +301,7 @@ public class ReconciliationEngine {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
                 String successMessage = "Reconciliation completed successfully for date: " + reconDate;
                 EntityResponse<Object> successResponse = EntityResponse.builder()
                         .message(successMessage)
@@ -368,7 +370,7 @@ public class ReconciliationEngine {
                            Function<Transactions, String> coreKeyFn,
                            Function<Transactions, String> tpKeyFn,
                            List<Transactions> chargesCore,
-                           List<Transactions> chargesThirdParty) {
+                           List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -450,7 +452,7 @@ public class ReconciliationEngine {
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
-        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty);
+        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
     }
 
 
@@ -1162,7 +1164,7 @@ public class ReconciliationEngine {
             List<Transactions> unmatchedCore,
             List<Transactions> unmatchedThirdParty,
             List<Transactions> chargesCore,
-            List<Transactions> chargesThirdParty) {
+            List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions) {
 
 
         long persistenceStartTime = System.currentTimeMillis();
@@ -1223,6 +1225,7 @@ public class ReconciliationEngine {
         allTransactions.addAll(unmatchedThirdParty);
         allTransactions.addAll(chargesCore);
         allTransactions.addAll(chargesThirdParty);
+        allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
         saveInBatches(allTransactions, BATCH_SIZE);

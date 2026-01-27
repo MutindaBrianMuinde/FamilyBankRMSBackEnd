@@ -53,13 +53,9 @@ public class ReconMgtService {
 //    }
 
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
-        ReconMgt reconMgt = reconMgtRepo
-                .findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate)
-                .orElse(new ReconMgt());
+        ReconMgt reconMgt = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(new ReconMgt());
 
-        long retryCount = reconMgt.getRetryCount() == null
-                ? 0L
-                : reconMgt.getRetryCount();
+        long retryCount = reconMgt.getRetryCount() == null ? 0L : reconMgt.getRetryCount();
 
         if (reconMgt.getId() != null) {
             retryCount++;
