@@ -33,29 +33,29 @@ public class ProviderConfig {
 //                new InputStreamReader(Paths.get(mailConfig.getSecretFileLocation(), "secret-client.json").getInputStream())
 //        );
 //    }
-    @Bean
-    public GoogleClientSecrets googleClientSecrets() throws Exception {
-        Path secretPath = Paths.get(mailConfig.getSecretFileLocation(), "secret-client.json");
-
-        // Open InputStream from Path
-        try (InputStream in = Files.newInputStream(secretPath)) {
-            return GoogleClientSecrets.load(JSON_FACTORY, new InputStreamReader(in));
-        }
-    }
-
-
-    @Bean
-    public GoogleAuthorizationCodeFlow googleAuthorizationCodeFlow(GoogleClientSecrets clientSecrets) throws Exception {
-        Boolean configurable=mailConfig.getConfigurable();
-        return new GoogleAuthorizationCodeFlow.Builder(
-                GoogleNetHttpTransport.newTrustedTransport(),
-                JSON_FACTORY,
-                clientSecrets,
-                configurable?mailConfigRepository.findAll().getFirst().getScopes():mailConfig.getScopes()
-        )
-                .setDataStoreFactory(new com.google.api.client.util.store.FileDataStoreFactory(new java.io.File(mailConfig.getTokensDir())))
-                .setAccessType("offline")
-                .build();
-    }
+//    @Bean
+//    public GoogleClientSecrets googleClientSecrets() throws Exception {
+//        Path secretPath = Paths.get(mailConfig.getSecretFileLocation(), "secret-client.json");
+//
+//        // Open InputStream from Path
+//        try (InputStream in = Files.newInputStream(secretPath)) {
+//            return GoogleClientSecrets.load(JSON_FACTORY, new InputStreamReader(in));
+//        }
+//    }
+//
+//
+//    @Bean
+//    public GoogleAuthorizationCodeFlow googleAuthorizationCodeFlow(GoogleClientSecrets clientSecrets) throws Exception {
+//        Boolean configurable=mailConfig.getConfigurable();
+//        return new GoogleAuthorizationCodeFlow.Builder(
+//                GoogleNetHttpTransport.newTrustedTransport(),
+//                JSON_FACTORY,
+//                clientSecrets,
+//                configurable?mailConfigRepository.findAll().getFirst().getScopes():mailConfig.getScopes()
+//        )
+//                .setDataStoreFactory(new com.google.api.client.util.store.FileDataStoreFactory(new java.io.File(mailConfig.getTokensDir())))
+//                .setAccessType("offline")
+//                .build();
+//    }
 
 }

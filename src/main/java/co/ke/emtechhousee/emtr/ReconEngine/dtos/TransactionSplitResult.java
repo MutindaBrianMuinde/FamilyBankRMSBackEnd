@@ -12,4 +12,3 @@ public class TransactionSplitResult {
     private List<Transactions> unique;
     private List<Transactions> duplicates;
 }
-

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlResponse;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;

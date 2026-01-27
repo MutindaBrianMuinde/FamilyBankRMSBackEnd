@@ -50,7 +50,11 @@ public class GlMaintenance {
     private Integer accessFee = 0;
 
     @Column(name = "status", nullable = false)
-    private Boolean status = true;
+    private Boolean status = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", nullable = false)
+    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -68,5 +72,18 @@ public class GlMaintenance {
 
     @Column(name = "deleted_by")
     private String deletedBy;
+
+    private String requestedBy;
+
+    private String reason;
+
+    private String verifiedBy;
+
+     public enum ApprovalStatus {
+        PENDING,
+        APPROVED,
+        REJECTED
+    }
+
 
 }

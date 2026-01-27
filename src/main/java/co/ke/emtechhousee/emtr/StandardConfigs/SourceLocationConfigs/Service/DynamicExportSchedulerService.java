@@ -100,7 +100,10 @@ public class DynamicExportSchedulerService {
                                             sftpService.processSftpFiles(source, sftpDate);
                                         }
                                     }
-                                    case EMAIL -> mailService.readInboxAndDownloadAttachments(cronToSeconds(cron));
+                                    case EMAIL ->{
+                                        log.warn("from scheduler from emails {}", source.getFromEmails());
+                                        mailService.readInboxAndDownloadAttachments(cronToSeconds(cron),source.getFromEmails(),source.getFileNames(),source.getLocalPath());
+                                    }
                                     default -> log.warn("Unsupported source type: {}", source.getSourceType());
                                 }
                             } catch (Exception e) {
