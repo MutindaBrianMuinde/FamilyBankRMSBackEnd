@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
@@ -30,6 +31,7 @@ public class GlobalFileTypeReaders {
     private final GlobalFileReaderUtilities fileReaderUtilities;
     private final RRNBuilderService rrnBuilderService;
     private final XMLFileReader xmlFileReader;
+    private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
@@ -414,17 +416,52 @@ public class GlobalFileTypeReaders {
     }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
-        // Check if we should use new ColumnConfig-based extraction
+        // NEW DYNAMIC APPROACH: Use DynamicTransactionRecordBuilder for flexible field population
         if (fileInfo.getColumnConfigs() != null && !fileInfo.getColumnConfigs().isEmpty()) {
-            return extractFileDataWithColumnConfig(fileInfo, line);
+            return extractFileDataDynamic(fileInfo, line);
         }
 
+        // LEGACY: Fall back to old manual extraction
         return extractFileDataLegacy(fileInfo, line);
     }
 
     /**
-     * Extraction method that supports both column-based and position-based parsing
+     * DYNAMIC: Extract file data using reflection-based dynamic builder
+     * This is the new preferred method - automatically handles all TransactionRecord fields
+     * No need to manually update this method when adding new columns to TransactionRecord
      */
+    private TransactionRecord extractFileDataDynamic(ReconTypeFileInfo fileInfo, String line) {
+        // For column-based parsing, split the line
+        String[] values = null;
+        if (fileInfo.isColumnBasedParsing()) {
+            String[] resValues = line.split(fileInfo.getDelimiter());
+            values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
+        }
+
+        // Build base record using dynamic builder (handles most fields automatically)
+        TransactionRecord record = dynamicRecordBuilder.buildFromColumnConfigs(line, values, fileInfo);
+
+        // Handle special fields that require custom extraction logic
+        // Amount extraction (supports split_columns format)
+        BigDecimal amount = extractAmountWithColumnConfig(line, values, fileInfo, fileInfo.getColumnConfigs());
+        dynamicRecordBuilder.setSpecificField(record, "tranAmount", amount);
+
+        // Transaction type extraction (supports multiple identification methods)
+        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, fileInfo.getColumnConfigs());
+        dynamicRecordBuilder.setSpecificField(record, "tranType", tranType);
+
+        // RRN extraction (uses reference pipeline)
+        String rrn = extractRRN(fileInfo, values, line);
+        dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
+
+        return record;
+    }
+
+    /**
+     * LEGACY: Extraction method that supports ColumnConfig-based extraction
+     * @deprecated Use extractFileDataDynamic for new implementations
+     */
+    @Deprecated
     private TransactionRecord extractFileDataWithColumnConfig(ReconTypeFileInfo fileInfo, String line) {
         Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
 
@@ -469,8 +506,10 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * Legacy extraction method index based configs
+     * LEGACY: Extraction method for index-based configs
+     * @deprecated Use extractFileDataDynamic for new implementations
      */
+    @Deprecated
     private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
         String[] resValues = line.split(fileInfo.getDelimiter());
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
@@ -546,8 +585,14 @@ public class GlobalFileTypeReaders {
                     return BigDecimal.ZERO;
 
                 case "single_column":
-                    BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
-                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    // Use columnConfigs for dynamic extraction
+                    if (columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                        BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                        return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    }
+                    // If no columnConfigs, return zero (shouldn't happen with proper config)
+                    log.warn("No tranAmount in columnConfigs for single_column amount format");
+                    return BigDecimal.ZERO;
 
                 default:
                     throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
@@ -629,8 +674,15 @@ public class GlobalFileTypeReaders {
 
         if (!ObjectUtils.isEmpty(parsingMethod)) {
             if (parsingMethod.trim().equalsIgnoreCase("delimited")) {
-                String tranType = getStringValue(values, fileInfo.getTranTypeIdx());
-                if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                // Use columnConfigs for extraction
+                String tranType = null;
+                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                    tranType = extractValue(line, values, columnConfigs.get(colName));
+                } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+                    tranType = extractValue(line, values, columnConfigs.get("tranType"));
+                }
+                
+                if (tranType != null && !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
                     return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
                             !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
                 }
