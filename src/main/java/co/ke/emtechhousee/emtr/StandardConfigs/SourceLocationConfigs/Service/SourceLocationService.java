@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.*;
@@ -28,6 +29,8 @@ public class SourceLocationService {
     private final UserRepository userRepo;
     private final ApiAttributeRepository apiAttributeRepository;
     private final ApiHeaderRepository apiHeaderRepository;
+    private final FileConfigRepository fileConfigRepository;
+
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -38,8 +41,14 @@ public class SourceLocationService {
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
 
-        FileConfig reconFileConfig = new FileConfig();
-        reconFileConfig.setId(request.getReconFileConfigId());
+        // FileConfig reconFileConfig = new FileConfig();
+        // reconFileConfig.setId(request.getReconFileConfigId());
+
+        FileConfig reconFileConfig = fileConfigRepository.findById(request.getReconFileConfigId())
+        .orElseThrow(() -> new ResourceNotFoundException(
+                "FileConfig with id " + request.getReconFileConfigId() + " not found"
+        ));
+
 
         SourceLocation sourceLocation = SourceLocation.builder()
                 .sourceType(request.getSourceType())
@@ -252,18 +261,17 @@ public class SourceLocationService {
 
 
     private ReconFileConfigSummary mapReconFileConfigSummary(FileConfig config) {
-        if (config == null) {
-            return null;
-        }
+        if (config == null) return null;
 
         return ReconFileConfigSummary.builder()
                 .id(config.getId())
                 .fileName(config.getFileName())
-                .fileType(config.getFileType().name())
-                .sourceType(config.getSourceType().name())
+                .fileType(config.getFileType() != null ? config.getFileType().name() : null)
+                .sourceType(config.getSourceType() != null ? config.getSourceType().name() : null)
                 .glMaintenance(mapGlMaintenanceSummary(config.getGlMaintenance()))
                 .build();
     }
+
 
 
     private GlMaintenanceSummary mapGlMaintenanceSummary(GlMaintenance gl) {
