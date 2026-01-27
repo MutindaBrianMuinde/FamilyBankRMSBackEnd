@@ -17,10 +17,7 @@ import org.springframework.util.ObjectUtils;
 
 import java.io.*;
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -570,11 +567,6 @@ public class GlobalFileTypeReaders {
     private String extractUsingTrantypeIdentification(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
 
-        if (trantypeIdentifier == null || trantypeIdentifier.trim().isEmpty()) {
-            // Fallback to legacy extraction - supports both column and position-based
-            return extractTranTypeLegacy(line, values, fileInfo, columnConfigs);
-        }
-
         switch (trantypeIdentifier.toLowerCase().trim()) {
             case "amount_columns":
                 return extractTranTypeFromAmountColumns(line, values, fileInfo, columnConfigs);
@@ -596,21 +588,8 @@ public class GlobalFileTypeReaders {
 
             default:
                 log.warn("Unknown trantype identifier: {}. Falling back to legacy extraction.", trantypeIdentifier);
-                return extractTranTypeLegacy(line, values, fileInfo, columnConfigs);
+                throw new RuntimeException("Unknown trantype identifier: " + trantypeIdentifier);
         }
-    }
-
-    /**
-     * Legacy transaction type extraction - supports both column and position-based extraction
-     */
-    private String extractTranTypeLegacy(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        // Try using columnConfigs first (for new flexible extraction)
-        if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
-            return extractValue(line, values, columnConfigs.get("tranType"));
-        }
-
-        // Fallback to legacy index-based extraction
-        return getStringValue(values, fileInfo.getTranTypeIdx());
     }
 
     /**
@@ -631,18 +610,10 @@ public class GlobalFileTypeReaders {
             }
         }
 
-        // Fallback to legacy index-based extraction
-        if (debitAmount == null && fileInfo.getDebitAmountIdx() != -1) {
-            debitAmount = getBigDecimalValue(values, fileInfo.getDebitAmountIdx());
-        }
-        if (creditAmount == null && fileInfo.getCreditAmountIdx() != -1) {
-            creditAmount = getBigDecimalValue(values, fileInfo.getCreditAmountIdx());
-        }
-
         if (debitAmount != null && debitAmount.compareTo(BigDecimal.ZERO) > 0) {
-            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
+            return "D";
         } else if (creditAmount != null && creditAmount.compareTo(BigDecimal.ZERO) > 0) {
-            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+            return "C";
         }
 
         return "N/A";
