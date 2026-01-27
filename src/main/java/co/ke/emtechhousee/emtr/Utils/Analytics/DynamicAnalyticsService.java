@@ -110,6 +110,7 @@ public class DynamicAnalyticsService {
             FROM transactions
             WHERE recon_date = :reconDate
             AND gl_maintenance_id = :glMaintenanceId
+            AND status IS NOT NULL
             GROUP BY status
             """;
 

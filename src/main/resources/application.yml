@@ -57,7 +57,7 @@ spring:
 
   datasource:
     
-    url: jdbc:mysql://localhost:3306/fam_recon_db
+    url: jdbc:mysql://localhost:3306/fam_recon_db_3
     username: root
     password:
 
