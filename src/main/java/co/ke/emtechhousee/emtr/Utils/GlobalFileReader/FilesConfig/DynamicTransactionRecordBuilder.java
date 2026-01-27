@@ -81,11 +81,10 @@ public class DynamicTransactionRecordBuilder {
 
         try {
             if (targetType.equals(String.class)) {
-                // Special handling for date fields - parse and convert to yyyy-MM-dd
-                if (isDateFieldName(config.getColName()) && config.getFormat() != null && !config.getFormat().isEmpty()) {
-                    return parseDateToStandardFormat(value.trim(), config.getFormat());
-                }
                 return value.trim();
+            } else if (targetType.equals(java.util.Date.class)) {
+                // Parse date using configured format and return Date object
+                return parseDateToDate(value.trim(), config.getFormat());
             } else if (targetType.equals(BigDecimal.class)) {
                 return new BigDecimal(value.trim().replace(",", ""));
             } else if (targetType.equals(Long.class)) {
@@ -122,30 +121,27 @@ public class DynamicTransactionRecordBuilder {
     }
 
     /**
-     * Parse date from user's format and convert to standard yyyy-MM-dd format
+     * Parse date from user's format and convert to Date object
      * Uses ONLY the configured format - no fallback
      */
-    private String parseDateToStandardFormat(String value, String userFormat) {
+    private java.util.Date parseDateToDate(String value, String userFormat) {
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
 
         if (userFormat == null || userFormat.trim().isEmpty()) {
             log.error("No date format configured for value: {}. Cannot parse date without format.", value);
-            return value.trim();
+            return null;
         }
 
         try {
-
-            SimpleDateFormat inputSdf = new SimpleDateFormat(userFormat);
-            SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
-
-            return outputSdf.format(inputSdf.parse(value));
-            
+            SimpleDateFormat sdf = new SimpleDateFormat(userFormat);
+            sdf.setLenient(false);
+            return sdf.parse(value.trim());
         } catch (Exception e) {
-            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning original value.", 
+            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning null.", 
                      value, userFormat, e.getMessage());
-            return value.trim();
+            return null;
         }
     }
 

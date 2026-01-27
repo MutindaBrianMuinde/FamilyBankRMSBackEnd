@@ -304,7 +304,8 @@ public class XMLFileReader {
         String solId = extractXMLValue(recordElement, columnConfigs.get("solId"));
         String customerAccount = extractXMLValue(recordElement, columnConfigs.get("accountNumber"));
         String tranId = extractXMLValue(recordElement, columnConfigs.get("tranId"));
-        String tranDate = extractXMLValue(recordElement, columnConfigs.get("tranDate"));
+        java.util.Date tranDate = extractXMLDateValue(recordElement, columnConfigs.get("tranDate"));
+        java.util.Date valueDate = extractXMLDateValue(recordElement, columnConfigs.get("valueDate"));
 
         // Log extracted key values for debugging
         if (log.isDebugEnabled()) {
@@ -318,7 +319,7 @@ public class XMLFileReader {
                 .customerAccount(customerAccount)
                 .tranId(tranId)
                 .tranDate(tranDate)
-                .valueDate(extractXMLValue(recordElement, columnConfigs.get("valueDate")))
+                .valueDate(valueDate)
                 .tranParticular(extractXMLValue(recordElement, columnConfigs.get("tranParticular")))
                 .transactionCurrency(extractXMLValue(recordElement, columnConfigs.get("transactionCurrency")))
                 .accountCurrency(extractXMLValue(recordElement, columnConfigs.get("accountCurrency")))
@@ -629,6 +630,36 @@ public class XMLFileReader {
             log.warn("Failed to extract XML value for column '{}' at path '{}': {}",
                     colName, xmlPath, e.getMessage());
             return defaultValue;
+        }
+    }
+
+    /**
+     * Extract and parse date value from XML to Date object
+     */
+    private java.util.Date extractXMLDateValue(Element recordElement, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        
+        String rawValue = extractXMLValue(recordElement, columnConfig);
+        if (rawValue == null || rawValue.trim().isEmpty()) {
+            return null;
+        }
+        
+        String format = columnConfig.getFormat();
+        if (format == null || format.trim().isEmpty()) {
+            log.error("No date format configured for column: {}. Cannot parse date.", columnConfig.getColName());
+            return null;
+        }
+        
+        try {
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(format);
+            sdf.setLenient(false);
+            return sdf.parse(rawValue.trim());
+        } catch (Exception e) {
+            log.error("Failed to parse date '{}' with format '{}' for column '{}': {}",
+                    rawValue, format, columnConfig.getColName(), e.getMessage());
+            return null;
         }
     }
 
