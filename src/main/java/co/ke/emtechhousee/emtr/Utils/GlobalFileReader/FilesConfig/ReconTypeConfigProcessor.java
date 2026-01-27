@@ -23,9 +23,11 @@ import java.util.stream.Collectors;
 public class ReconTypeConfigProcessor {
 
     private final ConfigurationLoader configurationLoader;
+    private final DynamicColumnMapper dynamicColumnMapper;
 
-    public ReconTypeConfigProcessor(ConfigurationLoader configurationLoader) {
+    public ReconTypeConfigProcessor(ConfigurationLoader configurationLoader, DynamicColumnMapper dynamicColumnMapper) {
         this.configurationLoader = configurationLoader;
+        this.dynamicColumnMapper = dynamicColumnMapper;
     }
 
     public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, SourceType sourceType, String mgtType, String action, GFRProductConfigRequest request) {
@@ -52,8 +54,8 @@ public class ReconTypeConfigProcessor {
                     .orElseThrow(() -> new IllegalArgumentException("file config not found. Please check your configuration file and ensure the key exists for GL " + glMaintenanceId));
 
 
-            // 3. Validate config columns for mandatory + date formats
-            ReconTypeConfigValidator.validateFileTypeColumns(matchedFileTypeConfig.getColumns(), glMaintenanceId);
+            // 3. Validate config columns using DynamicColumnMapper (TransactionRecord as source of truth)
+            ReconTypeConfigValidator.validateFileTypeColumnsWithMapper(matchedFileTypeConfig.getColumns(), glMaintenanceId, dynamicColumnMapper);
 
             // 4. Retrieve columns for processing
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();

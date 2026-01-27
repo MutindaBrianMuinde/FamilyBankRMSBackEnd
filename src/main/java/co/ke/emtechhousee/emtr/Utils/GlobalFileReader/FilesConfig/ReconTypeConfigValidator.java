@@ -1,62 +1,58 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
-import java.util.Arrays;
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.List;
 import java.util.Map;
 
+
+@Slf4j
 public class ReconTypeConfigValidator {
 
-    // Define your globally required columns (adjust as needed)  depending on recontype
-    private static final List<String> REQUIRED_COLUMNS = Arrays.asList(
-            "glAccount", "accountNumber", "tranDate", "tranId", "tranType",
-            "valueDate", "tranAmount", "tranParticular", "tranParticular2", "transactionCurrency", "accountCurrency", "refNum",
-            "tranRemarks", "rate", "solId", "tranEventCode", "invoiceId", "consumerId",
-            "paymentTrackingId", "channel", "refCurrency", "branchCode", "finResponseCode", "tranStatus"
-    );
-
-    // Checks if the column name is a date type column to require format validation
-    private static boolean isDateColumn(String columnName) {
-        return "tranDate".equalsIgnoreCase(columnName)
-               || "valueDate".equalsIgnoreCase(columnName);
-    }
-
-    // Validates columns based on mandatory and format
-    public static void validateFileTypeColumns(Map<String, ProductsConfig.Column> columns, Long glMaintenanceId) {
-
+    public static void validateFileTypeColumnsWithMapper(Map<String, ProductsConfig.Column> columns,
+                                                         Long glMaintenanceId,
+                                                         DynamicColumnMapper columnMapper) {
         if (columns == null || columns.isEmpty()) {
-            throw new IllegalArgumentException("Columns must be defined for GL : " + glMaintenanceId);
+            throw new IllegalArgumentException("Columns must be defined for GL: " + glMaintenanceId);
         }
 
-        for (String requiredColumn : REQUIRED_COLUMNS) {
-            ProductsConfig.Column col = columns.get(requiredColumn);
+        // Validate that all configured columns exist in TransactionRecord
+        List<String> invalidColumns = columnMapper.validateColumns(columns);
+        if (!invalidColumns.isEmpty()) {
+            String invalidColsList = String.join(", ", invalidColumns);
+            log.warn("GL {}: The following columns are not recognized in TransactionRecord: {}",
+                    glMaintenanceId, invalidColsList);
+            log.warn("Available columns: {}", columnMapper.getAllAvailableColumns());
+            // Don't throw - just warn. Allows for flexible column additions.
+        }
 
-            boolean isMandatory = true;
+        // Validate mandatory columns
+        for (Map.Entry<String, ProductsConfig.Column> entry : columns.entrySet()) {
+            String columnName = entry.getKey();
+            ProductsConfig.Column col = entry.getValue();
 
-            if (col == null) {
-                throw new IllegalArgumentException("Required column '" + requiredColumn + "' missing for GL: " + glMaintenanceId);
-            }
-
-            if (col != null) {
-                isMandatory = col.isMandatory();
-            }
-
-            if (isMandatory) {
-                if (col == null) {
-                    throw new IllegalArgumentException("Mandatory column '" + requiredColumn + "' missing for GL: " + glMaintenanceId);
+            if (col.isMandatory()) {
+                // Validate column exists in TransactionRecord
+                if (!columnMapper.isValidColumn(columnName)) {
+                    throw new IllegalArgumentException(
+                            String.format("Mandatory column '%s' is not a valid TransactionRecord field for GL: %d",
+                                    columnName, glMaintenanceId)
+                    );
                 }
-                if (isDateColumn(requiredColumn)) {
+
+                // Validate date columns have format
+                if (columnMapper.isDateColumn(columnName)) {
                     if (col.getFormat() == null || col.getFormat().isEmpty()) {
-                        throw new IllegalArgumentException("Date format must be defined for date column '" + requiredColumn +
-                                                           "' for GL: " + glMaintenanceId);
+                        throw new IllegalArgumentException(
+                                String.format("Date format must be defined for date column '%s' in GL: %d",
+                                        columnName, glMaintenanceId)
+                        );
                     }
                 }
-            } else {
-                // optional column missing - skip or log warning
-                if (col != null && isDateColumn(requiredColumn) && (col.getFormat() == null || col.getFormat().isEmpty())) {
-                    System.out.println("Warning: Optional date column '" + requiredColumn +
-                                       "' missing format for GL: " + glMaintenanceId);
-                }
             }
         }
+
+        log.info("GL {}: Successfully validated {} columns against TransactionRecord",
+                glMaintenanceId, columns.size());
     }
 }

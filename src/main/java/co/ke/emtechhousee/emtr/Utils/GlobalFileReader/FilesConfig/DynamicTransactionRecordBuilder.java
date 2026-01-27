@@ -1,0 +1,221 @@
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
+
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
+import java.util.Map;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class DynamicTransactionRecordBuilder {
+
+    private final GlobalFileReaderUtilities fileReaderUtilities;
+    private final DynamicColumnMapper columnMapper;
+
+
+    public TransactionRecord buildFromColumnConfigs(String line, String[] values, ReconTypeFileInfo fileInfo) {
+        TransactionRecord record = new TransactionRecord();
+        
+        if (fileInfo.getColumnConfigs() == null || fileInfo.getColumnConfigs().isEmpty()) {
+            log.warn("No columnConfigs found, cannot build TransactionRecord dynamically");
+            return record;
+        }
+
+        // Iterate through all configured columns and populate TransactionRecord
+        for (Map.Entry<String, ColumnConfig> entry : fileInfo.getColumnConfigs().entrySet()) {
+            String fieldName = entry.getKey();
+            ColumnConfig config = entry.getValue();
+            
+            try {
+                // Extract value from line
+                Object value = extractAndConvertValue(line, values, config, fileInfo);
+                
+                // Set value in TransactionRecord using reflection
+                setFieldValue(record, fieldName, value);
+                
+            } catch (Exception e) {
+                log.error("Error populating field '{}': {}", fieldName, e.getMessage());
+                // Continue with other fields
+            }
+        }
+
+        return record;
+    }
+
+    private Object extractAndConvertValue(String line, String[] values, ColumnConfig config, ReconTypeFileInfo fileInfo) {
+        // Determine the target type based on column metadata
+        String fieldName = config.getColName();
+        DynamicColumnMapper.ColumnMetadata metadata = columnMapper.getColumnMetadata(fieldName);
+        
+        if (metadata == null) {
+            log.warn("No metadata found for field: {}", fieldName);
+            return null;
+        }
+
+        Class<?> targetType = metadata.getFieldType();
+
+        // Extract raw string value
+        String rawValue = fileReaderUtilities.extractStringValue(line, values, config);
+        
+        if (rawValue == null || rawValue.trim().isEmpty()) {
+            return getDefaultValueForType(targetType);
+        }
+
+        // Convert to target type
+        return convertToType(rawValue, targetType, config);
+    }
+
+    private Object convertToType(String value, Class<?> targetType, ColumnConfig config) {
+        if (value == null || value.trim().isEmpty()) {
+            return getDefaultValueForType(targetType);
+        }
+
+        try {
+            if (targetType.equals(String.class)) {
+                return value.trim();
+            } else if (targetType.equals(BigDecimal.class)) {
+                return new BigDecimal(value.trim().replace(",", ""));
+            } else if (targetType.equals(Long.class)) {
+                return Long.parseLong(value.trim().replace(",", ""));
+            } else if (targetType.equals(Integer.class)) {
+                return Integer.parseInt(value.trim().replace(",", ""));
+            } else if (targetType.equals(Double.class)) {
+                return Double.parseDouble(value.trim().replace(",", ""));
+            } else if (targetType.equals(Boolean.class)) {
+                return Boolean.parseBoolean(value.trim());
+            } else if (targetType.equals(LocalDateTime.class)) {
+                return parseDateTime(value.trim(), config.getFormat());
+            } else if (targetType.equals(Date.class)) {
+                // Convert to LocalDateTime first, then to Date if needed
+                LocalDateTime ldt = parseDateTime(value.trim(), config.getFormat());
+                return ldt != null ? java.sql.Timestamp.valueOf(ldt) : null;
+            } else {
+                log.warn("Unsupported type conversion: {} for value: {}", targetType.getSimpleName(), value);
+                return value.trim();
+            }
+        } catch (Exception e) {
+            log.error("Error converting value '{}' to type {}: {}", value, targetType.getSimpleName(), e.getMessage());
+            return getDefaultValueForType(targetType);
+        }
+    }
+
+    private LocalDateTime parseDateTime(String value, String format) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            if (format != null && !format.trim().isEmpty()) {
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+                return LocalDateTime.parse(value.trim(), formatter);
+            } else {
+                // Try common formats
+                return tryCommonDateFormats(value.trim());
+            }
+        } catch (Exception e) {
+            log.warn("Error parsing date '{}' with format '{}': {}", value, format, e.getMessage());
+            return null;
+        }
+    }
+
+    private LocalDateTime tryCommonDateFormats(String value) {
+        String[] commonFormats = {
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd",
+            "dd/MM/yyyy",
+            "MM/dd/yyyy",
+            "dd-MM-yyyy",
+            "yyyy/MM/dd"
+        };
+
+        for (String format : commonFormats) {
+            try {
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+                return LocalDateTime.parse(value, formatter);
+            } catch (Exception e) {
+                // Try next format
+            }
+        }
+
+        log.warn("Could not parse date with any common format: {}", value);
+        return null;
+    }
+
+    /**
+     * Get default value for a given type
+     */
+    private Object getDefaultValueForType(Class<?> type) {
+        if (type.equals(String.class)) {
+            return null;
+        } else if (type.equals(BigDecimal.class)) {
+            return BigDecimal.ZERO;
+        } else if (type.equals(Long.class)) {
+            return 0L;
+        } else if (type.equals(Integer.class)) {
+            return 0;
+        } else if (type.equals(Double.class)) {
+            return 0.0;
+        } else if (type.equals(Boolean.class)) {
+            return false;
+        } else if (type.equals(LocalDateTime.class) || type.equals(Date.class)) {
+            return null;
+        } else {
+            return null;
+        }
+    }
+
+    private void setFieldValue(TransactionRecord record, String fieldName, Object value) {
+        try {
+            // Resolve field name (handles aliases)
+            String resolvedFieldName = columnMapper.resolveColumnName(fieldName);
+            if (resolvedFieldName == null) {
+                log.warn("Cannot resolve field name: {}", fieldName);
+                return;
+            }
+
+            Field field = TransactionRecord.class.getDeclaredField(resolvedFieldName);
+            field.setAccessible(true);
+            field.set(record, value);
+            
+        } catch (NoSuchFieldException e) {
+            log.warn("Field '{}' does not exist in TransactionRecord", fieldName);
+        } catch (IllegalAccessException e) {
+            log.error("Cannot access field '{}' in TransactionRecord: {}", fieldName, e.getMessage());
+        } catch (Exception e) {
+            log.error("Error setting field '{}' to value '{}': {}", fieldName, value, e.getMessage());
+        }
+    }
+
+    /**
+     * Set a specific field value directly (for special cases like tranType, rrn, etc.)
+     */
+    public void setSpecificField(TransactionRecord record, String fieldName, Object value) {
+        setFieldValue(record, fieldName, value);
+    }
+
+    /**
+     * Build TransactionRecord with overrides for special fields (tranType, rrn, amount)
+     * This allows the dynamic builder to handle most fields while specific extraction
+     * logic handles complex fields like tranType
+     */
+    public TransactionRecord buildWithOverrides(String line, String[] values, ReconTypeFileInfo fileInfo,
+                                                Map<String, Object> overrides) {
+        TransactionRecord record = buildFromColumnConfigs(line, values, fileInfo);
+        
+        // Apply overrides
+        if (overrides != null) {
+            overrides.forEach((fieldName, value) -> setFieldValue(record, fieldName, value));
+        }
+        
+        return record;
+    }
+}
