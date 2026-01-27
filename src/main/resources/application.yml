@@ -1,4 +1,4 @@
-project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
+project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
 
 production: false
 
@@ -56,9 +56,11 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:mysql://197.155.71.138:3325/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
-    username: recon
-    password: recon@2026
+
+    url: jdbc:mysql://localhost:3306/fam_recon_db_3?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    username: root
+    password:
+
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20

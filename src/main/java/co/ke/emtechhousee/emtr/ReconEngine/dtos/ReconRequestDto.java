@@ -5,6 +5,6 @@ import lombok.Data;
 @Data
 public class ReconRequestDto {
     private Long moduleTypeId;
-    private String processingDate;
+    private String reconDate;
 }
 

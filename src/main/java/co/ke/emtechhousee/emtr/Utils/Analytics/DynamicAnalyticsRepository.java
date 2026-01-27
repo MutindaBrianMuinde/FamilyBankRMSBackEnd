@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import org.bouncycastle.math.raw.Mod;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 
 @Repository
@@ -66,5 +69,26 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         List<Transactions> findByReconDateAndModuleId(
                 @Param("reconDate") String reconDate,
                 @Param("glMaintenanceIds") List<Long> glMaintenanceIds
-        );}
+        );
+
+        @Query(
+                nativeQuery = true,
+                value =
+                        """
+                        SELECT
+                            COUNT(*) AS totalRecords,
+                            SUM(CASE WHEN UPPER(status) = 'Match' THEN 1 ELSE 0 END) AS totalMatches,
+                            SUM(CASE WHEN UPPER(status) <> 'Match' THEN 1 ELSE 0 END) AS totalNonMatches,
+                            SUM(CASE WHEN UPPER(status) = 'Exception' THEN 1 ELSE 0 END) AS totalExceptions
+                        FROM transactions
+                        WHERE recon_date = :date
+                          AND module_type_id = :moduleTypeId
+                        """
+        )
+        GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(
+                @Param("date") Date date,
+                @Param("moduleTypeId") Long moduleTypeId
+        );
+
+}
 

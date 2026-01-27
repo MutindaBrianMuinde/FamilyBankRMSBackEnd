@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance.ApprovalStatus;
 import java.util.List;
 
 public interface GlMaintenanceService {
@@ -10,7 +11,11 @@ public interface GlMaintenanceService {
     GlMaintenanceDTO updateGlMaintenance(Long id, GlMaintenanceDTO dto);
     GlMaintenanceDTO getGlMaintenanceById(Long id);
     Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable); // Changed return type
+    Page<GlMaintenanceDTO> getAllByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
     void deleteGlMaintenance(Long id);
     List<GlMaintenanceDTO> getGlMaintenanceByStatus(Boolean status);
     Page<GlMaintenanceDTO> search(String keyword, Pageable pageable);
+    GlMaintenanceDTO approve(Long id);
+    GlMaintenanceDTO reject(Long id, String reason);
+
 }

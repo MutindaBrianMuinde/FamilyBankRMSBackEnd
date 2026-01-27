@@ -12,8 +12,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ManualExecutionRequestDto {
-    private Long glId;
     private List<Long> transactionIds;
     private String reason;
-    private String action;
+
 }

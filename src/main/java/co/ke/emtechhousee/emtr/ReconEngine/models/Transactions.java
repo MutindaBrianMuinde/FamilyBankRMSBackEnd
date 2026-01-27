@@ -1,8 +1,11 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import jakarta.persistence.*;
 import lombok.*;
@@ -39,49 +42,42 @@ public class Transactions {
     private Date tranDate;
     @Temporal(TemporalType.DATE)
     private Date valueDate;
-
     private BigDecimal commissionAmount;
     private BigDecimal fxAmount;
     private String agentCode;
-
     private String refNum;
     private String tranRemarks;
     private String tranParticular;
     private String tranParticular2;
     private String tranType;
-
     private BigDecimal tranAmount;
     private BigDecimal totalAmount;
     private BigDecimal feeAmount;
-
     private String refCurrency;
     private String accountCurrency;
     private String transactionCurrency;
     private BigDecimal rate;
-
     private String channel;
     private String invoiceId;
     private String consumerId;
     private String tranEventCode;
     private String paymentTrackingId;
-
     private String tranStatus;
-
     private String statementAccount;
     private String glAccount;
-
     private String phoneNumber;
     private String cardNumber;
-
     private Date reconDate;
     private Date matchDate;
+    private Date lastCheckedDate;
     @CreationTimestamp
     private Date processedDate;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
-
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
+    private ModuleType moduleType;
     @Enumerated(EnumType.STRING)
     private SourceType source;
     private String status;
@@ -91,7 +87,6 @@ public class Transactions {
     @Column(columnDefinition = "TEXT")
     private String description;
     private String exceptionReason;
-
     private BigDecimal columnA;
     private BigDecimal columnB;
     private BigDecimal columnC;
@@ -156,6 +151,15 @@ public class Transactions {
     @CreatedBy
     private String createdBy;
     private String updatedBy;
+
+    private ManualMatchStatus manualMatchStatus;
+    private String manualMatchReason;
+    private ManualMatchAction manualMatchAction;
+    private String manualMatchRequestedBy;
+    private String manualMatchReviewedBy;
+    private Long correspondingManualMatchTransactionId;
+    private LocalDateTime manualMatchRequestedAt;
+    private LocalDateTime manualMatchReviewedAt;
 
     @ElementCollection
     private List<OutstandingTracker> outstandingTracker;
