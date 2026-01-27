@@ -57,7 +57,7 @@ spring:
 
   datasource:
 
-    url: jdbc:mysql://197.155.71.138:3325/fam_recon_db_3?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    url: jdbc:mysql://197.155.71.138:3325/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: recon
     password: recon@2026
 

@@ -79,8 +79,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //        Page<GlobalRollbackRequest> page =
 //                globalRollbackRequestRepository.findAll(pageable);
 
-        Page<GlobalRollbackRequest> page = globalRollbackRequestRepository.search(requestStatus,dateFrom.atStartOfDay(),dateTo.atTime(23,59,59),reconDate.atStartOfDay(),reconDate.atTime(23,59,59),
-                requestedBy,verifiedBy,verifiedFrom.atStartOfDay(),verifiedTo.atTime(23,59,59),pageable);
+        Page<GlobalRollbackRequest> page = globalRollbackRequestRepository.search(requestStatus,dateFrom==null?null:dateFrom.atStartOfDay(),dateTo==null?null:dateTo.atTime(23,59,59),reconDate==null?null:reconDate.atStartOfDay(),reconDate==null?null:reconDate.atTime(23,59,59),
+                requestedBy,verifiedBy,verifiedFrom==null?null:verifiedFrom.atStartOfDay(),(verifiedTo==null)?null:verifiedTo.atTime(23,59,59),pageable);
         return page.map(gr -> {
 
             List<String> glNames = glMaintenanceRepository
