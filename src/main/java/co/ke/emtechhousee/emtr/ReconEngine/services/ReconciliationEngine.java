@@ -96,7 +96,7 @@ public class ReconciliationEngine {
 
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
-            processingDate = helperMethods.parseProcessingDate(processingDateStr);
+            processingDate = helperMethods.parseReconDate(processingDateStr);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
@@ -509,17 +509,21 @@ public class ReconciliationEngine {
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
 
-    private static class MatchResult {
-        final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
-        final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
-    }
     public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
         transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
     }
+
     public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
         Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
     }
+
+
+    private static class MatchResult {
+        final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
+        final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
+    }
+
     private MatchResult matchRecordsOneToOne(Map<String, Transactions> uniqueCoreTxns,
                                              Map<String, Transactions> uniqueThirdPartyTxns,
                                              List<TransactionPairIdentifier> tpis,

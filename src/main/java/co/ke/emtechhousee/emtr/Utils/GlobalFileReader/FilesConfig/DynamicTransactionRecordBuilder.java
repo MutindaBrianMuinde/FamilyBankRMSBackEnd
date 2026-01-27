@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
@@ -122,72 +123,30 @@ public class DynamicTransactionRecordBuilder {
 
     /**
      * Parse date from user's format and convert to standard yyyy-MM-dd format
+     * Uses ONLY the configured format - no fallback
      */
     private String parseDateToStandardFormat(String value, String userFormat) {
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
 
+        if (userFormat == null || userFormat.trim().isEmpty()) {
+            log.error("No date format configured for value: {}. Cannot parse date without format.", value);
+            return value.trim();
+        }
+
         try {
-            DateTimeFormatter userFormatter = DateTimeFormatter.ofPattern(userFormat);
-            DateTimeFormatter standardFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-            
-            // Try parsing with time first (if format includes time)
-            if (userFormat.contains("HH") || userFormat.contains("hh")) {
-                try {
-                    LocalDateTime dateTime = LocalDateTime.parse(value.trim(), userFormatter);
-                    return dateTime.toLocalDate().format(standardFormatter);
-                } catch (Exception e) {
-                    // Fall through to date-only parsing
-                }
-            }
-            
-            // Parse as date only
-            java.time.LocalDate date = java.time.LocalDate.parse(value.trim(), userFormatter);
-            return date.format(standardFormatter);
+
+            SimpleDateFormat inputSdf = new SimpleDateFormat(userFormat);
+            SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
+
+            return outputSdf.format(inputSdf.parse(value));
             
         } catch (Exception e) {
-            log.error("Error parsing date '{}' with format '{}': {}. Returning original value.", value, userFormat, e.getMessage());
-            // If parsing fails, try common formats as fallback
-            String fallback = tryParseDateWithCommonFormats(value.trim());
-            return fallback != null ? fallback : value.trim();
+            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning original value.", 
+                     value, userFormat, e.getMessage());
+            return value.trim();
         }
-    }
-
-    /**
-     * Try to parse date with common formats and return yyyy-MM-dd
-     */
-    private String tryParseDateWithCommonFormats(String value) {
-        String[] commonFormats = {
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd",
-            "dd/MM/yyyy",
-            "MM/dd/yyyy",
-            "dd-MM-yyyy",
-            "yyyy/MM/dd",
-            "dd/MM/yyyy HH:mm:ss",
-            "MM/dd/yyyy HH:mm:ss"
-        };
-        
-        DateTimeFormatter standardFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-        for (String format : commonFormats) {
-            try {
-                DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
-                if (format.contains("HH") || format.contains("hh")) {
-                    LocalDateTime dateTime = LocalDateTime.parse(value, formatter);
-                    return dateTime.toLocalDate().format(standardFormatter);
-                } else {
-                    java.time.LocalDate date = java.time.LocalDate.parse(value, formatter);
-                    return date.format(standardFormatter);
-                }
-            } catch (Exception e) {
-                // Try next format
-            }
-        }
-
-        log.warn("Could not parse date with any common format: {}", value);
-        return null;
     }
 
     private LocalDateTime parseDateTime(String value, String format) {
