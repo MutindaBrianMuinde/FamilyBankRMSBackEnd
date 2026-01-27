@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.DTOs;
 
-import co.ke.emtechhousee.emtr.Auth.Config.xssSanitizer.Sanitize;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;

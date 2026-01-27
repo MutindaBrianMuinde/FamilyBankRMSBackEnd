@@ -5,7 +5,6 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -72,25 +71,23 @@ public class ReconciliationEngine {
     private EntityManager entityManager;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String reconDateStr) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        log.info("Processing date", processingDateStr);
-        Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
+
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
         List<GlMaintenance> validatedGls;
-        Date processingDate = null;
+        Date reconDate = null;
         boolean success = false;
         try {
+
+            reconDate = helperMethods.parseReconDate(reconDateStr);
+            log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
             if(preConditionCheck != null) return preConditionCheck;
-
-
-            log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
-            processingDate = helperMethods.parseProcessingDate(processingDateStr);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
@@ -130,7 +127,7 @@ public class ReconciliationEngine {
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleType);
+            helperMethods.getRecords(validatedGls, reconDateStr, reconDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleType);
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
@@ -205,7 +202,7 @@ public class ReconciliationEngine {
 
             Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
             if (coreKeyFn != null) {
-                Date finalProcessingDate1 = processingDate;
+                Date finalProcessingDate1 = reconDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
                             if(txn.getStatus() == null) {
@@ -248,7 +245,7 @@ public class ReconciliationEngine {
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
-                Date finalProcessingDate = processingDate;
+                Date finalProcessingDate = reconDate;
                 tpGroups = allThirdPartyRecords.parallelStream()
                         .peek(txn -> {
                             if(txn.getStatus() == null) {
@@ -298,7 +295,7 @@ public class ReconciliationEngine {
             try {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
-                        coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
+                        coreDuplicates, thirdPartyDuplicates, tpis, mrcs, reconDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
                 String successMessage = "Reconciliation completed successfully for date: " + reconDate;
                 EntityResponse<Object> successResponse = EntityResponse.builder()
@@ -315,7 +312,7 @@ public class ReconciliationEngine {
 
         } finally {
             // save mgt with appropriate status
-            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(),
+            reconMgtService.saveReconMgtDetails(moduleType, reconDate, executionStartTime, Instant.now(),
                         success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
             varianceTracking.cleanUp();
                 lockRegistry.release(lockKey);
@@ -445,6 +442,7 @@ public class ReconciliationEngine {
             String key = tpKeyFn.apply(txn);
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
+        varianceTracking.persistAllVariances(gls, processingDate);
 
         audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
@@ -687,7 +685,7 @@ public class ReconciliationEngine {
 
         List<TransactionPairIdentifier> indexable = tpis.stream()
                 .filter(this::isIndexable)
-                .collect(Collectors.toList());
+                .toList();
 
         if (indexable.isEmpty()) return index;
 
@@ -932,7 +930,6 @@ public class ReconciliationEngine {
             case NOT_EMPTY -> src != null && !src.isBlank() && dst != null && !dst.isBlank();
             case MATCH_REGEX -> regexGroupEquals(src, dst, value, group);
             case NOT_MATCH_REGEX -> !regexGroupEquals(src, dst, value, group);
-            default -> throw new IllegalArgumentException("Unsupported operator: " + operator);
         };
     }
 
@@ -1154,7 +1151,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected ReconciliationResult persistResults(
+    protected void persistResults(
             ModuleType moduleType,
             Map<String, Transactions> coreTransactionsMap,
             Map<String, Transactions> thirdPartyTransactionsMap,
@@ -1232,7 +1229,7 @@ public class ReconciliationEngine {
                 duration,
                 (allTransactions.size() * 1000L) / Math.max(duration, 1));
 
-        return new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
+        new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
     private void saveInBatches(List<Transactions> transactions, int batchSize) {
