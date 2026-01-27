@@ -44,6 +44,9 @@ public class ReconStatus {
     @Column(name = "has_manual_matching")
     private Boolean hasManualMatching = false;
 
+    @Column(name = "is_used_to_process_other_statuses")
+    private Boolean isUsedToProcessOtherStatuses = false;
+
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", referencedColumnName = "id", nullable = false)
