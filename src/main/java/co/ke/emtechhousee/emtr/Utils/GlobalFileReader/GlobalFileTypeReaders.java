@@ -585,8 +585,14 @@ public class GlobalFileTypeReaders {
                     return BigDecimal.ZERO;
 
                 case "single_column":
-                    BigDecimal tranAmount = getBigDecimalValue(values, fileInfo.getTranAmountIdx());
-                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    // Use columnConfigs for dynamic extraction
+                    if (columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                        BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                        return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    }
+                    // If no columnConfigs, return zero (shouldn't happen with proper config)
+                    log.warn("No tranAmount in columnConfigs for single_column amount format");
+                    return BigDecimal.ZERO;
 
                 default:
                     throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
@@ -668,8 +674,15 @@ public class GlobalFileTypeReaders {
 
         if (!ObjectUtils.isEmpty(parsingMethod)) {
             if (parsingMethod.trim().equalsIgnoreCase("delimited")) {
-                String tranType = getStringValue(values, fileInfo.getTranTypeIdx());
-                if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
+                // Use columnConfigs for extraction
+                String tranType = null;
+                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                    tranType = extractValue(line, values, columnConfigs.get(colName));
+                } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+                    tranType = extractValue(line, values, columnConfigs.get("tranType"));
+                }
+                
+                if (tranType != null && !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
                     return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
                             !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
                 }

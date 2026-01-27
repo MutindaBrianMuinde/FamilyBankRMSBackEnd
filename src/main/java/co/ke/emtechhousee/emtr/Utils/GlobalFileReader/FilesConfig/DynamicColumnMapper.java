@@ -190,8 +190,6 @@ public class DynamicColumnMapper {
             // Return the original field name (not lowercase)
             return TRANSACTION_RECORD_FIELDS.get(normalized).getName();
         }
-        
-        log.warn("Column name '{}' not found in TransactionRecord fields or aliases", columnName);
         return null;
     }
 

@@ -57,7 +57,6 @@ public class DynamicTransactionRecordBuilder {
         DynamicColumnMapper.ColumnMetadata metadata = columnMapper.getColumnMetadata(fieldName);
         
         if (metadata == null) {
-            log.warn("No metadata found for field: {}", fieldName);
             return null;
         }
 
@@ -178,7 +177,6 @@ public class DynamicTransactionRecordBuilder {
             // Resolve field name (handles aliases)
             String resolvedFieldName = columnMapper.resolveColumnName(fieldName);
             if (resolvedFieldName == null) {
-                log.warn("Cannot resolve field name: {}", fieldName);
                 return;
             }
 
@@ -187,11 +185,8 @@ public class DynamicTransactionRecordBuilder {
             field.set(record, value);
             
         } catch (NoSuchFieldException e) {
-            log.warn("Field '{}' does not exist in TransactionRecord", fieldName);
         } catch (IllegalAccessException e) {
-            log.error("Cannot access field '{}' in TransactionRecord: {}", fieldName, e.getMessage());
         } catch (Exception e) {
-            log.error("Error setting field '{}' to value '{}': {}", fieldName, value, e.getMessage());
         }
     }
 

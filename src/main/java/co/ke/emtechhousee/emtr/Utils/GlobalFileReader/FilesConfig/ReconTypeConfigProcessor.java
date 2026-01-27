@@ -4,7 +4,15 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionOperator;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.RuleType;
@@ -106,116 +114,10 @@ public class ReconTypeConfigProcessor {
                 creditIdentifier = trantypeFilter.getCreditIdentifier();
             }
 
-            // Build ColumnConfig map for flexible parsing (supports both index and position-based)
             Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
 
-            //Account col
-            ProductsConfig.Column glAccountCol = columns.get("glAccount");
-            int glAccountIndex = glAccountCol.getIndex() != null ? glAccountCol.getIndex() : -1;
-
-            //Account col
-            ProductsConfig.Column accountCol = columns.get("accountNumber");
-            int accountIndex = accountCol.getIndex() != null ? accountCol.getIndex() : -1;
-
-            //tranDate
-            ProductsConfig.Column transactionDateCol = columns.get("tranDate");
-            int dateIndex = transactionDateCol.getIndex() != null ? transactionDateCol.getIndex() : -1;
-            String dateFormat = transactionDateCol.getFormat();
-
-            //TranId
-            ProductsConfig.Column tranIdCol = columns.get("tranId");
-            int tranIdIndex = tranIdCol.getIndex() != null ? tranIdCol.getIndex() : -1;
-
-            //TranType
-            ProductsConfig.Column tranTypeCol = columns.get("tranType");
-            int tranTypeIndex = tranTypeCol.getIndex() != null ? tranTypeCol.getIndex() : -1;
-
-            //valueDate
-            ProductsConfig.Column valueDateCol = columns.get("valueDate");
-            int valueDateIndex = valueDateCol.getIndex() != null ? valueDateCol.getIndex() : -1;
-            String valueDateFormat = valueDateCol.getFormat();
-
-            //TranAmount
-            ProductsConfig.Column tranTAmountCol = columns.get("tranAmount");
-            int tranAmountIndex = tranTAmountCol.getIndex() != null ? tranTAmountCol.getIndex() : -1;
-
-            //DebitAmount
-            ProductsConfig.Column debitAmountCol = columns.get("debitAmount");
-            int debitAmountIndex = debitAmountCol.getIndex() != null ? debitAmountCol.getIndex() : -1;
-
-            //CreditAmount
-            ProductsConfig.Column creditAmountCol = columns.get("creditAmount");
-            int creditAmountIndex = creditAmountCol.getIndex() != null ? creditAmountCol.getIndex() : -1;
-
-            //TranParticular
-            ProductsConfig.Column tranParticularCol = columns.get("tranParticular");
-            int tranParticularIndex = tranParticularCol.getIndex() != null ? tranParticularCol.getIndex() : -1;
-
-            //TranParticular
-            ProductsConfig.Column tranParticular2Col = columns.get("tranParticular2");
-            int tranParticular2Index = tranParticular2Col.getIndex() != null ? tranParticular2Col.getIndex() : -1;
-            //channel
-            ProductsConfig.Column transactionCurrencyCol = columns.get("transactionCurrency");
-            int transactionCurrencyIndex = transactionCurrencyCol.getIndex() != null ? transactionCurrencyCol.getIndex() : -1;
-
-            //channel
-            ProductsConfig.Column accountCurrencyCol = columns.get("accountCurrency");
-            int accountCurrencyIndex = accountCurrencyCol.getIndex() != null ? accountCurrencyCol.getIndex() : -1;
-
-            //RefNum
-            ProductsConfig.Column refNumCol = columns.get("refNum");
-            int refNumIndex = refNumCol.getIndex() != null ? refNumCol.getIndex() : -1;
-
-            //tranRemarks
-            ProductsConfig.Column tranRemarksCol = columns.get("tranRemarks");
-            int tranRemarksIndex = tranRemarksCol.getIndex() != null ? tranRemarksCol.getIndex() : -1;
-
-            //solId
-            ProductsConfig.Column solIdCol = columns.get("solId");
-            int solIdIndex = solIdCol.getIndex() != null ? solIdCol.getIndex() : -1;
-
-            //rate
-            ProductsConfig.Column rateCol = columns.get("rate");
-            int rateIndex = rateCol.getIndex() != null ? rateCol.getIndex() : -1;
-
-            //consumerId
-            ProductsConfig.Column consumerIdCol = columns.get("consumerId");
-            int consumerIdIndex = consumerIdCol.getIndex() != null ? consumerIdCol.getIndex() : -1;
-
-            //invoiceId
-            ProductsConfig.Column invoiceIdCol = columns.get("invoiceId");
-            int invoiceIdIndex = invoiceIdCol.getIndex() != null ? invoiceIdCol.getIndex() : -1;
-
-            //tranEventCode
-            ProductsConfig.Column tranEventCodeCol = columns.get("tranEventCode");
-            int tranEventCodeIndex = tranEventCodeCol.getIndex() != null ? tranEventCodeCol.getIndex() : -1;
-
-            //paymentTrackingId
-            ProductsConfig.Column paymentTrackingIdCol = columns.get("paymentTrackingId");
-            int paymentTrackingIdIndex = paymentTrackingIdCol.getIndex() != null ? paymentTrackingIdCol.getIndex() : -1;
-
-            //channel
-            ProductsConfig.Column channelCol = columns.get("channel");
-            int channelIndex = channelCol.getIndex() != null ? channelCol.getIndex() : -1;
-
-            //refCurrency
-            ProductsConfig.Column refCurrencyCol = columns.get("refCurrency");
-            int refCurrencyIndex = refCurrencyCol.getIndex() != null ? refCurrencyCol.getIndex() : -1;
-
-            //branchCode
-            ProductsConfig.Column branchCodeCol = columns.get("branchCode");
-            int branchCodeIndex = branchCodeCol.getIndex() != null ? branchCodeCol.getIndex() : -1;
-
-            //finResponseCode
-            ProductsConfig.Column finResponseCodeCol = columns.get("finResponseCode");
-            int finResponseCodeIndex = finResponseCodeCol.getIndex() != null ? finResponseCodeCol.getIndex() : -1;
-
-            //tranStatus
-            ProductsConfig.Column tranStatusCol = columns.get("tranStatus");
-            int tranStatusIndex = tranStatusCol.getIndex() != null ? tranStatusCol.getIndex() : -1;
-
             // Map reference pipeline from ProductsConfig to entity model
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline referencePipeline = null;
+            ReferencePipeline referencePipeline = null;
             if (matchedFileTypeConfig.getReferencePipeline() != null && 
                 matchedFileTypeConfig.getReferencePipeline().getRules() != null &&
                 !matchedFileTypeConfig.getReferencePipeline().getRules().isEmpty()) {
@@ -223,7 +125,7 @@ public class ReconTypeConfigProcessor {
             }
 
             // Map balance config from ProductsConfig to entity model
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig balanceConfig = null;
+            BalanceConfig balanceConfig = null;
             if (matchedFileTypeConfig.getBalanceConfig() != null && matchedFileTypeConfig.getBalanceConfig().getEnabled()) {
                 balanceConfig = convertToEntityBalanceConfig(matchedFileTypeConfig.getBalanceConfig());
             }
@@ -257,36 +159,6 @@ public class ReconTypeConfigProcessor {
                     .trantypeColName(trantypeColName)
                     .debitIdentifier(debitIdentifier)
                     .creditIdentifier(creditIdentifier)
-                    
-                    // Legacy fields for backward compatibility
-                    .tranDateIdx(dateIndex)
-                    .tranDateFormat(dateFormat)
-                    .valueDateIdx(valueDateIndex)
-                    .valueDateFormat(valueDateFormat)
-                    .accountNumberIdx(accountIndex)
-                    .glAccountIdx(glAccountIndex)
-                    .tranTypeIdx(tranTypeIndex)
-                    .tranAmountIdx(tranAmountIndex)
-                    .debitAmountIdx(debitAmountIndex)
-                    .creditAmountIdx(creditAmountIndex)
-                    .tranIdIdx(tranIdIndex)
-                    .tranParticularIdx(tranParticularIndex)
-                    .tranParticular2Idx(tranParticular2Index)
-                    .transactionCurrencyIdx(transactionCurrencyIndex)
-                    .accountCurrencyIdx(accountCurrencyIndex)
-                    .refNumIdx(refNumIndex)
-                    .tranRemarksIdx(tranRemarksIndex)
-                    .rateIdx(rateIndex)
-                    .solIdIdx(solIdIndex)
-                    .invoiceIdIdx(invoiceIdIndex)
-                    .consumerIdIdx(consumerIdIndex)
-                    .tranEventCodeIdx(tranEventCodeIndex)
-                    .paymentTrackingIdIdx(paymentTrackingIdIndex)
-                    .channelIdx(channelIndex)
-                    .tranStatusIdx(tranStatusIndex)
-                    .finResponseCodeIdx(finResponseCodeIndex)
-                    .refCurrencyIdx(refCurrencyIndex)
-                    .branchIdx(branchCodeIndex)
                     .build();
         }catch (ProductConfigNotFoundException e){
             e.printStackTrace();
@@ -327,7 +199,7 @@ public class ReconTypeConfigProcessor {
      * Convert ProductsConfig.ReferencePipeline to entity ReferencePipeline
      * This creates a transient entity instance (not persisted) for use in RRN extraction
      */
-    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline convertToEntityPipeline(
+    private ReferencePipeline convertToEntityPipeline(
             ProductsConfig.ReferencePipeline configPipeline) {
         
         if (configPipeline == null || configPipeline.getRules() == null) {
@@ -335,15 +207,14 @@ public class ReconTypeConfigProcessor {
         }
 
         // Create transient pipeline instance
-        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline entityPipeline = 
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline.builder()
+        ReferencePipeline entityPipeline = ReferencePipeline.builder()
                 .globalFallback(configPipeline.getGlobalFallback())
                 .rules(new ArrayList<>())
                 .build();
 
         // Convert each rule
         for (ProductsConfig.ReferenceRule configRule : configPipeline.getRules()) {
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule entityRule = 
+            ReferenceRule entityRule =
                 convertToEntityRule(configRule);
             entityPipeline.getRules().add(entityRule);
         }
@@ -385,8 +256,7 @@ public class ReconTypeConfigProcessor {
         // Convert conditions if present
         if (configRule.getConditions() != null) {
             for (ProductsConfig.RuleCondition configCondition : configRule.getConditions()) {
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition entityCondition = 
-                    convertToEntityCondition(configCondition);
+                RuleCondition entityCondition =  convertToEntityCondition(configCondition);
                 entityRule.getConditions().add(entityCondition);
             }
         }
@@ -397,10 +267,10 @@ public class ReconTypeConfigProcessor {
     /**
      * Convert ProductsConfig.RuleCondition to entity RuleCondition
      */
-    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition convertToEntityCondition(
+    private RuleCondition convertToEntityCondition(
             ProductsConfig.RuleCondition configCondition) {
         
-        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition.builder()
+        return RuleCondition.builder()
             .col(configCondition.getCol())
             .operator(ConditionOperator.valueOf(configCondition.getOperator().name()))
             .value(configCondition.getValue())
@@ -412,15 +282,14 @@ public class ReconTypeConfigProcessor {
      * Convert ProductsConfig.BalanceConfig to entity BalanceConfig
      * This creates a transient entity instance (not persisted) for use in balance extraction
      */
-    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig convertToEntityBalanceConfig(
+    private BalanceConfig convertToEntityBalanceConfig(
             ProductsConfig.BalanceConfig configBalanceConfig) {
         
         if (configBalanceConfig == null) {
             return null;
         }
 
-        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig entityBalanceConfig = 
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig.builder()
+        BalanceConfig entityBalanceConfig = BalanceConfig.builder()
                 .enabled(configBalanceConfig.getEnabled())
                 .build();
 
@@ -440,31 +309,31 @@ public class ReconTypeConfigProcessor {
     /**
      * Convert ProductsConfig.BalanceRule to entity BalanceRule
      */
-    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule convertToEntityBalanceRule(
+    private BalanceRule convertToEntityBalanceRule(
             ProductsConfig.BalanceRule configRule) {
         
         if (configRule == null) {
             return null;
         }
 
-        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule.builder()
+        return BalanceRule.builder()
             .balanceType(configRule.getBalanceType() != null ? 
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType.valueOf(configRule.getBalanceType().name()) : null)
+                BalanceType.valueOf(configRule.getBalanceType().name()) : null)
             .enabled(configRule.getEnabled())
             .extractionMethod(configRule.getExtractionMethod() != null ? 
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod.valueOf(configRule.getExtractionMethod().name()) : null)
+                BalanceExtractionMethod.valueOf(configRule.getExtractionMethod().name()) : null)
             // Running Balance
             .balanceColumnIndex(configRule.getBalanceColumnIndex())
             // Static value
             .staticColumnIndex(configRule.getStaticColumnIndex())
             .staticRowPosition(configRule.getStaticRowPosition() != null ? 
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition.valueOf(configRule.getStaticRowPosition().name()) : null)
+                StaticRowPosition.valueOf(configRule.getStaticRowPosition().name()) : null)
             .staticRowNumber(configRule.getStaticRowNumber())
             // Row Identifier
             .identifierColumnIndex(configRule.getIdentifierColumnIndex())
             .identifierValue(configRule.getIdentifierValue())
             .identifierMatchType(configRule.getIdentifierMatchType() != null ? 
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType.valueOf(configRule.getIdentifierMatchType().name()) : null)
+                IdentifierMatchType.valueOf(configRule.getIdentifierMatchType().name()) : null)
             .valueColumnIndex(configRule.getValueColumnIndex())
             // Calculation
             .calculationExpression(configRule.getCalculationExpression())
