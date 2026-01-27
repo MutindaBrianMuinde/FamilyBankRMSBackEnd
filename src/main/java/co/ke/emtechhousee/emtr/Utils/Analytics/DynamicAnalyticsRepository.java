@@ -66,10 +66,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
           AND t.glMaintenance.id IN :glMaintenanceIds
         ORDER BY t.refNum DESC
         """)
-        List<Transactions> findByReconDateAndModuleId(
-                @Param("reconDate") String reconDate,
-                @Param("glMaintenanceIds") List<Long> glMaintenanceIds
-        );
+        List<Transactions> findByReconDateAndModuleId(@Param("reconDate") String reconDate, @Param("glMaintenanceIds") List<Long> glMaintenanceIds);
 
         @Query(
                 nativeQuery = true,
@@ -85,10 +82,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                           AND module_type_id = :moduleTypeId
                         """
         )
-        GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(
-                @Param("date") Date date,
-                @Param("moduleTypeId") Long moduleTypeId
-        );
+        GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(@Param("date") Date date, @Param("moduleTypeId") Long moduleTypeId);
 
 }
 

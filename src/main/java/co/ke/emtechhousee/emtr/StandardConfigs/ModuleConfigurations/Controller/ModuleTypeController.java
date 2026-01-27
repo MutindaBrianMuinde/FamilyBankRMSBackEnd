@@ -49,7 +49,7 @@ public class ModuleTypeController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(required = false) String sortBy, @RequestParam(required = false) String direction) {
+    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "ASC") String direction) {
         Page<ModuleTypeResponseDTO> data = moduleConfigService.findAll(page, size, sortBy, direction);
 
         String message = data.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";

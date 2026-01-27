@@ -29,6 +29,7 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 @Slf4j
@@ -117,7 +118,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, boolean isCoreCombined, boolean isThirdPartyCombined, ModuleType moduleType) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords,  boolean isCoreCombined, boolean isThirdPartyCombined,  Boolean hasBridgeFile, ModuleType moduleType) throws Exception {
         Long moduleTypeId = moduleType.getId();
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
@@ -187,8 +188,85 @@ public class ReconHelperMethods {
                 log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
             }
         }
+        if (hasBridgeFile){
+            for (GlMaintenance gl : validatedGls) {
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.BRIDGE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType);
+
+                for (Transactions t : bridgeFileRecords) {
+                    t.setGlMaintenance(gl);
+                    bridgeRecords.add(t);
+                }
+                log.info("GL {}: {} bridge file records", gl.getGlName(), bridgeFileRecords.size());
+            }
+        }
+        if (hasBridgeFile && !bridgeRecords.isEmpty()) {
+
+            Map<String, String> bridgeTranIdToRrnMap =
+                    buildBridgeTranIdToRrnMap(bridgeRecords);
+
+            normalizeThirdPartyRrnWithBridge(
+                    allThirdPartyRecords,
+                    bridgeTranIdToRrnMap
+            );
+
+            bridgeRecords.stream()
+                    .limit(5)
+                    .forEach(record -> log.info("Bridge record: {}", record));
+
+            log.info("Normalized TP RRN using Bridge tranId → rrn mapping");
+        }
+
+
     }
 
+    private Map<String, String> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
+
+        return bridgeRecords.stream()
+                .map(tx -> {
+                    String tranId = stripTailingZeros(tx.getTranId());
+                    String rrn = stripTailingZeros(tx.getRrn());
+                    return new AbstractMap.SimpleEntry<>(tranId, rrn);
+                })
+                .filter(e -> e.getKey() != null && e.getValue() != null)
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (existing, replacement) -> existing
+                ));
+    }
+
+
+
+    private void normalizeThirdPartyRrnWithBridge(
+            List<Transactions> thirdPartyRecords,
+            Map<String, String> bridgeTranIdToRrnMap
+    ) {
+
+        for (Transactions tp : thirdPartyRecords) {
+
+            String normalizedTpRrn = stripTailingZeros(tp.getRrn());
+
+            if (normalizedTpRrn == null) {
+                tp.setRrn(null);
+                continue;
+            }
+
+            String bridgeRrn = bridgeTranIdToRrnMap.get(normalizedTpRrn);
+
+            tp.setRrn(bridgeRrn);
+        }
+    }
+
+
+
+    private String stripTailingZeros(String value) {
+        if (value == null) return null;
+
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return null;
+
+        return trimmed.replaceFirst("^0+(?!$)", "");
+    }
 
     private void mapTransactionsToGl(List<Transactions> transactions,
                                      Map<String, GlMaintenance> glNoStatementAccMap,
@@ -401,7 +479,5 @@ public class ReconHelperMethods {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         return  reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
-
-
 
 }
