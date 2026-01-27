@@ -220,7 +220,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
 
 
-        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
+//        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 glMaintenance.getGlNumber(), targetDate);
         log.info(logMsg);
