@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.*;
@@ -188,7 +189,7 @@ public class SourceLocationService {
     @Transactional(readOnly = true)
     public Page<SourceLocationResponse> getAllSourceLocations(Pageable pageable) {
         log.info("Fetching all source locations");
-        return sourceLocationRepository.findAll(pageable).map(this::mapToResponse);
+        return sourceLocationRepository.findAllWithGl(pageable).map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
@@ -249,14 +250,34 @@ public class SourceLocationService {
                 .build();
     }
 
+
     private ReconFileConfigSummary mapReconFileConfigSummary(FileConfig config) {
         if (config == null) {
             return null;
         }
+
         return ReconFileConfigSummary.builder()
                 .id(config.getId())
                 .fileName(config.getFileName())
-                .fileType(String.valueOf(config.getFileType()))
+                .fileType(config.getFileType().name())
+                .sourceType(config.getSourceType().name())
+                .glMaintenance(mapGlMaintenanceSummary(config.getGlMaintenance()))
                 .build();
     }
+
+
+    private GlMaintenanceSummary mapGlMaintenanceSummary(GlMaintenance gl) {
+        if (gl == null) {
+            return null;
+        }
+
+        return GlMaintenanceSummary.builder()
+                .id(gl.getId())
+                .glNumber(gl.getGlNumber())
+                .glName(gl.getGlName())
+                .status(gl.getStatus())
+                .build();
+    }
+
+
 }

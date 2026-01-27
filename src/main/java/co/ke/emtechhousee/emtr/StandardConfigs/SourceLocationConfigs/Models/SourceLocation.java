@@ -114,8 +114,6 @@ public class SourceLocation {
     @ElementCollection
     private List<String> fromEmails;
 
-
-
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
