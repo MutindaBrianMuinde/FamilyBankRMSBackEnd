@@ -3,9 +3,13 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
+import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -32,6 +36,8 @@ import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -67,6 +73,7 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
+    private final TransactionPrefenceRepository transactionPrefenceRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -502,6 +509,16 @@ public class ReconciliationEngine {
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
 
+    public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
+        transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
+    }
+
+    public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
+        Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
+        return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
+    }
+
+
     private static class MatchResult {
         final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
         final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
@@ -688,7 +705,7 @@ public class ReconciliationEngine {
 
         List<TransactionPairIdentifier> indexable = tpis.stream()
                 .filter(this::isIndexable)
-                .toList();
+                .collect(Collectors.toList());
 
         if (indexable.isEmpty()) return index;
 
@@ -1155,7 +1172,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected void persistResults(
+    protected ReconciliationResult persistResults(
             ModuleType moduleType,
             Map<String, Transactions> coreTransactionsMap,
             Map<String, Transactions> thirdPartyTransactionsMap,
@@ -1234,7 +1251,7 @@ public class ReconciliationEngine {
                 duration,
                 (allTransactions.size() * 1000L) / Math.max(duration, 1));
 
-        new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
+        return new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
     private void saveInBatches(List<Transactions> transactions, int batchSize) {

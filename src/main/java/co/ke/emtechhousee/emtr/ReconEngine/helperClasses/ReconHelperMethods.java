@@ -480,6 +480,4 @@ public class ReconHelperMethods {
         return  reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
 
-
-
 }
