@@ -133,8 +133,8 @@ public class GlobalFileTypeReaders {
         try {
             String customerAccount = getCellValue(record, fileInfo.getAccountNumberIdx());
             String tranId = getCellValue(record, fileInfo.getTranIdIdx());
-            String tranDate = extractDateValueLegacy(getCellValue(record, fileInfo.getTranDateIdx()), fileInfo.getTranDateFormat());
-            String valueDate = extractDateValueLegacy(getCellValue(record, fileInfo.getValueDateIdx()), fileInfo.getValueDateFormat());
+            java.util.Date tranDate = extractDateValueLegacy(getCellValue(record, fileInfo.getTranDateIdx()), fileInfo.getTranDateFormat());
+            java.util.Date valueDate = extractDateValueLegacy(getCellValue(record, fileInfo.getValueDateIdx()), fileInfo.getValueDateFormat());
             String tranStatus = getCellValue(record, fileInfo.getTranStatusIdx());
             String branchCode = getCellValue(record, fileInfo.getBranchIdx());
             String accountCurrency = getCellValue(record, fileInfo.getAccountCurrencyIdx());
@@ -574,7 +574,7 @@ public class GlobalFileTypeReaders {
      * Extract and standardize date value to yyyy-MM-dd format
      * Uses the date format from ColumnConfig to parse, then converts to standard format
      */
-    private String extractDateValue(String line, String[] values, ColumnConfig columnConfig) {
+    private java.util.Date extractDateValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
         }
@@ -584,43 +584,41 @@ public class GlobalFileTypeReaders {
             return null;
         }
         
-        return standardizeDateFormat(rawValue.trim(), columnConfig.getFormat());
+        return parseDateToDate(rawValue.trim(), columnConfig.getFormat());
     }
 
     /**
      * Extract and standardize date from legacy index-based extraction
      * Tries to parse with common formats and convert to yyyy-MM-dd
      */
-    private String extractDateValueLegacy(String rawValue, String format) {
+    private java.util.Date extractDateValueLegacy(String rawValue, String format) {
         if (rawValue == null || rawValue.trim().isEmpty()) {
             return null;
         }
-        return standardizeDateFormat(rawValue.trim(), format);
+        return parseDateToDate(rawValue.trim(), format);
     }
 
     /**
-     * Standardize date format to yyyy-MM-dd using ONLY the configured format
+     * Parse date string to Date object using configured format
      */
-    private String standardizeDateFormat(String value, String userFormat) {
+    private java.util.Date parseDateToDate(String value, String userFormat) {
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
 
         if (userFormat == null || userFormat.trim().isEmpty()) {
             log.error("No date format configured for value: {}. Cannot parse date without format.", value);
-            return value.trim();
+            return null;
         }
 
         try {
-            SimpleDateFormat inputSdf = new SimpleDateFormat(userFormat);
-            SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
-
-            return outputSdf.format(inputSdf.parse(value));
-            
+            SimpleDateFormat sdf = new SimpleDateFormat(userFormat);
+            sdf.setLenient(false);
+            return sdf.parse(value.trim());
         } catch (Exception e) {
-            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning original value.", 
+            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning null.", 
                      value, userFormat, e.getMessage());
-            return value.trim();
+            return null;
         }
     }
 
