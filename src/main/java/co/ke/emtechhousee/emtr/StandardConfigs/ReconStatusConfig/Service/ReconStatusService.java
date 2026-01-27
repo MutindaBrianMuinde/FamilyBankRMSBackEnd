@@ -142,6 +142,7 @@ public class ReconStatusService {
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
         reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
+        reconStatus.setIsUsedToProcessOtherStatuses(reconStatusDTO.getIsUsedToProcessOtherStatuses());
 
         for (StatusConditionDTO conditionDTO : reconStatusDTO.getConditions()) {
             StatusCondition newCondition = new StatusCondition();
@@ -212,6 +213,7 @@ public class ReconStatusService {
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
         reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
+        reconStatus.setIsUsedToProcessOtherStatuses(reconStatusDTO.getIsUsedToProcessOtherStatuses());
 
         updateStatusConditions(reconStatusDTO, reconStatus);
 
@@ -397,6 +399,8 @@ public class ReconStatusService {
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
         Set<Integer> globalProcessedDestIndices = new HashSet<>();
+        Set<Integer> globalProcessedSourceIndicesToBeReUsed = new HashSet<>();
+        Set<Integer> globalProcessedDestIndicesToBeReUsed = new HashSet<>();
 
         log.info("\n");
         log.info("------------------ PROCESSING RECON STATUSES ------------------");
@@ -442,19 +446,19 @@ public class ReconStatusService {
 
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
-                    sourceRecords.get(i).setStatus(reconStatus.getStatusName());
-                    sourceRecords.get(i).setDescription(reconStatus.getReason());
-                    globalProcessedSourceIndices.add(i);
-                    recordsMatched++;
+                    recordsMatched = markIndexAsProcessed(
+                            sourceRecords, globalProcessedSourceIndices,
+                            globalProcessedSourceIndicesToBeReUsed, reconStatus, recordsMatched, i
+                    );
                 }
             }
 
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
-                    destinationRecords.get(i).setStatus(reconStatus.getStatusName());
-                    destinationRecords.get(i).setDescription(reconStatus.getReason());
-                    globalProcessedDestIndices.add(i);
-                    recordsMatched++;
+                    recordsMatched = markIndexAsProcessed(
+                            destinationRecords, globalProcessedDestIndices,
+                            globalProcessedDestIndicesToBeReUsed, reconStatus, recordsMatched, i
+                    );
                 }
             }
 
@@ -462,6 +466,28 @@ public class ReconStatusService {
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
+    }
+
+    private int markIndexAsProcessed(
+            List<Transactions> records,
+            Set<Integer> globalProcessedIndices,
+            Set<Integer> globalProcessedIndicesToBeReUsed,
+            ReconStatus reconStatus,
+            int recordsMatched,
+            Integer index
+    ) {
+        if (!globalProcessedIndicesToBeReUsed.contains(index)) {
+            records.get(index).setStatus(reconStatus.getStatusName());
+            records.get(index).setDescription(reconStatus.getReason());
+            recordsMatched++;
+
+            if (reconStatus.getIsUsedToProcessOtherStatuses()) {
+                globalProcessedIndicesToBeReUsed.add(index);
+            } else {
+                globalProcessedIndices.add(index);
+            }
+        }
+        return recordsMatched;
     }
 
     private CandidateSet processCondition(CandidateSet candidates, StatusCondition condition) {

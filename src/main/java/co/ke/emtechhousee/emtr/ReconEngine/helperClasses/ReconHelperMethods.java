@@ -256,7 +256,7 @@ public class ReconHelperMethods {
     }
 
 
-    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords) {
+    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();

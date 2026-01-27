@@ -1,16 +1,23 @@
 package co.ke.emtechhousee.emtr.VarianceCheck.Service;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.VarianceCheck.DTO.TransactionData;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.VarianceCalculationDTO;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
 import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
@@ -24,6 +31,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.annotation.processing.FilerException;
+import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -42,11 +51,19 @@ public class VarianceCalculationService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconMgtRepo reconMgtRepo;
     private final ReconStatusRepo reconStatusRepo;
+    private final ReconHelperMethods reconHelperMethods;
+    private final TransactionFilePreview transactionFilePreview;
+    private final FileConfigRepository fileConfigRepository;
+    private final TransactionsCacheService transactionsCacheService;
+    private final AuditTrailProvider audit;
 
     private static final DecimalFormat AMOUNT_FORMATTER = new DecimalFormat("#,##0.00");
 
     @Transactional
-    public EntityResponse<List<VarianceCalculationDTO>> computeVariance(Long moduleTypeId, String date) {
+    public EntityResponse<List<VarianceCalculationDTO>> computeVariance(
+            Long moduleTypeId,
+            String date
+    ) throws FileNotFoundException, FilerException {
         ModuleType moduleType = validateModuleType(moduleTypeId);
         LocalDate reconDate = parseDate(date);
 
@@ -73,7 +90,9 @@ public class VarianceCalculationService {
                     .map(GlMaintenance::getId)
                     .collect(Collectors.toList());
 
-            Map<Long, TransactionData> transactionDataMap = fetchTransactionDataBulk(glIds, date, moduleTypeId, checkConfig);
+            Map<Long, TransactionData> transactionDataMap = fetchTransactionDataBulk(
+                    glMaintenances, glIds, date, moduleType
+            );
 
             List<VarianceCalculation> varianceCalculationList = new ArrayList<>();
             List<VarianceCalculationDTO> varianceCalculationDTOList = new ArrayList<>();
@@ -89,13 +108,32 @@ public class VarianceCalculationService {
 
             saveVarianceResults(reconDate, glIds, varianceCalculationList);
 
+            //Cache Transactions for Recon Engine
+            transactionsCacheService.putTransactions(moduleTypeId, transactionDataMap);
+
             log.info("==================== Variance Computation Complete ====================");
+
+            audit.log("VARIANCE_CHECK",
+                    AuditEventType.CREATE,
+                    AuditEventStatus.SUCCESS,
+                    null,
+                    String.format("Computed variance for %s module for date %s",
+                            moduleType.getModuleName(),
+                            date));
 
             return buildSuccessResponse(varianceCalculationDTOList);
 
         } catch (Exception e) {
             log.error("Error computing variance for {} module for date {}",
                     moduleType.getModuleName(), date, e);
+
+            audit.log("VARIANCE_CHECK",
+                    AuditEventType.CREATE,
+                    AuditEventStatus.FAILED,
+                    null,
+                    String.format("Failed to compute variance for %s module for date %s",
+                            moduleType.getModuleName(),
+                            date));
             throw e;
         } finally {
             lockRegistry.release(moduleTypeId);
@@ -103,36 +141,186 @@ public class VarianceCalculationService {
     }
 
     private Map<Long, TransactionData> fetchTransactionDataBulk(
+            List<GlMaintenance> glMaintenances,
             List<Long> glIds,
             String reconDate,
-            Long moduleTypeId,
-            VarianceCheckConfig checkConfig
-    ) {
+            ModuleType moduleType
+    ) throws FileNotFoundException, FilerException {
+
+        log.info("\n");
+        log.info("---------- Fetching Transaction Data In Bulk ----------");
 
         Map<Long, TransactionData> dataMap = new HashMap<>();
 
-        // TODO: Integrate with file reader
         Map<Long, List<Transactions>> sourceTransactionsByGl = new HashMap<>();
         Map<Long, List<Transactions>> destTransactionsByGl = new HashMap<>();
 
-        if (checkConfig.hasSourceAndDest()) {
-            List<String> statusesToCarryForward = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
-            List<Transactions> carriedForwardTxs = transactionsRepository.findByGlMaintenance_IdInAndStatusIn(glIds, statusesToCarryForward);
+        boolean isCoreCombined = moduleType.getIsCoreCombinedFiles();
+        boolean isThirdPartyCombined = moduleType.getIsThirdPartyCombinedFiles();
 
-            // Group by GL ID
-            Map<Long, List<Transactions>> carriedForwardByGl = carriedForwardTxs.stream()
-                    .collect(Collectors.groupingBy(tx -> tx.getGlMaintenance().getId()));
+        // Fetch Source Records
+        fetchSourceRecords(
+                glMaintenances, glIds, reconDate, isCoreCombined, sourceTransactionsByGl
+        );
+
+        // Fetch Destination Records
+        fetchDestinationRecords(
+                glMaintenances, glIds, reconDate, isThirdPartyCombined, destTransactionsByGl
+        );
+
+
+        // Fetch Txs Carried Forward
+        log.info("Fetching records to be carried forward");
+
+        List<String> statusesToCarryForward = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleType.getId());
+        List<Transactions> carriedForwardTxs = statusesToCarryForward.isEmpty()
+                ? new ArrayList<>()
+                : transactionsRepository.findByGlMaintenance_IdInAndStatusIn(glIds, statusesToCarryForward);
+
+        Map<Long, List<Transactions>> carriedForwardByGl = carriedForwardTxs.stream()
+                .collect(Collectors.groupingBy(tx -> tx.getGlMaintenance().getId()));
+
+        log.info("Done fetching records to be carried forward");
+
+
+        // Construct TransactionData For Each GL
+        for (Long glId : glIds) {
+            TransactionData data = new TransactionData();
+            data.setSourceTransactions(sourceTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
+            data.setDestTransactions(destTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
+            data.setCarriedForwardTransactions(carriedForwardByGl.getOrDefault(glId, Collections.emptyList()));
+            dataMap.put(glId, data);
+        }
+
+        log.info("---------- Done Fetching Transaction Data In Bulk ----------");
+
+        return dataMap;
+    }
+
+    private void fetchSourceRecords(
+            List<GlMaintenance> glMaintenances,
+            List<Long> glIds,
+            String reconDate,
+            boolean isCoreCombined,
+            Map<Long, List<Transactions>> sourceTransactionsByGl
+    ) throws FilerException, FileNotFoundException {
+
+        if (isCoreCombined) {
+
+            log.info("Fetching combined source records");
+
+            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(glIds, SourceType.SOURCE);
+            if (glIdWithConfiguredFile.isEmpty()) {
+                throw new IllegalStateException(
+                        "Ensure at least one source file has been configured in this module"
+                );
+            }
+
+            List<Transactions> combinedSourceRecords = reconHelperMethods.transactionsMapper(
+                    Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDate).getSecond())
+                            .orElse(Collections.emptyList())
+            );
+            mapTransactionsToGl(combinedSourceRecords, glMaintenances, sourceTransactionsByGl, "source");
+
+            log.info("Done fetching combined source records");
+
+        } else {
+
+            log.info("Fetching source records");
 
             for (Long glId : glIds) {
-                TransactionData data = new TransactionData();
-                data.setSourceTransactions(sourceTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
-                data.setDestTransactions(destTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
-                data.setCarriedForwardTransactions(carriedForwardByGl.getOrDefault(glId, Collections.emptyList()));
-                dataMap.put(glId, data);
+                List<Transactions> sourceRecords = reconHelperMethods.transactionsMapper(
+                        Optional.of(transactionFilePreview.processReconciliationFile(SourceType.SOURCE, glId, reconDate).getSecond())
+                                .orElse(Collections.emptyList())
+                );
+                sourceTransactionsByGl.put(glId, sourceRecords);
+            }
+
+            log.info("Done fetching source records");
+        }
+    }
+
+    private void fetchDestinationRecords(
+            List<GlMaintenance> glMaintenances,
+            List<Long> glIds,
+            String reconDate,
+            boolean isThirdPartyCombined,
+            Map<Long, List<Transactions>> destTransactionsByGl
+    ) throws FilerException, FileNotFoundException {
+
+        if (isThirdPartyCombined) {
+
+            log.info("Fetching combined destination records");
+
+            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(glIds, SourceType.DESTINATION);
+            if (glIdWithConfiguredFile.isEmpty()) {
+                throw new IllegalStateException(
+                        "Ensure at least one destination file has been configured in this module"
+                );
+            }
+
+            List<Transactions> combinedDestRecords = reconHelperMethods.transactionsMapper(
+                    Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDate).getSecond())
+                            .orElse(Collections.emptyList())
+            );
+            mapTransactionsToGl(combinedDestRecords, glMaintenances, destTransactionsByGl, "destination");
+
+            log.info("Done fetching combined destination records");
+
+        } else {
+
+            log.info("Fetching destination records");
+
+            for (Long glId : glIds) {
+                List<Transactions> destRecords = reconHelperMethods.transactionsMapper(
+                        Optional.of(transactionFilePreview.processReconciliationFile(SourceType.DESTINATION, glId, reconDate).getSecond())
+                                .orElse(Collections.emptyList())
+                );
+                destTransactionsByGl.put(glId, destRecords);
+            }
+
+            log.info("Done fetching destination records");
+        }
+    }
+
+    private void mapTransactionsToGl(
+            List<Transactions> transactions,
+            List<GlMaintenance> glMaintenances,
+            Map<Long, List<Transactions>> transactionsByGl,
+            String source
+    ) {
+        log.info("Mapping {} transactions to their respective GLs", transactions.size());
+
+        for (Transactions t : transactions) {
+            Long glId = findGlId(t, glMaintenances, source);
+            if (glId != null) {
+                transactionsByGl.getOrDefault(glId, new ArrayList<>()).add(t);
+            } else {
+                log.warn("Could not map {} transaction with RRN {} to any active GL in this module", source, t.getRrn());
+            }
+        }
+    }
+
+    private Long findGlId(Transactions tx, List<GlMaintenance> glMaintenances, String source) {
+        if ((source.equalsIgnoreCase("source") && tx.getGlAccount() != null)
+                || (source.equalsIgnoreCase("destination") && tx.getStatementAccount() != null)
+        ) {
+            boolean isSourceTx = source.equalsIgnoreCase("source");
+            String normalizedAccount = isSourceTx ? tx.getGlAccount().trim() : tx.getStatementAccount().trim();
+            Optional<Long> glId = glMaintenances.stream()
+                    .filter(glMaintenance ->
+                            isSourceTx
+                                    ? glMaintenance.getGlNumber().equalsIgnoreCase(normalizedAccount)
+                                    : glMaintenance.getStatementAccountNumber().equalsIgnoreCase(normalizedAccount)
+                    )
+                    .map(GlMaintenance::getId)
+                    .findFirst();
+            if (glId.isPresent()) {
+                return glId.get();
             }
         }
 
-        return dataMap;
+        return null;
     }
 
     private VarianceResult processGlVariance(
@@ -190,6 +378,7 @@ public class VarianceCalculationService {
         BigDecimal sourceCredits = sumTransactionAmounts(sourceTransactions, "C");
         BigDecimal sourceDebits = sumTransactionAmounts(sourceTransactions, "D");
 
+        log.info("Total source transactions: {}", sourceTransactions.size());
         log.info("Source closing balance: {}", formatAmount(sourceClosingBal));
         log.info("Source credits sum: {}", formatAmount(sourceCredits));
         log.info("Source debits sum: {}", formatAmount(sourceDebits));
@@ -237,6 +426,7 @@ public class VarianceCalculationService {
         BigDecimal destCredits = sumTransactionAmounts(destTransactions, "C");
         BigDecimal destDebits = sumTransactionAmounts(destTransactions, "D");
 
+        log.info("Total destination transactions: {}", destTransactions.size());
         log.info("Destination closing balance: {}", formatAmount(destClosingBal));
         log.info("Destination credits: {}", formatAmount(destCredits));
         log.info("Destination debits: {}", formatAmount(destDebits));
@@ -562,21 +752,6 @@ public class VarianceCalculationService {
         }
 
         public boolean hasSourceAndDest() { return hasSourceAndDest; }
-    }
-
-    @Getter
-    private static class TransactionData {
-        private List<Transactions> sourceTransactions = Collections.emptyList();
-        private List<Transactions> destTransactions = Collections.emptyList();
-        private List<Transactions> carriedForwardTransactions = Collections.emptyList();
-
-        public void setSourceTransactions(List<Transactions> txs) { this.sourceTransactions = txs; }
-
-        public void setDestTransactions(List<Transactions> txs) { this.destTransactions = txs; }
-
-        public void setCarriedForwardTransactions(List<Transactions> txs) {
-            this.carriedForwardTransactions = txs;
-        }
     }
 
     @Getter

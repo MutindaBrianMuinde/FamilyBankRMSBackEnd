@@ -15,6 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import javax.annotation.processing.FilerException;
+import java.io.FileNotFoundException;
 import java.util.List;
 import java.util.Map;
 
@@ -30,7 +32,7 @@ public class VarianceCalculationController {
     public ResponseEntity<EntityResponse<List<VarianceCalculationDTO>>> computeVariance(
             @RequestParam @NotNull Long moduleTypeId,
             @RequestParam @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
-    ) {
+    ) throws FileNotFoundException, FilerException {
         EntityResponse<List<VarianceCalculationDTO>> response = varianceCalculationService.computeVariance(moduleTypeId, date);
         return ResponseEntity.ok(response);
     }
