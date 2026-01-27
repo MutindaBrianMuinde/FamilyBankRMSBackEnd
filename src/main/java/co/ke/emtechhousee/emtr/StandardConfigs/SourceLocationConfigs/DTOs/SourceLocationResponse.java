@@ -23,10 +23,10 @@ public class SourceLocationResponse {
     private String localPath;
     @Sanitize
     private String remotePath;
-    @Sanitize
+//    @Sanitize
     private String hostname;
     private Integer port;
-    @Sanitize
+//    @Sanitize
     private String username;
     @Sanitize
     private String apiKey;
@@ -45,6 +45,7 @@ public class SourceLocationResponse {
     private String databaseName;
     private String collectionName;
     private String authDatabase;
+    private List<String> fromEmails;
 
     private ReconFileConfigSummary reconFileConfig;
 }

@@ -52,6 +52,7 @@ public class DynamicAnalyticsController {
             Pageable pageable = PageRequest.of(page, size);
             EntityResponse response = analyticsService.getTransactionsByStatus(
                     date, moduleId, status, pageable);
+            log.error("response {}", response);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);

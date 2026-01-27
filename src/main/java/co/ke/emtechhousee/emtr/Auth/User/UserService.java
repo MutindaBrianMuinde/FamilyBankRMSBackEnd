@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.User.UserRoleData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
+import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
@@ -34,6 +35,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.annotation.PostConstruct;
+import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.NonNull;
@@ -142,13 +144,18 @@ public class UserService extends BaseConfig {
                     String otp = this.otpService.generateOTP(userData.getEmail(), token);
                     log.info("Otp is: {}", otp);
                     log.warn("userDetails {}", userData);
-                    CompletableFuture.runAsync(() ->
-                            mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP")
-                    );
+
                     try {
-                        if (production)
-                            mailService.sendEmail(userData.getEmail(), "Your OTP is: " + otp, "OTP");
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
+//                        if (production)
+                        CompletableFuture.runAsync(() ->
+                                {
+                                    try {
+                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP.getSubject(),NotificationType.LOGIN_OTP.getSubject()+ otp,Boolean.TRUE);
+                                    } catch (MessagingException e) {
+                                        throw new RuntimeException(e);
+                                    }
+                                }
+                        );                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
                                 .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
                         audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
                     } catch (MailServiceException e) {
@@ -205,10 +212,10 @@ public class UserService extends BaseConfig {
                 user.setPasswords(userPasswords);
 
                 try {
-                    if (production)
-                        mailService.sendEmail(user.getEmail(),
-                                "Your ReconMaster password is: " + password + "  Do not share your password with anyone",
-                                "ReconMaster password");
+//                    if (production)
+                        mailService.sendEmail(user.getEmail(),NotificationType.PASSWORD.getSubject(),
+                                NotificationType.PASSWORD.getSubject()+ password + "  Do not share your password with anyone"
+                                ,true);
 
                     user = userRepository.save(user);
 
@@ -225,6 +232,8 @@ public class UserService extends BaseConfig {
                 } catch (MailServiceException e) {
                     audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
+                } catch (MessagingException e) {
+                    throw new RuntimeException(e);
                 }
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
@@ -625,13 +634,14 @@ public class UserService extends BaseConfig {
             user.setPasswords(passwords);
 
 
-            if (production)
+//            if (production)
                 try {
-                    mailService.sendEmail(email, "Your email have been reset successfully: Use the following password to to " +
-                            "login: " + password, "Password Reset");
+                    mailService.sendEmail(email ,NotificationType.PASSWORD_RESET.getSubject(),NotificationType.PASSWORD_RESET.getSubject() + password, true);
                 } catch (MailServiceException e) {
                     audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
+                } catch (MessagingException e) {
+                    throw new RuntimeException(e);
                 }
             userRepository.save(user);
             audit.log("USERS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
@@ -776,12 +786,14 @@ public class UserService extends BaseConfig {
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
         log.info("Your OTP is: {}", otp);
 
-        if (production)
+//        if (production)
             try {
-                this.mailService.sendEmail(email, "Your OTP is: " + otp, "Recon Master OTP");
+                this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP.getSubject(),NotificationType.LOGIN_OTP.getSubject() + otp,true);
             } catch (MailServiceException e) {
                 audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
                 throw new MailServiceException("Something went wrong. Please wait and try again");
+            } catch (MessagingException e) {
+                throw new RuntimeException(e);
             }
         audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
