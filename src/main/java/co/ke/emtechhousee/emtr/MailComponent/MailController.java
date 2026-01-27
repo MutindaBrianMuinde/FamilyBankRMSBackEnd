@@ -1,12 +1,14 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
 import jakarta.mail.MessagingException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+@Slf4j
 
 @RestController
-@RequestMapping("mail")
+@RequestMapping("/api/v1/mail")
 public class MailController {
     private final MailService mailService;
     public MailController(MailService mailService) {
@@ -14,6 +16,7 @@ public class MailController {
     }
     @PostMapping("/send-mail")
 public void sendMail(@RequestParam String to, @RequestParam String subject, @RequestParam String bodyContent) throws MessagingException, IOException {
+        log.warn("Send mail to {}", to);
         mailService.sendEmail(to, subject, bodyContent,Boolean.TRUE);
     }
 

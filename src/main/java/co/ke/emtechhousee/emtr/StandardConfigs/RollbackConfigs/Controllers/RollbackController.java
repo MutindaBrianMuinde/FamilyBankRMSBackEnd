@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbac
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -14,6 +15,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/v1/rollbacks")
@@ -34,6 +37,14 @@ public class RollbackController {
 
     @GetMapping("/get-all-roolbacks")
     public ResponseEntity<?> getAllRequests(
+            @RequestParam(required = false) RequestStatus requestStatus,
+           @RequestParam(required = false) LocalDate dateFrom,
+            @RequestParam(required = false) LocalDate dateTo,
+            @RequestParam(required = false) LocalDate reconDate,
+            @RequestParam(required = false) String requestedBy,
+            @RequestParam(required = false) String verifiedBy,
+            @RequestParam(required = false) LocalDate verifiedFrom,
+            @RequestParam(required = false) LocalDate verifiedTo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id,desc") String[] sortBy) {
@@ -43,7 +54,8 @@ public class RollbackController {
                 : Sort.Direction.DESC;
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy[0]));
-      var data = service.getAllRequests(pageable);
+      var data = service.getAllRequests(requestStatus,dateFrom,dateTo,reconDate,requestedBy,
+              verifiedBy,verifiedFrom,verifiedTo,pageable);
 
         String message = data.getContent().isEmpty() ? "No rollback records found." : "Rollback history retrieved successfully.";
 

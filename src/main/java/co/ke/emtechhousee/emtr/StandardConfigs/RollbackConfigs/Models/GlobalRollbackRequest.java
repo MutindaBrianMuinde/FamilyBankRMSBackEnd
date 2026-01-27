@@ -26,9 +26,6 @@ public class GlobalRollbackRequest {
     @ElementCollection
     private List<Long> glMaintenanceId;
 
-//    private List<GlResponse>  glResponse;
-
-
     @Column(nullable = false)
     private LocalDate reconDate;
 
