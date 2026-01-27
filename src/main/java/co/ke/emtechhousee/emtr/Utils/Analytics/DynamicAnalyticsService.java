@@ -178,9 +178,6 @@ public class DynamicAnalyticsService {
         return summary;
     }
 
-    /**
-     * Get paginated transactions by status
-     */
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
                                                   String status, Pageable pageable) {
         EntityResponse response = new EntityResponse();
@@ -386,9 +383,8 @@ public class DynamicAnalyticsService {
 
             String col = columns.get(i);
 
-            // Make long-text columns bigger
             if ("tranParticular".equals(col)) {
-                sheet.setColumnWidth(i, 50 * 256); // very wide
+                sheet.setColumnWidth(i, 50 * 256);
             } else if ("tranRemarks".equals(col)) {
                 sheet.setColumnWidth(i, 30 * 256);
             }

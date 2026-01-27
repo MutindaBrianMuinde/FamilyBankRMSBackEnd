@@ -35,7 +35,21 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 @Param("status") String status,
                 Pageable pageable
         );
-
+        @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+      AND t.glMaintenance.id IN :glMaintenanceIds
+      AND t.status = "exception"     
+    ORDER BY t.tranDate DESC
+""")
+        Page<Transactions> findPendingExceptions(
+                @Param("reconDate") String reconDate,
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                Pageable pageable
+        );
 
 
         @Query("""

@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,4 +42,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
+    @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
+    List<ModuleType> findDistinctModuleTypes();
 }

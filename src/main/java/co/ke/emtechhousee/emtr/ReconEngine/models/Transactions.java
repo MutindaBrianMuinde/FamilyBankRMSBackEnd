@@ -156,6 +156,12 @@ public class Transactions {
     private String createdBy;
     private String updatedBy;
 
+    private  String postedFlag = "N";
+    private  String verifiedForPosting ="N";
+    private  String postedComent;
+    private  String VerifiedBy;
+    private  String markedBy;
+
     @ElementCollection
     private List<OutstandingTracker> outstandingTracker;
 
