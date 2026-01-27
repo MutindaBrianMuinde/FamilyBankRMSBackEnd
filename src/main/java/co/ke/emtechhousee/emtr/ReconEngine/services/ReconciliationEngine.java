@@ -81,7 +81,7 @@ public class ReconciliationEngine {
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
+        Date reconDate = helperMethods.parseReconDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
