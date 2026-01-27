@@ -19,5 +19,7 @@ public class ReconFileConfigSummary {
     @Sanitize
     private String fileType;
     @Sanitize
-    private String reconType;
+    private String sourceType;
+
+    private GlMaintenanceSummary glMaintenance;
 }

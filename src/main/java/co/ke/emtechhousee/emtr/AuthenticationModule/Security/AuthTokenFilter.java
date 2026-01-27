@@ -66,8 +66,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             // Bypass authentication for specific endpoints
             if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token)")
                 || request.getRequestURI().matches("/auth/(signin|signup)")
+                    || request.getRequestURI().matches("/api/v1/.*")
                 || request.getRequestURI().matches("/swagger-ui/.*")) {
-                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
+                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")||request.getRequestURI().matches("/api/v1/.*")) {
                     UserRequestContext.setCurrentUser("Guest");
                     EntityRequestContext.setCurrentEntityId("001");
                 }

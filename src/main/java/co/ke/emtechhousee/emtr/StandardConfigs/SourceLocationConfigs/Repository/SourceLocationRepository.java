@@ -34,5 +34,12 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
     List<SourceLocation> findBySourceTypeInAndStatus(@Param("types") List<SourceType> types, boolean status);
 
     Optional<SourceLocation> findByReconFileConfigId(@Param("reconFileConfig") Long reconFileConfigId);
+
+    @Query("""
+       SELECT sl FROM SourceLocation sl
+       JOIN FETCH sl.reconFileConfig fc
+       JOIN FETCH fc.glMaintenance
+    """)
+    Page<SourceLocation> findAllWithGl(Pageable pageable);
 }
 

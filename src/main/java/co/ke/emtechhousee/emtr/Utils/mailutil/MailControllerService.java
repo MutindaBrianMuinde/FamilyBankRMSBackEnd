@@ -23,16 +23,17 @@ public class MailControllerService {
 
     private final MailService mailService;
     @PostMapping("/download")
-    public String downloadAttachments(@RequestBody ScheduledTimeIntervalRequest scheduledTimeIntervalRequest) throws Exception {
+    public ResponseEntity<ApiResponse>  downloadAttachments(@RequestBody ScheduledTimeIntervalRequest scheduledTimeIntervalRequest) throws Exception {
         var dateTo=scheduledTimeIntervalRequest.dateTo()==null?LocalDate.now():scheduledTimeIntervalRequest.dateTo();
         long scheduledTimeInterval =
                 ChronoUnit.MICROS.between(
                         scheduledTimeIntervalRequest.dateFrom().atStartOfDay(),
                         dateTo.atTime(22, 59, 59)
                 );
-        mailService.readInboxAndDownloadAttachments(scheduledTimeInterval);
+        mailService.readInboxAndDownloadAttachments(scheduledTimeInterval,scheduledTimeIntervalRequest.fromEmails(),
+                scheduledTimeIntervalRequest.fileNames(),scheduledTimeIntervalRequest.downloadDir());
 
-        return "Attachments downloaded to local folder!";
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse("Attachments downloaded to local folder!",null,null));
     }
 }
 

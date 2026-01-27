@@ -10,7 +10,6 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.Objects;
 
@@ -73,18 +72,16 @@ public class MailService extends BaseMailService{
         }
     }
 
-    public void sendEmail(String to, String subject, String bodyContent, Boolean formatted) throws MessagingException, IOException {
-        if (formatted != null && formatted) {
-            sendEmailFormated(to, subject, bodyContent);
-        } else {
-            // Send plain text email
-            try {
-                sendEmail(to, bodyContent, subject);
-            } catch (MailServiceException e) {
-                log.error("Failed to send plain text email: {}", e.getMessage());
-                throw new MessagingException(e.getMessage());
-            }
-        }
+    public void sendEmail(String to, String subject, String bodyContent,Boolean formatted) throws MessagingException {
+            sendEmailFormated(to, subject, buildContent(bodyContent));
+
     }
 
+
+
+    @Override
+    public String  buildContent(String message) {
+        return message;
+
+    }
 }

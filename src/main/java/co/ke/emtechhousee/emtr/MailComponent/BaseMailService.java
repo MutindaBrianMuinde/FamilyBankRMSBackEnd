@@ -21,21 +21,20 @@ public abstract class BaseMailService  extends BaseEmailTemplate{
     private String fromEmail;
 
     @Value("${logo.url}")
-    protected String logoUrl;
+    private String logoUrl;
 
     public void sendEmailFormated(String toEmail, String subject, String content) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true,"UTF-8");
 
-        helper.setTo("sgathuh@gmail.com");
+        helper.setTo(toEmail);
         helper.setFrom(fromEmail);
         helper.setSubject(subject);
-        helper.setText(String.format(BASE_TEMPLATE,"OTP",logoUrl,"GATHU"), true);
+        String formattedEmail = String.format(BASE_TEMPLATE,"OTP", logoUrl, content);
+        helper.setText(formattedEmail, true);
         mailSender.send(message);
 
     }
-
-
-
+    public abstract String buildContent(String message);
 
 }

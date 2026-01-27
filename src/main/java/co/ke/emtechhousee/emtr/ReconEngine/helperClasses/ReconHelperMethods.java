@@ -23,8 +23,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.processing.FilerException;
-import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -86,7 +84,7 @@ public class ReconHelperMethods {
                 lowerColumn.startsWith("columne");
     }
 
-    public Date parseProcessingDate(String dateStr) throws InvalidDateFormatException, ParseException {
+    public Date parseReconDate(String dateStr) throws InvalidDateFormatException, ParseException {
         DATE_FORMAT.setLenient(false);
         Date date = DATE_FORMAT.parse(dateStr);
         if (!DATE_FORMAT.format(date).equals(dateStr)) throw new InvalidDateFormatException();
