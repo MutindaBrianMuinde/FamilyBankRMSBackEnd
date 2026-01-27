@@ -29,6 +29,7 @@ public class ModuleRequestDTO {
     private Boolean hasDestBalance = false;
     private Boolean autoPosting = false;
     private Boolean postingFile = false;
+    private Boolean hasBridgeFile = false;
 
     @NotNull(message = "Process Type is required")
     private ProcessType processType;

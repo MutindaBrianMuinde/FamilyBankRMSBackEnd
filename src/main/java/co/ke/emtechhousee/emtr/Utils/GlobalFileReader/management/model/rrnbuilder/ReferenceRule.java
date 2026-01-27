@@ -55,12 +55,12 @@ public class ReferenceRule {
     // Position-based extraction (for fixed-width files)
     private Integer startPosition;  // Start character position (0-based)
     private Integer endPosition;    // End character position (exclusive)
-    
+
     // XML path extraction (for XML files)
     @Column(name = "xml_path", length = 500)
     @com.fasterxml.jackson.annotation.JsonProperty("xmlPath")
     private String xmlPath;  // e.g., "BkTxCd.Prtry.Cd" or "Amount@currency"
-    
+
     @Column(name = "attribute_name", length = 100)
     private String attributeName;  // For attribute extraction (e.g., "currency" from Amount@currency)
 
@@ -79,7 +79,7 @@ public class ReferenceRule {
     @CollectionTable(name = "combine_rule_columns", joinColumns = @JoinColumn(name = "rule_id"))
     @Column(name = "col_index")
     private List<Integer> cols = new ArrayList<>();
-    
+
     // XML combine paths
     @ElementCollection
     @CollectionTable(name = "combine_rule_xml_paths", joinColumns = @JoinColumn(name = "rule_id"))

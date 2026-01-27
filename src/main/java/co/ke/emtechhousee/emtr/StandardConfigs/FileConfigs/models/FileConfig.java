@@ -65,6 +65,7 @@ public class FileConfig {
     public enum FileType {
         CORE,
         THIRDPARTY,
+        BRIDGE,
         SETTLEMENT,
         CHARGES,
         COMMISSIONS
