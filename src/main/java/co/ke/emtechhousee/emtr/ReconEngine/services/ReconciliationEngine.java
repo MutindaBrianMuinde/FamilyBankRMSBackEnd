@@ -3,9 +3,13 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.*;
+import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -29,6 +33,10 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -67,8 +75,10 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
+    private final TransactionPrefenceRepository transactionPrefenceRepository;
     @PersistenceContext
     private EntityManager entityManager;
+
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String reconDateStr) throws Exception {
@@ -499,6 +509,15 @@ public class ReconciliationEngine {
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
 
+    public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
+        transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
+    }
+
+    public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
+      Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
+        return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
+    }
+
     private static class MatchResult {
         final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
         final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
@@ -514,12 +533,12 @@ public class ReconciliationEngine {
 
         MatchResult result = new MatchResult();
         Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
-        
+
         Map<Transactions, String> thirdToKey = new ConcurrentHashMap<>();
         for (Map.Entry<String, Transactions> e : availableThirdParty.entrySet()) {
             thirdToKey.put(e.getValue(), e.getKey());
         }
-        
+
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
@@ -816,7 +835,7 @@ public class ReconciliationEngine {
         return null;
     }
 
-    
+
     private String wrapKey(String key) {
         return key == null ? "__NULL__" : key;
     }

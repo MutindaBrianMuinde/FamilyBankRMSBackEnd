@@ -89,4 +89,6 @@ public class SourceLocationRequest {
     private List<ApiAttributeRequestDto> apiAttributes;
 
     private List<String> fileNames;
+
+    private List<String> fromEmails;
 }

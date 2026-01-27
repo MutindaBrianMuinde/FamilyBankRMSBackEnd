@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
@@ -22,6 +23,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Map;
@@ -147,6 +150,23 @@ public class ReconEngineController {
     }
 
 
+
+    @PostMapping("/create-preference-table")
+    public ResponseEntity<ApiResponse> createTransactionTable(@RequestBody TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
+        reconciliationEngine.createTransactionPreferenceTable(transactionPreferenceRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, "Transaction preference table created", HttpStatus.CREATED.value(), null, null));
+    }
+
+    @GetMapping("/search-preference-table")
+    public ResponseEntity<ApiResponse> getTransactionPreferenceTable(@RequestParam(required = false) String email,
+                                                                     @RequestParam(required = false) String statusClassificationId,
+                                                                     @RequestParam(required = false)Long id,
+                                                                     @RequestParam(defaultValue = "0")int pageNumber,
+                                                                     @RequestParam(defaultValue = "50")int pageSize) {
+
+      Page<TransactionPreferenceRequestDTO> tpResponse= reconciliationEngine.getPreferenceRecords(email,statusClassificationId,id,PageRequest.of(pageNumber,pageSize));
+       return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,tpResponse,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
+    }
 
 
 }
