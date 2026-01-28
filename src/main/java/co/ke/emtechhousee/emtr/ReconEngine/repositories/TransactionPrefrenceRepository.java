@@ -17,6 +17,7 @@ public interface TransactionPrefrenceRepository extends JpaRepository<Transactio
             """)
     Page<TransactionPreference> search(
             @Param("email") String email,
+            @Param("moduleTypeId")  Long moduleTypeId,
             @Param("statusClassificationName") String statusClassificationName,
             @Param("id") Long id,
             Pageable pageable);
