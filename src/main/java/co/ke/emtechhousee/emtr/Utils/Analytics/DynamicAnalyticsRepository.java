@@ -19,25 +19,94 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
 
 
         @Query("""
-    SELECT t
-    FROM Transactions t
-    JOIN FETCH t.glMaintenance gm
-    JOIN FETCH gm.moduleType mt
-    WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
-      AND t.glMaintenance.id IN :glMaintenanceIds
-      AND (
-            :status = 'ALL'
-            OR :status = '*'
-            OR t.status = :status
-          )
-    ORDER BY t.tranDate DESC
-""")
+            SELECT t
+            FROM Transactions t
+            JOIN FETCH t.glMaintenance gm
+            JOIN FETCH gm.moduleType mt
+            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+              AND t.glMaintenance.id IN :glMaintenanceIds
+              AND (
+                    :status = 'ALL'
+                    OR :status = '*'
+                    OR t.status = :status
+                  )
+            ORDER BY t.tranDate DESC
+        """)
         Page<Transactions> findByReconDateAndModuleIdAndStatus(
                 @Param("reconDate") String reconDate,
                 @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
                 @Param("status") String status,
                 Pageable pageable
         );
+
+        @Query("""
+            SELECT t
+            FROM Transactions t
+            JOIN FETCH t.glMaintenance gm
+            JOIN FETCH gm.moduleType mt
+            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+              AND t.glMaintenance.id IN :glMaintenanceIds
+              AND (
+                    :status = 'ALL'
+                    OR :status = '*'
+                    OR t.status = :status
+                  )
+              AND (
+                    :source IS NULL
+                    OR :source = 'ALL'
+                    OR :source = '*'
+                    OR t.source = :source
+                  )
+            ORDER BY t.tranDate DESC
+        """)
+        Page<Transactions> findByReconDateAndModuleIdAndStatusAndSource(
+                @Param("reconDate") String reconDate,
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                Pageable pageable
+        );
+
+        @Query("""
+            SELECT t
+            FROM Transactions t
+            JOIN FETCH t.glMaintenance gm
+            JOIN FETCH gm.moduleType mt
+            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+              AND t.glMaintenance.id IN :glMaintenanceIds
+        
+              AND (
+                    :status = 'ALL'
+                    OR :status = '*'
+                    OR t.status = :status
+                  )
+        
+              AND (
+                    :source IS NULL
+                    OR :source = 'ALL'
+                    OR :source = '*'
+                    OR t.source = :source
+                  )
+        
+              AND (
+                    :search IS NULL
+                    OR :search = ''
+                    OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+                  )
+        
+            ORDER BY t.tranDate DESC
+        """)
+        Page<Transactions> searchByReconDateAndModuleIdAndStatusAndSource(
+                @Param("reconDate") String reconDate,
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                @Param("search") String search,
+                Pageable pageable
+        );
+
 
 
 
