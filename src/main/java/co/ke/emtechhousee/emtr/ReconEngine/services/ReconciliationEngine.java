@@ -4,13 +4,12 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.*;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -44,9 +43,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -76,7 +72,7 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
-    private final TransactionPrefenceRepository transactionPrefenceRepository;
+    private final TransactionPrefrenceRepository transactionPrefrenceRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -512,11 +508,11 @@ public class ReconciliationEngine {
     }
 
     public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
-        transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
+        transactionPrefrenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
     }
 
     public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
-      Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
+      Page<TransactionPreference> transactionPreference= transactionPrefrenceRepository.search(email,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
     }
 

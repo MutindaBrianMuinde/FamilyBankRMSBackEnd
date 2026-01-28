@@ -1,9 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
-import lombok.NonNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,12 +17,12 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Optional<ReconMgt> findByModuleTypeIdAndReconDate(@Param("moduleTypeId") Long moduleTypeId, @Param("reconDate") Date reconDate);
 
     @Query(nativeQuery = true, value = """
-          SELECT *
-          FROM recon_mgt
-          WHERE module_type_id = :moduleTypeId
-          ORDER BY recon_date DESC
-          LIMIT 1
-          """
+            SELECT *
+            FROM recon_mgt
+            WHERE module_type_id = :moduleTypeId
+            ORDER BY recon_date DESC
+            LIMIT 1
+            """
     )
     List<ReconMgt> findAllByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
 
@@ -33,25 +31,30 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     List<GFRFileReconType> getFileTypeAndReconTypes();
 
     Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
+
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
-// change status to ReconMgtStatus
+
+    // change status to ReconMgtStatus
     Optional<ReconMgt> findTopByModuleTypeAndStatusTrueOrderByReconDateDesc(ModuleType moduleType);
 
     Optional<ReconMgt> findByModuleTypeAndStatusAndReconDate(ModuleType moduleType, ReconMgtStatus status, Date reconDate);
 
     Boolean existsByReconDateAndModuleType(Date reconDate, ModuleType moduleType);
+
     Boolean existsByModuleType(ModuleType moduleType);
 
     @Query(nativeQuery = true, value = """
-          SELECT *
-          FROM recon_mgt
-          WHERE module_type_id = :moduleTypeId
-            AND status = 'COMPLETED'
-          ORDER BY recon_date DESC
-          LIMIT 1
-          """
+            SELECT *
+            FROM recon_mgt
+            WHERE module_type_id = :moduleTypeId
+              AND status = 'COMPLETED'
+            ORDER BY recon_date DESC
+            LIMIT 1
+            """
     )
     Optional<ReconMgt> getLastReconRecord(@Param("moduleTypeId") Long moduleTypeId);
 
+
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(ModuleType moduleType, Date reconDate);
 
 }

@@ -69,7 +69,7 @@ public class ReconMgtService {
         reconMgt.setTotalRecords(analytics.getTotalRecords());
         reconMgt.setTotalMatches(analytics.getTotalMatches());
         reconMgt.setTotalNonMatched(analytics.getTotalNonMatched());
-        reconMgt.setModuleType(moduleType);
+//        reconMgt.setModuleType(moduleType);
         reconMgt.setReconDate(reconDate);
         reconMgt.setStartTime(startTime);
         reconMgt.setEndTime(endTime);
@@ -93,7 +93,7 @@ public class ReconMgtService {
                         .initiatedBy(reconMgt.getInitiatedBy())
                         .reconDate(reconMgt.getReconDate())
                         .status(reconMgt.getStatus())
-                        .moduleName(reconMgt.getModuleType().getModuleName())
+//                        .moduleName(reconMgt.getModuleType().getModuleName())
                         .startTime(reconMgt.getStartTime())
                         .endTime(reconMgt.getEndTime())
                         .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
@@ -102,7 +102,7 @@ public class ReconMgtService {
                         .totalMatches(reconMgt.getTotalMatches())
                         .totalNonMatched(reconMgt.getTotalNonMatched())
                         .retryCount(reconMgt.getRetryCount())
-                        .processType(reconMgt.getModuleType().getProcessType().toString())
+//                        .processType(reconMgt.getModuleType().getProcessType().toString())
 
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
@@ -161,6 +161,12 @@ public class ReconMgtService {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.");
         }
+    }
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
+    }
+    public void deleteById(@NonNull Long id) {
+        reconMgtRepo.deleteById(id);
     }
 
 }

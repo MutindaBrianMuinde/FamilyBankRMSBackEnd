@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -24,11 +25,12 @@ public class ModuleType {
     private Boolean hasManyToManyMatching;
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean status = true;
-
+//    @ManyToOne
+//    ReconMgt reconMgt;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subsidiary_id", nullable = false, foreignKey = @ForeignKey(name = "fk_module_type_subsidiary"))
     private Subsidiary subsidiary;
-    
+
     @Enumerated(EnumType.STRING)
     @Column(name = "recon_type", nullable = false, length = 50)
     private ReconType reconType;
