@@ -304,8 +304,7 @@ public class XMLFileReader {
         String solId = extractXMLValue(recordElement, columnConfigs.get("solId"));
         String customerAccount = extractXMLValue(recordElement, columnConfigs.get("accountNumber"));
         String tranId = extractXMLValue(recordElement, columnConfigs.get("tranId"));
-        java.util.Date tranDate = extractXMLDateValue(recordElement, columnConfigs.get("tranDate"));
-        java.util.Date valueDate = extractXMLDateValue(recordElement, columnConfigs.get("valueDate"));
+        String tranDate = extractXMLValue(recordElement, columnConfigs.get("tranDate"));
 
         // Log extracted key values for debugging
         if (log.isDebugEnabled()) {
@@ -319,7 +318,7 @@ public class XMLFileReader {
                 .customerAccount(customerAccount)
                 .tranId(tranId)
                 .tranDate(tranDate)
-                .valueDate(valueDate)
+                .valueDate(extractXMLValue(recordElement, columnConfigs.get("valueDate")))
                 .tranParticular(extractXMLValue(recordElement, columnConfigs.get("tranParticular")))
                 .transactionCurrency(extractXMLValue(recordElement, columnConfigs.get("transactionCurrency")))
                 .accountCurrency(extractXMLValue(recordElement, columnConfigs.get("accountCurrency")))
