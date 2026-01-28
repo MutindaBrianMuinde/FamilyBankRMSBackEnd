@@ -27,9 +27,9 @@ public class TransactionRecord {
     private String cardNumber; //TODO add this to the mapping config and ReconfileInfo Mapping
     private String agentCode; //TODO add this to the mapping config and ReconfileInfo Mapping
 
-    private java.util.Date tranDate;
-    private java.util.Date valueDate;
-    private java.util.Date processedDate;
+    private String tranDate;
+    private String valueDate;
+    private String processedDate;
 
     private String refNum;
     private String tranRemarks;

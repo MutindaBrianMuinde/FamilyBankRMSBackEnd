@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import com.github.sisyphsu.dateparser.DateParserUtils;
 
 import java.math.BigDecimal;
 import java.text.ParseException;
@@ -348,8 +349,8 @@ public class ReconHelperMethods {
                         .customerAccount(txn.getCustomerAccount())
                         .tranId(txn.getTranId())
                         .branch(txn.getBranch())
-                        .tranDate(txn.getTranDate())
-                        .valueDate(txn.getValueDate())
+                        .tranDate(stringToDate(txn.getTranDate()))
+                        .valueDate(stringToDate(txn.getValueDate()))
                         .commissionAmount(txn.getCommissionAmount())
                         .fxAmount(txn.getFxAmount())
                         .agentCode(txn.getAgentCode())
@@ -410,14 +411,56 @@ public class ReconHelperMethods {
 
 
     private Date stringToDate(String s) {
-        if (s == null || s.isBlank()) {
-            return null;
-        }
+        if (s == null) return null;
+        String input = s.trim();
+        if (input.isEmpty()) return null;
+
         try {
-            return new SimpleDateFormat("yyyy-MM-dd").parse(s);
-        } catch (ParseException e) {
-            return null;
+            Date parsed = DateParserUtils.parseDate(input);
+            if (parsed != null) {
+                return normalizeToDateOnly(parsed);
+            }
+        } catch (Exception ignored) {
         }
+
+        String[] patterns = new String[]{
+                "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy/MM/dd",
+                "dd-MM-yyyy", "MM-dd-yyyy", "dd MMM yyyy", "MMM dd, yyyy",
+                "dd.MM.yyyy", "yyyy.MM.dd", "dd MMMM yyyy", "yyyyMMdd",
+                "dd/MM/yy", "MM/dd/yy", "dd-MM-yy", "yy-MM-dd"
+        };
+        for (String p : patterns) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat(p, Locale.ENGLISH);
+                sdf.setLenient(false);
+                Date parsed = sdf.parse(input);
+                if (parsed != null) {
+                    return normalizeToDateOnly(parsed);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (input.matches("^\\d{10,13}$")) {
+            try {
+                long ts = Long.parseLong(input);
+                if (input.length() == 10) ts = ts * 1000L;
+                return normalizeToDateOnly(new Date(ts));
+            } catch (Exception ignored) {
+            }
+        }
+
+        return null;
+    }
+
+    private Date normalizeToDateOnly(Date dateTime) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(dateTime);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        return cal.getTime();
     }
 
     public ResponseEntity<EntityResponse<?>> validatePreconditions(Date reconDate, ModuleType moduleType) {
