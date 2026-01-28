@@ -4,6 +4,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import lombok.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -52,6 +54,8 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
           """
     )
     Optional<ReconMgt> getLastReconRecord(@Param("moduleTypeId") Long moduleTypeId);
+
+    Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
 }

@@ -91,6 +91,16 @@ public class ReconHelperMethods {
         return date;
     }
 
+    public String formatReconDate(Date date) {
+        if (date == null) {
+            return null;
+        }
+        DATE_FORMAT.setLenient(false);
+        return DATE_FORMAT.format(date);
+    }
+
+
+
 
     public String safeString(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
 
