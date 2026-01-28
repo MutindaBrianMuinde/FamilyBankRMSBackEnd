@@ -1,12 +1,14 @@
 package co.ke.emtechhousee.emtr.ManualExecution.Controller;
 
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -72,6 +74,33 @@ public class ManualExecutionController {
             );
         }
     }
+
+    @GetMapping("/manual-match/pending")
+    public ResponseEntity<?> getPendingManualMatches(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        try {
+            Page<PendingManualMatchDTO> result = manualExecutionService.getPendingManualMatches(page, size);
+            return ResponseEntity.ok(
+                    EntityResponse.builder()
+                            .message("Pending manual match requests")
+                            .entity(result)
+                            .statusCode(200)
+                            .reconStatus(true)
+                            .build()
+            );
+
+        } catch (Exception e) {
+            log.error("Error fetching pending manual matches", e);
+
+            return ResponseEntity.badRequest().body(
+                    EntityResponse.builder()
+                            .message("Error: " + e.getMessage())
+                            .statusCode(400)
+                            .reconStatus(false)
+                            .build()
+            );
+        }
+    }
+
 
 
 }

@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
@@ -31,7 +32,9 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -204,6 +207,24 @@ public class ManualExecutionService {
         if (request.getComments() != null) {
             tx.setManualMatchReason(request.getComments());
         }
+    }
+
+    public Page<PendingManualMatchDTO> getPendingManualMatches(
+            int page,
+            int size
+    ) {
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "manualMatchRequestedAt")
+        );
+
+        return transactionsRepository.findPendingManualMatches(
+                ManualMatchStatus.PENDING,
+                SourceType.SOURCE,
+                pageable
+        );
     }
 
 
