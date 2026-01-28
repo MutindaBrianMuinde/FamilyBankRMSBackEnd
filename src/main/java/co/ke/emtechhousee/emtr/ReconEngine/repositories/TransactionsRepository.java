@@ -1,8 +1,12 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,4 +45,20 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
+
+
+    @Query("""
+    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO(t, c)
+    FROM Transactions t
+    JOIN Transactions c
+        ON c.id = t.correspondingManualMatchTransactionId
+    WHERE t.manualMatchStatus = :status
+      AND t.source = :sourceType
+""")
+    Page<PendingManualMatchDTO> findPendingManualMatches(
+            @Param("status") ManualMatchStatus status,
+            @Param("sourceType") SourceType sourceType,
+            Pageable pageable
+    );
+
 }

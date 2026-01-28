@@ -633,6 +633,36 @@ public class XMLFileReader {
     }
 
     /**
+     * Extract and parse date value from XML to Date object
+     */
+    private java.util.Date extractXMLDateValue(Element recordElement, ColumnConfig columnConfig) {
+        if (columnConfig == null) {
+            return null;
+        }
+        
+        String rawValue = extractXMLValue(recordElement, columnConfig);
+        if (rawValue == null || rawValue.trim().isEmpty()) {
+            return null;
+        }
+        
+        String format = columnConfig.getFormat();
+        if (format == null || format.trim().isEmpty()) {
+            log.error("No date format configured for column: {}. Cannot parse date.", columnConfig.getColName());
+            return null;
+        }
+        
+        try {
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(format);
+            sdf.setLenient(false);
+            return sdf.parse(rawValue.trim());
+        } catch (Exception e) {
+            log.error("Failed to parse date '{}' with format '{}' for column '{}': {}",
+                    rawValue, format, columnConfig.getColName(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
      * Extract BigDecimal value from XML
      */
     private BigDecimal extractXMLBigDecimal(Element recordElement, ColumnConfig columnConfig) {

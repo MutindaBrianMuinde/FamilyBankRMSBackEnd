@@ -4,12 +4,12 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
-import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
+import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -33,15 +33,16 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -72,21 +73,20 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
-    private final TransactionPrefrenceRepository transactionPrefrenceRepository;
+    private final TransactionPrefenceRepository transactionPrefenceRepository;
     @PersistenceContext
     private EntityManager entityManager;
-
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        log.info("Processing date", processingDateStr);
-        Date reconDate = helperMethods.parseProcessingDate(processingDateStr);
+        Date reconDate = helperMethods.parseReconDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         if (!lockRegistry.tryAcquire(lockKey)) {
             throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
         }
+        boolean hasBridgeFile = moduleType.getHasBridgeFile();
         List<GlMaintenance> validatedGls;
         Date processingDate = null;
         boolean success = false;
@@ -96,7 +96,7 @@ public class ReconciliationEngine {
 
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
-            processingDate = helperMethods.parseProcessingDate(processingDateStr);
+            processingDate = helperMethods.parseReconDate(processingDateStr);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
@@ -132,11 +132,13 @@ public class ReconciliationEngine {
 
             List<Transactions> allCoreRecords = new ArrayList<>();
             List<Transactions> allThirdPartyRecords = new ArrayList<>();
+            List<Transactions> bridgedRecords = new ArrayList<>();
+
 
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,isCoreCombined, isThirdPartyCombined, moduleType);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType);
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
@@ -305,7 +307,7 @@ public class ReconciliationEngine {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
                 String successMessage = "Reconciliation completed successfully for date: " + reconDate;
                 EntityResponse<Object> successResponse = EntityResponse.builder()
                         .message(successMessage)
@@ -374,7 +376,7 @@ public class ReconciliationEngine {
                            Function<Transactions, String> coreKeyFn,
                            Function<Transactions, String> tpKeyFn,
                            List<Transactions> chargesCore,
-                           List<Transactions> chargesThirdParty) {
+                           List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -456,7 +458,7 @@ public class ReconciliationEngine {
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
-        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty);
+        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
     }
 
 
@@ -508,13 +510,14 @@ public class ReconciliationEngine {
     }
 
     public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
-        transactionPrefrenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
+        transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
     }
 
     public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
-      Page<TransactionPreference> transactionPreference= transactionPrefrenceRepository.search(email,statusClassificationId,id,pageable);
+        Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
     }
+
 
     private static class MatchResult {
         final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
@@ -531,12 +534,12 @@ public class ReconciliationEngine {
 
         MatchResult result = new MatchResult();
         Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
-
+        
         Map<Transactions, String> thirdToKey = new ConcurrentHashMap<>();
         for (Map.Entry<String, Transactions> e : availableThirdParty.entrySet()) {
             thirdToKey.put(e.getValue(), e.getKey());
         }
-
+        
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
@@ -833,7 +836,7 @@ public class ReconciliationEngine {
         return null;
     }
 
-
+    
     private String wrapKey(String key) {
         return key == null ? "__NULL__" : key;
     }
@@ -1177,7 +1180,7 @@ public class ReconciliationEngine {
             List<Transactions> unmatchedCore,
             List<Transactions> unmatchedThirdParty,
             List<Transactions> chargesCore,
-            List<Transactions> chargesThirdParty) {
+            List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions) {
 
 
         long persistenceStartTime = System.currentTimeMillis();
@@ -1238,6 +1241,7 @@ public class ReconciliationEngine {
         allTransactions.addAll(unmatchedThirdParty);
         allTransactions.addAll(chargesCore);
         allTransactions.addAll(chargesThirdParty);
+        allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
         saveInBatches(allTransactions, BATCH_SIZE);

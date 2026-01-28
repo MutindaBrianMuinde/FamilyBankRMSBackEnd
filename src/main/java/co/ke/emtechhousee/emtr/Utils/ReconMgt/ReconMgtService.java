@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -27,6 +30,7 @@ public class ReconMgtService {
     private final ReconMgtRepo reconMgtRepo;
     private final DynamicAnalyticsRepository dynamicAnalyticsRepository;
     private final AuditTrailProvider audit;
+    private final ReconHelperMethods helperMethods;
 //
 //    public void saveExecutionDetails(ModuleType moduleType, Date reconDate, long executionDuration, boolean isSuccess, String message) {
 //        ReconMgt existingRecon = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(null);
@@ -53,13 +57,9 @@ public class ReconMgtService {
 //    }
 
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
-        ReconMgt reconMgt = reconMgtRepo
-                .findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate)
-                .orElse(new ReconMgt());
+        ReconMgt reconMgt = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(new ReconMgt());
 
-        long retryCount = reconMgt.getRetryCount() == null
-                ? 0L
-                : reconMgt.getRetryCount();
+        long retryCount = reconMgt.getRetryCount() == null ? 0L : reconMgt.getRetryCount();
 
         if (reconMgt.getId() != null) {
             retryCount++;
@@ -69,7 +69,7 @@ public class ReconMgtService {
         reconMgt.setTotalRecords(analytics.getTotalRecords());
         reconMgt.setTotalMatches(analytics.getTotalMatches());
         reconMgt.setTotalNonMatched(analytics.getTotalNonMatched());
-//        reconMgt.setModuleType(moduleType);
+        reconMgt.setModuleType(moduleType);
         reconMgt.setReconDate(reconDate);
         reconMgt.setStartTime(startTime);
         reconMgt.setEndTime(endTime);
@@ -91,19 +91,19 @@ public class ReconMgtService {
                 ReconMgtData reconMgtData = ReconMgtData
                         .builder()
                         .initiatedBy(reconMgt.getInitiatedBy())
-                        .reconDate(reconMgt.getReconDate())
+                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
                         .status(reconMgt.getStatus())
-//                        .moduleName(reconMgt.getModuleType().getModuleName())
-                        .startTime(reconMgt.getStartTime())
-                        .endTime(reconMgt.getEndTime())
+                        .moduleName(reconMgt.getModuleType().getModuleName())
+                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
+                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
                         .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
                         .totalRecords(reconMgt.getTotalRecords())
                         .manualMatched(reconMgt.getManualMatched())
                         .totalMatches(reconMgt.getTotalMatches())
                         .totalNonMatched(reconMgt.getTotalNonMatched())
                         .retryCount(reconMgt.getRetryCount())
-//                        .processType(reconMgt.getModuleType().getProcessType().toString())
-
+                        .processType(reconMgt.getModuleType().getProcessType().toString())
+                        .reconType(reconMgt.getModuleType().getReconType().toString())
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
             });
@@ -117,6 +117,10 @@ public class ReconMgtService {
 
         return response.get();
     }
+
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
+
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(Long moduleTypeId, @RequestParam int page, @RequestParam int size) {
 

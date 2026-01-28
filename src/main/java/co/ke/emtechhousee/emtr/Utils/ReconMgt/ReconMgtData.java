@@ -15,11 +15,11 @@ import java.util.Date;
 @NoArgsConstructor
 @Builder
 public class ReconMgtData implements Serializable {
-    private Date reconDate;
+    private String reconDate;
     private ReconMgtStatus status;
     private String moduleName;
-    private Instant startTime;
-    private Instant endTime;
+    private String startTime;
+    private String endTime;
     private Long processingTimeSeconds;
     private Integer totalRecords;
     private Integer manualMatched;
@@ -28,4 +28,5 @@ public class ReconMgtData implements Serializable {
     private String initiatedBy;
     private Long retryCount;
     private String processType;
+    private String reconType;
 }

@@ -22,15 +22,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import com.github.sisyphsu.dateparser.DateParserUtils;
 
-import javax.annotation.processing.FilerException;
-import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 @Slf4j
@@ -85,12 +85,22 @@ public class ReconHelperMethods {
                 lowerColumn.startsWith("columne");
     }
 
-    public Date parseProcessingDate(String dateStr) throws InvalidDateFormatException, ParseException {
+    public Date parseReconDate(String dateStr) throws InvalidDateFormatException, ParseException {
         DATE_FORMAT.setLenient(false);
         Date date = DATE_FORMAT.parse(dateStr);
         if (!DATE_FORMAT.format(date).equals(dateStr)) throw new InvalidDateFormatException();
         return date;
     }
+
+    public String formatReconDate(Date date) {
+        if (date == null) {
+            return null;
+        }
+        DATE_FORMAT.setLenient(false);
+        return DATE_FORMAT.format(date);
+    }
+
+
 
 
     public String safeString(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
@@ -119,7 +129,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, boolean isCoreCombined, boolean isThirdPartyCombined, ModuleType moduleType) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords,  boolean isCoreCombined, boolean isThirdPartyCombined,  Boolean hasBridgeFile, ModuleType moduleType) throws Exception {
         Long moduleTypeId = moduleType.getId();
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
@@ -189,8 +199,85 @@ public class ReconHelperMethods {
                 log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
             }
         }
+        if (hasBridgeFile){
+            for (GlMaintenance gl : validatedGls) {
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(transactionFilePreview.processReconciliationFile(SourceType.BRIDGE, gl.getId(), reconDateStr)).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType);
+
+                for (Transactions t : bridgeFileRecords) {
+                    t.setGlMaintenance(gl);
+                    bridgeRecords.add(t);
+                }
+                log.info("GL {}: {} bridge file records", gl.getGlName(), bridgeFileRecords.size());
+            }
+        }
+        if (hasBridgeFile && !bridgeRecords.isEmpty()) {
+
+            Map<String, String> bridgeTranIdToRrnMap =
+                    buildBridgeTranIdToRrnMap(bridgeRecords);
+
+            normalizeThirdPartyRrnWithBridge(
+                    allThirdPartyRecords,
+                    bridgeTranIdToRrnMap
+            );
+
+            bridgeRecords.stream()
+                    .limit(5)
+                    .forEach(record -> log.info("Bridge record: {}", record));
+
+            log.info("Normalized TP RRN using Bridge tranId → rrn mapping");
+        }
+
+
     }
 
+    private Map<String, String> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
+
+        return bridgeRecords.stream()
+                .map(tx -> {
+                    String tranId = stripTailingZeros(tx.getTranId());
+                    String rrn = stripTailingZeros(tx.getRrn());
+                    return new AbstractMap.SimpleEntry<>(tranId, rrn);
+                })
+                .filter(e -> e.getKey() != null && e.getValue() != null)
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (existing, replacement) -> existing
+                ));
+    }
+
+
+
+    private void normalizeThirdPartyRrnWithBridge(
+            List<Transactions> thirdPartyRecords,
+            Map<String, String> bridgeTranIdToRrnMap
+    ) {
+
+        for (Transactions tp : thirdPartyRecords) {
+
+            String normalizedTpRrn = stripTailingZeros(tp.getRrn());
+
+            if (normalizedTpRrn == null) {
+                tp.setRrn(null);
+                continue;
+            }
+
+            String bridgeRrn = bridgeTranIdToRrnMap.get(normalizedTpRrn);
+
+            tp.setRrn(bridgeRrn);
+        }
+    }
+
+
+
+    private String stripTailingZeros(String value) {
+        if (value == null) return null;
+
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return null;
+
+        return trimmed.replaceFirst("^0+(?!$)", "");
+    }
 
     private void mapTransactionsToGl(List<Transactions> transactions,
                                      Map<String, GlMaintenance> glNoStatementAccMap,
@@ -334,14 +421,56 @@ public class ReconHelperMethods {
 
 
     private Date stringToDate(String s) {
-        if (s == null || s.isBlank()) {
-            return null;
-        }
+        if (s == null) return null;
+        String input = s.trim();
+        if (input.isEmpty()) return null;
+
         try {
-            return new SimpleDateFormat("yyyy-MM-dd").parse(s);
-        } catch (ParseException e) {
-            return null;
+            Date parsed = DateParserUtils.parseDate(input);
+            if (parsed != null) {
+                return normalizeToDateOnly(parsed);
+            }
+        } catch (Exception ignored) {
         }
+
+        String[] patterns = new String[]{
+                "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy/MM/dd",
+                "dd-MM-yyyy", "MM-dd-yyyy", "dd MMM yyyy", "MMM dd, yyyy",
+                "dd.MM.yyyy", "yyyy.MM.dd", "dd MMMM yyyy", "yyyyMMdd",
+                "dd/MM/yy", "MM/dd/yy", "dd-MM-yy", "yy-MM-dd"
+        };
+        for (String p : patterns) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat(p, Locale.ENGLISH);
+                sdf.setLenient(false);
+                Date parsed = sdf.parse(input);
+                if (parsed != null) {
+                    return normalizeToDateOnly(parsed);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (input.matches("^\\d{10,13}$")) {
+            try {
+                long ts = Long.parseLong(input);
+                if (input.length() == 10) ts = ts * 1000L;
+                return normalizeToDateOnly(new Date(ts));
+            } catch (Exception ignored) {
+            }
+        }
+
+        return null;
+    }
+
+    private Date normalizeToDateOnly(Date dateTime) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(dateTime);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        return cal.getTime();
     }
 
     public ResponseEntity<EntityResponse<?>> validatePreconditions(Date reconDate, ModuleType moduleType) {
@@ -403,7 +532,5 @@ public class ReconHelperMethods {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         return  reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
-
-
 
 }

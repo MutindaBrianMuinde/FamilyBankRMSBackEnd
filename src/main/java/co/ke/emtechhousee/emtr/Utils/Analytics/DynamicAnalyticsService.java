@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -32,6 +33,9 @@ public class DynamicAnalyticsService {
 
     @Autowired
     private DynamicAnalyticsRepository analyticsRepository;
+
+    @Autowired
+    private GlMaintenanceRepository glMaintenanceRepository;
 
     /**
      * Get GL Maintenance IDs for a module and date
@@ -110,6 +114,7 @@ public class DynamicAnalyticsService {
             FROM transactions
             WHERE recon_date = :reconDate
             AND gl_maintenance_id = :glMaintenanceId
+            AND status IS NOT NULL
             GROUP BY status
             """;
 
@@ -200,6 +205,49 @@ public class DynamicAnalyticsService {
             Page<Transactions> transactions = analyticsRepository
                     .findByReconDateAndModuleIdAndStatus(
                             dateStr, glMaintenanceIds, status, pageable);
+
+            // Convert to DTOs to avoid lazy loading issues
+            List<TransactionDTO> dtoList = transactions.getContent().stream()
+                    .map(this::convertToDTO)
+                    .collect(Collectors.toList());
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("content", dtoList);
+            result.put("totalElements", transactions.getTotalElements());
+            result.put("totalPages", transactions.getTotalPages());
+            result.put("currentPage", transactions.getNumber());
+            result.put("size", transactions.getSize());
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(result);
+            response.setMessage("Transactions retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting transactions: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
+
+    /**
+     * Get paginated transactions by status and source
+     */
+    public EntityResponse getTransactionsByStatusAndSource(Date date, Long moduleId, String status, SourceType sourceType, Pageable pageable) {
+        EntityResponse response = new EntityResponse();
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            String dateStr = sdf.format(date);
+
+            // Get GL Maintenance IDs for this module and date
+            List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
+
+            if (glMaintenanceIds.isEmpty()) {
+                response.setStatusCode(HttpStatus.NOT_FOUND.value());
+                response.setMessage("No data found for the given date and module");
+                return response;
+            }
+
+            Page<Transactions> transactions = analyticsRepository.findByReconDateAndModuleIdAndStatusAndSource(dateStr, glMaintenanceIds, status, sourceType, pageable);
 
             // Convert to DTOs to avoid lazy loading issues
             List<TransactionDTO> dtoList = transactions.getContent().stream()
@@ -506,6 +554,39 @@ public class DynamicAnalyticsService {
     }
 
 
+
+    public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId, String status, SourceType source, String search, Pageable pageable) {
+
+        String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        List<Long> glMaintenanceIds = getGlMaintenanceIdsByModuleId(moduleId);
+
+        Page<Transactions> page = analyticsRepository.searchByReconDateAndModuleIdAndStatusAndSource(formattedDate, glMaintenanceIds, status, source, search, pageable
+                );
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content", page.getContent());
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(page.getContent().isEmpty()
+                ? "No transactions found."
+                : "Transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+
+        return response;
+    }
+
+    private List<Long> getGlMaintenanceIdsByModuleId(Long moduleId) {
+        List<Long> ids = glMaintenanceRepository.findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);
+        if (ids == null || ids.isEmpty()) {
+            throw new RuntimeException("No GL Maintenance records found for moduleId: " + moduleId);
+        }
+        return ids;
+    }
 
 
 
