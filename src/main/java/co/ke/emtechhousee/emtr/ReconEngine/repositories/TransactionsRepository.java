@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -48,17 +49,44 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
 
     @Query("""
-    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO(t, c)
+    SELECT t
+    FROM Transactions t
+    WHERE t.manualMatchStatus = :status
+""")
+    Page<Transactions> findPendingManualMatches(
+            @Param("status") ManualMatchStatus status,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
+        t.id,
+
+        t.rrn,
+        t.tranParticular,
+        t.tranType,
+        t.tranAmount,
+
+        c.rrn,
+        c.tranParticular,
+        c.tranType,
+        c.tranAmount
+    )
     FROM Transactions t
     JOIN Transactions c
         ON c.id = t.correspondingManualMatchTransactionId
+    JOIN t.glMaintenance gm
     WHERE t.manualMatchStatus = :status
-      AND t.source = :sourceType
+      AND FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+      AND gm.id IN :glMaintenanceIds
+      AND t.id < c.id
 """)
-    Page<PendingManualMatchDTO> findPendingManualMatches(
+    Page<TransactionPairResponseDTO> findPendingManualMatchPairs(
             @Param("status") ManualMatchStatus status,
-            @Param("sourceType") SourceType sourceType,
+            @Param("reconDate") String reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );
+
 
 }

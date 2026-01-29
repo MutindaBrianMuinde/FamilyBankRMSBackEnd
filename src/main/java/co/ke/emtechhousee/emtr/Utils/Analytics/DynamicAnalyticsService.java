@@ -580,7 +580,7 @@ public class DynamicAnalyticsService {
         return response;
     }
 
-    private List<Long> getGlMaintenanceIdsByModuleId(Long moduleId) {
+    public List<Long> getGlMaintenanceIdsByModuleId(Long moduleId) {
         List<Long> ids = glMaintenanceRepository.findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);
         if (ids == null || ids.isEmpty()) {
             throw new RuntimeException("No GL Maintenance records found for moduleId: " + moduleId);
