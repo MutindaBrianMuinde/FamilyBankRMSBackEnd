@@ -1,15 +1,24 @@
 package co.ke.emtechhousee.emtr.ManualExecution.Controller;
 
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Date;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -72,6 +81,27 @@ public class ManualExecutionController {
             );
         }
     }
+
+    @GetMapping("/pending")
+    public ResponseEntity<EntityResponse<?>> getPendingManualMatches(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam Long moduleTypeId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            EntityResponse<?> response = manualExecutionService.getPendingRecords(date, moduleTypeId, pageable);
+
+            return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
+
+        } catch (Exception e) {
+            log.error("Error fetching pending manual matches: {}", e.getMessage(), e);
+            throw new RuntimeException("Error fetching pending manual matches.");
+        }
+
+    }
+
 
 
 }

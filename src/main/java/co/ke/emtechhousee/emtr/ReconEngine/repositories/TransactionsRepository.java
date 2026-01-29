@@ -1,8 +1,13 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,4 +46,47 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
+
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.manualMatchStatus = :status
+""")
+    Page<Transactions> findPendingManualMatches(
+            @Param("status") ManualMatchStatus status,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
+        t.id,
+
+        t.rrn,
+        t.tranParticular,
+        t.tranType,
+        t.tranAmount,
+
+        c.rrn,
+        c.tranParticular,
+        c.tranType,
+        c.tranAmount
+    )
+    FROM Transactions t
+    JOIN Transactions c
+        ON c.id = t.correspondingManualMatchTransactionId
+    JOIN t.glMaintenance gm
+    WHERE t.manualMatchStatus = :status
+      AND FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+      AND gm.id IN :glMaintenanceIds
+      AND t.id < c.id
+""")
+    Page<TransactionPairResponseDTO> findPendingManualMatchPairs(
+            @Param("status") ManualMatchStatus status,
+            @Param("reconDate") String reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+
 }

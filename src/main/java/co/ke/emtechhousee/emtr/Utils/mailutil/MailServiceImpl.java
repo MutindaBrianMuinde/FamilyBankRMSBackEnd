@@ -183,6 +183,7 @@ public class MailServiceImpl implements MailService {
     /**
      * Overloaded method without fromEmails filter (backward compatibility)
      */
+
     public void readInboxAndDownloadAttachments(long scheduledTimeInterval) throws Exception {
         readInboxAndDownloadAttachments(scheduledTimeInterval, null, null,null);
     }

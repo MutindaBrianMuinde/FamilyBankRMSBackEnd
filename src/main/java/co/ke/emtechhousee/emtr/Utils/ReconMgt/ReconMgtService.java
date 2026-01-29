@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -27,6 +30,7 @@ public class ReconMgtService {
     private final ReconMgtRepo reconMgtRepo;
     private final DynamicAnalyticsRepository dynamicAnalyticsRepository;
     private final AuditTrailProvider audit;
+    private final ReconHelperMethods helperMethods;
 //
 //    public void saveExecutionDetails(ModuleType moduleType, Date reconDate, long executionDuration, boolean isSuccess, String message) {
 //        ReconMgt existingRecon = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(null);
@@ -87,11 +91,11 @@ public class ReconMgtService {
                 ReconMgtData reconMgtData = ReconMgtData
                         .builder()
                         .initiatedBy(reconMgt.getInitiatedBy())
-                        .reconDate(reconMgt.getReconDate())
+                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
                         .status(reconMgt.getStatus())
                         .moduleName(reconMgt.getModuleType().getModuleName())
-                        .startTime(reconMgt.getStartTime())
-                        .endTime(reconMgt.getEndTime())
+                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
+                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
                         .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
                         .totalRecords(reconMgt.getTotalRecords())
                         .manualMatched(reconMgt.getManualMatched())
@@ -99,7 +103,8 @@ public class ReconMgtService {
                         .totalNonMatched(reconMgt.getTotalNonMatched())
                         .retryCount(reconMgt.getRetryCount())
                         .processType(reconMgt.getModuleType().getProcessType().toString())
-
+                        .reconType(reconMgt.getModuleType().getReconType().toString())
+                        .moduleTypeId(reconMgt.getModuleType().getId())
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
             });
@@ -113,6 +118,10 @@ public class ReconMgtService {
 
         return response.get();
     }
+
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
+
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(Long moduleTypeId, @RequestParam int page, @RequestParam int size) {
 
@@ -157,6 +166,12 @@ public class ReconMgtService {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.");
         }
+    }
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
+    }
+    public void deleteById(@NonNull Long id) {
+        reconMgtRepo.deleteById(id);
     }
 
 }
