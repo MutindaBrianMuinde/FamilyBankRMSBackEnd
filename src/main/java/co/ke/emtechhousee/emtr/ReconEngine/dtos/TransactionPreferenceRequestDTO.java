@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public record TransactionPreferenceRequestDTO(
-        @Hidden
+//        @Hidden
         Long id,
         @NotNull(message = "Email cannot be null")
         @Email(message = "Enter a valid email")
@@ -39,7 +39,7 @@ public record TransactionPreferenceRequestDTO(
     private static List<String> getColumnPreferenceToResponse(String columnPreference) {
         return List.of(columnPreference.split(","));
     }
-    private static String getColumnPreferenceToEntity(List<String> columnPreference) {
+    public static String getColumnPreferenceToEntity(List<String> columnPreference) {
         return String.join(",", columnPreference);
     }
 }
