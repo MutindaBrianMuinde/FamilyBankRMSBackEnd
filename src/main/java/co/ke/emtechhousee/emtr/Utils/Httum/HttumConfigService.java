@@ -1,3 +1,4 @@
+// HttumConfigService.java - FULL CLASS
 package co.ke.emtechhousee.emtr.Utils.Httum;
 
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
@@ -74,10 +75,12 @@ public class HttumConfigService {
         ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId())
                 .orElseThrow(() -> new IllegalArgumentException("Module Type not found"));
 
-        // Check if approved config already exists for this module
-        if (httumConfigRepository.existsByModuleTypeAndApprovalStatusAndStatusTrue(
-                moduleType, HttumConfig.ApprovalStatus.APPROVED)) {
-            throw new IllegalStateException("Approved configuration already exists for this module");
+        // Check if approved config already exists for this module, transaction category, AND source type
+        if (httumConfigRepository.existsByModuleTypeAndTransactionCategoryAndSourceTypeAndApprovalStatusAndStatusTrue(
+                moduleType, request.getTransactionCategory(), request.getSourceType(), HttumConfig.ApprovalStatus.APPROVED)) {
+            throw new IllegalStateException(
+                    String.format("Approved configuration already exists for module: %s, category: %s, source: %s",
+                            moduleType.getModuleName(), request.getTransactionCategory(), request.getSourceType()));
         }
 
         // Validate GL entry configurations
@@ -87,6 +90,7 @@ public class HttumConfigService {
         config.setModuleType(moduleType);
         config.setSourceType(request.getSourceType());
         config.setCustomerAccountColumn(request.getCustomerAccountColumn());
+        config.setTransactionCategory(request.getTransactionCategory());
         config.setCreatedBy(currentUser);
         config.setApprovalStatus(HttumConfig.ApprovalStatus.PENDING);
         config.setStatus(false); // Not active until approved
@@ -122,6 +126,7 @@ public class HttumConfigService {
 
         config.setSourceType(request.getSourceType());
         config.setCustomerAccountColumn(request.getCustomerAccountColumn());
+        config.setTransactionCategory(request.getTransactionCategory());
         config.setUpdatedBy(currentUser);
         config.setApprovalStatus(HttumConfig.ApprovalStatus.PENDING);
 
@@ -161,8 +166,9 @@ public class HttumConfigService {
         //CASE 2: NORMAL APPROVAL
         config.approve(currentUser);
 
-        httumConfigRepository.findByModuleTypeAndApprovalStatusAndStatusTrue(
-                        config.getModuleType(), HttumConfig.ApprovalStatus.APPROVED)
+        // Deactivate any existing approved config for the same module type, transaction category, AND source type
+        httumConfigRepository.findByModuleTypeAndTransactionCategoryAndSourceTypeAndApprovalStatusAndStatusTrue(
+                        config.getModuleType(), config.getTransactionCategory(), config.getSourceType(), HttumConfig.ApprovalStatus.APPROVED)
                 .ifPresent(existingConfig -> {
                     if (!existingConfig.getId().equals(id)) {
                         existingConfig.setStatus(false);
@@ -172,10 +178,6 @@ public class HttumConfigService {
 
         httumConfigRepository.save(config);
     }
-
-
-
-
 
     public void deleteConfig(Long id) {
         String currentUser = getCurrentUsername();
@@ -206,12 +208,30 @@ public class HttumConfigService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Get approved config for a specific module type, transaction category, AND source type
+     * @param moduleTypeId The module type ID
+     * @param category The transaction category (MAIN or CHARGE)
+     * @param sourceType The source type (CORE or DESTINATION)
+     * @return The approved config or null if not found
+     */
+    @Transactional(readOnly = true)
+    public HttumConfig getApprovedConfigForModule(Long moduleTypeId,
+                                                  HttumConfig.TransactionCategory category,
+                                                  HttumConfig.SourceAccountType sourceType) {
+        return httumConfigRepository.findByModuleTypeIdAndCategoryAndSourceTypeWithGlEntries(
+                        moduleTypeId, category, sourceType, HttumConfig.ApprovalStatus.APPROVED)
+                .orElse(null);
+    }
 
+    /**
+     * Get approved config for MAIN CORE transactions (backward compatibility)
+     * @param moduleTypeId The module type ID
+     * @return The approved MAIN CORE config or null if not found
+     */
     @Transactional(readOnly = true)
     public HttumConfig getApprovedConfigForModule(Long moduleTypeId) {
-        return httumConfigRepository.findByModuleTypeIdWithGlEntries(
-                        moduleTypeId, HttumConfig.ApprovalStatus.APPROVED)
-                .orElse(null);
+        return getApprovedConfigForModule(moduleTypeId, HttumConfig.TransactionCategory.MAIN, HttumConfig.SourceAccountType.CORE);
     }
 
     @Transactional(readOnly = true)
@@ -304,6 +324,7 @@ public class HttumConfigService {
         dto.setModuleName(config.getModuleType().getModuleName());
         dto.setSourceType(config.getSourceType());
         dto.setCustomerAccountColumn(config.getCustomerAccountColumn());
+        dto.setTransactionCategory(config.getTransactionCategory());
         dto.setStatus(config.getStatus());
         dto.setApprovalStatus(config.getApprovalStatus());
         dto.setCreatedBy(config.getCreatedBy());
@@ -366,5 +387,3 @@ public class HttumConfigService {
         }
     }
 }
-
-

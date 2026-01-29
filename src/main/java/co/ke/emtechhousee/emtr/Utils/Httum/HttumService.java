@@ -1,3 +1,4 @@
+// HttumService.java - FULL CLASS (Part 1 - due to length, split into 2 parts)
 package co.ke.emtechhousee.emtr.Utils.Httum;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
@@ -6,6 +7,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
+import co.ke.emtechhousee.emtr.Utils.Httum.Model.HttumConfig;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;
@@ -62,8 +64,39 @@ public class HttumService {
 
     /**
      * Updated prepareHttum method using new configuration system
+     * Defaults to MAIN category and auto-detects source type
      */
     public CreateTransactionParticularResponse prepareHttum(Transactions transaction) {
+        HttumConfig.SourceAccountType sourceType = httumTransactionProcessor.determineSourceType(transaction);
+        return prepareHttum(transaction, HttumConfig.TransactionCategory.MAIN, sourceType);
+    }
+
+    /**
+     * Updated prepareHttum method with transaction category support
+     * Auto-detects source type
+     * @param transaction The transaction to process
+     * @param category The transaction category (MAIN or CHARGE)
+     * @return CreateTransactionParticularResponse with success/failure info
+     */
+    public CreateTransactionParticularResponse prepareHttum(
+            Transactions transaction,
+            HttumConfig.TransactionCategory category) {
+        HttumConfig.SourceAccountType sourceType = httumTransactionProcessor.determineSourceType(transaction);
+        return prepareHttum(transaction, category, sourceType);
+    }
+
+    /**
+     * Full prepareHttum method with explicit category and source type
+     * @param transaction The transaction to process
+     * @param category The transaction category (MAIN or CHARGE)
+     * @param sourceType The source type (CORE or DESTINATION)
+     * @return CreateTransactionParticularResponse with success/failure info
+     */
+    public CreateTransactionParticularResponse prepareHttum(
+            Transactions transaction,
+            HttumConfig.TransactionCategory category,
+            HttumConfig.SourceAccountType sourceType) {
+
         CreateTransactionParticularResponse response = new CreateTransactionParticularResponse();
 
         try {
@@ -75,15 +108,20 @@ public class HttumService {
                 return response;
             }
 
+            log.info("Processing transaction {} as {} {} category",
+                    transaction.getId(), sourceType, category);
+
             // Use the new transaction processor to create header and particulars
-            TransactionHeader transactionHeader = httumTransactionProcessor.processTransaction(transaction);
+            TransactionHeader transactionHeader = httumTransactionProcessor.processTransaction(
+                    transaction, category, sourceType);
 
             // Save the transaction header (cascades to particulars)
             TransactionHeader savedHeader = transactionHeaderRepo.save(transactionHeader);
 
             // Build response from the processed transaction
             response.setSuccess(true);
-            response.setMessage("HTTUM prepared successfully using configuration");
+            response.setMessage(String.format("HTTUM prepared successfully using configuration for %s %s transaction",
+                    sourceType, category));
             response.setAmount(transaction.getTranAmount());
             response.setSource(transaction.getSource().toString());
             response.setTranDate(convertToLocalDate(transaction.getTranDate()));
@@ -113,23 +151,38 @@ public class HttumService {
                 }
             }
 
-            log.info("HTTUM prepared for transaction {} with {} GL entries",
-                    transaction.getId(), particulars != null ? particulars.size() : 0);
+            log.info("HTTUM prepared for transaction {} as {} {} with {} GL entries",
+                    transaction.getId(), sourceType, category, particulars != null ? particulars.size() : 0);
 
         } catch (IllegalStateException e) {
-            log.error("Configuration error for transaction {}: {}",
-                    transaction.getId(), e.getMessage());
+            log.error("Configuration error for transaction {} with category {} and source {}: {}",
+                    transaction.getId(), category, sourceType, e.getMessage());
             response.setSuccess(false);
             response.setMessage("Configuration error: " + e.getMessage());
 
         } catch (Exception e) {
-            log.error("Error preparing HTTUM for transaction {}: {}",
-                    transaction.getId(), e.getMessage(), e);
+            log.error("Error preparing HTTUM for transaction {} with category {} and source {}: {}",
+                    transaction.getId(), category, sourceType, e.getMessage(), e);
             response.setSuccess(false);
             response.setMessage("Error preparing HTTUM: " + e.getMessage());
         }
 
         return response;
+    }
+
+    /**
+     * Determine transaction category based on status field
+     * If status is "CHARGE", use CHARGE category, otherwise use MAIN
+     */
+    private HttumConfig.TransactionCategory determineTransactionCategory(Transactions transaction) {
+        if (transaction.getStatus() != null &&
+                transaction.getStatus().equalsIgnoreCase("CHARGE")) {
+            log.info("Transaction {} identified as CHARGE based on status", transaction.getId());
+            return HttumConfig.TransactionCategory.CHARGE;
+        }
+        log.info("Transaction {} identified as MAIN (status: {})",
+                transaction.getId(), transaction.getStatus());
+        return HttumConfig.TransactionCategory.MAIN;
     }
 
     private LocalDate convertToLocalDate(Object date) {
@@ -180,6 +233,8 @@ public class HttumService {
         return cleaned;
     }
 
+    // Continuing HttumService.java - Part 2
+
     public EntityResponseHttum searchHttm(int page, int size, String status, String telcom, String searchString) {
         EntityResponseHttum res = new EntityResponseHttum<>();
         try {
@@ -228,7 +283,7 @@ public class HttumService {
                             return response;
                         }
 
-                        if (updateTo.getPostedFlag().equalsIgnoreCase("N")) {
+                        if (updateTo.getVerifiedForPosting().equalsIgnoreCase("N")) {
                             response.setMessage("Exception " + exception + " has not been marked for posting");
                             response.setStatusCode(HttpStatus.BAD_REQUEST.value());
                             return response;
@@ -248,10 +303,17 @@ public class HttumService {
                             return response;
                         }
 
-                        System.out.println(updateTo);
+                        updateTo.setPostedFlag("Y");
                         updateTo.setPostedComent("posted");
                         updateTo.setVerifiedBy(userEmail);
-                        CreateTransactionParticularResponse update = prepareHttum(updateTo);
+
+                        HttumConfig.TransactionCategory category = determineTransactionCategory(updateTo);
+                        HttumConfig.SourceAccountType sourceType = httumTransactionProcessor.determineSourceType(updateTo);
+
+                        log.info("Transaction {} has status: {} and source: {} - Processing as {} {}",
+                                updateTo.getId(), updateTo.getStatus(), updateTo.getSource(), sourceType, category);
+
+                        CreateTransactionParticularResponse update = prepareHttum(updateTo, category, sourceType);
 
                         if (!update.isSuccess()) {
                             response.setMessage(update.getMessage());
@@ -318,13 +380,13 @@ public class HttumService {
                             userEmail = "anonymous";
                         }
 
-                        if (updateTo.getPostedFlag().equals("N")) {
-                            updateTo.setPostedFlag("Y");
+                        if (updateTo.getVerifiedForPosting().equals("N")) {
+                            updateTo.setVerifiedForPosting("Y");
                             updateTo.setPostedComent("pending");
                             updateTo.setMarkedBy(userEmail);
                             verifiedExceptions.add(updateTo);
-                        } else if (updateTo.getPostedFlag().equals("Y")) {
-                            updateTo.setPostedFlag("N");
+                        } else if (updateTo.getVerifiedForPosting().equals("Y")) {
+                            updateTo.setPostedComent("N");
                             updateTo.setPostedComent(null);
                             updateTo.setMarkedBy(null);
                             verifiedExceptions.add(updateTo);
@@ -424,7 +486,7 @@ public class HttumService {
         }
     }
 
-    public EntityResponse getTransactionsByStatus(Date date, Long moduleId, Pageable pageable) {
+    public EntityResponse getTransactionsByStatus(Date date, Long moduleId,String verifiedFlag, Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
@@ -439,7 +501,7 @@ public class HttumService {
             }
 
             Page<Transactions> transactions = dynamicAnalyticsRepository
-                    .findPendingExceptions(dateStr, glMaintenanceIds, pageable);
+                    .findPendingExceptions(dateStr, glMaintenanceIds,verifiedFlag, pageable);
 
             List<TransactionDTO> dtoList = transactions.getContent().stream()
                     .map(this::convertToDTO)

@@ -331,7 +331,7 @@ public class DynamicAnalyticsService {
 
         if (!sourceTransactions.isEmpty()) {
 
-            Sheet sourceSheet = workbook.createSheet("Source");
+            Sheet sourceSheet = workbook.createSheet("CORE");
 
             List<String> sourceColumns =
                     determineColumnsWithData(sourceTransactions, includeAge);
@@ -350,7 +350,7 @@ public class DynamicAnalyticsService {
 
         if (!destinationTransactions.isEmpty()) {
 
-            Sheet destinationSheet = workbook.createSheet("Destination");
+            Sheet destinationSheet = workbook.createSheet("THIRDPARTY");
 
             List<String> destinationColumns =
                     determineColumnsWithData(destinationTransactions, includeAge);

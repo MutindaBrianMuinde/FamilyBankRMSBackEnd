@@ -69,6 +69,8 @@ public class HttumConfigDto {
     @JsonProperty("glEntryConfigs")
     private List<GlEntryConfigDto> glEntryConfigs = new ArrayList<>();
 
+    private HttumConfig.TransactionCategory transactionCategory;
+
     // Inner class for GL Entry Config DTO
     @Data
     @AllArgsConstructor

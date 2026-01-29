@@ -62,7 +62,7 @@ public class HttumController {
     public ResponseEntity<Map<String, Object>> fetchHttumData(
             @RequestParam("page") int page,
             @RequestParam("size") int size,
-            @RequestParam String telcom,
+            @RequestParam String moduleName,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam("status") String status
     ) {
@@ -75,7 +75,7 @@ public class HttumController {
 //            status = status.equals("Pending") ? "Pending|Manual" : status;
             System.out.println("Status is: " + status);
             if (status.equalsIgnoreCase("pending") || status.equalsIgnoreCase("verified")){
-                Page<TransactionHeader> pageTuts = transactionHeaderRepo.getPerStatusAndEnteredDate(paging, status, formattedDate, telcom);
+                Page<TransactionHeader> pageTuts = transactionHeaderRepo.getPerStatusAndEnteredDate(paging, status, formattedDate, moduleName);
                 products = pageTuts.getContent();
                 Map<String, Object> response = new HashMap<>();
                 response.put("data", products);
@@ -84,7 +84,7 @@ public class HttumController {
                 response.put("totalPages", pageTuts.getTotalPages());
                 return new ResponseEntity<>(response, HttpStatus.OK);
             }else {
-                Page<TransactionHeader> pageTuts = transactionHeaderRepo.getPerStatusAndEnteredDatePosted(paging, status, formattedDate, telcom);
+                Page<TransactionHeader> pageTuts = transactionHeaderRepo.getPerStatusAndEnteredDatePosted(paging, status, formattedDate, moduleName);
 
                 products = pageTuts.getContent();
                 Map<String, Object> response = new HashMap<>();
@@ -144,12 +144,13 @@ public class HttumController {
     public ResponseEntity<?> getTransactionsByStatus(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam Long moduleId,
+            @RequestParam String verifiedFlag,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         try {
             Pageable pageable = PageRequest.of(page, size);
             EntityResponse response = httumService.getTransactionsByStatus(
-                    date, moduleId, pageable);
+                    date, moduleId,verifiedFlag, pageable);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);

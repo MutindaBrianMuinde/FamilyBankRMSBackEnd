@@ -40,14 +40,17 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     FROM Transactions t
     JOIN FETCH t.glMaintenance gm
     JOIN FETCH gm.moduleType mt
-    WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+    WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') <= :reconDate
       AND t.glMaintenance.id IN :glMaintenanceIds
-      AND t.status = "exception"     
+      AND t.status = "exception"   
+      AND t.postedFlag = "N" 
+      AND t.verifiedForPosting = :verifiedFlag 
     ORDER BY t.tranDate DESC
 """)
         Page<Transactions> findPendingExceptions(
                 @Param("reconDate") String reconDate,
                 @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                @Param("verifiedFlag")String verifiedFlag,
                 Pageable pageable
         );
 

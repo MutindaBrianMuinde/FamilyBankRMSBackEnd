@@ -31,6 +31,10 @@ public class HttumConfig {
     @Column(name = "source_type", nullable = false)
     private SourceAccountType sourceType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "transaction_category", nullable = false)
+    private TransactionCategory transactionCategory = TransactionCategory.MAIN;
+
     // Customer Account Column Configuration
     @Column(name = "customer_account_column", nullable = false)
     private String customerAccountColumn = "customerAccount"; // Default column name
@@ -95,7 +99,10 @@ public class HttumConfig {
         REJECTED,
         PENDING_DELETE
     }
-
+    public enum TransactionCategory {
+        MAIN,      // Main transaction
+        CHARGE     // Charge transaction
+    }
 
     public void approve(String approver) {
         if (this.createdBy.equals(approver)) {

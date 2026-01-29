@@ -26,4 +26,7 @@ public class UpdateHttumConfigRequest {
     @NotNull(message = "At least one GL entry configuration is required")
     @JsonProperty("glEntryConfigs")
     private List<CreateHttumConfigRequest.GlEntryConfigRequest> glEntryConfigs;
+
+    @NotNull(message = "Transaction category is required")
+    private HttumConfig.TransactionCategory transactionCategory;
 }

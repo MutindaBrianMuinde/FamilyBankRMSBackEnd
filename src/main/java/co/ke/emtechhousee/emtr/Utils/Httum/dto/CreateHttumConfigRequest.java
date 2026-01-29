@@ -35,6 +35,9 @@ public class CreateHttumConfigRequest {
     @NotNull(message = "At least one GL entry configuration is required")
     @JsonProperty("glEntryConfigs")
     private List<GlEntryConfigRequest> glEntryConfigs;
+    @NotNull(message = "Transaction category is required")
+    private HttumConfig.TransactionCategory transactionCategory;
+
 
     // Inner class for GL Entry Config
     @Data
@@ -71,6 +74,8 @@ public class CreateHttumConfigRequest {
         @NotNull(message = "Narration Configuration is required")
         @JsonProperty("narrationConfig")
         private NarrationConfigRequest narrationConfig;
+
+
     }
 
     // Inner class for Narration Config
