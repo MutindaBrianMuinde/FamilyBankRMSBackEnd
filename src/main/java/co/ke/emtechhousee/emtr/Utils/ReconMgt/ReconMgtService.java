@@ -104,6 +104,7 @@ public class ReconMgtService {
                         .retryCount(reconMgt.getRetryCount())
                         .processType(reconMgt.getModuleType().getProcessType().toString())
                         .reconType(reconMgt.getModuleType().getReconType().toString())
+                        .moduleTypeId(reconMgt.getModuleType().getId())
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
             });

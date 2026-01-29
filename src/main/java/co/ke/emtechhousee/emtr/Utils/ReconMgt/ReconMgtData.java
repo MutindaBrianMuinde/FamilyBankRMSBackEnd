@@ -18,6 +18,7 @@ public class ReconMgtData implements Serializable {
     private String reconDate;
     private ReconMgtStatus status;
     private String moduleName;
+    private Long moduleTypeId;
     private String startTime;
     private String endTime;
     private Long processingTimeSeconds;
