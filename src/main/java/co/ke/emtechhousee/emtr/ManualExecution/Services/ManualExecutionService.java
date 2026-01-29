@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
@@ -21,6 +22,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsService;
 import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -35,11 +37,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -55,7 +59,7 @@ public class ManualExecutionService {
     private final AuditTrailProvider auditTrailProvider;
     private final VarianceTrackerRepository varianceTrackerRepository;
     private final ManualExecutionRequestRepository manualMatchRequestRepository;
-
+    private final DynamicAnalyticsService dynamicAnalyticsService;
 
 
     @Transactional
@@ -209,22 +213,30 @@ public class ManualExecutionService {
         }
     }
 
-    public Page<PendingManualMatchDTO> getPendingManualMatches(
-            int page,
-            int size
-    ) {
+    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleId, Pageable pageable) {
 
-        Pageable pageable = PageRequest.of(
-                page,
-                size,
-                Sort.by(Sort.Direction.DESC, "manualMatchRequestedAt")
-        );
+        String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        List<Long> glMaintenanceIds = dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleId);
 
-        return transactionsRepository.findPendingManualMatches(
-                ManualMatchStatus.PENDING,
-                SourceType.SOURCE,
-                pageable
-        );
+
+        Page<TransactionPairResponseDTO> page = transactionsRepository.findPendingManualMatchPairs(ManualMatchStatus.PENDING, formattedDate, glMaintenanceIds, pageable);
+
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content", page.getContent());
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(page.getContent().isEmpty()
+                ? "No transactions found."
+                : "Transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+
+        return response;
     }
 
 
