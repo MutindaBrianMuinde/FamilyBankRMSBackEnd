@@ -84,8 +84,8 @@ public class ManualExecutionController {
 
     @GetMapping("/pending")
     public ResponseEntity<EntityResponse<?>> getPendingManualMatches(
-            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
-            @RequestParam Long moduleTypeId,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleTypeId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
