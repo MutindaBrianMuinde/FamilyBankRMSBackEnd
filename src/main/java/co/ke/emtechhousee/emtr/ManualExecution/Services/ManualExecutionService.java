@@ -213,11 +213,17 @@ public class ManualExecutionService {
         }
     }
 
-    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleId, Pageable pageable) {
+    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, Pageable pageable) {
 
-        String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
-        List<Long> glMaintenanceIds = dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleId);
-
+        String formattedDate = null;
+        if (reconDate != null) {
+            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        }
+        List<Long> glMaintenanceIds = null;
+        if (moduleTypeId != null) {
+            glMaintenanceIds =
+                    dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
+        }
 
         Page<TransactionPairResponseDTO> page = transactionsRepository.findPendingManualMatchPairs(ManualMatchStatus.PENDING, formattedDate, glMaintenanceIds, pageable);
 

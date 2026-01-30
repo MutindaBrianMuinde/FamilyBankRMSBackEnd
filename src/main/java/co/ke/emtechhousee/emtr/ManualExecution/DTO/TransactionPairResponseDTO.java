@@ -9,17 +9,23 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class TransactionPairResponseDTO {
 
+
     private Long id;
-
-
     private String leftRrn;
     private String leftTranParticular;
     private String leftTranType;
-    private BigDecimal leftTranAmount;
-
+    private String leftTranAmount;
     private String rightRrn;
     private String rightTranParticular;
     private String rightTranType;
-    private BigDecimal rightTranAmount;
+    private String rightTranAmount;
+    private String status;
+    private String reason;
+    private String action;
+    private String requestedBy;
+    private String reviewedBy;
+    private String correspondingTransactionId;
+    private String requestedAt;
+    private String reviewedAt;
+    private String reconDate;
 }
-
