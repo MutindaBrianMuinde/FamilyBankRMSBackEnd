@@ -6,7 +6,6 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
@@ -705,7 +704,7 @@ public class ReconciliationEngine {
 
         List<TransactionPairIdentifier> indexable = tpis.stream()
                 .filter(this::isIndexable)
-                .collect(Collectors.toList());
+                .toList();
 
         if (indexable.isEmpty()) return index;
 
@@ -1172,7 +1171,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected ReconciliationResult persistResults(
+    protected void persistResults(
             ModuleType moduleType,
             Map<String, Transactions> coreTransactionsMap,
             Map<String, Transactions> thirdPartyTransactionsMap,
@@ -1251,7 +1250,7 @@ public class ReconciliationEngine {
                 duration,
                 (allTransactions.size() * 1000L) / Math.max(duration, 1));
 
-        return new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
+        new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
     private void saveInBatches(List<Transactions> transactions, int batchSize) {
