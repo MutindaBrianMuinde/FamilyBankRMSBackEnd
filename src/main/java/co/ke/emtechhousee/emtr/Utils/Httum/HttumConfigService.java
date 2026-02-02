@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.GlEntryConfig;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.HttumConfig;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.NarrationConfig;
+import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.GlEntryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.HttumConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.NarrationConfigRepository;
@@ -14,6 +15,10 @@ import co.ke.emtechhousee.emtr.Utils.Httum.dto.*;
 import jakarta.persistence.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -22,9 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -76,10 +79,10 @@ public class HttumConfigService {
                 .orElseThrow(() -> new IllegalArgumentException("Module Type not found"));
 
         // Check if approved config already exists for this module, transaction category, AND source type
-        if (httumConfigRepository.existsByModuleTypeAndTransactionCategoryAndSourceTypeAndApprovalStatusAndStatusTrue(
-                moduleType, request.getTransactionCategory(), request.getSourceType(), HttumConfig.ApprovalStatus.APPROVED)) {
+        if (httumConfigRepository.existsByModuleTypeAndTransactionCategoryAndSourceType(
+                moduleType, request.getTransactionCategory(), request.getSourceType())) {
             throw new IllegalStateException(
-                    String.format("Approved configuration already exists for module: %s, category: %s, source: %s",
+                    String.format("Configuration already exists for module: %s, category: %s, source: %s",
                             moduleType.getModuleName(), request.getTransactionCategory(), request.getSourceType()));
         }
 
@@ -385,5 +388,47 @@ public class HttumConfigService {
         } catch (Exception e) {
             return "anonymous";
         }
+    }
+
+    // Service Method
+    public EntityResponseHttum searchHttm(int page, int size, String status, String searchString) {
+        EntityResponseHttum res = new EntityResponseHttum<>();
+        try {
+            Map<String, Object> response = new HashMap<>();
+            Pageable paging = PageRequest.of(page, size);
+
+            // Convert status string to boolean if needed
+            Boolean statusBool = null;
+            if (status != null && !status.isEmpty()) {
+                statusBool = Boolean.parseBoolean(status);
+            }
+
+            Page<Map<String, Object>> pageTuts = httumConfigRepository.searchByStatusAndSearchString(
+                    paging,
+                    statusBool != null ? statusBool.toString() : null,
+                    searchString != null ? searchString : ""
+            );
+
+            List<Map<String, Object>> configs = pageTuts.getContent();
+            response.put("data", configs);
+            response.put("currentPage", pageTuts.getNumber());
+            response.put("totalItems", pageTuts.getTotalElements());
+            response.put("totalPages", pageTuts.getTotalPages());
+
+            if (!configs.isEmpty()) {
+                res.setStatusCode(HttpStatus.OK.value());
+                res.setMessage(HttpStatus.OK.getReasonPhrase());
+                res.setEntity(response);
+            } else {
+                res.setStatusCode(HttpStatus.NOT_FOUND.value());
+                res.setMessage("No records found");
+                res.setEntity(response);
+            }
+        } catch (Exception e) {
+            res.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            res.setMessage(e.getLocalizedMessage());
+            log.error("Caught Exception :: ", e);
+        }
+        return res;
     }
 }

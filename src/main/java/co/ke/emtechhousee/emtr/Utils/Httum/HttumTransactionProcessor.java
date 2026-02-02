@@ -178,7 +178,7 @@ public class HttumTransactionProcessor {
         header.setRrn(headerKey);
         header.setReconType(transaction.getGlMaintenance().getModuleType().getModuleName());
         header.setStatus("PENDING");
-        header.setReconDate(new Date());
+        header.setReconDate(transaction.getReconDate());
 
         // Use charge amount if it's a charge transaction and chargeAmount field exists,
         // otherwise use main amount

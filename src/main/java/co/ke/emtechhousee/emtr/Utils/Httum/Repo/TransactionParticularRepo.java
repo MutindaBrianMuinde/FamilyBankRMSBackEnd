@@ -10,13 +10,23 @@ import java.util.List;
 
 @Repository
 public interface TransactionParticularRepo extends JpaRepository<TransactionParticular, Long> {
-    @Query(value = "SELECT * FROM transaction_particular tp " +
-            "JOIN transaction_header th ON tp.headerFK = th.rrn " +
-            "WHERE th.status REGEXP :status " +
-            "AND DATE(th.recon_date) <= :reconDate AND recon_type = :recon_type " +
-            "ORDER BY tp.tran_type DESC",
-            nativeQuery = true)
-    List<TransactionParticular> findPendingTransactionsVerified(@Param("recon_type") String recon_type, @Param("status") String status, @Param("reconDate") String reconDate);
+
+    @Query(value = """
+    SELECT tp.*
+    FROM transaction_particular tp
+    JOIN transaction_header th ON tp.headerFK = th.rrn
+    WHERE th.status REGEXP :status
+      AND DATE(th.recon_date) <= :reconDate
+      AND th.recon_type = :recon_type
+    ORDER BY tp.tran_type DESC
+""", nativeQuery = true)
+    List<TransactionParticular> findPendingTransactionsVerified(
+            @Param("recon_type") String recon_type,
+            @Param("status") String status,
+            @Param("reconDate") String reconDate
+    );
+
+
 
     @Query(value = "SELECT * FROM transaction_particular tp " +
             "JOIN transaction_header th ON tp.headerFK = th.rrn " +

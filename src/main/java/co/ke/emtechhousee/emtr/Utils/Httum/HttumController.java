@@ -163,12 +163,12 @@ public class HttumController {
 
     @GetMapping("/download")
     public ResponseEntity<Resource> downloadTransactionExcel(
-            @RequestParam String telcom,
+            @RequestParam String reconType,
             @RequestParam String postStatus,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date
     ) throws IOException {
 
-        List<Object[]> rows = httumService.getTransactionRowsForExcel(telcom,postStatus, date);
+        List<Object[]> rows = httumService.getTransactionRowsForExcel(reconType,postStatus, date);
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet(postStatus + "_Transactions");
 
@@ -290,9 +290,9 @@ public ResponseEntity<List<TransactionResponse>> postATMHTTUMToFinacle(
 
 
     @GetMapping("/search")
-    public ResponseEntity<?> searchHttmRecord(@RequestParam int page,@RequestParam int size,@RequestParam String status,@RequestParam String telcom,@RequestParam String searchValue){
+    public ResponseEntity<?> searchHttmRecord(@RequestParam int page,@RequestParam int size,@RequestParam String status,@RequestParam String reconType,@RequestParam String searchValue){
         try {
-            EntityResponseHttum response=httumService.searchHttm( page,size, status,telcom, searchValue);
+            EntityResponseHttum response=httumService.searchHttm( page,size, status,reconType, searchValue);
 
             return new ResponseEntity<>(response, HttpStatus.OK);
         }catch (Exception e){
@@ -354,29 +354,7 @@ public ResponseEntity<List<TransactionResponse>> postATMHTTUMToFinacle(
                 continue; // Skip to next transaction
             }
 
-            // Validate particulars
-            List<TransactionParticular> particulars = config.getParticulars();
-            if (particulars == null || particulars.size() != 2) { // Assuming 2 particulars as per previous requirement
-                failedTransactions.add(config.getRrn() + " - Must have exactly 2 particulars");
-                continue;
-            }
 
-            // Validate required fields in each particular
-            boolean particularsValid = true;
-            for (TransactionParticular particular : particulars) {
-                if (particular.getForAcid() == null || particular.getForAcid().trim().isEmpty() ||
-                        particular.getAmount() == null ||
-                        particular.getTranType() == null || particular.getTranType().trim().isEmpty() ||
-                        particular.getNarration() == null || particular.getNarration().trim().isEmpty()) {
-                    particularsValid = false;
-                    break;
-                }
-            }
-
-            if (!particularsValid) {
-                failedTransactions.add(config.getRrn() + " - Particulars missing required fields (forAcid, amount, tranType, or narration)");
-                continue;
-            }
             String userEmail;
             try {
                 userEmail = ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();

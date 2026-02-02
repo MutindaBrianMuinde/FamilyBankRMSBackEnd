@@ -227,6 +227,26 @@ public class HttumConfigController {
         return response;
     }
 
+    // Controller
+    @GetMapping("/search/config")
+    public ResponseEntity<?> searchHttmRecord(
+            @RequestParam int page,
+            @RequestParam int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false, defaultValue = "") String searchValue
+    ) {
+        try {
+            EntityResponseHttum response = httumConfigService.searchHttm(
+                    page, size, status, searchValue
+            );
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Caught exception ", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
 }
 
 

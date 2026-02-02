@@ -235,13 +235,13 @@ public class HttumService {
 
     // Continuing HttumService.java - Part 2
 
-    public EntityResponseHttum searchHttm(int page, int size, String status, String telcom, String searchString) {
+    public EntityResponseHttum searchHttm(int page, int size, String status, String reconName, String searchString) {
         EntityResponseHttum res = new EntityResponseHttum<>();
         try {
             Map<String, Object> response = new HashMap<>();
             List<TransactionHeader> products;
             Pageable paging = PageRequest.of(page, size);
-            Page<TransactionHeader> pageTuts = transactionHeaderRepo.searchByReconTypeAndStatus(paging, status, telcom, searchString);
+            Page<TransactionHeader> pageTuts = transactionHeaderRepo.searchByReconTypeAndStatus(paging, status, reconName, searchString);
             products = pageTuts.getContent();
             response.put("data", products);
             response.put("currentPage", pageTuts.getNumber());
@@ -424,13 +424,13 @@ public class HttumService {
         }
     }
 
-    public List<Object[]> getTransactionRowsForExcel(String telcom, String status, Date date) {
+    public List<Object[]> getTransactionRowsForExcel(String reconType, String status, Date date) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String formattedDate = sdf.format(date);
 
         if (status.equalsIgnoreCase("pending") || status.equalsIgnoreCase("verified")) {
-            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactionsVerified(telcom, status, formattedDate);
-            System.out.println("Transactions for " + telcom + "   :" + transactions.size());
+            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactionsVerified(reconType, status, formattedDate);
+            System.out.println("Transactions for " + reconType + "   :" + transactions.size());
             SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy");
             String currentDate = dateFormat.format(new Date());
 
@@ -457,8 +457,8 @@ public class HttumService {
             }).collect(Collectors.toList());
 
         } else {
-            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactions(telcom, status, formattedDate);
-            System.out.println("Transactions for " + telcom + "   :" + transactions.size());
+            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactions(reconType, status, formattedDate);
+            System.out.println("Transactions for " + reconType + "   :" + transactions.size());
             SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy");
             String currentDate = dateFormat.format(new Date());
 
