@@ -36,7 +36,7 @@ public class SourceLocationRequest {
 
     private Integer port;
 
-    @Sanitize
+//    @Sanitize
     private String username;
 
     private String password;

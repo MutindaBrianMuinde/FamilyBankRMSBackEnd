@@ -71,7 +71,7 @@ public class SftpService {
 
         if (location.getReconFileConfig() != null) {
             FileConfig currentFileConfig = location.getReconFileConfig();
-            remoteFolder = location.getRemotePath() + File.separator +
+            remoteFolder = location.getRemotePath() +
                     currentFileConfig.getFileName() + "_" + dateSuffix;
             localFolder = location.getLocalPath() + File.separator +
                     currentFileConfig.getFileName() + "_" + dateSuffix;
