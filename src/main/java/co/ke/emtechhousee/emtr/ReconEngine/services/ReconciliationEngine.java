@@ -437,6 +437,17 @@ public class ReconciliationEngine {
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
+            unmatchedCore.forEach(txn -> {
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
+                }
+            });
+
+            unmatchedThirdParty.forEach(txn -> {
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
+                }
+            });
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
@@ -1291,14 +1302,13 @@ public class ReconciliationEngine {
 
     private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
-        original.setStatusUpdate(CONSTANTS.MATCH);
+        original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
                 original.getReconDate().toInstant()
                         .truncatedTo(ChronoUnit.DAYS)
                         .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
@@ -1307,7 +1317,6 @@ public class ReconciliationEngine {
             original.setDescription(desc);
 
         } else {
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
