@@ -36,17 +36,9 @@ public class GlobalFileReader {
 
     private final FileConfigRepository fileConfigRepository;
 
-    /**
-     * Reads and parses a Finacle file using the provided configuration and context.
-     *
-     * @param reconType the reconciliation type (e.g., "Paypal", "Money_Gram", "KPLC")
-     * @param fileType  the specific type of file to process (e.g., "FINALCE", "THIRDPARTY")
-     * @param mgtType   the type of configuration to load (e.g., "reconciliation", "settlement", "posting" etc)
-     * @return a list of {@link TransactionRecord} objects extracted from the input file
-     * @throws IOException if the file cannot be read or parsed
-     */
-    public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(@NonNull Long glMaintenanceId,
-                                                                                 @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) {
+
+    public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(
+            @NonNull Long glMaintenanceId, @NonNull String mgtType, @NonNull List<File> files, @NonNull String action, GFRProductConfigRequest request) {
 
         ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(glMaintenanceId, request.getSourceType(), mgtType, action, request);
 
