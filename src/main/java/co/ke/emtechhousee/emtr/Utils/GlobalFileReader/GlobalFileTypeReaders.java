@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -19,11 +18,9 @@ import org.springframework.util.ObjectUtils;
 import java.io.*;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
-import java.util.regex.Matcher;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -36,6 +33,7 @@ public class GlobalFileTypeReaders {
     private final RRNBuilderService rrnBuilderService;
     private final XMLFileReader xmlFileReader;
     private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
+    private final GFRLineFiltersHelper gfrLineFiltersHelper;
 
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
@@ -210,190 +208,8 @@ public class GlobalFileTypeReaders {
             log.debug("No line filters configured, returning all lines");
             return lines;
         }
-        
-        return applyMultipleFilters(lines, fileInfo.getLineFilters());
-    }
-    
-    /**
-     * NEW: Apply multiple line filters in priority order
-     */
-    private List<String> applyMultipleFilters(List<String> lines, List<LineFilterRuleInfo> filterRules) {
-        if (lines == null || lines.isEmpty()) {
-            return new ArrayList<>();
-        }
-        
-        // Sort filters by priority
-        List<LineFilterRuleInfo> sortedRules = filterRules.stream()
-            .filter(rule -> rule.getEnabled() != null && rule.getEnabled())
-            .sorted(Comparator.comparingInt(rule -> rule.getPriority() != null ? rule.getPriority() : 0))
-            .collect(Collectors.toList());
-        
-        List<String> result = new ArrayList<>(lines);
-        
-        for (LineFilterRuleInfo rule : sortedRules) {
-            result = applySingleFilterRule(result, rule);
-            if (result.isEmpty()) {
-                log.warn("All lines filtered out after applying rule: {} with priority {}", rule.getType(), rule.getPriority());
-                break;
-            }
-        }
-        
-        return result;
-    }
-    
-    /**
-     * Apply a single filter rule based on type
-     */
-    private List<String> applySingleFilterRule(List<String> lines, LineFilterRuleInfo rule) {
-        if (lines == null || lines.isEmpty()) {
-            return new ArrayList<>();
-        }
-        
-        String type = rule.getType();
-        String value = rule.getValue();
-        
-        switch (type.toLowerCase()) {
-            case "skip_header":
-                return skipHeader(lines, value);
-                
-            case "skip_footer":
-                return skipFooter(lines, value);
-                
-            case "starts_with":
-                return lines.stream()
-                    .filter(line -> line.startsWith(value))
-                    .collect(Collectors.toList());
-                    
-            case "ends_with":
-                return lines.stream()
-                    .filter(line -> line.endsWith(value))
-                    .collect(Collectors.toList());
-                    
-            case "contains":
-                return lines.stream()
-                    .filter(line -> line.contains(value))
-                    .collect(Collectors.toList());
-                    
-            case "not_contains":
-                return lines.stream()
-                    .filter(line -> !line.contains(value))
-                    .collect(Collectors.toList());
-                    
-            case "equals":
-                return lines.stream()
-                    .filter(line -> line.equals(value))
-                    .collect(Collectors.toList());
-                    
-            case "not_equals":
-                return lines.stream()
-                    .filter(line -> !line.equals(value))
-                    .collect(Collectors.toList());
-                    
-            case "matches":
-                return applyRegexFilter(lines, value, rule.getRegexFlags(), true);
-                
-            case "not_matches":
-                return applyRegexFilter(lines, value, rule.getRegexFlags(), false);
-                
-            case "is_empty":
-                return lines.stream()
-                    .filter(line -> line == null || line.trim().isEmpty())
-                    .collect(Collectors.toList());
-                    
-            case "not_empty":
-                return lines.stream()
-                    .filter(line -> line != null && !line.trim().isEmpty())
-                    .collect(Collectors.toList());
-                    
-            case "length_greater":
-                int minLength = parseIntValue(value, 0);
-                return lines.stream()
-                    .filter(line -> line.length() > minLength)
-                    .collect(Collectors.toList());
-                    
-            case "length_less":
-                int maxLength = parseIntValue(value, Integer.MAX_VALUE);
-                return lines.stream()
-                    .filter(line -> line.length() < maxLength)
-                    .collect(Collectors.toList());
-                    
-            default:
-                log.warn("Unknown line filter type: {}. Returning all lines.", type);
-                return lines;
-        }
-    }
-    
-    /**
-     * Apply regex filter with optional flags
-     */
-    private List<String> applyRegexFilter(List<String> lines, String pattern, String flags, boolean shouldMatch) {
-        if (pattern == null || pattern.isEmpty()) {
-            throw new IllegalArgumentException("Regex pattern is required for 'matches' filter");
-        }
-        
-        int regexFlags = parseRegexFlags(flags);
-        Pattern compiledPattern = Pattern.compile(pattern, regexFlags);
-        
-        return lines.stream()
-            .filter(line -> {
-                Matcher matcher = compiledPattern.matcher(line);
-                return shouldMatch ? matcher.find() : !matcher.find();
-            })
-            .collect(Collectors.toList());
-    }
-    
-    /**
-     * Parse regex flags (i=case insensitive, m=multiline, s=dotall, etc.)
-     */
-    private int parseRegexFlags(String flags) {
-        if (flags == null || flags.isEmpty()) {
-            return 0;
-        }
-        
-        int result = 0;
-        flags = flags.toLowerCase();
-        
-        if (flags.contains("i")) result |= Pattern.CASE_INSENSITIVE;
-        if (flags.contains("m")) result |= Pattern.MULTILINE;
-        if (flags.contains("s")) result |= Pattern.DOTALL;
-        if (flags.contains("u")) result |= Pattern.UNICODE_CASE;
-        if (flags.contains("d")) result |= Pattern.UNIX_LINES;
-        
-        return result;
-    }
-    
-    /**
-     * Skip N lines from the beginning
-     */
-    private List<String> skipHeader(List<String> lines, String value) {
-        int skipCount = parseIntValue(value, 0);
-        if (skipCount <= 0 || lines.size() <= skipCount) {
-            return skipCount > 0 && lines.size() <= skipCount ? new ArrayList<>() : lines;
-        }
-        return lines.subList(skipCount, lines.size());
-    }
-    
-    /**
-     * Skip N lines from the end
-     */
-    private List<String> skipFooter(List<String> lines, String value) {
-        int skipCount = parseIntValue(value, 0);
-        if (skipCount <= 0 || lines.size() <= skipCount) {
-            return skipCount > 0 && lines.size() <= skipCount ? new ArrayList<>() : lines;
-        }
-        return lines.subList(0, lines.size() - skipCount);
-    }
-    
-    /**
-     * Parse string value to int safely
-     */
-    private int parseIntValue(String value, int defaultValue) {
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            log.warn("Invalid integer value: {}. Using default: {}", value, defaultValue);
-            return defaultValue;
-        }
+
+        return gfrLineFiltersHelper.applyMultipleFilters(lines, fileInfo.getLineFilters());
     }
 
     private String convertRowToString(String[] row, String delimiter) {
@@ -419,6 +235,18 @@ public class GlobalFileTypeReaders {
         return record.toString();
     }
 
+    /**
+     * Escape special regex characters in delimiter for use in String.split()
+     * Handles special characters like: | . * + ? ^ $ { } ( ) [ ] \
+     */
+    private String escapeDelimiterForRegex(String delimiter) {
+        if (delimiter == null) {
+            return null;
+        }
+        // Pattern.quote() escapes all special regex characters
+        return Pattern.quote(delimiter);
+    }
+
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
         // NEW DYNAMIC APPROACH: Use DynamicTransactionRecordBuilder for flexible field population
         if (fileInfo.getColumnConfigs() != null && !fileInfo.getColumnConfigs().isEmpty()) {
@@ -438,7 +266,7 @@ public class GlobalFileTypeReaders {
         // For column-based parsing, split the line
         String[] values = null;
         if (fileInfo.isColumnBasedParsing()) {
-            String[] resValues = line.split(fileInfo.getDelimiter());
+            String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
             values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
         }
 
@@ -463,6 +291,7 @@ public class GlobalFileTypeReaders {
 
     /**
      * LEGACY: Extraction method that supports ColumnConfig-based extraction
+     *
      * @deprecated Use extractFileDataDynamic for new implementations
      */
     @Deprecated
@@ -472,7 +301,7 @@ public class GlobalFileTypeReaders {
         // For column-based parsing, split the line
         String[] values = null;
         if (fileInfo.isColumnBasedParsing()) {
-            String[] resValues = line.split(fileInfo.getDelimiter());
+            String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
             values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
         }
 
@@ -511,11 +340,12 @@ public class GlobalFileTypeReaders {
 
     /**
      * LEGACY: Extraction method for index-based configs
+     *
      * @deprecated Use extractFileDataDynamic for new implementations
      */
     @Deprecated
     private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
-        String[] resValues = line.split(fileInfo.getDelimiter());
+        String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
         BigDecimal amount = extractAmount(values, fileInfo);
@@ -578,7 +408,7 @@ public class GlobalFileTypeReaders {
         if (columnConfig == null) {
             return null;
         }
-        
+
         String rawValue = fileReaderUtilities.extractStringValue(line, values, columnConfig);
         if (rawValue == null || rawValue.trim().isEmpty()) {
             return null;
@@ -656,7 +486,19 @@ public class GlobalFileTypeReaders {
                     throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
             }
         } else if (fileInfo.isPositionBasedParsing()) {
-            return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+            // Position-based parsing can also have split columns (debit/credit)
+            if ("split_columns".equals(fileInfo.getAmountFormat())) {
+                BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
+                BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+
+                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
+                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
+
+                return BigDecimal.ZERO;
+            } else {
+                // Single column for position-based
+                return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+            }
         }
         throw new FileReaderException("Could not extract amount from transaction records. Please check on your (Parsing method and Amount Structure) configurations and try again");
     }
@@ -739,7 +581,7 @@ public class GlobalFileTypeReaders {
                 } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
                     tranType = extractValue(line, values, columnConfigs.get("tranType"));
                 }
-                
+
                 if (tranType != null && !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
                     return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
                             !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
@@ -944,15 +786,7 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract RRN (Reference Number) from transaction data using the configured pipeline.
-     * This method delegates to the RRNBuilderService to apply extraction rules.
-     *
-     * @param fileInfo Configuration containing the reference pipeline
-     * @param values   The parsed transaction row values
-     * @param line
-     * @return The extracted RRN, or null if extraction fails or no pipeline configured
-     */
+
     private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
         if (fileInfo.getReferencePipeline() == null) {
             log.debug("No RRN extraction pipeline configured for this file type");
@@ -960,11 +794,11 @@ public class GlobalFileTypeReaders {
         }
 
         try {
-             String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
+            String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
             return extractedRRN;
         } catch (Exception e) {
             log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
-             return fileInfo.getReferencePipeline().getGlobalFallback();
+            return fileInfo.getReferencePipeline().getGlobalFallback();
         }
     }
 

@@ -38,14 +38,6 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
 
-    /**
-     * Process reconciliation file using database configuration (for internal/scheduled processing)
-     * 
-     * @param sourceType The source type (e.g., "CORE", "MPESA", etc.)
-     * @param glMaintenanceId GL maintenance identifier
-     * @param reconDate Reconciliation date in yyyy-MM-dd format
-     * @return Pair of file configuration and transaction records
-     */
     public List<TransactionRecord> processReconciliationFile(
             SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
@@ -98,13 +90,6 @@ public class TransactionFilePreview {
         return transactionRecords;
     }
 
-    /**
-     * Check reconciliation file using preview request (for UI preview)
-     * 
-     * @param reconDate Reconciliation date in yyyy-MM-dd format
-     * @param previewRequest Preview request with configuration
-     * @return Pair of file configuration and transaction records
-     */
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
@@ -177,8 +162,6 @@ public class TransactionFilePreview {
 
     private String formatFileDate(String dateStr, String dateFormat) {
         try {
-
-            // Use yyyy (calendar year), NOT YYYY (week year)
             SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
             SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat);
 
