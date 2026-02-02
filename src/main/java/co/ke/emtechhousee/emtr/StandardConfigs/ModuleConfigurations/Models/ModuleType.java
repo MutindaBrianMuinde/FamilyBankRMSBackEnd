@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
@@ -10,6 +11,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -25,8 +27,7 @@ public class ModuleType {
     private Boolean hasManyToManyMatching;
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean status = true;
-//    @ManyToOne
-//    ReconMgt reconMgt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subsidiary_id", nullable = false, foreignKey = @ForeignKey(name = "fk_module_type_subsidiary"))
     private Subsidiary subsidiary;
@@ -34,6 +35,9 @@ public class ModuleType {
     @Enumerated(EnumType.STRING)
     @Column(name = "recon_type", nullable = false, length = 50)
     private ReconType reconType;
+
+    @OneToMany(mappedBy = "moduleType", fetch = FetchType.LAZY)
+    private List<GlMaintenance> glMaintenances = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "process_type", nullable = false, length = 50)
@@ -92,6 +96,16 @@ public class ModuleType {
         IMTS,
         ATM,
         CONTROLLED
+    }
+
+    public void addGlMaintenance(GlMaintenance gl) {
+        glMaintenances.add(gl);
+        gl.setModuleType(this);
+    }
+
+    public void removeGlMaintenance(GlMaintenance gl) {
+        glMaintenances.remove(gl);
+        gl.setModuleType(null);
     }
 
 }
