@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlobalRollbackResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
@@ -147,10 +148,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 request.setProcessedAt(LocalDateTime.now());
                 globalRollbackRequestRepository.save(request);
                 log.info("Rollback request {} is now IN_PROGRESS.", id);
-
-
                 performTransactionDeletion(glInfo, targetDate, logBuilder);
-                performReconMgtDeletion(glInfo, targetDate, logBuilder);
+                performReconMgtDeletion(glInfo.getModuleType(), targetDate, logBuilder);
                 performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
             }
             // --- Finalize ---
@@ -217,12 +216,12 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         logBuilder.append(logMsg);
     }
 
-    private void performReconMgtDeletion(GlMaintenance glMaintenance, Date targetDate, StringBuilder logBuilder) {
+    private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 
 
-//        reconMgtService.deleteReconMgmtByGlMaintanceId(glMaintenance, targetDate);
+        reconMgtService.deleteByModuleTypeId(moduleType, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
-                glMaintenance.getGlNumber(), targetDate);
+                moduleType.getModuleName(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
     }

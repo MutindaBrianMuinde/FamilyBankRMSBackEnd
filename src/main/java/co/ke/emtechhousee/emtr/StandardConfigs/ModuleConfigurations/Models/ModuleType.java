@@ -27,6 +27,7 @@ public class ModuleType {
     private Boolean hasManyToManyMatching;
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean status = true;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subsidiary_id", nullable = false, foreignKey = @ForeignKey(name = "fk_module_type_subsidiary"))
     private Subsidiary subsidiary;

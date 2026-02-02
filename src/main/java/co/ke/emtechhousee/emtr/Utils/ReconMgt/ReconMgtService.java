@@ -104,6 +104,7 @@ public class ReconMgtService {
                         .retryCount(reconMgt.getRetryCount())
                         .processType(reconMgt.getModuleType().getProcessType().toString())
                         .reconType(reconMgt.getModuleType().getReconType().toString())
+                        .moduleTypeId(reconMgt.getModuleType().getId())
                         .build();
                 reconMgtDataRecords.add(reconMgtData);
             });
@@ -165,6 +166,12 @@ public class ReconMgtService {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.");
         }
+    }
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
+    }
+    public void deleteById(@NonNull Long id) {
+        reconMgtRepo.deleteById(id);
     }
 
 }

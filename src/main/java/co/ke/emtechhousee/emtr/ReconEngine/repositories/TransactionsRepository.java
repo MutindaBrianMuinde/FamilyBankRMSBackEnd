@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -48,17 +49,47 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
 
     @Query("""
-    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO(t, c)
+    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
+        t.id,
+    
+        t.rrn,
+        t.tranParticular,
+        t.tranType,
+        CAST(t.tranAmount AS string),
+    
+        c.rrn,
+        c.tranParticular,
+        c.tranType,
+        CAST(c.tranAmount AS string),
+    
+        CAST(t.manualMatchStatus AS string),
+        t.manualMatchReason,
+        CAST(t.manualMatchAction AS string),
+        t.manualMatchRequestedBy,
+        t.manualMatchReviewedBy,
+        CAST(t.correspondingManualMatchTransactionId AS string),
+        CAST(t.manualMatchRequestedAt AS string),
+        CAST(t.manualMatchReviewedAt AS string),
+    
+        CAST(t.reconDate AS string)
+    )
     FROM Transactions t
     JOIN Transactions c
         ON c.id = t.correspondingManualMatchTransactionId
+    JOIN t.glMaintenance gm
     WHERE t.manualMatchStatus = :status
-      AND t.source = :sourceType
-""")
-    Page<PendingManualMatchDTO> findPendingManualMatches(
-            @Param("status") ManualMatchStatus status,
-            @Param("sourceType") SourceType sourceType,
-            Pageable pageable
-    );
+      AND (:reconDate IS NULL
+           OR CAST(t.reconDate AS string) = :reconDate)
+      AND (:glMaintenanceIds IS NULL
+           OR gm.id IN :glMaintenanceIds)
+      AND t.id < c.id
+    """)
+        Page<TransactionPairResponseDTO> findPendingManualMatchPairs(
+                @Param("status") ManualMatchStatus status,
+                @Param("reconDate") String reconDate,
+                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+                Pageable pageable
+        );
+
 
 }
