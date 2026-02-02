@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import org.springframework.data.domain.Page;
@@ -41,5 +42,7 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
        JOIN FETCH fc.glMaintenance
     """)
     Page<SourceLocation> findAllWithGl(Pageable pageable);
+
+    Optional<SourceLocationResponse> findByUsernameAndSourceType(String username, SourceType sourceType);
 }
 

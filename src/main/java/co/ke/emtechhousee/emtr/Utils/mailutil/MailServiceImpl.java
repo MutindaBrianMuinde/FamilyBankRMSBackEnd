@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.mailutil;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.SourceLocationService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.mailutil.config.MailConfig;
@@ -178,6 +179,12 @@ public class MailServiceImpl implements MailService {
         } finally {
             inbox.close(false);
         }
+    }
+
+    @Override
+    public SourceLocationResponse findConfigurationsByEmail(String email) {
+
+        return  sourceLocationService.getSourceLocationByUsernameAndSourcweType(email,SourceType.EMAIL);
     }
 
     /**

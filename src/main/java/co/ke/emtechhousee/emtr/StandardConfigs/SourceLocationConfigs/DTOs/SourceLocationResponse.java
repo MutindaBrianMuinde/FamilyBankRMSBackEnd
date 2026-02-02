@@ -46,6 +46,8 @@ public class SourceLocationResponse {
     private String collectionName;
     private String authDatabase;
     private List<String> fromEmails;
+    private List<String> fileNames;
+
 
     private ReconFileConfigSummary reconFileConfig;
 }

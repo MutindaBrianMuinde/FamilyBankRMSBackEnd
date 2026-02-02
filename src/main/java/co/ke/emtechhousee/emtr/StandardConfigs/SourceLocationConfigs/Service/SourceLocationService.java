@@ -209,6 +209,11 @@ public class SourceLocationService {
         return mapToResponse(sourceLocation);
     }
 
+    public SourceLocationResponse getSourceLocationByUsernameAndSourcweType(String email,SourceType sourceType) {
+        return sourceLocationRepository.findByUsernameAndSourceType(email,sourceType)
+                .orElseThrow(()->new ResourceNotFoundException("Source location with email not found"));
+    }
+
     @Transactional(readOnly = true)
     public Page<SourceLocationResponse> searchSourceLocations(String query, Pageable pageable) {
         log.info("Searching source locations with query: {}", query);
@@ -256,6 +261,7 @@ public class SourceLocationService {
                 .createdBy(sourceLocation.getCreatedBy())
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
+                .fileNames(sourceLocation.getFileNames())
                 .build();
     }
 
