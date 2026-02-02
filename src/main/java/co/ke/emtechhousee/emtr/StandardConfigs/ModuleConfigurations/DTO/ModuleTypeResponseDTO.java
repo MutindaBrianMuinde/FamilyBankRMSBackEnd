@@ -1,8 +1,12 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ProcessType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ReconType;
 import lombok.Data;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 public class ModuleTypeResponseDTO {
@@ -24,4 +28,6 @@ public class ModuleTypeResponseDTO {
     // flatten subsidiary
     private Long subsidiaryId;
     private String subsidiaryName;
+
+    private List<ModuleResponse> glMaintenances = new ArrayList<>();
 }

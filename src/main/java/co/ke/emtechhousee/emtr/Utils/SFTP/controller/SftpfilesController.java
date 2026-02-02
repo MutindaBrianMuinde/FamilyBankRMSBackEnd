@@ -46,7 +46,7 @@ public class SftpfilesController {
     public ResponseEntity<?> downloadFolderFromSFTP(
             @RequestParam Long sourceLocationId,
             @RequestParam String dateStr,
-            @RequestParam(required = false, defaultValue = "false") boolean async) {
+            @RequestParam(required = false, defaultValue = "true") boolean async) {
 
         try {
             SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
