@@ -16,19 +16,10 @@ public class MailConfig {
     private static final String APPLICATION_NAME = "EMTR Gmail Service";
     private static final JacksonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
 
-    //    @Value("${mail.scopes}")
-    private List<String> scopes;
-
-    //    @Value("${mail.tokens-dir}")
-    private String tokensDir;
-
-    //    @Value("${mail.filenames}")
     private List<String> fileNames;
 
-    //    @Value("${mail.intervals}")
     private int intervals;
 
-//    @Value("${mail.configurable}")
 
     private Boolean configurable;
 
@@ -40,8 +31,6 @@ public class MailConfig {
     private Integer imapPort = 993; // Default IMAP SSL port
     private String imapUsername;
     private String imapPassword;
-    private Boolean useImap = false;
-
 
 }
 

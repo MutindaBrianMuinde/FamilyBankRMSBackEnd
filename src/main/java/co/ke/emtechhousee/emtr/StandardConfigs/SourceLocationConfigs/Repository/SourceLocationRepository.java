@@ -43,6 +43,6 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
     """)
     Page<SourceLocation> findAllWithGl(Pageable pageable);
 
-    Optional<SourceLocationResponse> findByUsernameAndSourceType(String username, SourceType sourceType);
+    Optional<SourceLocation> findByUsernameAndSourceType(String username, SourceType sourceType);
 }
 

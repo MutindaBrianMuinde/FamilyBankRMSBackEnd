@@ -210,8 +210,8 @@ public class SourceLocationService {
     }
 
     public SourceLocationResponse getSourceLocationByUsernameAndSourcweType(String email,SourceType sourceType) {
-        return sourceLocationRepository.findByUsernameAndSourceType(email,sourceType)
-                .orElseThrow(()->new ResourceNotFoundException("Source location with email not found"));
+        return mapToResponse(sourceLocationRepository.findByUsernameAndSourceType(email,sourceType)
+                .orElseThrow(()->new ResourceNotFoundException("Source location with email not found")));
     }
 
     @Transactional(readOnly = true)
@@ -262,6 +262,7 @@ public class SourceLocationService {
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
                 .fileNames(sourceLocation.getFileNames())
+                .password(sourceLocation.getPassword())
                 .build();
     }
 
