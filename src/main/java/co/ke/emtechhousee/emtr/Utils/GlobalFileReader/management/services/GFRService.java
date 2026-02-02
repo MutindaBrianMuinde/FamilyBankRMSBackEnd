@@ -149,6 +149,7 @@ public class GFRService {
             trantypeFilter.setColName(req.getTrantypeFilter().getColName());
             trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
             trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
+            trantypeFilter.setStaticTranType(req.getTrantypeFilter().getStaticTranType());
             trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
             trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
             trantypeFilter.setFiletypeConfig(filetypeConfig);
@@ -566,6 +567,7 @@ public class GFRService {
         tranTypeFilter.setId(tranTypeFilterRequest.getId());
         tranTypeFilter.setTranTypeIdentifier(tranTypeFilterRequest.getTranTypeIdentifier());
         tranTypeFilter.setTranTypeIdentifierValue(tranTypeFilterRequest.getTranTypeIdentifierValue());
+        tranTypeFilter.setStaticTranType(tranTypeFilterRequest.getStaticTranType());
         tranTypeFilter.setDebitIdentifier(tranTypeFilterRequest.getDebitIdentifier());
         tranTypeFilter.setCreditIdentifier(tranTypeFilterRequest.getCreditIdentifier());
         tranTypeFilter.setFiletypeConfig(existingFiletype);

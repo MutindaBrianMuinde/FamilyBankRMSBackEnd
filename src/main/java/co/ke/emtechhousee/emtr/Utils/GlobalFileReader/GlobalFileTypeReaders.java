@@ -516,6 +516,9 @@ public class GlobalFileTypeReaders {
             case "amount_columns":
                 return extractTranTypeFromAmountColumns(line, values, fileInfo, columnConfigs);
 
+            case "static_type":
+                return extractTranTypeFromStaticType(line, values, fileInfo, columnConfigs);
+
             case "column":
                 return extractTranTypeFromColumn(line, values, fileInfo, columnConfigs);
 
@@ -600,6 +603,14 @@ public class GlobalFileTypeReaders {
         return "N/A";
     }
 
+    private String extractTranTypeFromStaticType(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String searchValue = fileInfo.getStaticTranType();
+        if (searchValue == null || searchValue.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        return searchValue;
+    }
     /**
      * Extract transaction type using contains pattern matching
      * Supports both column-based and position-based extraction

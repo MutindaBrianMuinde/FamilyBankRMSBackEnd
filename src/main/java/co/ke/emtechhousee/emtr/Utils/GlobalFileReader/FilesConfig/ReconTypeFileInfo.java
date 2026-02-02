@@ -79,6 +79,7 @@ public class ReconTypeFileInfo {
     // TrantypeFilter configuration for dynamic transaction type identification
     private String trantypeIdentifier; // amount_columns, column, contains, starts_with, ends_with, regex
     private String trantypeIdentifierValue;
+    private String staticTranType;
     private String trantypeColName;
     private String debitIdentifier;
     private String creditIdentifier;
