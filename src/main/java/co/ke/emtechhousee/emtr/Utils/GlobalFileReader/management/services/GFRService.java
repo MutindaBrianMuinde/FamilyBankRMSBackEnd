@@ -739,7 +739,10 @@ public class GFRService {
 
 
     public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
-                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws FileNotFoundException, FilerException {
+                                           Integer page, Integer size, String sort, String direction, String searchValue, String previewId) throws FileNotFoundException, FilerException {
+
+        log.info("Preview request received - page: {}, size: {}, sort: '{}', search: '{}', previewId: '{}'", 
+                page, size, sort, searchValue, previewId);
 
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
@@ -770,7 +773,7 @@ public class GFRService {
             // Store raw file lines from fileInfo if available
             List<String> rawFileLines = fileInfo.getRawFileLines();
             String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
-            PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(newPreviewId);
             return dto;
 
@@ -782,14 +785,14 @@ public class GFRService {
             CachedPreview cached = maybe.get();
             headers = cached.getHeaders();
             dataRows = cached.getRows();
-            PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(previewId);
             return dto;
         }
     }
 
     private PreviewPageDTO applySearchSortAndPage(String previewId, List<Object> headers, List<List<Object>> allRows,
-                                                  int page, int size, String sort, String searchValue) {
+                                                  int page, int size, String sort, String direction, String searchValue) {
 
         List<List<Object>> rows = new ArrayList<>(allRows);
 
@@ -803,16 +806,49 @@ public class GFRService {
         if (sort != null && !sort.trim().isEmpty()) {
             String[] parsed = parseSortParam(sort);
             String sortColumn = parsed[0];
-            boolean descending = Boolean.parseBoolean(parsed[1]);
+            boolean descending = direction.equalsIgnoreCase("desc") ? true : false;
+            
+            log.info("Sort request - Column: '{}', Descending: {}, Original sort param: '{}'", 
+                    sortColumn, descending, sort);
 
-            int idx = headers.indexOf(sortColumn);
-            if (idx >= 0) {
+            // Case-insensitive column name matching
+            int columnIndex = -1;
+            for (int i = 0; i < headers.size(); i++) {
+                if (headers.get(i) != null && headers.get(i).toString().equalsIgnoreCase(sortColumn)) {
+                    columnIndex = i;
+                    break;
+                }
+            }
+
+            if (columnIndex >= 0) {
+                log.info("Found column '{}' at index {}. Sorting {} rows in {} order", 
+                        sortColumn, columnIndex, rows.size(), descending ? "descending" : "ascending");
+                
+                final int idx = columnIndex; // Make it final for lambda
+                
+                // Log first few values before sorting
+                if (!rows.isEmpty() && log.isDebugEnabled()) {
+                    log.debug("Sample values before sort: {}", 
+                            rows.stream().limit(3).map(r -> r.get(idx)).collect(Collectors.toList()));
+                }
+                
                 Comparator<List<Object>> comparator = Comparator.comparing(
                         r -> r.get(idx),
                         this::compareCells
                 );
                 if (descending) comparator = comparator.reversed();
                 rows.sort(comparator);
+                
+                // Log first few values after sorting
+                if (!rows.isEmpty() && log.isDebugEnabled()) {
+                    log.debug("Sample values after sort: {}", 
+                            rows.stream().limit(3).map(r -> r.get(idx)).collect(Collectors.toList()));
+                }
+                
+                log.info("Sorting completed successfully");
+            } else {
+                log.warn("Sort column '{}' not found in headers. Available columns: {}", 
+                        sortColumn, headers);
             }
         }
 
@@ -891,7 +927,7 @@ public class GFRService {
      * @return Paginated preview with extracted RRNs
      */
     public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
-                                       Integer page, Integer size, String sort, String searchValue) throws FileNotFoundException, FilerException {
+                                       Integer page, Integer size, String sort, String direction, String searchValue) throws FileNotFoundException, FilerException {
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
 
@@ -947,7 +983,7 @@ public class GFRService {
         log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
 
         // Step 6: Apply search, sort, and pagination
-        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
         dto.setPreviewId(previewId);
 
         return dto;
