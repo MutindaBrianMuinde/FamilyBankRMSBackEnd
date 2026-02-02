@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileI
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.GlobalFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -20,7 +21,6 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.processing.FilerException;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -118,8 +118,7 @@ public class TransactionFilePreview {
         }
 
         if (reconFiles.isEmpty()) {
-            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
-                    reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
             throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
         }
 
