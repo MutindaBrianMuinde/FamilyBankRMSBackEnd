@@ -188,10 +188,10 @@ public class ManualExecutionService {
                 counterpart.setStatus(CONSTANTS.MATCH);
             }
 
-            if (request.getDecision() == ManualMatchStatus.REJECTED) {
-                tx.setCorrespondingManualMatchTransactionId(null);
-                counterpart.setCorrespondingManualMatchTransactionId(null);
-            }
+//            if (request.getDecision() == ManualMatchStatus.REJECTED) {
+//                tx.setCorrespondingManualMatchTransactionId(null);
+//                counterpart.setCorrespondingManualMatchTransactionId(null);
+//            }
 
             transactionsRepository.save(tx);
             transactionsRepository.save(counterpart);
@@ -213,7 +213,7 @@ public class ManualExecutionService {
         }
     }
 
-    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, Pageable pageable) {
+    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, ManualMatchStatus manualMatchStatus, Pageable pageable) {
 
         String formattedDate = null;
         if (reconDate != null) {
@@ -225,7 +225,10 @@ public class ManualExecutionService {
                     dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
         }
 
-        Page<TransactionPairResponseDTO> page = transactionsRepository.findPendingManualMatchPairs(ManualMatchStatus.PENDING, formattedDate, glMaintenanceIds, pageable);
+
+        log.info("Manual match status {}", manualMatchStatus);
+
+        Page<TransactionPairResponseDTO> page = transactionsRepository.findManualMatchPairsbyStatus(manualMatchStatus, reconDate, glMaintenanceIds, pageable);
 
 
         Map<String, Object> payload = new HashMap<>();

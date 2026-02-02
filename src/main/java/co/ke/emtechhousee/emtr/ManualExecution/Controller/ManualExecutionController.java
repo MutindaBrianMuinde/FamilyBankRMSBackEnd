@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ManualExecution.Controller;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -82,16 +83,17 @@ public class ManualExecutionController {
         }
     }
 
-    @GetMapping("/pending")
+    @GetMapping("/by-status")
     public ResponseEntity<EntityResponse<?>> getPendingManualMatches(
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) ManualMatchStatus manualMatchStatus,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         try {
             Pageable pageable = PageRequest.of(page, size);
-            EntityResponse<?> response = manualExecutionService.getPendingRecords(date, moduleTypeId, pageable);
+            EntityResponse<?> response = manualExecutionService.getPendingRecords(date, moduleTypeId, manualMatchStatus,  pageable);
 
             return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
 
