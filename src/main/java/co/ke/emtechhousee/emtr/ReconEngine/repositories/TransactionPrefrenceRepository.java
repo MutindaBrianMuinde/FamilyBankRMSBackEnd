@@ -9,14 +9,16 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface TransactionPrefenceRepository extends JpaRepository<TransactionPreference, Long> {
+public interface TransactionPrefrenceRepository extends JpaRepository<TransactionPreference, Long> {
     @Query("""
             SELECT tp FROM TransactionPreference tp WHERE (:email IS NULL OR tp.email=:email)
-            AND(:statusClassificationId IS NULL OR tp.statusClassificationId=:statusClassificationId) AND(:id IS NULL OR tp.id=:id)
+            AND(:statusClassificationName IS NULL OR tp.statusClassificationName=:statusClassificationName)
+                        AND(:id IS NULL OR tp.id=:id)AND (:moduleTypeId IS NULL OR tp.moduleTypeId=:moduleTypeId)
             """)
     Page<TransactionPreference> search(
             @Param("email") String email,
-            @Param("statusClassificationId") String statusClassificationId,
+            @Param("moduleTypeId")  Long moduleTypeId,
+            @Param("statusClassificationName") String statusClassificationName,
             @Param("id") Long id,
             Pageable pageable);
 }

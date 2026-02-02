@@ -420,7 +420,7 @@ public class ReconHelperMethods {
 
 
 
-    private Date stringToDate(String s) {
+    public Date stringToDate(String s) {
         if (s == null) return null;
         String input = s.trim();
         if (input.isEmpty()) return null;

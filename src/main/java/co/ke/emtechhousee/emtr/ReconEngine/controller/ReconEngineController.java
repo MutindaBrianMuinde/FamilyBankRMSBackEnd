@@ -159,12 +159,13 @@ public class ReconEngineController {
 
     @GetMapping("/search-preference-table")
     public ResponseEntity<ApiResponse> getTransactionPreferenceTable(@RequestParam(required = false) String email,
+                                                                     @RequestParam(required = false) Long moduleTypeId,
                                                                      @RequestParam(required = false) String statusClassificationId,
                                                                      @RequestParam(required = false)Long id,
                                                                      @RequestParam(defaultValue = "0")int pageNumber,
                                                                      @RequestParam(defaultValue = "50")int pageSize) {
 
-      Page<TransactionPreferenceRequestDTO> tpResponse= reconciliationEngine.getPreferenceRecords(email,statusClassificationId,id,PageRequest.of(pageNumber,pageSize));
+      Page<TransactionPreferenceRequestDTO> tpResponse= reconciliationEngine.getPreferenceRecords(email,moduleTypeId,statusClassificationId,id,PageRequest.of(pageNumber,pageSize));
        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,tpResponse,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
     }
 
