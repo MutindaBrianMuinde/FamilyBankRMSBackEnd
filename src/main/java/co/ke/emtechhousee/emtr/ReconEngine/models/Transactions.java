@@ -152,8 +152,10 @@ public class Transactions {
     private String createdBy;
     private String updatedBy;
 
+    @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;
     private String manualMatchReason;
+    @Enumerated(EnumType.STRING)
     private ManualMatchAction manualMatchAction;
     private String manualMatchRequestedBy;
     private String manualMatchReviewedBy;

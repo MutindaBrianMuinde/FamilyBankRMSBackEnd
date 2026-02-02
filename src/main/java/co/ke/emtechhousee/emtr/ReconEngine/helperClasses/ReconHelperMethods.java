@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -11,6 +12,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
@@ -420,7 +422,7 @@ public class ReconHelperMethods {
 
 
 
-    private Date stringToDate(String s) {
+    public Date stringToDate(String s) {
         if (s == null) return null;
         String input = s.trim();
         if (input.isEmpty()) return null;
@@ -531,6 +533,27 @@ public class ReconHelperMethods {
     public boolean checkReconAlreadyExists(Date reconDate, Long moduleTypeId) {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         return  reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
+    }
+
+    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
+        if (CONSTANTS.MATCH.equalsIgnoreCase(newStatus)) {
+            return;
+        }
+
+        if (txn.getOutstandingTracker() == null) {
+            txn.setOutstandingTracker(new ArrayList<>());
+        }
+
+        boolean alreadyTracked = txn.getOutstandingTracker().stream()
+                .anyMatch(t ->
+                        t.reconDate() != null &&
+                        t.reconDate().equals(reconDate) &&
+                        t.status() != null &&
+                        t.status().equals(newStatus));
+        if (!alreadyTracked) {
+            OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+            txn.getOutstandingTracker().add(tracker);
+        }
     }
 
 }

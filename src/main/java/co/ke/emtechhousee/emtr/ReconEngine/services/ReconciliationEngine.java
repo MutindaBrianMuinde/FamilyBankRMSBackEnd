@@ -6,10 +6,9 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefenceRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -73,7 +72,7 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
-    private final TransactionPrefenceRepository transactionPrefenceRepository;
+    private final TransactionPrefrenceRepository transactionPrefenceRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -438,6 +437,17 @@ public class ReconciliationEngine {
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
+            unmatchedCore.forEach(txn -> {
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
+                }
+            });
+
+            unmatchedThirdParty.forEach(txn -> {
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
+                }
+            });
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
@@ -510,11 +520,21 @@ public class ReconciliationEngine {
     }
 
     public void createTransactionPreferenceTable(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
+        if(transactionPreferenceRequestDTO.id()!=null){
+             var tpf=transactionPrefenceRepository.findById(transactionPreferenceRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Preference table not found"));
+             tpf.setColumnPreference(TransactionPreferenceRequestDTO.getColumnPreferenceToEntity(transactionPreferenceRequestDTO.columnPreference()));
+             tpf.setModuleTypeId(transactionPreferenceRequestDTO.moduleTypeId());
+             tpf.setEmail(transactionPreferenceRequestDTO.email());
+             tpf.setStatusClassificationName(transactionPreferenceRequestDTO.statusClassificationName());
+             transactionPrefenceRepository.save(tpf);
+
+        }else {
         transactionPrefenceRepository.save(TransactionPreferenceRequestDTO.fromTPdtoToEntitity(transactionPreferenceRequestDTO));
+        }
     }
 
-    public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email, String statusClassificationId, Long id, Pageable pageable) {
-        Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,statusClassificationId,id,pageable);
+    public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email,Long moduleTypeId, String statusClassificationId, Long id, Pageable pageable) {
+        Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,moduleTypeId,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
     }
 
@@ -705,7 +725,7 @@ public class ReconciliationEngine {
 
         List<TransactionPairIdentifier> indexable = tpis.stream()
                 .filter(this::isIndexable)
-                .collect(Collectors.toList());
+                .toList();
 
         if (indexable.isEmpty()) return index;
 
@@ -1172,7 +1192,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected ReconciliationResult persistResults(
+    protected void persistResults(
             ModuleType moduleType,
             Map<String, Transactions> coreTransactionsMap,
             Map<String, Transactions> thirdPartyTransactionsMap,
@@ -1251,7 +1271,7 @@ public class ReconciliationEngine {
                 duration,
                 (allTransactions.size() * 1000L) / Math.max(duration, 1));
 
-        return new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
+        new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
     private void saveInBatches(List<Transactions> transactions, int batchSize) {
@@ -1282,14 +1302,13 @@ public class ReconciliationEngine {
 
     private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
-        original.setStatusUpdate(CONSTANTS.MATCH);
+        original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
                 original.getReconDate().toInstant()
                         .truncatedTo(ChronoUnit.DAYS)
                         .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
@@ -1298,7 +1317,6 @@ public class ReconciliationEngine {
             original.setDescription(desc);
 
         } else {
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 

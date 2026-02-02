@@ -25,6 +25,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             JOIN FETCH gm.moduleType mt
             WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
               AND t.glMaintenance.id IN :glMaintenanceIds
+              AND t.status IS NOT NULL
               AND (
                     :status = 'ALL'
                     OR :status = '*'

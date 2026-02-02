@@ -28,6 +28,7 @@ public class ReconMgt {
     @Builder.Default
     private String initiatedBy = initUser();
     private Date reconDate;
+    @Enumerated(EnumType.STRING)
     private ReconMgtStatus status;
     @ManyToOne
     @JoinColumn(name = "module_type_id")
@@ -59,7 +60,7 @@ public class ReconMgt {
 
     @PrePersist
     public void prePersist() {
-        if(retryCount == null) {
+        if (retryCount == null) {
             retryCount = 0L;
         }
     }

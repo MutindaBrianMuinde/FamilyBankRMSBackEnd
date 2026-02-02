@@ -16,7 +16,8 @@ public class TransactionPreference {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     String email;
-    String statusClassificationId;
+    Long moduleTypeId;
+    String statusClassificationName;
 
     @Lob
     String columnPreference;

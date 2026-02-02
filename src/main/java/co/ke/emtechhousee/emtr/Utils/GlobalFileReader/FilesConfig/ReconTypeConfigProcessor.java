@@ -101,6 +101,7 @@ public class ReconTypeConfigProcessor {
             // Extract TrantypeFilter configuration
             String trantypeIdentifier = null;
             String trantypeIdentifierValue = null;
+            String staticTranType = null;
             String trantypeColName = null;
             String debitIdentifier = null;
             String creditIdentifier = null;
@@ -109,6 +110,7 @@ public class ReconTypeConfigProcessor {
                 ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
                 trantypeIdentifier = trantypeFilter.getTranTypeIdentifier();
                 trantypeIdentifierValue = trantypeFilter.getTranTypeIdentifierValue();
+                staticTranType = trantypeFilter.getStaticTranType();
                 trantypeColName = trantypeFilter.getColName();
                 debitIdentifier = trantypeFilter.getDebitIdentifier();
                 creditIdentifier = trantypeFilter.getCreditIdentifier();
@@ -156,6 +158,7 @@ public class ReconTypeConfigProcessor {
                     // TrantypeFilter configuration
                     .trantypeIdentifier(trantypeIdentifier)
                     .trantypeIdentifierValue(trantypeIdentifierValue)
+                    .staticTranType(staticTranType)
                     .trantypeColName(trantypeColName)
                     .debitIdentifier(debitIdentifier)
                     .creditIdentifier(creditIdentifier)
