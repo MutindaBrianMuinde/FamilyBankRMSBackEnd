@@ -119,7 +119,7 @@ public class TransactionFilePreview {
 
         if (reconFiles.isEmpty()) {
             log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
-            throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+            throw new FileNotFoundException(String.format("No reconciliation file found for filename: %s, date: %s, and extension: %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
         }
 
         var transactions = globalFileReader.readTransactionsFile(
