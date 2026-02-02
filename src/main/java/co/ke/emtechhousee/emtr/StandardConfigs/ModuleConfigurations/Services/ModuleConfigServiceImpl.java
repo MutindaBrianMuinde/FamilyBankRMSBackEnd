@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -90,7 +92,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     }
 
 
-    private ModuleTypeResponseDTO mapToDto(ModuleType moduleType) {
+    public ModuleTypeResponseDTO mapToDto(ModuleType moduleType) {
         ModuleTypeResponseDTO dto = new ModuleTypeResponseDTO();
 
         dto.setId(moduleType.getId());
@@ -111,6 +113,25 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         if (moduleType.getSubsidiary() != null) {
             dto.setSubsidiaryId(moduleType.getSubsidiary().getId());
             dto.setSubsidiaryName(moduleType.getSubsidiary().getSubsidiaryName());
+        }
+
+        if (moduleType.getGlMaintenances() != null) {
+            List<ModuleResponse> glDtos = moduleType.getGlMaintenances().stream()
+                    .map(gl -> {
+                        ModuleResponse item = new ModuleResponse();
+                        item.setId(gl.getId());
+                        item.setGlName(gl.getGlName());
+                        item.setGlNumber(gl.getGlNumber());
+                        item.setStatementAccountNumber(gl.getStatementAccountNumber());
+                        item.setStatus(gl.getStatus());
+                        item.setTolerance(gl.getTolerance());
+                        item.setApprovalStatus(gl.getApprovalStatus() != null ? gl.getApprovalStatus().name() : null);
+                        if (gl.getCurrency() != null) {
+                            item.setCurrencyName(gl.getCurrency().getCurrencyName());
+                        }
+                        return item;
+                    }).toList();
+            dto.setGlMaintenances(glDtos);
         }
 
         return dto;
