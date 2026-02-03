@@ -30,7 +30,7 @@ public class MailControllerService {
                 );
       var configs=  mailService.findConfigurationsByEmail(scheduledTimeIntervalRequest.email());
         mailService.readInboxAndDownloadAttachments(scheduledTimeInterval,configs.getFromEmails(),
-                configs.getFileNames(),mailConfig.getDownloadDirectory(),configs.getUsername(),configs.getPassword(),configs.getHostname(),configs.getPort().toString());
+                configs.getFileNames(),configs.getLocalPath(),configs.getUsername(),configs.getPassword(),configs.getHostname(),configs.getPort().toString());
 
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse("Attachments downloaded to local folder!",null,null));
     }
