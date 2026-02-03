@@ -204,8 +204,30 @@ public class GlobalFileReader {
             List<org.w3c.dom.Element> xmlElements) {
 
         // Check if balance config exists and is enabled
-        if (fileInfo.getBalanceConfig() == null || !fileInfo.getBalanceConfig().getEnabled()) {
-            log.debug("Balance extraction is not configured or disabled");
+        if (fileInfo.getBalanceConfig() == null) {
+            log.debug("Balance configuration is not present");
+            return Balances.builder()
+                     .openingBalance(0.0)
+                    .closingBalance(0.0)
+                    .build();
+        }
+        
+        if (!fileInfo.getBalanceConfig().getEnabled()) {
+            log.debug("Balance extraction is disabled");
+            return Balances.builder()
+                     .openingBalance(0.0)
+                    .closingBalance(0.0)
+                    .build();
+        }
+        
+        // Validate individual balance rules
+        boolean hasOpeningRule = fileInfo.getBalanceConfig().getOpeningBalanceRule() != null 
+                && fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled();
+        boolean hasClosingRule = fileInfo.getBalanceConfig().getClosingBalanceRule() != null 
+                && fileInfo.getBalanceConfig().getClosingBalanceRule().getEnabled();
+        
+        if (!hasOpeningRule && !hasClosingRule) {
+            log.warn("Balance extraction is enabled but no opening or closing balance rules are configured/enabled");
             return Balances.builder()
                      .openingBalance(0.0)
                     .closingBalance(0.0)
@@ -215,10 +237,14 @@ public class GlobalFileReader {
         try {
             String account = fileInfo.getTrantypeColName() != null ? 
                     fileInfo.getTrantypeColName() : "default";
+            String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : ";";
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> lineFilters = 
+                    fileInfo.getLineFilters() != null ? fileInfo.getLineFilters() : new ArrayList<>();
 
             // Determine extraction method based on file type
             if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
-                log.info("Extracting balances from XML elements using configured rules");
+                log.info("Extracting balances from XML elements using configured rules (Opening: {}, Closing: {})", 
+                        hasOpeningRule, hasClosingRule);
                 return balanceBuilderService.extractBalancesFromXML(
                         fileInfo.getBalanceConfig(),
                         transactions,
@@ -226,19 +252,25 @@ public class GlobalFileReader {
                         xmlFileReader,
                         account);
             } else if (rawFileLines != null && !rawFileLines.isEmpty()) {
-                log.info("Extracting balances from raw file lines using configured rules");
+                log.info("Extracting balances from raw file lines using configured rules (Opening: {}, Closing: {})", 
+                        hasOpeningRule, hasClosingRule);
+                log.info("Line filters count: {}", lineFilters.size());
                 return balanceBuilderService.extractBalances(
                         fileInfo.getBalanceConfig(),
                         transactions,
                         rawFileLines,
-                        account);
+                        account,
+                        delimiter,
+                        lineFilters);
             } else {
-                log.warn("No raw data available for balance extraction, using running balance only");
+                log.warn("No raw data available for balance extraction, attempting running balance only");
                 return balanceBuilderService.extractBalances(
                         fileInfo.getBalanceConfig(),
                         transactions,
                         new ArrayList<>(),
-                        account);
+                        account,
+                        delimiter,
+                        lineFilters);
             }
         } catch (Exception e) {
             log.error("Error extracting balances: {}", e.getMessage(), e);

@@ -1061,6 +1061,23 @@ public class GFRService {
         }
 
         String account = configRequest.getReconType(); // Use recon type as account identifier
+        String delimiter = configRequest.getDelimiter() != null ? configRequest.getDelimiter() : ";";
+        
+        // Map line filters from request to LineFilterRuleInfo
+        List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> lineFilters = new ArrayList<>();
+        if (configRequest.getLineFilters() != null) {
+            for (var filterReq : configRequest.getLineFilters()) {
+                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo filterInfo = 
+                        new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo();
+                filterInfo.setType(filterReq.getType());
+                filterInfo.setValue(filterReq.getValue());
+                filterInfo.setEnabled(filterReq.getEnabled());
+                filterInfo.setPriority(filterReq.getPriority());
+                filterInfo.setRegexFlags(filterReq.getRegexFlags());
+                filterInfo.setCaptureGroup(filterReq.getCaptureGroup());
+                lineFilters.add(filterInfo);
+            }
+        }
 
         // Choose extraction method based on file type
         Balances extractedBalances;
@@ -1069,9 +1086,9 @@ public class GFRService {
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
                     balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
         } else {
-            // Standard text-based balance extraction
+            // Standard text-based balance extraction with line filters
             extractedBalances = balanceBuilderService.extractBalances(
-                    balanceConfig, fileTransactions, rawFileLines, account);
+                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters);
         }
 
         // Step 6: Build result
@@ -1081,11 +1098,12 @@ public class GFRService {
         result.setOpeningBalance(extractedBalances.getOpeningBalance());
         result.setClosingBalance(extractedBalances.getClosingBalance());
 
-        // Set source descriptions
+        // Set source descriptions and check for extraction failures
         if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
             result.setOpeningSource(balanceBuilderService.getBalanceSource(balanceConfig.getOpeningBalanceRule()));
-            if (extractedBalances.getOpeningBalance() == 0.0 &&
-                balanceConfig.getOpeningBalanceRule().getFallbackValue() == null) {
+            
+            // Only error if extraction completely failed (no extracted value and no fallback)
+            if (!extractedBalances.isOpeningExtractionSucceeded() && !extractedBalances.isOpeningUsedFallback()) {
                 errors.add("Failed to extract opening balance - using default 0.0");
             }
         } else {
@@ -1094,8 +1112,9 @@ public class GFRService {
 
         if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
             result.setClosingSource(balanceBuilderService.getBalanceSource(balanceConfig.getClosingBalanceRule()));
-            if (extractedBalances.getClosingBalance() == 0.0 &&
-                balanceConfig.getClosingBalanceRule().getFallbackValue() == null) {
+            
+            // Only error if extraction completely failed (no extracted value and no fallback)
+            if (!extractedBalances.isClosingExtractionSucceeded() && !extractedBalances.isClosingUsedFallback()) {
                 errors.add("Failed to extract closing balance - using default 0.0");
             }
         } else {
@@ -1104,13 +1123,17 @@ public class GFRService {
 
         result.setErrors(errors);
 
-        // Determine status
+        // Determine status based on whether balance was successfully extracted or fallback was used
+        // A balance is considered "present" if extraction succeeded OR fallback was used OR rule is not configured
         boolean hasOpening = balanceConfig.getOpeningBalanceRule() == null
                              || !balanceConfig.getOpeningBalanceRule().getEnabled()
-                             || extractedBalances.getOpeningBalance() != 0.0;
+                             || extractedBalances.isOpeningExtractionSucceeded()
+                             || extractedBalances.isOpeningUsedFallback();
+        
         boolean hasClosing = balanceConfig.getClosingBalanceRule() == null
                              || !balanceConfig.getClosingBalanceRule().getEnabled()
-                             || extractedBalances.getClosingBalance() != 0.0;
+                             || extractedBalances.isClosingExtractionSucceeded()
+                             || extractedBalances.isClosingUsedFallback();
 
         if (hasOpening && hasClosing) {
             result.setStatus(BalanceExtractionResult.ExtractionStatus.SUCCESS);
