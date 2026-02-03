@@ -607,8 +607,8 @@ public class ReconciliationEngine {
 
                 result.coreToThirdParty.put(coreKey, thirdKey);
                 result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
-                buildMatchedTransaction(coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
-                buildMatchedTransaction(thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
+                buildMatchedTransactionOneToOne(coreTxn, thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
+                buildMatchedTransactionOneToOne(thirdPartyTxn, coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
                 markAsPending(coreTxn,
@@ -1329,6 +1329,42 @@ public class ReconciliationEngine {
             original.setDescription(desc);
         }
     }
+
+
+    private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding, String matchingRule, Date processingDate) {
+        original.setMatchDate(new Date());
+        original.setStatusUpdate(CONSTANTS.MATCH);
+        boolean isNewTransaction = original.getReconDate() != null &&
+                original.getReconDate().toInstant()
+                        .truncatedTo(ChronoUnit.DAYS)
+                        .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
+        original.setCorrespondingRef(corresponding.getUniqueRef());
+        if (isNewTransaction) {
+            original.setStatus(CONSTANTS.MATCH);
+            original.setStatusUpdate(CONSTANTS.MATCH);
+            original.setMatchDate(new Date());
+            original.setLastCheckedDate(processingDate);
+
+            String desc = String.format("Matched via rule: %s | Original RRN: %s",
+                    matchingRule, original.getRrn());
+            original.setDescription(desc);
+
+        } else {
+            original.setStatusUpdate(CONSTANTS.MATCH);
+            original.setMatchDate(new Date());
+            original.setLastCheckedDate(processingDate);
+
+            long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
+            String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
+                            "First seen: %s | Matched after %d day(s)",
+                    matchingRule,
+                    original.getRrn(),
+                    original.getReconDate(),
+                    daysToMatch);
+            original.setDescription(desc);
+        }
+    }
+
 
     private long calculateDaysBetween(Date startDate, Date endDate) {
         if (startDate == null || endDate == null) {

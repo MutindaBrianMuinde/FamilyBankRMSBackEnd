@@ -349,7 +349,6 @@ public class ReconHelperMethods {
 
 
     private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
-
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
         }
@@ -417,6 +416,7 @@ public class ReconHelperMethods {
                         .source(sourceType)
                         .lastCheckedDate(reconDate)
                         .moduleType(moduleType)
+                        .uniqueRef(UUID.randomUUID().toString())
                         .build())
                 .toList();
     }

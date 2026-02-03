@@ -275,7 +275,7 @@ public class DynamicAnalyticsService {
     /**
      * Convert Transaction entity to DTO to avoid lazy loading issues
      */
-    private TransactionDTO convertToDTO(Transactions transaction) {
+    public TransactionDTO convertToDTO(Transactions transaction) {
         return TransactionDTO.builder()
                 .id(transaction.getId())
                 .rrn(transaction.getRrn())
@@ -560,18 +560,22 @@ public class DynamicAnalyticsService {
         String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
         List<Long> glMaintenanceIds = getGlMaintenanceIdsByModuleId(moduleId);
 
-        Page<Transactions> page = analyticsRepository.searchByReconDateAndModuleIdAndStatusAndSource(formattedDate, glMaintenanceIds, status, source, search, pageable
-                );
+        Page<Transactions> page = analyticsRepository.searchByReconDateAndModuleIdAndStatusAndSource(formattedDate, glMaintenanceIds,
+                status, source, search, pageable);
+
+        List<TransactionDTO> dtoList = page.getContent().stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
 
         Map<String, Object> payload = new HashMap<>();
-        payload.put("content", page.getContent());
+        payload.put("content", dtoList);
         payload.put("currentPage", page.getNumber());
         payload.put("totalItems", page.getTotalElements());
         payload.put("totalPages", page.getTotalPages());
 
         EntityResponse<Object> response = new EntityResponse<>();
         response.setStatusCode(HttpStatus.OK.value());
-        response.setMessage(page.getContent().isEmpty()
+        response.setMessage(dtoList.isEmpty()
                 ? "No transactions found."
                 : "Transactions fetched successfully.");
         response.setEntity(payload);
@@ -579,6 +583,7 @@ public class DynamicAnalyticsService {
 
         return response;
     }
+
 
     public List<Long> getGlMaintenanceIdsByModuleId(Long moduleId) {
         List<Long> ids = glMaintenanceRepository.findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -79,6 +80,7 @@ public class ReconTypeFileInfo {
     // TrantypeFilter configuration for dynamic transaction type identification
     private String trantypeIdentifier; // amount_columns, column, contains, starts_with, ends_with, regex
     private String trantypeIdentifierValue;
+    private String staticTranType;
     private String trantypeColName;
     private String debitIdentifier;
     private String creditIdentifier;
@@ -93,7 +95,7 @@ public class ReconTypeFileInfo {
      * Balance configuration for extracting opening and closing balances.
      * Contains rules for extracting balances from transaction files.
      */
-    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig balanceConfig;
+    private BalanceConfig balanceConfig;
     
     /**
      * Raw file lines captured during preview operations.

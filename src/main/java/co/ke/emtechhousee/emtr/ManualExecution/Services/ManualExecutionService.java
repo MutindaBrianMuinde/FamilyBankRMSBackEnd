@@ -3,10 +3,7 @@ package co.ke.emtechhousee.emtr.ManualExecution.Services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
-import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
-import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairDTO;
-import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.*;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
@@ -33,10 +30,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -146,13 +140,10 @@ public class ManualExecutionService {
                 continue;
             }
 
-            Transactions tx = transactionsRepository.findById(transactionId)
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Transaction not found: " + transactionId));
+            Transactions tx = transactionsRepository.findById(transactionId).orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + transactionId));
 
             if (tx.getManualMatchStatus() != ManualMatchStatus.PENDING) {
-                throw new IllegalStateException(
-                        "Transaction not pending manual match: " + transactionId);
+                throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
 
             if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
@@ -162,36 +153,39 @@ public class ManualExecutionService {
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
             if (counterpartId == null) {
-                throw new IllegalStateException(
-                        "Transaction has no corresponding manual match: " + transactionId);
+                throw new IllegalStateException("Transaction has no corresponding manual match: " + transactionId);
             }
 
-            Transactions counterpart = transactionsRepository.findById(counterpartId)
-                    .orElseThrow(() -> new EntityNotFoundException(
+            Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
                             "Counterpart transaction not found: " + counterpartId));
 
 
             processed.add(counterpartId);
 
             if (!transactionId.equals(counterpart.getCorrespondingManualMatchTransactionId())) {
-                throw new IllegalStateException(
-                        "Manual match linkage broken for transaction: " + transactionId);
+                throw new IllegalStateException("Manual match linkage broken for transaction: " + transactionId);
             }
 
             applyReview(tx, request, reviewedBy, now);
             applyReview(counterpart, request, reviewedBy, now);
 
-            if (request.getDecision() == ManualMatchStatus.APPROVED
-                    && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
+            if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
 
                 tx.setStatus(CONSTANTS.MATCH);
                 counterpart.setStatus(CONSTANTS.MATCH);
+            }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
+
+                tx.setStatus(CONSTANTS.EXCEPTION);
+                tx.setMatchDate(null);
+                counterpart.setStatus(CONSTANTS.EXCEPTION);
+                counterpart.setMatchDate(null);
+
             }
 
-            if (request.getDecision() == ManualMatchStatus.REJECTED) {
-                tx.setCorrespondingManualMatchTransactionId(null);
-                counterpart.setCorrespondingManualMatchTransactionId(null);
-            }
+//            if (request.getDecision() == ManualMatchStatus.REJECTED) {
+//                tx.setCorrespondingManualMatchTransactionId(null);
+//                counterpart.setCorrespondingManualMatchTransactionId(null);
+//            }
 
             transactionsRepository.save(tx);
             transactionsRepository.save(counterpart);
@@ -213,7 +207,7 @@ public class ManualExecutionService {
         }
     }
 
-    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, Pageable pageable) {
+    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, ManualMatchStatus manualMatchStatus, Pageable pageable) {
 
         String formattedDate = null;
         if (reconDate != null) {
@@ -225,7 +219,10 @@ public class ManualExecutionService {
                     dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
         }
 
-        Page<TransactionPairResponseDTO> page = transactionsRepository.findPendingManualMatchPairs(ManualMatchStatus.PENDING, formattedDate, glMaintenanceIds, pageable);
+
+        log.info("Manual match status {}", manualMatchStatus);
+
+        Page<TransactionPairResponseDTO> page = transactionsRepository.findManualMatchPairsbyStatus(manualMatchStatus, reconDate, glMaintenanceIds, pageable);
 
 
         Map<String, Object> payload = new HashMap<>();
@@ -243,6 +240,47 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+    public Page<TransactionMatchPairDTO> getTransactionPairs(Date reconDate, Long moduleTypeId, Pageable pageable) {
+
+        List<Long> glMaintenanceIds = null;
+        if (moduleTypeId != null) {
+            glMaintenanceIds = dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
+        }
+        String formattedDate = null;
+        if (reconDate != null) {
+            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        }
+
+        Page<Transactions> page = transactionsRepository.findMatchesWithRefs(formattedDate, glMaintenanceIds, pageable);
+
+        Map<String, List<Transactions>> grouped = page.getContent()
+                .stream()
+                .collect(Collectors.groupingBy(t -> {
+                    String a = t.getUniqueRef();
+                    String b = t.getCorrespondingRef();
+                    return a.compareTo(b) < 0 ? a + ":" + b : b + ":" + a;
+                }));
+
+        List<TransactionMatchPairDTO> pairs = grouped.values().stream()
+                .filter(list -> list.size() == 2)
+                .map(list -> {
+                    Transactions t1 = list.get(0);
+                    Transactions t2 = list.get(1);
+
+                    return new TransactionMatchPairDTO(
+                            dynamicAnalyticsService.convertToDTO(t1),
+                            dynamicAnalyticsService.convertToDTO(t2),
+                            t1.getUniqueRef() // shared match ref
+                    );
+                })
+                .collect(Collectors.toList());
+
+
+        long totalPairs = page.getTotalElements() / 2;
+
+        return new PageImpl<>(pairs, pageable, totalPairs);
     }
 
 
