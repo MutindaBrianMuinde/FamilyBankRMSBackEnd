@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
@@ -1062,7 +1063,7 @@ public class GFRService {
         String account = configRequest.getReconType(); // Use recon type as account identifier
 
         // Choose extraction method based on file type
-        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances;
+        Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
             // XML balance extraction
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
@@ -1123,65 +1124,5 @@ public class GFRService {
                 result.getStatus(), result.getOpeningBalance(), result.getClosingBalance());
 
         return result;
-    }
-
-    /**
-     * Maps ReferencePipelineRequest DTO to ReferencePipeline entity for RRN extraction.
-     * This is used during preview mode to test RRN extraction rules.
-     */
-    private ReferencePipeline mapToReferencePipeline(ReferencePipelineRequest request) {
-        if (request == null) {
-            return null;
-        }
-
-        List<ReferenceRule> rules = new ArrayList<>();
-        if (request.getRules() != null) {
-            for (ReferenceRuleRequest ruleReq : request.getRules()) {
-                ReferenceRule rule = ReferenceRule.builder()
-                        .id(ruleReq.getId())
-                        .name(ruleReq.getName())
-                        .type(ruleReq.getType())
-                        .fallbackValue(ruleReq.getFallbackValue())
-                        .priorityOrder(ruleReq.getPriorityOrder() != null ? ruleReq.getPriorityOrder() : 0)
-                        .colIndex(ruleReq.getColIndex())
-                        .conditionLogic(ruleReq.getConditionLogic())
-                        .regex(ruleReq.getRegex())
-                        .flags(ruleReq.getFlags())
-                        .captureGroup(ruleReq.getCaptureGroup())
-                        .substrStart(ruleReq.getSubstrStart())
-                        .substrLen(ruleReq.getSubstrLen())
-                        .trimResult(ruleReq.getTrimResult())
-                        .cols(ruleReq.getCols() != null ? new ArrayList<>(ruleReq.getCols()) : new ArrayList<>())
-                        .valueSeparator(ruleReq.getSeparator())
-                        .prefix(ruleReq.getPrefix())
-                        .suffix(ruleReq.getSuffix())
-                        .build();
-
-                // Map conditions
-                if (ruleReq.getConditions() != null) {
-                    List<RuleCondition> conditions = ruleReq.getConditions().stream()
-                            .map(condReq -> RuleCondition.builder()
-                                    .col(condReq.getCol())
-                                    .operator(condReq.getOperator())
-                                    .value(condReq.getValue())
-                                    .caseSensitive(condReq.getCaseSensitive() != null ? condReq.getCaseSensitive() : false)
-                                    .build())
-                            .collect(Collectors.toList());
-                    rule.setConditions(conditions);
-                }
-
-                rules.add(rule);
-            }
-        }
-
-        return ReferencePipeline.builder()
-                .id(request.getId())
-                .globalFallback(request.getGlobalFallback())
-                .rules(rules)
-                .createdBy(request.getCreatedBy())
-                .createdAt(request.getCreatedAt())
-                .updatedAt(request.getUpdatedAt())
-                .updatedBy(request.getUpdatedBy())
-                .build();
     }
 }
