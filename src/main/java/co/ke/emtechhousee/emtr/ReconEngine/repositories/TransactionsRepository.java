@@ -6,11 +6,13 @@ import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -25,19 +27,29 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     void deleteByGlMaintenanceIdAndReconDate(Long glId, java.util.Date reconDate);
 
 
-    @Query("SELECT t FROM Transactions t " +
-            "JOIN t.glMaintenance gl " +
-            "JOIN gl.moduleType mt " +
-            "WHERE t.source = :sourceType " +
-            "AND t.status IN :statuses " +
-            "AND t.reconDate < :processingDate " +
-            "AND t.matchDate IS NULL " +
-            "AND mt.id = :moduleTypeId")
+    @Query("""
+        SELECT t FROM Transactions t
+        WHERE t.moduleTypeId = :moduleTypeId
+        AND t.reconDate < :processingDate
+        AND t.source = :sourceType
+        AND t.status IN :statuses
+        AND t.matchDate IS NULL
+        """)
+    @QueryHints({
+            @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
+            @QueryHint(name = "org.hibernate.cacheable", value = "false")
+    })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(
             @Param("moduleTypeId") Long moduleTypeId,
             @Param("sourceType") SourceType sourceType,
             @Param("statuses") List<String> statuses,
-            @Param("processingDate") Date processingDate);
+            @Param("processingDate") Date processingDate
+    );
+
+    @Query("SELECT t FROM Transactions t WHERE t.id IN :ids")
+    @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
+    List<Transactions> findAllById(@Param("ids") List<Long> ids);
 
     @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
     List<Transactions> findByGlMaintenance_IdInAndStatusIn(
