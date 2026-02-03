@@ -132,10 +132,10 @@ public class MailServiceImpl implements MailService {
                 String messageId = getMessageId(message);
 
                 // Use add() which returns false if already exists - atomic operation
-                if (!processedMessageIds.add(messageId)) {
-                    skippedDuplicates++;
-                    continue;
-                }
+//                if (!processedMessageIds.add(messageId)) {
+//                    skippedDuplicates++;
+//                    continue;
+//                }
 
                 int downloadedCount = processMessageAttachments(message, allowedFilenames, downloadDir);
 
