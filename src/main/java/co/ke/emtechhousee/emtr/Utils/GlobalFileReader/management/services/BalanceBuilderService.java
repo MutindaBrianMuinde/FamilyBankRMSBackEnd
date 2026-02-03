@@ -18,8 +18,13 @@ import org.springframework.util.StringUtils;
 import org.w3c.dom.Element;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -331,13 +336,11 @@ public class BalanceBuilderService {
                 // Extract the balance value
                 String valueStr = xmlReader.extractElement(element, xmlValuePath);
                 if (StringUtils.hasText(valueStr)) {
-                    try {
-                        // Clean and parse the value
-                        String cleaned = valueStr.trim().replace(",", "").replace(" ", "");
-                        return Double.parseDouble(cleaned);
-                    } catch (NumberFormatException e) {
-                        log.warn("Failed to parse balance value '{}': {}", valueStr, e.getMessage());
+                    Double parsed = parseNumericValue(valueStr);
+                    if (parsed != null) {
+                        return parsed;
                     }
+                    log.warn("Failed to parse balance value '{}'", valueStr);
                 }
             }
 
@@ -480,9 +483,13 @@ public class BalanceBuilderService {
             return null;
         }
 
-        Double value = parseNumericValue(columns[colIndex]);
-        log.info("Extracted {} balance from row {} column {}: {}", 
-                rule.getBalanceType(), rowIndex, colIndex, value);
+        String rawValue = columns[colIndex];
+        log.info("RUNNING_BALANCE extraction - Row {}, Column {}, Raw value: '{}', Line: '{}'", 
+                rowIndex, colIndex, rawValue, line);
+        
+        Double value = parseNumericValue(rawValue);
+        log.info("Extracted {} balance from row {} column {} - Raw: '{}' -> Parsed: {}", 
+                rule.getBalanceType(), rowIndex, colIndex, rawValue, value);
         return value;
     }
 
@@ -752,19 +759,81 @@ public class BalanceBuilderService {
             return null;
         }
 
+        String original = value.trim();
+        
         try {
-            // Clean the value: remove thousand separators, currency symbols, etc.
-            String cleaned = value.trim()
-                    .replaceAll("[,\\s]", "") // Remove commas and spaces
-                    .replaceAll("[^0-9.\\-]", ""); // Keep only digits, decimal point, and minus sign
+            // Step 1: Check if it's scientific notation (e.g., 5.4417323928E8)
+            // Scientific notation pattern: optional minus, digits, optional decimal, optional exponent
+            if (original.matches("-?\\d+(\\.\\d+)?[Ee][+-]?\\d+")) {
+                // It's in scientific notation - parse directly
+                double result = Double.parseDouble(original);
+                log.debug("Parsed scientific notation '{}' -> {}", original, result);
+                return result;
+            }
+            
+            // Step 2: Remove currency symbols and whitespace
+            String cleaned = original
+                    .replaceAll("[^0-9.,\\-]", "") // Keep only digits, comma, period, and minus
+                    .trim();
 
             if (cleaned.isEmpty() || cleaned.equals("-")) {
                 return null;
             }
 
-            return Double.parseDouble(cleaned);
+            // Step 3: Determine decimal separator and thousand separator
+            // Logic: Last occurrence of . or , is the decimal separator
+            int lastComma = cleaned.lastIndexOf(',');
+            int lastPeriod = cleaned.lastIndexOf('.');
+            
+            String normalized;
+            if (lastComma > lastPeriod) {
+                // Comma is decimal separator (European format: 1.234.567,89)
+                normalized = cleaned
+                        .replace(".", "")  // Remove thousand separator
+                        .replace(",", "."); // Convert decimal separator to period
+            } else if (lastPeriod > lastComma) {
+                // Period is decimal separator (US format: 1,234,567.89)
+                normalized = cleaned.replace(",", ""); // Remove thousand separator
+            } else if (lastComma == -1 && lastPeriod == -1) {
+                // No separators, just digits
+                normalized = cleaned;
+            } else {
+                // Single separator - need to determine if it's decimal or thousand
+                // If only one separator and it has 3 digits after it, it's likely a thousand separator
+                // Otherwise, treat as decimal
+                if (lastComma >= 0) {
+                    String afterComma = cleaned.substring(lastComma + 1);
+                    if (afterComma.length() == 3 && !afterComma.contains(".")) {
+                        // Likely thousand separator: 1,234
+                        normalized = cleaned.replace(",", "");
+                    } else {
+                        // Likely decimal: 1,23 or 1,2345
+                        normalized = cleaned.replace(",", ".");
+                    }
+                } else {
+                    // Only period
+                    String afterPeriod = cleaned.substring(lastPeriod + 1);
+                    if (afterPeriod.length() == 3 && cleaned.indexOf('.') == lastPeriod) {
+                        // Likely thousand separator: 1.234
+                        normalized = cleaned.replace(".", "");
+                    } else {
+                        // Likely decimal: 1.23 or 1.2345
+                        normalized = cleaned;
+                    }
+                }
+            }
+
+            // Step 4: Parse using BigDecimal for precision, then convert to Double
+            BigDecimal bd = new BigDecimal(normalized);
+            double result = bd.doubleValue();
+            
+            log.debug("Parsed '{}' -> cleaned: '{}' -> normalized: '{}' -> result: {}", 
+                    original, cleaned, normalized, result);
+            
+            return result;
+            
         } catch (NumberFormatException e) {
-            log.debug("Failed to parse numeric value: '{}'", value);
+            log.warn("Failed to parse numeric value: '{}' - {}", original, e.getMessage());
             return null;
         }
     }
