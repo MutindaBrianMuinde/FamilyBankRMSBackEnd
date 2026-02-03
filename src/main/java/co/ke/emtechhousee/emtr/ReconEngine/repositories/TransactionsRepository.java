@@ -95,5 +95,22 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             Pageable pageable
     );
 
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN t.glMaintenance gm
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
+      AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
+""")
+    Page<Transactions> findMatchedWithRefs(
+            @Param("reconDate") String reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+
+
 
 }

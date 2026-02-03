@@ -275,7 +275,7 @@ public class DynamicAnalyticsService {
     /**
      * Convert Transaction entity to DTO to avoid lazy loading issues
      */
-    private TransactionDTO convertToDTO(Transactions transaction) {
+    public TransactionDTO convertToDTO(Transactions transaction) {
         return TransactionDTO.builder()
                 .id(transaction.getId())
                 .rrn(transaction.getRrn())

@@ -162,6 +162,8 @@ public class Transactions {
     private Long correspondingManualMatchTransactionId;
     private LocalDateTime manualMatchRequestedAt;
     private LocalDateTime manualMatchReviewedAt;
+    private String uniqueRef;
+    private String correspondingRef;
 
     @ElementCollection
     private List<OutstandingTracker> outstandingTracker;
