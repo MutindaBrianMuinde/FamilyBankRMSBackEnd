@@ -33,13 +33,13 @@ public class MailServiceImpl implements MailService {
         this.sourceLocationService = sourceLocationService;
     }
 
-    public void initializeConnection(String email, String imapPassword) throws Exception {
+    public void initializeConnection(String email, String imapPassword,String  hostname, String port) throws Exception {
         Boolean configurable = mailConfig.getConfigurable();
 
         Properties props = new Properties();
         props.put("mail.store.protocol", "imaps");
-        props.put("mail.imaps.host", mailConfig.getImapHost());
-        props.put("mail.imaps.port", mailConfig.getImapPort());
+        props.put("mail.imaps.host", configurable?hostname: mailConfig.getImapHost());
+        props.put("mail.imaps.port", configurable?port:mailConfig.getImapPort());
         props.put("mail.imaps.ssl.enable", "true");
         props.put("mail.imaps.ssl.trust", "*");
         props.put("mail.imaps.timeout", "10000");
@@ -73,9 +73,11 @@ public class MailServiceImpl implements MailService {
                                                 List<String> fileNames,
                                                 String downloadDirectory,
                                                 String username,
-                                                String password) throws Exception {
+                                                String password,
+                                                String hostname,
+                                                String port) throws Exception {
         if (!isConnected()) {
-            initializeConnection(username, password);
+            initializeConnection(username, password,hostname,port);
         }
 
         fromEmails = fromEmails != null ? fromEmails : Collections.emptyList();

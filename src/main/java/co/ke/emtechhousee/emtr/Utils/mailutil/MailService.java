@@ -7,7 +7,8 @@ import java.util.List;
 
 @Service
 public interface MailService {
-    void readInboxAndDownloadAttachments(long scheduledTime, List<String> fromEmails ,List<String> fileNames,String downloadDir,String username,String password) throws Exception;
+    void readInboxAndDownloadAttachments(long scheduledTime, List<String> fromEmails ,List<String> fileNames,String downloadDir,String username,String password,String hostname,
+                                         String port) throws Exception;
 
     SourceLocationResponse findConfigurationsByEmail(String email);
 
