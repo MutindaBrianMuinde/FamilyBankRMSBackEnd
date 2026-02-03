@@ -23,7 +23,14 @@ import java.util.Date;
 import java.util.List;
 
 @Entity
-@Table(name = "transactions")
+@Table(name = "transactions", indexes = {
+        @Index(name = "idx_outstanding_lookup",
+                columnList = "moduleTypeId,source,status,reconDate,matchDate"),
+        @Index(name = "idx_module_source_status",
+                columnList = "moduleTypeId,source,status"),
+        @Index(name = "idx_recon_match_dates",
+                columnList = "reconDate,matchDate")
+})
 @Data
 @Builder
 @AllArgsConstructor
@@ -78,6 +85,9 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
     private ModuleType moduleType;
+    /// /Normalized for faster queries to get outstanding txns per module
+    @Column(name = "module_type_id", insertable = false, updatable = false)
+    private Long moduleTypeId;
     @Enumerated(EnumType.STRING)
     private SourceType source;
     private String status;
@@ -162,7 +172,12 @@ public class Transactions {
     private LocalDateTime manualMatchRequestedAt;
     private LocalDateTime manualMatchReviewedAt;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(
+            name = "transaction_outstanding_tracker",
+            joinColumns = @JoinColumn(name = "transaction_id")
+    )
+    @OrderBy("reconDate DESC")
     private List<OutstandingTracker> outstandingTracker;
 
     @PrePersist
