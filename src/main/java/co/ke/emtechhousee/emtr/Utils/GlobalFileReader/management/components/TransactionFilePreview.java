@@ -8,6 +8,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.GlobalFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
@@ -38,6 +40,15 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
 
+    /**
+     * Process reconciliation file and extract transactions.
+     * This method loads configurations from the database and processes files.
+     * 
+     * @param sourceType Source type (SWITCH, CBS, etc.)
+     * @param glMaintenanceId GL maintenance ID
+     * @param reconDate Reconciliation date
+     * @return List of transaction records (without balance extraction)
+     */
     public List<TransactionRecord> processReconciliationFile(
             SourceType sourceType, Long glMaintenanceId, String reconDate) throws FilerException, FileNotFoundException {
 
@@ -90,6 +101,90 @@ public class TransactionFilePreview {
         return transactionRecords;
     }
 
+    /**
+     * Process reconciliation file and extract both transactions and balances.
+     * This method loads configurations from the database (including balance configs) 
+     * and processes files with balance extraction enabled.
+     * 
+     * @param sourceType Source type (SWITCH, CBS, etc.)
+     * @param glMaintenanceId GL maintenance ID
+     * @param reconDate Reconciliation date
+     * @return FileProcessingResult containing transactions and extracted balances
+     */
+    public FileProcessingResult processReconciliationFileWithBalances(
+            SourceType sourceType, Long glMaintenanceId, String reconDate) 
+            throws FilerException, FileNotFoundException {
+
+        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
+                glMaintenanceId, sourceType);
+
+        if (reconFileConfigs.isEmpty()) {
+            throw new ResourceNotFoundException(
+                    sourceType + " file for selected date not available for processing");
+        }
+
+        FileProcessingResult combinedResult = FileProcessingResult.builder()
+                .transactions(new ArrayList<>())
+                .balances(Balances.builder()
+                        .openingBalance(0.0)
+                        .closingBalance(0.0)
+                        .build())
+                .build();
+
+        for (FileConfig reconFileConfig : reconFileConfigs) {
+            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(
+                    reconFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(
+                            sourceType + " file configuration not found"));
+
+            File fileDir = new File(sourceLocation.getLocalPath());
+            if (!fileDir.isDirectory() || !fileDir.exists()) {
+                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+            }
+
+            List<File> reconFiles;
+
+            switch (reconFileConfig.getFileExtension().toLowerCase()) {
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
+                    reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+                }
+                default -> throw new FilerException(
+                        "Unsupported file extension: " + reconFileConfig.getFileExtension());
+            }
+
+            if (reconFiles.isEmpty()) {
+                log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
+                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+                throw new FileNotFoundException(String.format(
+                        "No reconciliation file found for prefix %s, date %s, and extension %s",
+                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+            }
+
+            // Load configuration from database and process with balance extraction
+            log.info("Processing file with balance extraction for config ID: {}", reconFileConfig.getId());
+            FileProcessingResult result = globalFileReader.readTransactionsFileWithBalances(
+                    glMaintenanceId,
+                    "Reconciliation",
+                    reconFiles,
+                    "Process",
+                    GFRProductConfigRequest.builder()
+                            .fileConfigId(reconFileConfig.getId())
+                            .sourceType(sourceType)
+                            .build());
+
+            // Add transactions to combined result
+            combinedResult.getTransactions().addAll(result.getTransactions());
+
+            // Use the last file's balances (or you could implement aggregation logic)
+            if (result.getBalances() != null) {
+                combinedResult.setBalances(result.getBalances());
+                log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
+            }
+        }
+
+        return combinedResult;
+    }
+
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
@@ -128,6 +223,9 @@ public class TransactionFilePreview {
                 reconFiles,
                 "Preview",
                 previewRequest);
+
+        log.info("balances ", transactions.getFirst().getBalanceConfig().toString());
+
          return transactions;
     }
 
