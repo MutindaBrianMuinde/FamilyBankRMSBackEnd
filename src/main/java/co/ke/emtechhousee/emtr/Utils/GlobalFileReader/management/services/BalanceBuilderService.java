@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.GFRLineFiltersHelper;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
@@ -16,8 +18,13 @@ import org.springframework.util.StringUtils;
 import org.w3c.dom.Element;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +46,8 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class BalanceBuilderService {
 
+    private final GFRLineFiltersHelper lineFiltersHelper;
+
     /**
      * Extract balances (opening and closing) from transaction data.
      * Returns a single Balances object for the entire file.
@@ -53,6 +62,26 @@ public class BalanceBuilderService {
                                     List<TransactionRecord> transactions,
                                     List<String> rawFileLines,
                                     String account) {
+        return extractBalances(balanceConfig, transactions, rawFileLines, account, ";", new ArrayList<>());
+    }
+
+    /**
+     * Extract balances with custom delimiter and line filters.
+     *
+     * @param balanceConfig The balance extraction configuration
+     * @param transactions List of processed transactions
+     * @param rawFileLines Raw file lines
+     * @param account Account identifier
+     * @param delimiter Column delimiter for parsing raw lines
+     * @param lineFilters Line filters to apply (skip_header, skip_footer, etc.)
+     * @return Balances object with opening and closing balances
+     */
+    public Balances extractBalances(BalanceConfig balanceConfig, 
+                                    List<TransactionRecord> transactions,
+                                    List<String> rawFileLines,
+                                    String account,
+                                    String delimiter,
+                                    List<LineFilterRuleInfo> lineFilters) {
         
         if (balanceConfig == null || !balanceConfig.getEnabled()) {
             log.debug("Balance extraction is disabled");
@@ -63,18 +92,38 @@ public class BalanceBuilderService {
                     .build();
         }
 
+        // Apply line filters to raw file lines before extraction
+        List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters);
+        
+        log.info("Applied line filters: {} raw lines -> {} filtered lines", 
+                rawFileLines != null ? rawFileLines.size() : 0, 
+                filteredLines.size());
+
         double openingBalance = 0.0;
         double closingBalance = 0.0;
+        boolean openingExtractionSucceeded = false;
+        boolean openingUsedFallback = false;
+        boolean closingExtractionSucceeded = false;
+        boolean closingUsedFallback = false;
 
         // Extract opening balance
         if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
             Double extracted = extractSingleBalance(
                     balanceConfig.getOpeningBalanceRule(), 
                     transactions, 
-                    rawFileLines);
-            openingBalance = extracted != null ? extracted : 
-                    (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null ? 
-                            balanceConfig.getOpeningBalanceRule().getFallbackValue() : 0.0);
+                    filteredLines,
+                    delimiter);
+            
+            if (extracted != null) {
+                openingBalance = extracted;
+                openingExtractionSucceeded = true;
+            } else if (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null) {
+                openingBalance = balanceConfig.getOpeningBalanceRule().getFallbackValue();
+                openingUsedFallback = true;
+            } else {
+                openingBalance = 0.0;
+                // Both flags remain false = total failure
+            }
         }
 
         // Extract closing balance
@@ -82,17 +131,52 @@ public class BalanceBuilderService {
             Double extracted = extractSingleBalance(
                     balanceConfig.getClosingBalanceRule(), 
                     transactions, 
-                    rawFileLines);
-            closingBalance = extracted != null ? extracted : 
-                    (balanceConfig.getClosingBalanceRule().getFallbackValue() != null ? 
-                            balanceConfig.getClosingBalanceRule().getFallbackValue() : 0.0);
+                    filteredLines,
+                    delimiter);
+            
+            if (extracted != null) {
+                closingBalance = extracted;
+                closingExtractionSucceeded = true;
+            } else if (balanceConfig.getClosingBalanceRule().getFallbackValue() != null) {
+                closingBalance = balanceConfig.getClosingBalanceRule().getFallbackValue();
+                closingUsedFallback = true;
+            } else {
+                closingBalance = 0.0;
+                // Both flags remain false = total failure
+            }
         }
 
         return Balances.builder()
                 .account(account)
                 .openingBalance(openingBalance)
                 .closingBalance(closingBalance)
+                .openingExtractionSucceeded(openingExtractionSucceeded)
+                .openingUsedFallback(openingUsedFallback)
+                .closingExtractionSucceeded(closingExtractionSucceeded)
+                .closingUsedFallback(closingUsedFallback)
                 .build();
+    }
+
+    /**
+     * Apply line filters to raw file lines.
+     * This ensures balance extraction uses the same filtered data as transaction processing.
+     */
+    private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters) {
+        if (rawLines == null || rawLines.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        if (lineFilters == null || lineFilters.isEmpty()) {
+            log.debug("No line filters to apply");
+            return rawLines;
+        }
+
+        try {
+            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters);
+        } catch (Exception e) {
+            log.error("Error applying line filters: {}", e.getMessage(), e);
+            return rawLines; // Return unfiltered lines on error
+        }
     }
     
     /**
@@ -116,11 +200,19 @@ public class BalanceBuilderService {
                     .account(account)
                     .openingBalance(0.0)
                     .closingBalance(0.0)
+                    .openingExtractionSucceeded(false)
+                    .openingUsedFallback(false)
+                    .closingExtractionSucceeded(false)
+                    .closingUsedFallback(false)
                     .build();
         }
 
         double openingBalance = 0.0;
         double closingBalance = 0.0;
+        boolean openingExtractionSucceeded = false;
+        boolean openingUsedFallback = false;
+        boolean closingExtractionSucceeded = false;
+        boolean closingUsedFallback = false;
 
         // Extract opening balance
         if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
@@ -129,9 +221,16 @@ public class BalanceBuilderService {
                     transactions,
                     xmlElements,
                     xmlReader);
-            openingBalance = extracted != null ? extracted :
-                    (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null ?
-                            balanceConfig.getOpeningBalanceRule().getFallbackValue() : 0.0);
+            
+            if (extracted != null) {
+                openingBalance = extracted;
+                openingExtractionSucceeded = true;
+            } else if (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null) {
+                openingBalance = balanceConfig.getOpeningBalanceRule().getFallbackValue();
+                openingUsedFallback = true;
+            } else {
+                openingBalance = 0.0;
+            }
         }
 
         // Extract closing balance
@@ -141,15 +240,26 @@ public class BalanceBuilderService {
                     transactions,
                     xmlElements,
                     xmlReader);
-            closingBalance = extracted != null ? extracted :
-                    (balanceConfig.getClosingBalanceRule().getFallbackValue() != null ?
-                            balanceConfig.getClosingBalanceRule().getFallbackValue() : 0.0);
+            
+            if (extracted != null) {
+                closingBalance = extracted;
+                closingExtractionSucceeded = true;
+            } else if (balanceConfig.getClosingBalanceRule().getFallbackValue() != null) {
+                closingBalance = balanceConfig.getClosingBalanceRule().getFallbackValue();
+                closingUsedFallback = true;
+            } else {
+                closingBalance = 0.0;
+            }
         }
 
         return Balances.builder()
                 .account(account)
                 .openingBalance(openingBalance)
                 .closingBalance(closingBalance)
+                .openingExtractionSucceeded(openingExtractionSucceeded)
+                .openingUsedFallback(openingUsedFallback)
+                .closingExtractionSucceeded(closingExtractionSucceeded)
+                .closingUsedFallback(closingUsedFallback)
                 .build();
     }
     
@@ -226,13 +336,11 @@ public class BalanceBuilderService {
                 // Extract the balance value
                 String valueStr = xmlReader.extractElement(element, xmlValuePath);
                 if (StringUtils.hasText(valueStr)) {
-                    try {
-                        // Clean and parse the value
-                        String cleaned = valueStr.trim().replace(",", "").replace(" ", "");
-                        return Double.parseDouble(cleaned);
-                    } catch (NumberFormatException e) {
-                        log.warn("Failed to parse balance value '{}': {}", valueStr, e.getMessage());
+                    Double parsed = parseNumericValue(valueStr);
+                    if (parsed != null) {
+                        return parsed;
                     }
+                    log.warn("Failed to parse balance value '{}'", valueStr);
                 }
             }
 
@@ -251,11 +359,13 @@ public class BalanceBuilderService {
      * @param rule The balance extraction rule
      * @param transactions List of processed transactions
      * @param rawFileLines Raw file lines
+     * @param delimiter Column delimiter
      * @return Extracted balance value or null if extraction fails
      */
     private Double extractSingleBalance(BalanceRule rule, 
                                        List<TransactionRecord> transactions,
-                                       List<String> rawFileLines) {
+                                       List<String> rawFileLines,
+                                       String delimiter) {
         if (rule == null || !rule.getEnabled()) {
             return null;
         }
@@ -263,21 +373,21 @@ public class BalanceBuilderService {
         try {
             switch (rule.getExtractionMethod()) {
                 case RUNNING_BALANCE:
-                    // For running balance, use processed transactions
-                    return extractFromTransactions(rule, transactions);
+                    // For running balance, extract from raw file lines at first/last position
+                    return extractRunningBalanceFromRawLines(rule, rawFileLines, delimiter);
 
                 case STATIC_VALUE:
                     // For other methods, use raw file lines
-                    return extractStaticValue(rule, rawFileLines);
+                    return extractStaticValue(rule, rawFileLines, delimiter);
 
                 case ROW_IDENTIFIER:
-                    return extractByRowIdentifier(rule, rawFileLines);
+                    return extractByRowIdentifier(rule, rawFileLines, delimiter);
 
                 case CALCULATION:
-                    return extractByCalculation(rule, rawFileLines);
+                    return extractByCalculation(rule, rawFileLines, delimiter);
 
                 case REGEX_EXTRACTION:
-                    return extractByRegex(rule, rawFileLines);
+                    return extractByRegex(rule, rawFileLines, delimiter);
                     
                 case XML_EXTRACTION:
                     log.warn("XML_EXTRACTION method requires XML elements - use extractBalancesFromXML instead");
@@ -295,13 +405,24 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Extract balance from processed transactions (RUNNING_BALANCE method)
-     * Opening balance = first transaction's amount
-     * Closing balance = last transaction's amount
+     * Extract balance from raw file lines using RUNNING_BALANCE method.
+     * This extracts from the first or last line based on balanceType and staticRowPosition.
+     * Uses the balanceColumnIndex to identify which column contains the balance.
      */
     private Double extractFromTransactions(BalanceRule rule, List<TransactionRecord> transactions) {
-        if (transactions == null || transactions.isEmpty()) {
-            log.warn("No transactions available for RUNNING_BALANCE extraction");
+        // RUNNING_BALANCE method should NOT use transactions - it should use raw file lines
+        // This is a misnomer - it's actually extracting from raw data at first/last position
+        log.warn("RUNNING_BALANCE method called with transactions - this method requires raw file lines");
+        return null;
+    }
+
+    /**
+     * Extract balance from raw file lines at first or last position.
+     * This is the correct implementation for RUNNING_BALANCE extraction.
+     */
+    private Double extractRunningBalanceFromRawLines(BalanceRule rule, List<String> rawLines, String delimiter) {
+        if (rawLines == null || rawLines.isEmpty()) {
+            log.warn("No raw file lines available for RUNNING_BALANCE extraction");
             return null;
         }
 
@@ -311,51 +432,71 @@ public class BalanceBuilderService {
             return null;
         }
 
-        // Determine which transaction to use based on balance type
-        TransactionRecord targetTransaction;
-        if (rule.getBalanceType() == BalanceType.OPENING) {
-            targetTransaction = transactions.get(0); // First transaction
-            log.debug("Extracting opening balance from first transaction");
-        } else {
-            targetTransaction = transactions.get(transactions.size() - 1); // Last transaction
-            log.debug("Extracting closing balance from last transaction");
+        // Determine which line to use based on staticRowPosition or balanceType
+        StaticRowPosition position = rule.getStaticRowPosition();
+        if (position == null) {
+            // Fallback to balanceType if staticRowPosition not set
+            position = (rule.getBalanceType() == BalanceType.OPENING) ?  StaticRowPosition.FIRST : StaticRowPosition.LAST;
         }
 
-        // Extract the balance value based on column index
-        // The colIndex corresponds to which field contains the balance
-        return extractBalanceFromTransaction(targetTransaction, colIndex);
-    }
-
-    /**
-     * Extract balance value from a specific transaction based on column index
-     */
-    private Double extractBalanceFromTransaction(TransactionRecord record, Integer colIndex) {
-        // Map column index to transaction field
-        // This mapping should match your column configuration
-        BigDecimal value = null;
-        
-        // Extract balance from transaction record
-        // For RUNNING_BALANCE, we typically use the amount field
-        // The colIndex parameter allows flexibility for different column configurations
-        value = record.getTranAmount(); // Primary amount field
-        
-        // If amount is null, try totalAmount as fallback
-        if (value == null) {
-            value = record.getTotalAmount();
+        int rowIndex;
+        switch (position) {
+            case FIRST:
+                rowIndex = 0;
+                log.debug("Extracting {} balance from FIRST line at column {}", 
+                        rule.getBalanceType(), colIndex);
+                break;
+            case LAST:
+                rowIndex = rawLines.size() - 1;
+                log.debug("Extracting {} balance from LAST line at column {}", 
+                        rule.getBalanceType(), colIndex);
+                break;
+            case SPECIFIC:
+                Integer rowNumber = rule.getStaticRowNumber();
+                if (rowNumber == null || rowNumber < 1) {
+                    log.warn("Invalid static row number: {}", rowNumber);
+                    return null;
+                }
+                rowIndex = rowNumber - 1; // Convert to 0-based
+                log.debug("Extracting {} balance from SPECIFIC line {} at column {}", 
+                        rule.getBalanceType(), rowNumber, colIndex);
+                break;
+            default:
+                log.warn("Unknown static row position: {}", position);
+                return null;
         }
 
-        if (value != null) {
-            return value.doubleValue();
+        if (rowIndex < 0 || rowIndex >= rawLines.size()) {
+            log.warn("Row index {} out of bounds (total lines: {})", rowIndex, rawLines.size());
+            return null;
         }
+
+        String line = rawLines.get(rowIndex);
         
-        log.warn("Could not extract balance from transaction for column index {} - both amount and totalAmount are null", colIndex);
-        return null;
+        // Use provided delimiter or default to semicolon
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+        String[] columns = line.split(Pattern.quote(delim));
+
+        if (colIndex >= columns.length) {
+            log.warn("Column index {} out of bounds for line {} (columns available: {})", 
+                    colIndex, rowIndex, columns.length);
+            return null;
+        }
+
+        String rawValue = columns[colIndex];
+        log.info("RUNNING_BALANCE extraction - Row {}, Column {}, Raw value: '{}', Line: '{}'", 
+                rowIndex, colIndex, rawValue, line);
+        
+        Double value = parseNumericValue(rawValue);
+        log.info("Extracted {} balance from row {} column {} - Raw: '{}' -> Parsed: {}", 
+                rule.getBalanceType(), rowIndex, colIndex, rawValue, value);
+        return value;
     }
 
     /**
      * Extract from specific row and column position in raw file
      */
-    private Double extractStaticValue(BalanceRule rule, List<String> rawLines) {
+    private Double extractStaticValue(BalanceRule rule, List<String> rawLines, String delimiter) {
         Integer colIndex = rule.getStaticColumnIndex();
         StaticRowPosition position = rule.getStaticRowPosition();
 
@@ -390,7 +531,8 @@ public class BalanceBuilderService {
         }
 
         String line = rawLines.get(rowIndex);
-        String[] columns = line.split("\\|"); // Adjust delimiter as needed
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+        String[] columns = line.split(Pattern.quote(delim));
 
         if (colIndex >= columns.length) {
             log.warn("Column index {} out of bounds for line {}", colIndex, rowIndex);
@@ -405,7 +547,7 @@ public class BalanceBuilderService {
     /**
      * Extract by searching for a row containing a specific identifier
      */
-    private Double extractByRowIdentifier(BalanceRule rule, List<String> rawLines) {
+    private Double extractByRowIdentifier(BalanceRule rule, List<String> rawLines, String delimiter) {
         Integer identifierColIndex = rule.getIdentifierColumnIndex();
         Integer valueColIndex = rule.getValueColumnIndex();
         String identifierValue = rule.getIdentifierValue();
@@ -417,8 +559,10 @@ public class BalanceBuilderService {
             return null;
         }
 
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+
         for (String line : rawLines) {
-            String[] columns = line.split("\\|"); // Adjust delimiter as needed
+            String[] columns = line.split(Pattern.quote(delim));
 
             if (identifierColIndex >= columns.length) {
                 continue;
@@ -451,7 +595,7 @@ public class BalanceBuilderService {
     /**
      * Calculate balance from multiple columns using an expression
      */
-    private Double extractByCalculation(BalanceRule rule, List<String> rawLines) {
+    private Double extractByCalculation(BalanceRule rule, List<String> rawLines, String delimiter) {
         String expression = rule.getCalculationExpression();
         List<Integer> columnIndexes = rule.getCalculationColumns();
 
@@ -469,7 +613,8 @@ public class BalanceBuilderService {
         }
 
         String line = rawLines.get(rowIndex);
-        String[] columns = line.split("\\|"); // Adjust delimiter as needed
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+        String[] columns = line.split(Pattern.quote(delim));
 
         // Replace placeholders {0}, {1}, etc. with actual values
         String evaluableExpression = expression;
@@ -503,7 +648,7 @@ public class BalanceBuilderService {
     /**
      * Extract balance using regex pattern
      */
-    private Double extractByRegex(BalanceRule rule, List<String> rawLines) {
+    private Double extractByRegex(BalanceRule rule, List<String> rawLines, String delimiter) {
         String regexPattern = rule.getRegexPattern();
         String flags = rule.getRegexFlags();
         Integer colIndex = rule.getRegexColumnIndex();
@@ -522,6 +667,8 @@ public class BalanceBuilderService {
             captureGroup = 1; // Default to first capture group
         }
 
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+
         try {
             // Build regex pattern with flags
             int patternFlags = 0;
@@ -539,7 +686,7 @@ public class BalanceBuilderService {
                     : reverseList(rawLines);
 
             for (String line : searchLines) {
-                String[] columns = line.split("\\|"); // Adjust delimiter as needed
+                String[] columns = line.split(Pattern.quote(delim));
 
                 if (colIndex >= columns.length) {
                     continue;
@@ -612,19 +759,81 @@ public class BalanceBuilderService {
             return null;
         }
 
+        String original = value.trim();
+        
         try {
-            // Clean the value: remove thousand separators, currency symbols, etc.
-            String cleaned = value.trim()
-                    .replaceAll("[,\\s]", "") // Remove commas and spaces
-                    .replaceAll("[^0-9.\\-]", ""); // Keep only digits, decimal point, and minus sign
+            // Step 1: Check if it's scientific notation (e.g., 5.4417323928E8)
+            // Scientific notation pattern: optional minus, digits, optional decimal, optional exponent
+            if (original.matches("-?\\d+(\\.\\d+)?[Ee][+-]?\\d+")) {
+                // It's in scientific notation - parse directly
+                double result = Double.parseDouble(original);
+                log.debug("Parsed scientific notation '{}' -> {}", original, result);
+                return result;
+            }
+            
+            // Step 2: Remove currency symbols and whitespace
+            String cleaned = original
+                    .replaceAll("[^0-9.,\\-]", "") // Keep only digits, comma, period, and minus
+                    .trim();
 
             if (cleaned.isEmpty() || cleaned.equals("-")) {
                 return null;
             }
 
-            return Double.parseDouble(cleaned);
+            // Step 3: Determine decimal separator and thousand separator
+            // Logic: Last occurrence of . or , is the decimal separator
+            int lastComma = cleaned.lastIndexOf(',');
+            int lastPeriod = cleaned.lastIndexOf('.');
+            
+            String normalized;
+            if (lastComma > lastPeriod) {
+                // Comma is decimal separator (European format: 1.234.567,89)
+                normalized = cleaned
+                        .replace(".", "")  // Remove thousand separator
+                        .replace(",", "."); // Convert decimal separator to period
+            } else if (lastPeriod > lastComma) {
+                // Period is decimal separator (US format: 1,234,567.89)
+                normalized = cleaned.replace(",", ""); // Remove thousand separator
+            } else if (lastComma == -1 && lastPeriod == -1) {
+                // No separators, just digits
+                normalized = cleaned;
+            } else {
+                // Single separator - need to determine if it's decimal or thousand
+                // If only one separator and it has 3 digits after it, it's likely a thousand separator
+                // Otherwise, treat as decimal
+                if (lastComma >= 0) {
+                    String afterComma = cleaned.substring(lastComma + 1);
+                    if (afterComma.length() == 3 && !afterComma.contains(".")) {
+                        // Likely thousand separator: 1,234
+                        normalized = cleaned.replace(",", "");
+                    } else {
+                        // Likely decimal: 1,23 or 1,2345
+                        normalized = cleaned.replace(",", ".");
+                    }
+                } else {
+                    // Only period
+                    String afterPeriod = cleaned.substring(lastPeriod + 1);
+                    if (afterPeriod.length() == 3 && cleaned.indexOf('.') == lastPeriod) {
+                        // Likely thousand separator: 1.234
+                        normalized = cleaned.replace(".", "");
+                    } else {
+                        // Likely decimal: 1.23 or 1.2345
+                        normalized = cleaned;
+                    }
+                }
+            }
+
+            // Step 4: Parse using BigDecimal for precision, then convert to Double
+            BigDecimal bd = new BigDecimal(normalized);
+            double result = bd.doubleValue();
+            
+            log.debug("Parsed '{}' -> cleaned: '{}' -> normalized: '{}' -> result: {}", 
+                    original, cleaned, normalized, result);
+            
+            return result;
+            
         } catch (NumberFormatException e) {
-            log.debug("Failed to parse numeric value: '{}'", value);
+            log.warn("Failed to parse numeric value: '{}' - {}", original, e.getMessage());
             return null;
         }
     }
