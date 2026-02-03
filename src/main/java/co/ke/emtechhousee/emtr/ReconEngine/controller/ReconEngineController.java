@@ -134,8 +134,7 @@ public class ReconEngineController {
 
     @GetMapping("/check-exists")
     public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(
-            @RequestParam("reconDate")
-            @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
             @RequestParam("moduleTypeId") Long moduleTypeId
     ) {
         boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId);

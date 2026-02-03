@@ -51,17 +51,17 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
     SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
         t.id,
-    
+
         t.rrn,
         t.tranParticular,
         t.tranType,
         CAST(t.tranAmount AS string),
-    
+
         c.rrn,
         c.tranParticular,
         c.tranType,
         CAST(c.tranAmount AS string),
-    
+
         CAST(t.manualMatchStatus AS string),
         t.manualMatchReason,
         CAST(t.manualMatchAction AS string),
@@ -70,7 +70,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
         CAST(t.correspondingManualMatchTransactionId AS string),
         CAST(t.manualMatchRequestedAt AS string),
         CAST(t.manualMatchReviewedAt AS string),
-    
+
         CAST(t.reconDate AS string)
     )
     FROM Transactions t
@@ -78,18 +78,39 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
         ON c.id = t.correspondingManualMatchTransactionId
     JOIN t.glMaintenance gm
     WHERE t.manualMatchStatus = :status
-      AND (:reconDate IS NULL
-           OR CAST(t.reconDate AS string) = :reconDate)
-      AND (:glMaintenanceIds IS NULL
-           OR gm.id IN :glMaintenanceIds)
+      AND (
+            :reconDate IS NULL
+            OR FUNCTION('DATE', t.reconDate) = FUNCTION('DATE', :reconDate)
+          )
+      AND (
+            :glMaintenanceIds IS NULL
+            OR gm.id IN :glMaintenanceIds
+          )
       AND t.id < c.id
-    """)
-        Page<TransactionPairResponseDTO> findPendingManualMatchPairs(
-                @Param("status") ManualMatchStatus status,
-                @Param("reconDate") String reconDate,
-                @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-                Pageable pageable
-        );
+""")
+    Page<TransactionPairResponseDTO> findManualMatchPairsbyStatus(
+            @Param("status") ManualMatchStatus status,
+            @Param("reconDate") Date reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN t.glMaintenance gm
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
+      AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
+""")
+    Page<Transactions> findMatchesWithRefs(
+            @Param("reconDate") String reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+
 
 
 }
