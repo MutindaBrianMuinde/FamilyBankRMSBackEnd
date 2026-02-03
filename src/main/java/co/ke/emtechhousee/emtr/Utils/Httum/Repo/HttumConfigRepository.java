@@ -88,6 +88,7 @@ public interface HttumConfigRepository extends JpaRepository<HttumConfig, Long> 
                     "    OR hc.approved_by LIKE %:searchString% " +
                     "    OR hc.rejected_by LIKE %:searchString% " +
                     "    OR mt.module_name LIKE %:searchString% " +
+                    "    OR hc.source_type LIKE %:searchString% " +
                     "    OR CAST(hc.id AS CHAR) LIKE %:searchString% " +
                     "    OR CAST(hc.module_type_id AS CHAR) LIKE %:searchString%" +
                     ")",
@@ -103,6 +104,7 @@ public interface HttumConfigRepository extends JpaRepository<HttumConfig, Long> 
                     "    OR hc.approved_by LIKE %:searchString% " +
                     "    OR hc.rejected_by LIKE %:searchString% " +
                     "    OR mt.module_name LIKE %:searchString% " +
+                    "    OR hc.source_type LIKE %:searchString% " +
                     "    OR CAST(hc.id AS CHAR) LIKE %:searchString% " +
                     "    OR CAST(hc.module_type_id AS CHAR) LIKE %:searchString%" +
                     ")")

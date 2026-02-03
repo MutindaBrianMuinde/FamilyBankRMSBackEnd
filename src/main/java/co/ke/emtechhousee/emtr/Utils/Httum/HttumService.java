@@ -227,8 +227,8 @@ public class HttumService {
         }
         String cleaned = input.trim();
         cleaned = cleaned.replaceAll("[^a-zA-Z0-9 ]", "");
-        if (cleaned.length() > 26) {
-            cleaned = cleaned.substring(0, 26);
+        if (cleaned.length() > 40) {
+            cleaned = cleaned.substring(0, 40);
         }
         return cleaned;
     }
