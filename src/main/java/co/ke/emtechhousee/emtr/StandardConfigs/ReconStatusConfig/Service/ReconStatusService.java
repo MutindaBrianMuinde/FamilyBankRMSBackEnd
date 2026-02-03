@@ -903,8 +903,8 @@ public class ReconStatusService {
 
     private boolean evalDatePairwise(Object a, Object b, String operator) {
         try {
-            LocalDate dateA = LocalDate.parse(a.toString().trim().split("\\s+")[0].trim());
-            LocalDate dateB = LocalDate.parse(b.toString().trim().split("\\s+")[0].trim());
+            LocalDate dateA = convertToLocalDate(a);
+            LocalDate dateB = convertToLocalDate(b);
 
             return switch (operator) {
                 case ">" -> dateA.isAfter(dateB);
@@ -996,8 +996,6 @@ public class ReconStatusService {
 
     private boolean evalDate(Object a, Object b, String operator) {
         try {
-            log.info("Field A: {}", a);
-            log.info("Field B: {}", b);
 
             LocalDate dateA = convertToLocalDate(a);
             LocalDate dateB = convertToLocalDate(b);

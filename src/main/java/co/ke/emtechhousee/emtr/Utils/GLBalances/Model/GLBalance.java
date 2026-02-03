@@ -20,7 +20,7 @@ import java.util.Date;
 @DynamicUpdate
 @Builder
 @EqualsAndHashCode(of = {"id"})
-@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate"})})
+@Table(name = "gl_balance")
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
