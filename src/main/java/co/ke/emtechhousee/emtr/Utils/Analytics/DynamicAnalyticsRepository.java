@@ -150,6 +150,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                         FROM transactions
                         WHERE recon_date = :date
                           AND module_type_id = :moduleTypeId
+                          AND status IS NOT NULL
                         """
         )
         GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(@Param("date") Date date, @Param("moduleTypeId") Long moduleTypeId);
