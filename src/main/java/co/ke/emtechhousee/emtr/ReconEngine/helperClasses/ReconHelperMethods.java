@@ -415,6 +415,7 @@ public class ReconHelperMethods {
                         .columnZ(txn.getColumnZ())
                         .reconDate(reconDate)
                         .source(sourceType)
+                        .lastCheckedDate(reconDate)
                         .moduleType(moduleType)
                         .build())
                 .toList();

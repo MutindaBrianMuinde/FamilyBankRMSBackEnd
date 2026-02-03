@@ -81,7 +81,6 @@ public class Transactions {
     @Enumerated(EnumType.STRING)
     private SourceType source;
     private String status;
-    private String statusUpdate;
     private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
