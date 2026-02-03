@@ -1174,8 +1174,8 @@ public class ReconciliationEngine {
                 }
 
                 matchResult.coreToThirdParty.putIfAbsent(core.getRrn(), matchedTp.getRrn());
-                buildMatchedTransaction(core, "MANY_TO_MANY_RRN_MATCH", processingDate);
-                buildMatchedTransaction(matchedTp, "MANY_TO_MANY_RRN_MATCH", processingDate);
+                buildMatchedTransaction(core, processingDate);
+                buildMatchedTransaction(matchedTp, processingDate);
                 matchResult.matchedByRule.putIfAbsent(core.getRrn(), "MANY_TO_MANY_RRN_MATCH");
 
                 matchedThirdPartyRrns.add(matchedTp.getRrn());
@@ -1301,7 +1301,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
+    private void buildMatchedTransaction(Transactions original, Date processingDate) {
         original.setMatchDate(new Date());
         original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
@@ -1313,7 +1313,7 @@ public class ReconciliationEngine {
             original.setMatchDate(new Date());
 
             String desc = String.format("Matched via rule: %s | Original RRN: %s",
-                    matchingRule, original.getRrn());
+                    "MANY_TO_MANY_RRN_MATCH", original.getRrn());
             original.setDescription(desc);
 
         } else {
@@ -1322,7 +1322,7 @@ public class ReconciliationEngine {
             long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
             String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
                             "First seen: %s | Matched after %d day(s)",
-                    matchingRule,
+                    "MANY_TO_MANY_RRN_MATCH",
                     original.getRrn(),
                     original.getReconDate(),
                     daysToMatch);
@@ -1333,7 +1333,7 @@ public class ReconciliationEngine {
 
     private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
-        original.setStatusUpdate(CONSTANTS.MATCH);
+        original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
                 original.getReconDate().toInstant()
                         .truncatedTo(ChronoUnit.DAYS)
@@ -1341,7 +1341,6 @@ public class ReconciliationEngine {
         original.setCorrespondingRef(corresponding.getUniqueRef());
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
@@ -1350,7 +1349,6 @@ public class ReconciliationEngine {
             original.setDescription(desc);
 
         } else {
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
