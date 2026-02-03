@@ -104,7 +104,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
       AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
       AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
 """)
-    Page<Transactions> findMatchedWithRefs(
+    Page<Transactions> findMatchesWithRefs(
             @Param("reconDate") String reconDate,
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
