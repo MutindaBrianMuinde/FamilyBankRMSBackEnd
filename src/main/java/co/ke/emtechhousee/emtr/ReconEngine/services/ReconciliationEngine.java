@@ -25,7 +25,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
-import co.ke.emtechhousee.emtr.Utils.Consants.MODULES;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
@@ -455,7 +455,7 @@ public class ReconciliationEngine {
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        audit.log(MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
+        audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 

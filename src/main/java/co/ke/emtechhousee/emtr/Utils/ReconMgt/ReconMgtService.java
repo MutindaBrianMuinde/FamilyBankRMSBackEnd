@@ -3,13 +3,13 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalytics;
-import co.ke.emtechhousee.emtr.Utils.Consants.MODULES;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +34,9 @@ public class ReconMgtService {
     private final DynamicAnalyticsRepository dynamicAnalyticsRepository;
     private final AuditTrailProvider audit;
     private final ReconHelperMethods helperMethods;
+    private final UserService userService;
+    private final ModuleTypeRepo moduleTypeRepo;
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
 
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
@@ -99,12 +102,12 @@ public class ReconMgtService {
         return response.get();
     }
 
-    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
 
 
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(Long moduleTypeId, @RequestParam int page, @RequestParam int size) {
-
+        Optional<ModuleType> moduleType = moduleTypeRepo.findById(moduleTypeId);
         try {
             ReconMgtRecords fullResponse = getAllReconMgtRecordsByModuleTypeId(moduleTypeId);
             List<ReconMgtData> fullList = fullResponse.getData();
@@ -139,12 +142,9 @@ public class ReconMgtService {
             responseMap.put("totalPages", (int) Math.ceil((double) fullList.size() / size));
 
 
-            audit.log(MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
-                    Map.of("Fetching recon mgt recordsFor Module", moduleType.getModuleName()),
-                    "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-
-        // audit log
-
+            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
+                    Map.of("Fetching recon mgt recordsFor Module", moduleType.isPresent() ? moduleType.get().getModuleName() : "Unknown Module"),
+                    "Initiated by: " + userService.getFullNameOrEmail());
             return ResponseEntity.ok(responseMap);
 
         } catch (Exception e) {
