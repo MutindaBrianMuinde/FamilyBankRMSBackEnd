@@ -1,9 +1,15 @@
 package co.ke.emtechhousee.emtr.Summary.Controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,10 +21,29 @@ import java.util.Date;
 @RestController
 @CrossOrigin
 public class SummaryController {
+    private final SummaryService summaryService;
+    private final ModuleTypeRepo moduleTypeRepo;
 
     @GetMapping("/get-summary-file")
-    public ResponseEntity<?> geSummaryFile(@RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate, @RequestParam("moduleTypeId") Long moduleTypeId) {
+    public ResponseEntity<?> geSummaryFile(
+            @RequestParam("reconDate")
+            @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam("moduleTypeId") Long moduleTypeId) {
+        try {
 
-        return ResponseEntity.ok("Summary file generated successfully");
+            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId);
+            String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("UnknownModule");
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            headers.setContentDispositionFormData("attachment",
+                    String.format("Summary_%tF_Module_%s.xlsx", reconDate, moduleName));
+
+            return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
+
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(null);
+        }
     }
 }
