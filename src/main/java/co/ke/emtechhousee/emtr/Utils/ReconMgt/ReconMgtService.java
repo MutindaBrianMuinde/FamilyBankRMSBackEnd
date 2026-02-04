@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalytics;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -26,7 +28,6 @@ import java.util.concurrent.atomic.AtomicReference;
 @Slf4j
 @RequiredArgsConstructor
 public class ReconMgtService {
-
     private final ReconMgtRepo reconMgtRepo;
     private final DynamicAnalyticsRepository dynamicAnalyticsRepository;
     private final AuditTrailProvider audit;
@@ -56,6 +57,9 @@ public class ReconMgtService {
 //        }
 //    }
 
+    public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
+       return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
+    }
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
         ReconMgt reconMgt = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(new ReconMgt());
 
