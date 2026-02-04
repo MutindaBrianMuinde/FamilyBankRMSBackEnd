@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -58,6 +59,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
+    @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
+    List<ModuleType> findDistinctModuleTypes();
 
 
     @Query("""
@@ -121,8 +124,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );
-
-
 
 
 }
