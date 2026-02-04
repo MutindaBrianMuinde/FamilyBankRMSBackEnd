@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
@@ -46,11 +45,11 @@ public class ReconTypeConfigProcessor {
             ProductsConfig config;
 
             //TODO update with glMaintenanceId
-            if (action.equalsIgnoreCase("Process")){
+            if (action.equalsIgnoreCase("Process")) {
                 config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, request.getFileConfigId());
-            } else if (action.equalsIgnoreCase("Preview")){
+            } else if (action.equalsIgnoreCase("Preview")) {
                 config = configurationLoader.mapPreviewToProductsConfig(request);
-             }else {
+            } else {
                 throw new ProductConfigNotFoundException("GFR action not found. Please ensure you're either processing or performing a preview");
             }
 
@@ -69,12 +68,12 @@ public class ReconTypeConfigProcessor {
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();
 
             //Retrieve delimiter, parsing method and skiplines count
-            String delimiter = matchedFileTypeConfig.getDelimiter();
+            String delimiter = matchedFileTypeConfig.getDelimiter().equalsIgnoreCase("custom") ? matchedFileTypeConfig.getCustomDelimiter() : matchedFileTypeConfig.getDelimiter();
             String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
-            
+
             // XML parsing configuration
             String recordPath = matchedFileTypeConfig.getRecordPath();
             String namespace = matchedFileTypeConfig.getNamespace();
@@ -83,32 +82,34 @@ public class ReconTypeConfigProcessor {
             // Map multi-filter rules
             List<LineFilterRuleInfo> lineFilters = null;
             if (matchedFileTypeConfig.getLineFilter() != null &&
-                matchedFileTypeConfig.getLineFilter().getLineFilters() != null && 
+                matchedFileTypeConfig.getLineFilter().getLineFilters() != null &&
                 !matchedFileTypeConfig.getLineFilter().getLineFilters().isEmpty()) {
                 lineFilters = matchedFileTypeConfig.getLineFilter().getLineFilters().stream()
-                    .map(rule -> LineFilterRuleInfo.builder()
-                        .id(rule.getId())
-                        .type(rule.getType())
-                        .value(rule.getValue())
-                        .enabled(rule.getEnabled() != null ? rule.getEnabled() : true)
-                        .priority(rule.getPriority() != null ? rule.getPriority() : 0)
-                        .regexFlags(rule.getRegexFlags())
-                        .captureGroup(rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 0)
-                        .build())
-                    .collect(Collectors.toList());
+                        .map(rule -> LineFilterRuleInfo.builder()
+                                .id(rule.getId())
+                                .type(rule.getType())
+                                .value(rule.getValue())
+                                .enabled(rule.getEnabled() != null ? rule.getEnabled() : true)
+                                .priority(rule.getPriority() != null ? rule.getPriority() : 0)
+                                .regexFlags(rule.getRegexFlags())
+                                .captureGroup(rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 0)
+                                .build())
+                        .collect(Collectors.toList());
             }
 
             // Extract TrantypeFilter configuration
             String trantypeIdentifier = null;
             String trantypeIdentifierValue = null;
+            String staticTranType = null;
             String trantypeColName = null;
             String debitIdentifier = null;
             String creditIdentifier = null;
-            
+
             if (matchedFileTypeConfig.getTrantypeFilter() != null) {
                 ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
                 trantypeIdentifier = trantypeFilter.getTranTypeIdentifier();
                 trantypeIdentifierValue = trantypeFilter.getTranTypeIdentifierValue();
+                staticTranType = trantypeFilter.getStaticTranType();
                 trantypeColName = trantypeFilter.getColName();
                 debitIdentifier = trantypeFilter.getDebitIdentifier();
                 creditIdentifier = trantypeFilter.getCreditIdentifier();
@@ -118,7 +119,7 @@ public class ReconTypeConfigProcessor {
 
             // Map reference pipeline from ProductsConfig to entity model
             ReferencePipeline referencePipeline = null;
-            if (matchedFileTypeConfig.getReferencePipeline() != null && 
+            if (matchedFileTypeConfig.getReferencePipeline() != null &&
                 matchedFileTypeConfig.getReferencePipeline().getRules() != null &&
                 !matchedFileTypeConfig.getReferencePipeline().getRules().isEmpty()) {
                 referencePipeline = convertToEntityPipeline(matchedFileTypeConfig.getReferencePipeline());
@@ -134,7 +135,7 @@ public class ReconTypeConfigProcessor {
                     .delimiter(delimiter)
                     .parsingMethod(parsingMethod)
                     .columnConfigs(columnConfigs)
-                    
+
                     // XML configuration
                     .recordPath(recordPath)
                     .namespace(namespace)
@@ -146,33 +147,34 @@ public class ReconTypeConfigProcessor {
                     .sheetIndex(sheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
-                    
+
                     // Reference pipeline for RRN extraction
                     .referencePipeline(referencePipeline)
-                    
+
                     // Balance configuration for balance extraction
                     .balanceConfig(balanceConfig)
-                    
+
                     // TrantypeFilter configuration
                     .trantypeIdentifier(trantypeIdentifier)
                     .trantypeIdentifierValue(trantypeIdentifierValue)
+                    .staticTranType(staticTranType)
                     .trantypeColName(trantypeColName)
                     .debitIdentifier(debitIdentifier)
                     .creditIdentifier(creditIdentifier)
                     .build();
-        }catch (ProductConfigNotFoundException e){
+        } catch (ProductConfigNotFoundException e) {
             e.printStackTrace();
             throw e;
         }
     }
-    
+
     /**
      * Build ColumnConfig map from ProductsConfig.Column map
      * Supports both index-based and position-based configurations
      */
     private Map<String, ColumnConfig> buildColumnConfigs(Map<String, ProductsConfig.Column> columns) {
         Map<String, ColumnConfig> columnConfigs = new HashMap<>();
-        
+
         columns.forEach((fieldName, column) -> {
             ColumnConfig config = ColumnConfig.builder()
                     .colName(fieldName)
@@ -188,10 +190,10 @@ public class ReconTypeConfigProcessor {
                     .attributeName(column.getAttributeName())
                     .defaultValue(column.getDefaultValue())
                     .build();
-            
+
             columnConfigs.put(fieldName, config);
         });
-        
+
         return columnConfigs;
     }
 
@@ -201,7 +203,7 @@ public class ReconTypeConfigProcessor {
      */
     private ReferencePipeline convertToEntityPipeline(
             ProductsConfig.ReferencePipeline configPipeline) {
-        
+
         if (configPipeline == null || configPipeline.getRules() == null) {
             return null;
         }
@@ -215,7 +217,7 @@ public class ReconTypeConfigProcessor {
         // Convert each rule
         for (ProductsConfig.ReferenceRule configRule : configPipeline.getRules()) {
             ReferenceRule entityRule =
-                convertToEntityRule(configRule);
+                    convertToEntityRule(configRule);
             entityPipeline.getRules().add(entityRule);
         }
 
@@ -227,8 +229,8 @@ public class ReconTypeConfigProcessor {
      */
     private ReferenceRule convertToEntityRule(
             ProductsConfig.ReferenceRule configRule) {
-        
-        ReferenceRule entityRule =  ReferenceRule.builder()
+
+        ReferenceRule entityRule = ReferenceRule.builder()
                 .name(configRule.getName())
                 .type(RuleType.valueOf(configRule.getType().name()))
                 .priorityOrder(configRule.getPriorityOrder())
@@ -256,7 +258,7 @@ public class ReconTypeConfigProcessor {
         // Convert conditions if present
         if (configRule.getConditions() != null) {
             for (ProductsConfig.RuleCondition configCondition : configRule.getConditions()) {
-                RuleCondition entityCondition =  convertToEntityCondition(configCondition);
+                RuleCondition entityCondition = convertToEntityCondition(configCondition);
                 entityRule.getConditions().add(entityCondition);
             }
         }
@@ -269,13 +271,13 @@ public class ReconTypeConfigProcessor {
      */
     private RuleCondition convertToEntityCondition(
             ProductsConfig.RuleCondition configCondition) {
-        
+
         return RuleCondition.builder()
-            .col(configCondition.getCol())
-            .operator(ConditionOperator.valueOf(configCondition.getOperator().name()))
-            .value(configCondition.getValue())
-            .caseSensitive(configCondition.getCaseSensitive())
-            .build();
+                .col(configCondition.getCol())
+                .operator(ConditionOperator.valueOf(configCondition.getOperator().name()))
+                .value(configCondition.getValue())
+                .caseSensitive(configCondition.getCaseSensitive())
+                .build();
     }
 
     /**
@@ -284,7 +286,7 @@ public class ReconTypeConfigProcessor {
      */
     private BalanceConfig convertToEntityBalanceConfig(
             ProductsConfig.BalanceConfig configBalanceConfig) {
-        
+
         if (configBalanceConfig == null) {
             return null;
         }
@@ -311,45 +313,45 @@ public class ReconTypeConfigProcessor {
      */
     private BalanceRule convertToEntityBalanceRule(
             ProductsConfig.BalanceRule configRule) {
-        
+
         if (configRule == null) {
             return null;
         }
 
         return BalanceRule.builder()
-            .balanceType(configRule.getBalanceType() != null ? 
-                BalanceType.valueOf(configRule.getBalanceType().name()) : null)
-            .enabled(configRule.getEnabled())
-            .extractionMethod(configRule.getExtractionMethod() != null ? 
-                BalanceExtractionMethod.valueOf(configRule.getExtractionMethod().name()) : null)
-            // Running Balance
-            .balanceColumnIndex(configRule.getBalanceColumnIndex())
-            // Static value
-            .staticColumnIndex(configRule.getStaticColumnIndex())
-            .staticRowPosition(configRule.getStaticRowPosition() != null ? 
-                StaticRowPosition.valueOf(configRule.getStaticRowPosition().name()) : null)
-            .staticRowNumber(configRule.getStaticRowNumber())
-            // Row Identifier
-            .identifierColumnIndex(configRule.getIdentifierColumnIndex())
-            .identifierValue(configRule.getIdentifierValue())
-            .identifierMatchType(configRule.getIdentifierMatchType() != null ? 
-                IdentifierMatchType.valueOf(configRule.getIdentifierMatchType().name()) : null)
-            .valueColumnIndex(configRule.getValueColumnIndex())
-            // Calculation
-            .calculationExpression(configRule.getCalculationExpression())
-            .calculationColumns(configRule.getCalculationColumns())
-            // Regex extraction
-            .regexPattern(configRule.getRegexPattern())
-            .regexColumnIndex(configRule.getRegexColumnIndex())
-            .regexCaptureGroup(configRule.getRegexCaptureGroup())
-            .regexFlags(configRule.getRegexFlags())
-            // XML extraction
-            .xmlRecordPath(configRule.getXmlRecordPath())
-            .xmlValuePath(configRule.getXmlValuePath())
-            .xmlConditionPath(configRule.getXmlConditionPath())
-            .xmlConditionValue(configRule.getXmlConditionValue())
-            // Common
-            .fallbackValue(configRule.getFallbackValue())
-            .build();
+                .balanceType(configRule.getBalanceType() != null ?
+                        BalanceType.valueOf(configRule.getBalanceType().name()) : null)
+                .enabled(configRule.getEnabled())
+                .extractionMethod(configRule.getExtractionMethod() != null ?
+                        BalanceExtractionMethod.valueOf(configRule.getExtractionMethod().name()) : null)
+                // Running Balance
+                .balanceColumnIndex(configRule.getBalanceColumnIndex())
+                // Static value
+                .staticColumnIndex(configRule.getStaticColumnIndex())
+                .staticRowPosition(configRule.getStaticRowPosition() != null ?
+                        StaticRowPosition.valueOf(configRule.getStaticRowPosition().name()) : null)
+                .staticRowNumber(configRule.getStaticRowNumber())
+                // Row Identifier
+                .identifierColumnIndex(configRule.getIdentifierColumnIndex())
+                .identifierValue(configRule.getIdentifierValue())
+                .identifierMatchType(configRule.getIdentifierMatchType() != null ?
+                        IdentifierMatchType.valueOf(configRule.getIdentifierMatchType().name()) : null)
+                .valueColumnIndex(configRule.getValueColumnIndex())
+                // Calculation
+                .calculationExpression(configRule.getCalculationExpression())
+                .calculationColumns(configRule.getCalculationColumns())
+                // Regex extraction
+                .regexPattern(configRule.getRegexPattern())
+                .regexColumnIndex(configRule.getRegexColumnIndex())
+                .regexCaptureGroup(configRule.getRegexCaptureGroup())
+                .regexFlags(configRule.getRegexFlags())
+                // XML extraction
+                .xmlRecordPath(configRule.getXmlRecordPath())
+                .xmlValuePath(configRule.getXmlValuePath())
+                .xmlConditionPath(configRule.getXmlConditionPath())
+                .xmlConditionValue(configRule.getXmlConditionValue())
+                // Common
+                .fallbackValue(configRule.getFallbackValue())
+                .build();
     }
 }

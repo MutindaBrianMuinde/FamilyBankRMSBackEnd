@@ -15,4 +15,5 @@ public interface ModuleConfigService {
     ModuleTypeResponseDTO findById(Long id) throws ResourceNotFoundException;
     Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) throws ResourceNotFoundException;
 
+    ModuleTypeResponseDTO mapToDto(ModuleType moduleType);
 }

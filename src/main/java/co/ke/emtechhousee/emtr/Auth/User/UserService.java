@@ -166,7 +166,7 @@ public class UserService extends BaseConfig {
                 } else {
                     log.info("Passwords do not match");
                     //to-do lock user if password is invalid 5 times
-                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
+                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
                     audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
                 }
             } else {

@@ -30,7 +30,7 @@ public abstract class BaseMailService  extends BaseEmailTemplate{
         helper.setTo(toEmail);
         helper.setFrom(fromEmail);
         helper.setSubject(subject);
-        String formattedEmail = String.format(BASE_TEMPLATE,"OTP", logoUrl, content);
+        String formattedEmail = String.format(BASE_TEMPLATE,subject, logoUrl, content);
         helper.setText(formattedEmail, true);
         mailSender.send(message);
 

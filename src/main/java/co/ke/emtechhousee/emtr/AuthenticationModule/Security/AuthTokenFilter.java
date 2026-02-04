@@ -67,7 +67,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token)")
                 || request.getRequestURI().matches("/auth/(signin|signup)")
                 || request.getRequestURI().matches("/swagger-ui/.*")) {
-                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")||request.getRequestURI().matches("/api/v1/.*")) {
+                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
                     UserRequestContext.setCurrentUser("Guest");
                     EntityRequestContext.setCurrentEntityId("001");
                 }

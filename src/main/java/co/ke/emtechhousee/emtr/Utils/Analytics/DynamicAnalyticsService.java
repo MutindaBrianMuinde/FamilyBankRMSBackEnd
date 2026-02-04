@@ -182,9 +182,6 @@ public class DynamicAnalyticsService {
         return summary;
     }
 
-    /**
-     * Get paginated transactions by status
-     */
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
                                                   String status, Pageable pageable) {
         EntityResponse response = new EntityResponse();
@@ -381,7 +378,7 @@ public class DynamicAnalyticsService {
 
         if (!sourceTransactions.isEmpty()) {
 
-            Sheet sourceSheet = workbook.createSheet("Source");
+            Sheet sourceSheet = workbook.createSheet("CORE");
 
             List<String> sourceColumns =
                     determineColumnsWithData(sourceTransactions, includeAge);
@@ -400,7 +397,7 @@ public class DynamicAnalyticsService {
 
         if (!destinationTransactions.isEmpty()) {
 
-            Sheet destinationSheet = workbook.createSheet("Destination");
+            Sheet destinationSheet = workbook.createSheet("THIRDPARTY");
 
             List<String> destinationColumns =
                     determineColumnsWithData(destinationTransactions, includeAge);
@@ -433,9 +430,8 @@ public class DynamicAnalyticsService {
 
             String col = columns.get(i);
 
-            // Make long-text columns bigger
             if ("tranParticular".equals(col)) {
-                sheet.setColumnWidth(i, 50 * 256); // very wide
+                sheet.setColumnWidth(i, 50 * 256);
             } else if ("tranRemarks".equals(col)) {
                 sheet.setColumnWidth(i, 30 * 256);
             }
@@ -552,8 +548,6 @@ public class DynamicAnalyticsService {
         }
     }
 
-
-
     public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId, String status, SourceType source, String search, Pageable pageable) {
 
         String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
@@ -591,7 +585,6 @@ public class DynamicAnalyticsService {
         }
         return ids;
     }
-
 
 
 }

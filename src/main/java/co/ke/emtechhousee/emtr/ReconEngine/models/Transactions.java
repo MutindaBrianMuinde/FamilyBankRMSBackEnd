@@ -23,8 +23,18 @@ import java.util.Date;
 import java.util.List;
 
 @Entity
-@Table(name = "transactions")
-@Data
+@Table(name = "transactions", indexes = {
+        @Index(name = "idx_outstanding_lookup",
+                columnList = "moduleTypeId,source,status,reconDate,matchDate"),
+        @Index(name = "idx_module_source_status",
+                columnList = "moduleTypeId,source,status"),
+        @Index(name = "idx_recon_match_dates",
+                columnList = "reconDate,matchDate")
+})
+@Getter
+@Setter
+@ToString(exclude = {"glMaintenance", "moduleType"})
+@EqualsAndHashCode(exclude = {"glMaintenance", "moduleType"})
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
@@ -78,10 +88,12 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
     private ModuleType moduleType;
+    /// /Normalized for faster queries to get outstanding txns per module
+    @Column(name = "module_type_id", insertable = false, updatable = false)
+    private Long moduleTypeId;
     @Enumerated(EnumType.STRING)
     private SourceType source;
     private String status;
-    private String statusUpdate;
     private Boolean isVerified;
     @Lob
     @Column(columnDefinition = "TEXT")
@@ -152,6 +164,12 @@ public class Transactions {
     private String createdBy;
     private String updatedBy;
 
+    private  String postedFlag = "N";
+    private  String verifiedForPosting ="N";
+    private  String postedComent;
+    private  String VerifiedBy;
+    private  String markedBy;
+
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;
     private String manualMatchReason;
@@ -165,7 +183,12 @@ public class Transactions {
     private String uniqueRef;
     private String correspondingRef;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(
+            name = "transaction_outstanding_tracker",
+            joinColumns = @JoinColumn(name = "transaction_id")
+    )
+    @OrderBy("reconDate DESC")
     private List<OutstandingTracker> outstandingTracker;
 
     @PrePersist

@@ -150,5 +150,11 @@ public class ReconMgtService {
             throw new RuntimeException("Error fetching recon management records.");
         }
     }
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
+    }
+    public void deleteById(@NonNull Long id) {
+        reconMgtRepo.deleteById(id);
+    }
 
 }

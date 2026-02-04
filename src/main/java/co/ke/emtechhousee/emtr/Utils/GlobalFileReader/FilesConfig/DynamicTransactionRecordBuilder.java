@@ -122,7 +122,7 @@ public class DynamicTransactionRecordBuilder {
     }
 
     /**
-     * Parse date from user's format and convert to standard yyyy-MM-dd format
+     * Parse date from user's format and convert to Date object
      * Uses ONLY the configured format - no fallback
      */
     private String parseDateToStandardFormat(String value, String userFormat) {
@@ -141,10 +141,10 @@ public class DynamicTransactionRecordBuilder {
             SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
 
             return outputSdf.format(inputSdf.parse(value));
-            
+
         } catch (Exception e) {
-            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning original value.", 
-                     value, userFormat, e.getMessage());
+//            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning null.",
+//                     value, userFormat, e.getMessage());
             return value.trim();
         }
     }

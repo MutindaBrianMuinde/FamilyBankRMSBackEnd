@@ -35,6 +35,7 @@ public class ChargeIdentifier {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ChargeIdentificationType identificationType;
+    @Enumerated(EnumType.STRING)
     private SourceType sourceType;
     @Column(columnDefinition = "LONGTEXT", nullable = false)
     private String conditions;
