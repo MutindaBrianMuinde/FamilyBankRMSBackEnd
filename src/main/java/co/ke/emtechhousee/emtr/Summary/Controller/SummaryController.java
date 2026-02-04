@@ -17,9 +17,8 @@ import java.util.Date;
 public class SummaryController {
 
     @GetMapping("/get-summary-file")
-    public ResponseEntity<?> geSummaryFile(
-            @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam("moduleTypeId") Long moduleTypeId) {
+    public ResponseEntity<?> geSummaryFile(@RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate, @RequestParam("moduleTypeId") Long moduleTypeId) {
+
         return ResponseEntity.ok("Summary file generated successfully");
     }
 }

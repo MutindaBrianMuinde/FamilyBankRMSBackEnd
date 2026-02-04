@@ -59,7 +59,7 @@ public class SchedulerConfigService {
         existing.setInputTime(updatedConfig.getInputTime());
         existing.setFrequency(updatedConfig.getFrequency());
         existing.setEnabled(updatedConfig.isEnabled());
-        existing.setUpdatedBy(getFullNameOrEmail());
+        existing.setUpdatedBy(userService.getFullNameOrEmail());
         // Regenerate cron
         existing.setCronExpression(generateCron(updatedConfig.getInputTime(), updatedConfig.getFrequency(),updatedConfig.getCustomRegex()));
         return schedulerConfigRepository.save(existing);
