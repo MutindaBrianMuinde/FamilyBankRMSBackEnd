@@ -158,10 +158,7 @@ public class ReconHelperMethods {
         if (isCoreCombined) {
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr);
             List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
-            List<GLBalance> combinedCoreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate,
-                    SourceType.SOURCE,
-                    moduleType,
-                    validatedGls.getFirst());
+            List<GLBalance> combinedCoreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.SOURCE, moduleType,validatedGls.getFirst());
 
             allGlBalances.addAll(combinedCoreGlBalances);
 
@@ -277,11 +274,11 @@ public class ReconHelperMethods {
             }
         }
 
-//        if (!allGlBalances.isEmpty()) {
-//            glBalanceService.saveGlBalances(allGlBalances);
-//            log.info("Saved {} GL balances for reconciliation date: {}",
-//                    allGlBalances.size(), processingDate);
-//        }
+        if (!allGlBalances.isEmpty()) {
+            glBalanceService.saveGlBalances(allGlBalances);
+            log.info("Saved {} GL balances for reconciliation date: {}",
+                    allGlBalances.size(), processingDate);
+        }
     }
 
     private Map<String, String> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
