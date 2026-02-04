@@ -1,12 +1,15 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconciliationResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalytics;
+import co.ke.emtechhousee.emtr.Utils.Consants.MODULES;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,30 +34,7 @@ public class ReconMgtService {
     private final DynamicAnalyticsRepository dynamicAnalyticsRepository;
     private final AuditTrailProvider audit;
     private final ReconHelperMethods helperMethods;
-//
-//    public void saveExecutionDetails(ModuleType moduleType, Date reconDate, long executionDuration, boolean isSuccess, String message) {
-//        ReconMgt existingRecon = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(null);
-//
-//        if (existingRecon != null) {
-//            existingRecon.setRetryCount(existingRecon.getRetryCount() + 1);
-//            if (isSuccess) {
-//                existingRecon.setStatus(ReconMgtStatus.COMPLETED);
-//                existingRecon.setSummaryMessage(null);
-//            } else {
-//                if (existingRecon.getStatus() == null || !existingRecon.getStatus()) {
-//                    existingRecon.setStatus(ReconMgtStatus.FAILED);
-//                }
-//                existingRecon.setSummaryMessage(message);
-//            }
-//            reconMgtRepo.save(existingRecon);
-//        } else {
-//            ReconMgt reconMgt = new ReconMgt();
-//            reconMgt.setReconDate(reconDate);
-//            reconMgt.setStatus(isSuccess);
-//            reconMgt.setRetryCount(1L);
-//            reconMgtRepo.save(reconMgt);
-//        }
-//    }
+
 
     public void saveReconMgtDetails(ModuleType moduleType, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
         ReconMgt reconMgt = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(new ReconMgt());
@@ -157,6 +137,11 @@ public class ReconMgtService {
             responseMap.put("currentPage", page);
             responseMap.put("totalItems", fullList.size());
             responseMap.put("totalPages", (int) Math.ceil((double) fullList.size() / size));
+
+
+            audit.log(MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
+                    Map.of("Fetching recon mgt recordsFor Module", moduleType.getModuleName()),
+                    "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
         // audit log
 

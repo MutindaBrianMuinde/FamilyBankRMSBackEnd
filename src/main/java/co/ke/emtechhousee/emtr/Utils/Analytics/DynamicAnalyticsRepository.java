@@ -58,7 +58,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                     OR :source = '*'
                     OR t.source = :source
                   )
-            ORDER BY t.tranDate DESC
+            ORDER BY t.tranAmount DESC
         """)
         Page<Transactions> findByReconDateAndModuleIdAndStatusAndSource(
                 @Param("reconDate") String reconDate,
