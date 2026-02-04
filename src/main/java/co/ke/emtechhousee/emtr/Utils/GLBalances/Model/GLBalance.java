@@ -20,18 +20,21 @@ import java.util.Date;
 @DynamicUpdate
 @Builder
 @EqualsAndHashCode(of = {"id"})
-@Table(name = "gl_balance")
+@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate", "sourceType"})})
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String glAccount;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_balance_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_gl_balance_module_type"), nullable = false)
     private ModuleType moduleType;
+//
     private Double openingBalance;
     private Double closingBalance;
     @Enumerated(EnumType.STRING)
