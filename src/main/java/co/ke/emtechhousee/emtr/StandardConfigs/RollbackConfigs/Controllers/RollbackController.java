@@ -93,8 +93,8 @@ public class RollbackController {
     }
 
     @PostMapping("/process-rollback")
-    public ResponseEntity<?> processRequest(@RequestParam Long id) {
-        GlobalRollbackRequest processedRequest = service.processRequest(id);
+    public ResponseEntity<?> processRequest(@RequestParam Long id,@RequestParam LocalDate reconDate) {
+        GlobalRollbackRequest processedRequest = service.processRequest(id,reconDate);
 
         if (processedRequest != null) {
             return ResponseEntity.ok(ResponseBuilder.success(processedRequest, "Rollback transaction executed successfully."));

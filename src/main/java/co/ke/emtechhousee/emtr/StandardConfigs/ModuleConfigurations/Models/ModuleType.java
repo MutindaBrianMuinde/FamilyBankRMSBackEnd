@@ -10,6 +10,7 @@ import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,9 @@ public class ModuleType {
 
     @Column(name = "has_bridge_file", nullable = false)
     private Boolean hasBridgeFile = false;
+
+    private LocalDate lastRollBackDate;
+
 
     @CreationTimestamp
     private LocalDateTime createdAt;
