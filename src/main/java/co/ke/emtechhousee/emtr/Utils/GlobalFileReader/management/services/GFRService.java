@@ -95,6 +95,7 @@ public class GFRService {
             filetypeConfig.setFileConfigId(req.getFileConfigId());
             filetypeConfig.setConfigName(req.getConfigName());
             filetypeConfig.setDelimiter(req.getDelimiter());
+            filetypeConfig.setCustomDelimiter(req.getCustomDelimiter());
             filetypeConfig.setSkipLines(req.getSkipLines());
             filetypeConfig.setSheetIndex(req.getSheetIndex());
             filetypeConfig.setTotalColumns(req.getTotalColumns());
@@ -452,6 +453,7 @@ public class GFRService {
         existingFiletype.setFileConfigId(req.getFileConfigId());
         existingFiletype.setConfigName(req.getConfigName());
         existingFiletype.setDelimiter(req.getDelimiter());
+        existingFiletype.setCustomDelimiter(req.getCustomDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
         existingFiletype.setCustomDelimiter(req.getDelimiter());
@@ -597,6 +599,7 @@ public class GFRService {
         filetypeConfig.setFileConfigId(req.getFileConfigId());
         filetypeConfig.setConfigName(req.getConfigName());
         filetypeConfig.setDelimiter(req.getDelimiter());
+        filetypeConfig.setCustomDelimiter(req.getCustomDelimiter());
         filetypeConfig.setParsingMethod(req.getParsingMethod());
         filetypeConfig.setSkipLines(req.getSkipLines());
         filetypeConfig.setSheetIndex(req.getSheetIndex());
