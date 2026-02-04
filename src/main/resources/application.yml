@@ -58,7 +58,7 @@ spring:
   datasource:
 
 
-    url: jdbc:mysql://localhost:3306/fam_recon_db2?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    url: jdbc:mysql://localhost:3306/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
     username: root
     password: admin
 
