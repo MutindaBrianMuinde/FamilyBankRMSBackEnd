@@ -6,7 +6,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.S
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -15,7 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"subsidiary", "glMaintenances", "reconStatuses"})
+@EqualsAndHashCode(exclude = {"subsidiary", "glMaintenances", "reconStatuses"})
 @Table(name = "module_type")
 public class ModuleType {
     @Id

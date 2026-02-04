@@ -31,7 +31,10 @@ import java.util.List;
         @Index(name = "idx_recon_match_dates",
                 columnList = "reconDate,matchDate")
 })
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"glMaintenance", "moduleType"})
+@EqualsAndHashCode(exclude = {"glMaintenance", "moduleType"})
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
@@ -160,6 +163,12 @@ public class Transactions {
     @CreatedBy
     private String createdBy;
     private String updatedBy;
+
+    private  String postedFlag = "N";
+    private  String verifiedForPosting ="N";
+    private  String postedComent;
+    private  String VerifiedBy;
+    private  String markedBy;
 
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;

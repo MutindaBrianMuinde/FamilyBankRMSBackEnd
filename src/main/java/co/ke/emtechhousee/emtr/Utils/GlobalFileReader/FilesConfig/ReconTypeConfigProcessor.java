@@ -69,7 +69,7 @@ public class ReconTypeConfigProcessor {
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();
 
             //Retrieve delimiter, parsing method and skiplines count
-            String delimiter = matchedFileTypeConfig.getDelimiter();
+            String delimiter = matchedFileTypeConfig.getDelimiter().equalsIgnoreCase("custom") ? matchedFileTypeConfig.getCustomDelimiter() : matchedFileTypeConfig.getDelimiter();
             String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
