@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,13 +14,14 @@ import java.util.Date;
 import java.util.Objects;
 
 @Service @Slf4j
-public class MailService {
+public class MailService extends BaseMailService{
 
     @Autowired
     JavaMailSender javaMailSender;
 
     @Value("${spring.mail.sender}")
     private String fromEmail;
+
 
     public void sendEmail(String to, String message, String subject) throws MailServiceException {
         try{
@@ -68,5 +70,18 @@ public class MailService {
         }catch (MailException e){
             throw new MailServiceException(Objects.requireNonNull(e.getMessage()).split(";")[0]);
         }
+    }
+
+    public void sendEmail(String to, String subject, String bodyContent,Boolean formatted) throws MessagingException {
+            sendEmailFormated(to, subject, buildContent(bodyContent));
+
+    }
+
+
+
+    @Override
+    public String  buildContent(String message) {
+        return message;
+
     }
 }

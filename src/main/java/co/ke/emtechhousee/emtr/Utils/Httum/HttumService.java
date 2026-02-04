@@ -277,11 +277,6 @@ public class HttumService {
                     if (optionalSSDRecon.isPresent()) {
                         Transactions updateTo = optionalSSDRecon.get();
 
-                        if (updateTo.getTranParticular().trim().isEmpty()) {
-                            response.setMessage("Exception " + exception + " cannot be posted because Details are empty");
-                            response.setStatusCode(HttpStatus.BAD_REQUEST.value());
-                            return response;
-                        }
 
                         if (updateTo.getVerifiedForPosting().equalsIgnoreCase("N")) {
                             response.setMessage("Exception " + exception + " has not been marked for posting");

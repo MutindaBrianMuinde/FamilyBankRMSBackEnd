@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
@@ -149,6 +150,7 @@ public class GFRService {
             trantypeFilter.setColName(req.getTrantypeFilter().getColName());
             trantypeFilter.setTranTypeIdentifier(req.getTrantypeFilter().getTranTypeIdentifier());
             trantypeFilter.setTranTypeIdentifierValue(req.getTrantypeFilter().getTranTypeIdentifierValue());
+            trantypeFilter.setStaticTranType(req.getTrantypeFilter().getStaticTranType());
             trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
             trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
             trantypeFilter.setFiletypeConfig(filetypeConfig);
@@ -566,6 +568,7 @@ public class GFRService {
         tranTypeFilter.setId(tranTypeFilterRequest.getId());
         tranTypeFilter.setTranTypeIdentifier(tranTypeFilterRequest.getTranTypeIdentifier());
         tranTypeFilter.setTranTypeIdentifierValue(tranTypeFilterRequest.getTranTypeIdentifierValue());
+        tranTypeFilter.setStaticTranType(tranTypeFilterRequest.getStaticTranType());
         tranTypeFilter.setDebitIdentifier(tranTypeFilterRequest.getDebitIdentifier());
         tranTypeFilter.setCreditIdentifier(tranTypeFilterRequest.getCreditIdentifier());
         tranTypeFilter.setFiletypeConfig(existingFiletype);
@@ -739,7 +742,10 @@ public class GFRService {
 
 
     public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
-                                           Integer page, Integer size, String sort, String searchValue, String previewId) throws FileNotFoundException, FilerException {
+                                           Integer page, Integer size, String sort, String direction, String searchValue, String previewId) throws FileNotFoundException, FilerException {
+
+        log.info("Preview request received - page: {}, size: {}, sort: '{}', search: '{}', previewId: '{}'", 
+                page, size, sort, searchValue, previewId);
 
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
@@ -770,7 +776,7 @@ public class GFRService {
             // Store raw file lines from fileInfo if available
             List<String> rawFileLines = fileInfo.getRawFileLines();
             String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
-            PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(newPreviewId);
             return dto;
 
@@ -782,14 +788,14 @@ public class GFRService {
             CachedPreview cached = maybe.get();
             headers = cached.getHeaders();
             dataRows = cached.getRows();
-            PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+            PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(previewId);
             return dto;
         }
     }
 
     private PreviewPageDTO applySearchSortAndPage(String previewId, List<Object> headers, List<List<Object>> allRows,
-                                                  int page, int size, String sort, String searchValue) {
+                                                  int page, int size, String sort, String direction, String searchValue) {
 
         List<List<Object>> rows = new ArrayList<>(allRows);
 
@@ -803,16 +809,49 @@ public class GFRService {
         if (sort != null && !sort.trim().isEmpty()) {
             String[] parsed = parseSortParam(sort);
             String sortColumn = parsed[0];
-            boolean descending = Boolean.parseBoolean(parsed[1]);
+            boolean descending = direction.equalsIgnoreCase("desc") ? true : false;
+            
+            log.info("Sort request - Column: '{}', Descending: {}, Original sort param: '{}'", 
+                    sortColumn, descending, sort);
 
-            int idx = headers.indexOf(sortColumn);
-            if (idx >= 0) {
+            // Case-insensitive column name matching
+            int columnIndex = -1;
+            for (int i = 0; i < headers.size(); i++) {
+                if (headers.get(i) != null && headers.get(i).toString().equalsIgnoreCase(sortColumn)) {
+                    columnIndex = i;
+                    break;
+                }
+            }
+
+            if (columnIndex >= 0) {
+                log.info("Found column '{}' at index {}. Sorting {} rows in {} order", 
+                        sortColumn, columnIndex, rows.size(), descending ? "descending" : "ascending");
+                
+                final int idx = columnIndex; // Make it final for lambda
+                
+                // Log first few values before sorting
+                if (!rows.isEmpty() && log.isDebugEnabled()) {
+                    log.debug("Sample values before sort: {}", 
+                            rows.stream().limit(3).map(r -> r.get(idx)).collect(Collectors.toList()));
+                }
+                
                 Comparator<List<Object>> comparator = Comparator.comparing(
                         r -> r.get(idx),
                         this::compareCells
                 );
                 if (descending) comparator = comparator.reversed();
                 rows.sort(comparator);
+                
+                // Log first few values after sorting
+                if (!rows.isEmpty() && log.isDebugEnabled()) {
+                    log.debug("Sample values after sort: {}", 
+                            rows.stream().limit(3).map(r -> r.get(idx)).collect(Collectors.toList()));
+                }
+                
+                log.info("Sorting completed successfully");
+            } else {
+                log.warn("Sort column '{}' not found in headers. Available columns: {}", 
+                        sortColumn, headers);
             }
         }
 
@@ -891,7 +930,7 @@ public class GFRService {
      * @return Paginated preview with extracted RRNs
      */
     public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
-                                       Integer page, Integer size, String sort, String searchValue) throws FileNotFoundException, FilerException {
+                                       Integer page, Integer size, String sort, String direction, String searchValue) throws FileNotFoundException, FilerException {
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
 
@@ -947,7 +986,7 @@ public class GFRService {
         log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
 
         // Step 6: Apply search, sort, and pagination
-        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, searchValue);
+        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
         dto.setPreviewId(previewId);
 
         return dto;
@@ -1022,17 +1061,34 @@ public class GFRService {
         }
 
         String account = configRequest.getReconType(); // Use recon type as account identifier
+        String delimiter = configRequest.getDelimiter() != null ? configRequest.getDelimiter() : ";";
+        
+        // Map line filters from request to LineFilterRuleInfo
+        List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> lineFilters = new ArrayList<>();
+        if (configRequest.getLineFilters() != null) {
+            for (var filterReq : configRequest.getLineFilters()) {
+                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo filterInfo = 
+                        new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo();
+                filterInfo.setType(filterReq.getType());
+                filterInfo.setValue(filterReq.getValue());
+                filterInfo.setEnabled(filterReq.getEnabled());
+                filterInfo.setPriority(filterReq.getPriority());
+                filterInfo.setRegexFlags(filterReq.getRegexFlags());
+                filterInfo.setCaptureGroup(filterReq.getCaptureGroup());
+                lineFilters.add(filterInfo);
+            }
+        }
 
         // Choose extraction method based on file type
-        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances extractedBalances;
+        Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
             // XML balance extraction
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
                     balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
         } else {
-            // Standard text-based balance extraction
+            // Standard text-based balance extraction with line filters
             extractedBalances = balanceBuilderService.extractBalances(
-                    balanceConfig, fileTransactions, rawFileLines, account);
+                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters);
         }
 
         // Step 6: Build result
@@ -1042,11 +1098,12 @@ public class GFRService {
         result.setOpeningBalance(extractedBalances.getOpeningBalance());
         result.setClosingBalance(extractedBalances.getClosingBalance());
 
-        // Set source descriptions
+        // Set source descriptions and check for extraction failures
         if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
             result.setOpeningSource(balanceBuilderService.getBalanceSource(balanceConfig.getOpeningBalanceRule()));
-            if (extractedBalances.getOpeningBalance() == 0.0 &&
-                balanceConfig.getOpeningBalanceRule().getFallbackValue() == null) {
+            
+            // Only error if extraction completely failed (no extracted value and no fallback)
+            if (!extractedBalances.isOpeningExtractionSucceeded() && !extractedBalances.isOpeningUsedFallback()) {
                 errors.add("Failed to extract opening balance - using default 0.0");
             }
         } else {
@@ -1055,8 +1112,9 @@ public class GFRService {
 
         if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
             result.setClosingSource(balanceBuilderService.getBalanceSource(balanceConfig.getClosingBalanceRule()));
-            if (extractedBalances.getClosingBalance() == 0.0 &&
-                balanceConfig.getClosingBalanceRule().getFallbackValue() == null) {
+            
+            // Only error if extraction completely failed (no extracted value and no fallback)
+            if (!extractedBalances.isClosingExtractionSucceeded() && !extractedBalances.isClosingUsedFallback()) {
                 errors.add("Failed to extract closing balance - using default 0.0");
             }
         } else {
@@ -1065,13 +1123,17 @@ public class GFRService {
 
         result.setErrors(errors);
 
-        // Determine status
+        // Determine status based on whether balance was successfully extracted or fallback was used
+        // A balance is considered "present" if extraction succeeded OR fallback was used OR rule is not configured
         boolean hasOpening = balanceConfig.getOpeningBalanceRule() == null
                              || !balanceConfig.getOpeningBalanceRule().getEnabled()
-                             || extractedBalances.getOpeningBalance() != 0.0;
+                             || extractedBalances.isOpeningExtractionSucceeded()
+                             || extractedBalances.isOpeningUsedFallback();
+        
         boolean hasClosing = balanceConfig.getClosingBalanceRule() == null
                              || !balanceConfig.getClosingBalanceRule().getEnabled()
-                             || extractedBalances.getClosingBalance() != 0.0;
+                             || extractedBalances.isClosingExtractionSucceeded()
+                             || extractedBalances.isClosingUsedFallback();
 
         if (hasOpening && hasClosing) {
             result.setStatus(BalanceExtractionResult.ExtractionStatus.SUCCESS);
@@ -1085,65 +1147,5 @@ public class GFRService {
                 result.getStatus(), result.getOpeningBalance(), result.getClosingBalance());
 
         return result;
-    }
-
-    /**
-     * Maps ReferencePipelineRequest DTO to ReferencePipeline entity for RRN extraction.
-     * This is used during preview mode to test RRN extraction rules.
-     */
-    private ReferencePipeline mapToReferencePipeline(ReferencePipelineRequest request) {
-        if (request == null) {
-            return null;
-        }
-
-        List<ReferenceRule> rules = new ArrayList<>();
-        if (request.getRules() != null) {
-            for (ReferenceRuleRequest ruleReq : request.getRules()) {
-                ReferenceRule rule = ReferenceRule.builder()
-                        .id(ruleReq.getId())
-                        .name(ruleReq.getName())
-                        .type(ruleReq.getType())
-                        .fallbackValue(ruleReq.getFallbackValue())
-                        .priorityOrder(ruleReq.getPriorityOrder() != null ? ruleReq.getPriorityOrder() : 0)
-                        .colIndex(ruleReq.getColIndex())
-                        .conditionLogic(ruleReq.getConditionLogic())
-                        .regex(ruleReq.getRegex())
-                        .flags(ruleReq.getFlags())
-                        .captureGroup(ruleReq.getCaptureGroup())
-                        .substrStart(ruleReq.getSubstrStart())
-                        .substrLen(ruleReq.getSubstrLen())
-                        .trimResult(ruleReq.getTrimResult())
-                        .cols(ruleReq.getCols() != null ? new ArrayList<>(ruleReq.getCols()) : new ArrayList<>())
-                        .valueSeparator(ruleReq.getSeparator())
-                        .prefix(ruleReq.getPrefix())
-                        .suffix(ruleReq.getSuffix())
-                        .build();
-
-                // Map conditions
-                if (ruleReq.getConditions() != null) {
-                    List<RuleCondition> conditions = ruleReq.getConditions().stream()
-                            .map(condReq -> RuleCondition.builder()
-                                    .col(condReq.getCol())
-                                    .operator(condReq.getOperator())
-                                    .value(condReq.getValue())
-                                    .caseSensitive(condReq.getCaseSensitive() != null ? condReq.getCaseSensitive() : false)
-                                    .build())
-                            .collect(Collectors.toList());
-                    rule.setConditions(conditions);
-                }
-
-                rules.add(rule);
-            }
-        }
-
-        return ReferencePipeline.builder()
-                .id(request.getId())
-                .globalFallback(request.getGlobalFallback())
-                .rules(rules)
-                .createdBy(request.getCreatedBy())
-                .createdAt(request.getCreatedAt())
-                .updatedAt(request.getUpdatedAt())
-                .updatedBy(request.getUpdatedBy())
-                .build();
     }
 }

@@ -23,15 +23,11 @@ import java.util.Map;
 public class JwtUtils {
     private static final Logger logger = LoggerFactory.getLogger(JwtUtils.class);
 
-    @Value("${users.app.jwtSecret}")
+    @Value("${jwt.jwtSecret}")
     private String jwtSecret;
-
-    // token validity constants
-//    private static final long ACCESS_TOKEN_VALIDITY_MS  = 30 * 1_000L;           //  30 Seconds - for testing
-    public static final long REFRESH_TOKEN_VALIDITY_MS = 7 * 24 * 60 * 60 * 1_000L; //  7 days - infosec recommendation
-    private static final long ACCESS_TOKEN_VALIDITY_MS  = 5 * 60 * 1_000L;           //  5 minutes - infosec recommendation
-
-    @Value("${users.app.jwtExpirationMs}")
+    @Value("${jwt.refreshTokenDays}")
+    private long refreshTokenValidity;
+    @Value("${jwt.jwtExpirationMinutes}")
     private int jwtExpirationMs;
     private final OtpService otpService;
 
@@ -40,7 +36,7 @@ public class JwtUtils {
         headers.put("otpAuthenticated", otpAuthenticated);
 
         long now = (new Date()).getTime();
-        long exp = now + ACCESS_TOKEN_VALIDITY_MS;
+        long exp = now + (long) jwtExpirationMs *60*60*1000;
 
         return Jwts.builder()
                 .setSubject((userData.getEmail()))
@@ -55,7 +51,7 @@ public class JwtUtils {
         Map<String, Object> headers = Map.of("otpAuthenticated", true);
 
         long now = (new Date()).getTime();
-        long exp = now + REFRESH_TOKEN_VALIDITY_MS;
+        long exp = now + refreshTokenValidity*24*60*60*1000;
 
         return Jwts.builder()
                 .setSubject((userData.getEmail()))

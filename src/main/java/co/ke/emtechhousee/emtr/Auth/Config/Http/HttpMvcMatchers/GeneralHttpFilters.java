@@ -36,9 +36,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/api/httum-config/**").permitAll()
                         .requestMatchers("/api/v1/httum/**").permitAll()
-
-
-
+                        .requestMatchers("/mail/**").permitAll()
+                        .requestMatchers("/api/v1/recon-management/**").permitAll()
+                        .requestMatchers("/api/v1/manual-execution/**").permitAll()
+                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
 
                 );
     }

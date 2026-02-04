@@ -5,11 +5,13 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.Pr
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
 import io.swagger.v3.oas.annotations.Parameter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 
+@Slf4j
 @CrossOrigin
 @RestController
 @RequestMapping("api/v1/gfr")
@@ -60,9 +62,10 @@ public class GFRController {
              @Parameter(description = "YYYY-MM-dd") @RequestParam String reconDate,
             @RequestParam int page, @RequestParam int size,
             @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @RequestParam(required = false) String searchValue,
             @RequestParam(required = false) String previewId ) throws IOException {
-        return ResponseEntity.ok(gfrService.previewGFRConfig(previewRequest, reconDate, page, size, sort, searchValue, previewId));
+        return ResponseEntity.ok(gfrService.previewGFRConfig(previewRequest, reconDate, page, size, sort, direction, searchValue, previewId));
     }
 
     @PostMapping("preview/rrn")
@@ -73,8 +76,9 @@ public class GFRController {
             @RequestParam int page,
             @RequestParam int size,
             @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @RequestParam(required = false) String searchValue) throws IOException {
-        return ResponseEntity.ok(gfrService.previewGFRRN(configRequest, reconDate, previewId, page, size, sort, searchValue));
+        return ResponseEntity.ok(gfrService.previewGFRRN(configRequest, reconDate, previewId, page, size, sort, direction, searchValue));
     }
 
     @PostMapping("preview/balance")

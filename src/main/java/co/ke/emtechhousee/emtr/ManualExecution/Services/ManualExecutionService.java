@@ -1,8 +1,12 @@
-package co.ke.emtechhousee.emtr.ReconEngine.services;
+package co.ke.emtechhousee.emtr.ManualExecution.Services;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.*;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionTransaction;
@@ -15,25 +19,33 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsService;
+import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class ManualExecution {
+public class ManualExecutionService {
 
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final TransactionsRepository transactionsRepository;
@@ -41,127 +53,359 @@ public class ManualExecution {
     private final AuditTrailProvider auditTrailProvider;
     private final VarianceTrackerRepository varianceTrackerRepository;
     private final ManualExecutionRequestRepository manualMatchRequestRepository;
+    private final DynamicAnalyticsService dynamicAnalyticsService;
 
-    @Transactional(rollbackOn = Exception.class)
-    public ManualExecutionRequestDetailDto createManualMatchRequest(ManualExecutionRequestDto request) {
-        log.info("Creating manual match request for GL: {}", request.getGlId());
-        GlMaintenance gl = glMaintenanceRepository.findById(request.getGlId())
-                .orElseThrow(() -> new ResourceNotFoundException("GL not found"));
 
-        List<Transactions> selectedTransactions = transactionsRepository.findAllById(request.getTransactionIds());
-        if (selectedTransactions.isEmpty()) throw new ResourceNotFoundException("No Transactions found with provided Ids");
+    @Transactional
+    public void createManualMatchRequest(ManualMatchRequestDTO request) {
+        String requestedBy = SecurityContextHolder.getContext().getAuthentication().getName();
+        LocalDateTime now = LocalDateTime.now();
 
-        ManualExecutionRequest.ActionType action = Optional.ofNullable(request.getAction())
-                .map(a -> ManualExecutionRequest.ActionType.valueOf(a.toUpperCase()))
-                .orElse(ManualExecutionRequest.ActionType.MATCH);
+        for (TransactionPairDTO pair : request.getTransactionPairs()) {
 
-        List<Transactions> effectiveTransactions;
-        if (action == ManualExecutionRequest.ActionType.MATCH) {
-            // Existing MATCH flow and validations
-            effectiveTransactions = validateAndFilterTransactions(selectedTransactions, gl);
-        } else if (action == ManualExecutionRequest.ActionType.UNMATCH) {
-            // UNMATCH must be exactly two matched transactions on same GL and same recon date
-            if (selectedTransactions.size() != 2) {
-                throw new ResourceValidationException("Unmatching requires exactly 2 transactions");
+            if (pair.getLeftTransactionId().equals(pair.getRightTransactionId())) {
+                throw new IllegalArgumentException("A transaction cannot be matched to itself");
             }
-            for (Transactions tx : selectedTransactions) {
-                if (tx.getGlMaintenance() == null || !tx.getGlMaintenance().getId().equals(gl.getId())) {
-                    throw new ResourceValidationException("All selected transactions must belong to the specified GL");
-                }
-                if (!"Match".equals(tx.getStatus())) {
-                    throw new ResourceValidationException("All selected transactions must currently be in 'Match' status");
-                }
+
+            Transactions left = transactionsRepository.findById(pair.getLeftTransactionId())
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Transaction not found: " + pair.getLeftTransactionId()));
+
+            Transactions right = transactionsRepository.findById(pair.getRightTransactionId())
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Transaction not found: " + pair.getRightTransactionId()));
+
+            validateNotAlreadyInManualMatch(left);
+            validateNotAlreadyInManualMatch(right);
+
+            applyManualMatchRequest(
+                    left,
+                    right.getId(),
+                    request,
+                    requestedBy,
+                    now
+            );
+
+            applyManualMatchRequest(
+                    right,
+                    left.getId(),
+                    request,
+                    requestedBy,
+                    now
+            );
+
+            transactionsRepository.save(left);
+            transactionsRepository.save(right);
+        }
+    }
+    private void validateNotAlreadyInManualMatch(Transactions tx) {
+        if (tx.getManualMatchStatus() != null &&
+                tx.getManualMatchStatus() != ManualMatchStatus.REJECTED) {
+            throw new IllegalStateException(
+                    "Transaction already has a manual match request: " + tx.getId());
+        }
+    }
+
+    private void applyManualMatchRequest(
+            Transactions tx,
+            Long correspondingTxId,
+            ManualMatchRequestDTO request,
+            String requestedBy,
+            LocalDateTime now
+    ) {
+        tx.setManualMatchStatus(ManualMatchStatus.PENDING);
+        tx.setManualMatchReason(request.getReason());
+        tx.setManualMatchAction(request.getManualMatchAction());
+        tx.setManualMatchRequestedBy(requestedBy);
+        tx.setManualMatchRequestedAt(now);
+        tx.setCorrespondingManualMatchTransactionId(correspondingTxId);
+        tx.setManualMatchReviewedBy(null);
+        tx.setManualMatchReviewedAt(null);
+    }
+
+
+    @Transactional
+    public void reviewManualMatches(ManualMatchReviewDTO request) {
+
+        String reviewedBy = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName();
+
+        LocalDateTime now = LocalDateTime.now();
+        Set<Long> processed = new HashSet<>();
+
+        for (Long transactionId : request.getTransactionIds()) {
+
+            if (!processed.add(transactionId)) {
+                continue;
             }
-            Date reconDate = selectedTransactions.get(0).getReconDate();
-            if (reconDate == null || selectedTransactions.get(1).getReconDate() == null
-                    || !reconDate.equals(selectedTransactions.get(1).getReconDate())) {
-                throw new ResourceValidationException("Both transactions must have the same recon date");
+
+            Transactions tx = transactionsRepository.findById(transactionId).orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + transactionId));
+
+            if (tx.getManualMatchStatus() != ManualMatchStatus.PENDING) {
+                throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
-            effectiveTransactions = selectedTransactions;
-        } else if (action == ManualExecutionRequest.ActionType.VERIFY || action == ManualExecutionRequest.ActionType.UNVERIFY) {
-            if (selectedTransactions.isEmpty()) {
-                throw new ResourceValidationException("Please select at least one transaction to (un)verify");
+
+            if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
+                throw new IllegalStateException(
+                        "Maker-checker violation: you cannot review a manual match you created");
             }
-            for (Transactions tx : selectedTransactions) {
-                if (tx.getGlMaintenance() == null || !tx.getGlMaintenance().getId().equals(gl.getId())) {
-                    throw new ResourceValidationException("All selected transactions must belong to the specified GL");
-                }
-                if (!"Exception".equalsIgnoreCase(tx.getStatus())) {
-                    throw new ResourceValidationException("Only transactions in 'Exception' status can be (un)verified");
-                }
-                if (action == ManualExecutionRequest.ActionType.UNVERIFY && Boolean.FALSE.equals(tx.getIsVerified())) {
-                    throw new ResourceValidationException("UNVERIFY requires transactions currently verified");
-                }
+
+            Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
+            if (counterpartId == null) {
+                throw new IllegalStateException("Transaction has no corresponding manual match: " + transactionId);
             }
-            effectiveTransactions = selectedTransactions;
-        } else {
-            throw new ResourceValidationException("Unsupported manual action: " + action);
+
+            Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
+                            "Counterpart transaction not found: " + counterpartId));
+
+
+            processed.add(counterpartId);
+
+            if (!transactionId.equals(counterpart.getCorrespondingManualMatchTransactionId())) {
+                throw new IllegalStateException("Manual match linkage broken for transaction: " + transactionId);
+            }
+
+            applyReview(tx, request, reviewedBy, now);
+            applyReview(counterpart, request, reviewedBy, now);
+
+            if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
+
+                tx.setStatus(CONSTANTS.MATCH);
+                counterpart.setStatus(CONSTANTS.MATCH);
+            }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
+
+                tx.setStatus(CONSTANTS.EXCEPTION);
+                tx.setMatchDate(null);
+                counterpart.setStatus(CONSTANTS.EXCEPTION);
+                counterpart.setMatchDate(null);
+
+            }
+
+//            if (request.getDecision() == ManualMatchStatus.REJECTED) {
+//                tx.setCorrespondingManualMatchTransactionId(null);
+//                counterpart.setCorrespondingManualMatchTransactionId(null);
+//            }
+
+            transactionsRepository.save(tx);
+            transactionsRepository.save(counterpart);
+        }
+    }
+
+    private void applyReview(
+            Transactions tx,
+            ManualMatchReviewDTO request,
+            String reviewedBy,
+            LocalDateTime now
+    ) {
+        tx.setManualMatchStatus(request.getDecision());
+        tx.setManualMatchReviewedBy(reviewedBy);
+        tx.setManualMatchReviewedAt(now);
+
+        if (request.getComments() != null) {
+            tx.setManualMatchReason(request.getComments());
+        }
+    }
+
+    public EntityResponse<?> getPendingRecords(Date reconDate, Long moduleTypeId, ManualMatchStatus manualMatchStatus, Pageable pageable) {
+
+        String formattedDate = null;
+        if (reconDate != null) {
+            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        }
+        List<Long> glMaintenanceIds = null;
+        if (moduleTypeId != null) {
+            glMaintenanceIds =
+                    dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
         }
 
-        // Group by source
-        Map<SourceType, List<Transactions>> transactionsBySource = effectiveTransactions.stream()
-                .collect(Collectors.groupingBy(Transactions::getSource));
 
-        List<Transactions> coreTxs = transactionsBySource.getOrDefault(SourceType.SOURCE, new ArrayList<>());
-        List<Transactions> thirdPartyTxs = transactionsBySource.getOrDefault(SourceType.DESTINATION, new ArrayList<>());
+        log.info("Manual match status {}", manualMatchStatus);
 
-        ManualExecutionRequest.MatchingType matchingType = determineMatchingType(coreTxs, thirdPartyTxs);
+        Page<TransactionPairResponseDTO> page = transactionsRepository.findManualMatchPairsbyStatus(manualMatchStatus, reconDate, glMaintenanceIds, pageable);
 
-        ManualExecutionValidationResult validationResult;
-        if (action == ManualExecutionRequest.ActionType.MATCH) {
-            validationResult = validateAmounts(coreTxs, thirdPartyTxs, gl);
-            validateManualExecutionRequest(coreTxs, thirdPartyTxs);
-            if(!validationResult.isValid()) {
-                throw new ResourceValidationException(validationResult.getErrorMessage());
-            }
-            checkForDuplicateRequests(effectiveTransactions);
-        } else {
-            // For UNMATCH/VERIFY/UNVERIFY: compute totals for display but do not enforce tolerance
-            validationResult = validateAmounts(coreTxs, thirdPartyTxs, gl);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content", page.getContent());
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(page.getContent().isEmpty()
+                ? "No transactions found."
+                : "Transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+
+        return response;
+    }
+
+    public Page<TransactionMatchPairDTO> getTransactionPairs(Date reconDate, Long moduleTypeId, Pageable pageable) {
+
+        List<Long> glMaintenanceIds = null;
+        if (moduleTypeId != null) {
+            glMaintenanceIds = dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
+        }
+        String formattedDate = null;
+        if (reconDate != null) {
+            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
         }
 
-        ManualExecutionRequest manualMatchRequest = ManualExecutionRequest.builder()
-                .glMaintenance(gl)
-                .reconDate(getReconDate(effectiveTransactions))
-                .action(action)
-                .status(ManualExecutionRequest.ManualMatchStatus.PENDING_APPROVAL)
-                .reason(request.getReason())
-                .createdBy(subsidiaryConfigImpl.getFullNameOrEmail())
-                .coreTotal(validationResult.getCoreTotal())
-                .thirdPartyTotal(validationResult.getThirdPartyTotal())
-                .coreTransactionsCount(coreTxs.size())
-                .thirdPartyTransactionsCount(thirdPartyTxs.size())
-                .variance(validationResult.getVariance())
-                .tolerance(validationResult.getTolerance())
-                .matchingType(matchingType)
-                .build();
+        Page<Transactions> page = transactionsRepository.findMatchesWithRefs(formattedDate, glMaintenanceIds, pageable);
 
-        manualMatchRequest = manualMatchRequestRepository.save(manualMatchRequest);
+        Map<String, List<Transactions>> grouped = page.getContent()
+                .stream()
+                .collect(Collectors.groupingBy(t -> {
+                    String a = t.getUniqueRef();
+                    String b = t.getCorrespondingRef();
+                    return a.compareTo(b) < 0 ? a + ":" + b : b + ":" + a;
+                }));
 
-        final ManualExecutionRequest finalRequest = manualMatchRequest;
-        List<ManualExecutionTransaction> manualMatchTransactions = effectiveTransactions.stream()
-                .map(tx -> ManualExecutionTransaction.builder()
-                        .manualMatchRequest(finalRequest)
-                        .transaction(tx)
-                        .build())
+        List<TransactionMatchPairDTO> pairs = grouped.values().stream()
+                .filter(list -> list.size() == 2)
+                .map(list -> {
+                    Transactions t1 = list.get(0);
+                    Transactions t2 = list.get(1);
+
+                    return new TransactionMatchPairDTO(
+                            dynamicAnalyticsService.convertToDTO(t1),
+                            dynamicAnalyticsService.convertToDTO(t2),
+                            t1.getUniqueRef() // shared match ref
+                    );
+                })
                 .collect(Collectors.toList());
 
-        manualMatchRequest.setTransactions(manualMatchTransactions);
-        manualMatchRequest = manualMatchRequestRepository.save(manualMatchRequest);
 
-        auditTrailProvider.log("Manual Match Request", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-                Map.of("requestId", manualMatchRequest.getId(),
-                        "GL", gl.getGlName(),
-                        "action", manualMatchRequest.getAction(),
-                        "status", ManualExecutionRequest.ManualMatchStatus.PENDING_APPROVAL,
-                        "coreTransactions", coreTxs.size(),
-                        "thirdPartyTransactions", thirdPartyTxs.size()),
-                "Manual match request created by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-        
-        return mapToDetailDto(manualMatchRequest);
+        long totalPairs = page.getTotalElements() / 2;
 
-
+        return new PageImpl<>(pairs, pageable, totalPairs);
     }
+
+
+
+
+//    @Transactional(rollbackOn = Exception.class)
+//    public ManualExecutionRequestDetailDto createManualMatchRequest(ManualExecutionRequestDto request) {
+//        log.info("Creating manual match request for GL: {}", request.getGlId());
+//        GlMaintenance gl = glMaintenanceRepository.findById(request.getGlId())
+//                .orElseThrow(() -> new ResourceNotFoundException("GL not found"));
+//
+//        List<Transactions> selectedTransactions = transactionsRepository.findAllById(request.getTransactionIds());
+//        if (selectedTransactions.isEmpty()) throw new ResourceNotFoundException("No Transactions found with provided Ids");
+//
+//        ManualExecutionRequest.ActionType action = Optional.ofNullable(request.getAction())
+//                .map(a -> ManualExecutionRequest.ActionType.valueOf(a.toUpperCase()))
+//                .orElse(ManualExecutionRequest.ActionType.MATCH);
+//
+//        List<Transactions> effectiveTransactions;
+//        if (action == ManualExecutionRequest.ActionType.MATCH) {
+//            // Existing MATCH flow and validations
+//            effectiveTransactions = validateAndFilterTransactions(selectedTransactions, gl);
+//        } else if (action == ManualExecutionRequest.ActionType.UNMATCH) {
+//            // UNMATCH must be exactly two matched transactions on same GL and same recon date
+//            if (selectedTransactions.size() != 2) {
+//                throw new ResourceValidationException("Unmatching requires exactly 2 transactions");
+//            }
+//            for (Transactions tx : selectedTransactions) {
+//                if (tx.getGlMaintenance() == null || !tx.getGlMaintenance().getId().equals(gl.getId())) {
+//                    throw new ResourceValidationException("All selected transactions must belong to the specified GL");
+//                }
+//                if (!"Match".equals(tx.getStatus())) {
+//                    throw new ResourceValidationException("All selected transactions must currently be in 'Match' status");
+//                }
+//            }
+//            Date reconDate = selectedTransactions.get(0).getReconDate();
+//            if (reconDate == null || selectedTransactions.get(1).getReconDate() == null
+//                    || !reconDate.equals(selectedTransactions.get(1).getReconDate())) {
+//                throw new ResourceValidationException("Both transactions must have the same recon date");
+//            }
+//            effectiveTransactions = selectedTransactions;
+//        } else if (action == ManualExecutionRequest.ActionType.VERIFY || action == ManualExecutionRequest.ActionType.UNVERIFY) {
+//            if (selectedTransactions.isEmpty()) {
+//                throw new ResourceValidationException("Please select at least one transaction to (un)verify");
+//            }
+//            for (Transactions tx : selectedTransactions) {
+//                if (tx.getGlMaintenance() == null || !tx.getGlMaintenance().getId().equals(gl.getId())) {
+//                    throw new ResourceValidationException("All selected transactions must belong to the specified GL");
+//                }
+//                if (!"Exception".equalsIgnoreCase(tx.getStatus())) {
+//                    throw new ResourceValidationException("Only transactions in 'Exception' status can be (un)verified");
+//                }
+//                if (action == ManualExecutionRequest.ActionType.UNVERIFY && Boolean.FALSE.equals(tx.getIsVerified())) {
+//                    throw new ResourceValidationException("UNVERIFY requires transactions currently verified");
+//                }
+//            }
+//            effectiveTransactions = selectedTransactions;
+//        } else {
+//            throw new ResourceValidationException("Unsupported manual action: " + action);
+//        }
+//
+//        // Group by source
+//        Map<SourceType, List<Transactions>> transactionsBySource = effectiveTransactions.stream()
+//                .collect(Collectors.groupingBy(Transactions::getSource));
+//
+//        List<Transactions> coreTxs = transactionsBySource.getOrDefault(SourceType.SOURCE, new ArrayList<>());
+//        List<Transactions> thirdPartyTxs = transactionsBySource.getOrDefault(SourceType.DESTINATION, new ArrayList<>());
+//
+//        ManualExecutionRequest.MatchingType matchingType = determineMatchingType(coreTxs, thirdPartyTxs);
+//
+//        ManualExecutionValidationResult validationResult;
+//        if (action == ManualExecutionRequest.ActionType.MATCH) {
+//            validationResult = validateAmounts(coreTxs, thirdPartyTxs, gl);
+//            validateManualExecutionRequest(coreTxs, thirdPartyTxs);
+//            if(!validationResult.isValid()) {
+//                throw new ResourceValidationException(validationResult.getErrorMessage());
+//            }
+//            checkForDuplicateRequests(effectiveTransactions);
+//        } else {
+//            // For UNMATCH/VERIFY/UNVERIFY: compute totals for display but do not enforce tolerance
+//            validationResult = validateAmounts(coreTxs, thirdPartyTxs, gl);
+//        }
+//
+//        ManualExecutionRequest manualMatchRequest = ManualExecutionRequest.builder()
+//                .glMaintenance(gl)
+//                .reconDate(getReconDate(effectiveTransactions))
+//                .action(action)
+//                .status(ManualExecutionRequest.ManualMatchStatus.PENDING_APPROVAL)
+//                .reason(request.getReason())
+//                .createdBy(subsidiaryConfigImpl.getFullNameOrEmail())
+//                .coreTotal(validationResult.getCoreTotal())
+//                .thirdPartyTotal(validationResult.getThirdPartyTotal())
+//                .coreTransactionsCount(coreTxs.size())
+//                .thirdPartyTransactionsCount(thirdPartyTxs.size())
+//                .variance(validationResult.getVariance())
+//                .tolerance(validationResult.getTolerance())
+//                .matchingType(matchingType)
+//                .build();
+//
+//        manualMatchRequest = manualMatchRequestRepository.save(manualMatchRequest);
+//
+//        final ManualExecutionRequest finalRequest = manualMatchRequest;
+//        List<ManualExecutionTransaction> manualMatchTransactions = effectiveTransactions.stream()
+//                .map(tx -> ManualExecutionTransaction.builder()
+//                        .manualMatchRequest(finalRequest)
+//                        .transaction(tx)
+//                        .build())
+//                .collect(Collectors.toList());
+//
+//        manualMatchRequest.setTransactions(manualMatchTransactions);
+//        manualMatchRequest = manualMatchRequestRepository.save(manualMatchRequest);
+//
+//        auditTrailProvider.log("Manual Match Request", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
+//                Map.of("requestId", manualMatchRequest.getId(),
+//                        "GL", gl.getGlName(),
+//                        "action", manualMatchRequest.getAction(),
+//                        "status", ManualExecutionRequest.ManualMatchStatus.PENDING_APPROVAL,
+//                        "coreTransactions", coreTxs.size(),
+//                        "thirdPartyTransactions", thirdPartyTxs.size()),
+//                "Manual match request created by: " + subsidiaryConfigImpl.getFullNameOrEmail());
+//
+//        return mapToDetailDto(manualMatchRequest);
+//
+//
+//    }
 
     @Transactional(rollbackOn = Exception.class)
     public ManualExecutionRequestDetailDto reviewManualMatchRequest(ReviewManualExecutionRequestDto reviewDto) {

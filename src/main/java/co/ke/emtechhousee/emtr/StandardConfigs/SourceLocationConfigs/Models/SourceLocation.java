@@ -111,7 +111,8 @@ public class SourceLocation {
     @ElementCollection
     private List<String> fileNames;
 
-
+    @ElementCollection
+    private List<String> fromEmails;
 
     @PrePersist
     protected void onCreate() {

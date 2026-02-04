@@ -1,15 +1,18 @@
-package co.ke.emtechhousee.emtr.Utils.GLBalances.Data;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
-import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import lombok.*;
 import org.springframework.http.HttpStatus;
 
+import java.io.Serializable;
+import java.util.List;
+
 @ToString
-@Data
+@Getter
+@Setter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class GLBalanceResponse {
+public class ReconMgtRecords implements Serializable {
     @Builder.Default
     private Integer status = HttpStatus.NOT_FOUND.value();
 
@@ -17,5 +20,6 @@ public class GLBalanceResponse {
     private String message = HttpStatus.NOT_FOUND.getReasonPhrase();
 
     @Builder.Default
-    private GLBalance data = null;
+    private List<ReconMgtData> data = null;
 }
+

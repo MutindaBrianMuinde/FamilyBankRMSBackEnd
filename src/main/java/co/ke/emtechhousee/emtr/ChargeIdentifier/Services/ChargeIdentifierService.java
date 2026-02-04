@@ -168,10 +168,7 @@ public class ChargeIdentifierService {
     }
 
 
-    private void applyGroupAmount(
-            List<Transactions> transactions,
-            ChargeIdentifier identifier) {
-
+    private void applyGroupAmount(List<Transactions> transactions, ChargeIdentifier identifier) {
         JsonNode root;
         try {
             root = objectMapper.readTree(identifier.getConditions());
@@ -182,7 +179,6 @@ public class ChargeIdentifierService {
         }
 
         JsonNode columnNode = root.get("column");
-
         if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
             throw new IllegalStateException(
                     "Charge Identifier not properly configured: missing or empty 'column' in conditions"
@@ -193,9 +189,20 @@ public class ChargeIdentifierService {
 
         Map<String, List<Transactions>> grouped =
                 transactions.stream()
-                        .collect(Collectors.groupingBy(
-                                tx -> String.valueOf(getFieldValue(tx, groupBy))
-                        ));
+                        .collect(Collectors.groupingBy(tx -> {
+
+                            Object fieldValue;
+                            try {
+                                fieldValue = getFieldValue(tx, groupBy);
+                            } catch (Exception e) {
+                                throw new IllegalStateException(
+                                        "Charge Identifier not properly configured: invalid column '" +
+                                                groupBy + "'"
+                                );
+                            }
+
+                            return normalizeGroupKey(fieldValue);
+                        }));
 
         for (List<Transactions> group : grouped.values()) {
             if (group.size() <= 1) continue;
@@ -211,6 +218,16 @@ public class ChargeIdentifierService {
             }
         }
     }
+    private String normalizeGroupKey(Object value) {
+        if (value == null) {
+            return "NULL";
+        }
+        if (value instanceof char[]) {
+            return new String((char[]) value);
+        }
+        return value.toString();
+    }
+
 
     private boolean evaluateRule(Object actual, Operator operator, Object expected) {
         if (operator == Operator.EMPTY) {

@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -54,6 +56,7 @@ public class ReconStatusService {
     private final ReconStatusRepo reconStatusRepo;
     private final ModuleTypeRepo moduleTypeRepo;
     private final AuditTrailProvider audit;
+    private final ReconHelperMethods reconHelperMethods;
     private final ColumnRepository columnRepository;
     private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
@@ -142,6 +145,7 @@ public class ReconStatusService {
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
         reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
+        reconStatus.setIsUsedToProcessOtherStatuses(reconStatusDTO.getIsUsedToProcessOtherStatuses());
 
         for (StatusConditionDTO conditionDTO : reconStatusDTO.getConditions()) {
             StatusCondition newCondition = new StatusCondition();
@@ -212,6 +216,7 @@ public class ReconStatusService {
         reconStatus.setPriority(reconStatusDTO.getPriority());
         reconStatus.setIsCarriedForward(reconStatusDTO.getIsCarriedForward());
         reconStatus.setHasManualMatching(reconStatusDTO.getHasManualMatching());
+        reconStatus.setIsUsedToProcessOtherStatuses(reconStatusDTO.getIsUsedToProcessOtherStatuses());
 
         updateStatusConditions(reconStatusDTO, reconStatus);
 
@@ -397,6 +402,8 @@ public class ReconStatusService {
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
         Set<Integer> globalProcessedDestIndices = new HashSet<>();
+        Set<Integer> globalProcessedSourceIndicesToBeReUsed = new HashSet<>();
+        Set<Integer> globalProcessedDestIndicesToBeReUsed = new HashSet<>();
 
         log.info("\n");
         log.info("------------------ PROCESSING RECON STATUSES ------------------");
@@ -442,19 +449,19 @@ public class ReconStatusService {
 
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
-                    sourceRecords.get(i).setStatus(reconStatus.getStatusName());
-                    sourceRecords.get(i).setDescription(reconStatus.getReason());
-                    globalProcessedSourceIndices.add(i);
-                    recordsMatched++;
+                    recordsMatched = markIndexAsProcessed(
+                            sourceRecords, globalProcessedSourceIndices,
+                            globalProcessedSourceIndicesToBeReUsed, reconStatus, recordsMatched, i
+                    );
                 }
             }
 
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
-                    destinationRecords.get(i).setStatus(reconStatus.getStatusName());
-                    destinationRecords.get(i).setDescription(reconStatus.getReason());
-                    globalProcessedDestIndices.add(i);
-                    recordsMatched++;
+                    recordsMatched = markIndexAsProcessed(
+                            destinationRecords, globalProcessedDestIndices,
+                            globalProcessedDestIndicesToBeReUsed, reconStatus, recordsMatched, i
+                    );
                 }
             }
 
@@ -462,6 +469,28 @@ public class ReconStatusService {
         }
 
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
+    }
+
+    private int markIndexAsProcessed(
+            List<Transactions> records,
+            Set<Integer> globalProcessedIndices,
+            Set<Integer> globalProcessedIndicesToBeReUsed,
+            ReconStatus reconStatus,
+            int recordsMatched,
+            Integer index
+    ) {
+        if (!globalProcessedIndicesToBeReUsed.contains(index)) {
+            records.get(index).setStatus(reconStatus.getStatusName());
+            records.get(index).setDescription(reconStatus.getReason());
+            recordsMatched++;
+
+            if (reconStatus.getIsUsedToProcessOtherStatuses()) {
+                globalProcessedIndicesToBeReUsed.add(index);
+            } else {
+                globalProcessedIndices.add(index);
+            }
+        }
+        return recordsMatched;
     }
 
     private CandidateSet processCondition(CandidateSet candidates, StatusCondition condition) {
@@ -874,8 +903,8 @@ public class ReconStatusService {
 
     private boolean evalDatePairwise(Object a, Object b, String operator) {
         try {
-            LocalDate dateA = LocalDate.parse(a.toString().trim().split("\\s+")[0].trim());
-            LocalDate dateB = LocalDate.parse(b.toString().trim().split("\\s+")[0].trim());
+            LocalDate dateA = convertToLocalDate(a);
+            LocalDate dateB = convertToLocalDate(b);
 
             return switch (operator) {
                 case ">" -> dateA.isAfter(dateB);
@@ -967,23 +996,50 @@ public class ReconStatusService {
 
     private boolean evalDate(Object a, Object b, String operator) {
         try {
-            LocalDate dateA = LocalDate.parse(a.toString().trim().split("\\s+")[0].trim());
-            LocalDate dateB = LocalDate.parse(b.toString().trim().split("\\s+")[0].trim());
+
+            LocalDate dateA = convertToLocalDate(a);
+            LocalDate dateB = convertToLocalDate(b);
+
             return switch (operator) {
                 case ">" -> dateA.isAfter(dateB);
-                case ">=" -> dateA.isAfter(dateB) || dateA.isEqual(dateB);
+                case ">=" -> !dateA.isBefore(dateB);
                 case "<" -> dateA.isBefore(dateB);
-                case "<=" -> dateA.isBefore(dateB) || dateA.isEqual(dateB);
+                case "<=" -> !dateA.isAfter(dateB);
                 case "==" -> dateA.isEqual(dateB);
                 default -> false;
             };
-
         } catch (Exception e) {
             log.error("Error when evaluating date value: {}", e.getLocalizedMessage(), e);
             return false;
         }
     }
 
+    private LocalDate convertToLocalDate(Object obj) {
+        if (obj instanceof Date) {
+            // Direct conversion from Date to LocalDate
+            return ((Date) obj).toInstant()
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate();
+        } else if (obj instanceof LocalDate) {
+            return (LocalDate) obj;
+        } else if (obj instanceof String) {
+            String str = ((String) obj).trim();
+            // Try ISO format first
+            try {
+                return LocalDate.parse(str);
+            } catch (Exception e) {
+                // Fallback: use your existing stringToDate method
+                Date date = reconHelperMethods.stringToDate(str);
+                if (date != null) {
+                    return date.toInstant()
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate();
+                }
+                throw new IllegalArgumentException("Cannot parse date: " + str);
+            }
+        }
+        throw new IllegalArgumentException("Unsupported type: " + obj.getClass());
+    }
     private boolean evalRegex(Object a, StatusCondition condition) {
         try {
             return condition.getCachedPattern().matcher(a.toString()).find();

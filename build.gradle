@@ -55,6 +55,8 @@ dependencies {
 	// Gmail API - Use this version that exists on Maven Central
 	implementation 'com.google.apis:google-api-services-gmail:v1-rev20220404-2.0.0'
 
+	implementation 'com.github.sisyphsu:dateparser:1.0.11'
+
 	// HTTP Clients
 	implementation 'com.google.http-client:google-http-client-jackson2:1.43.3'
 	implementation 'com.google.http-client:google-http-client-apache-v2:1.43.3'

@@ -5,9 +5,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
@@ -17,7 +15,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "gl_maintenance")
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"moduleType", "currency"})
+@EqualsAndHashCode(exclude = {"moduleType", "currency"})
 @NoArgsConstructor
 @AllArgsConstructor
 public class GlMaintenance {
@@ -50,7 +51,11 @@ public class GlMaintenance {
     private Integer accessFee = 0;
 
     @Column(name = "status", nullable = false)
-    private Boolean status = true;
+    private Boolean status = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", nullable = false)
+    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -68,5 +73,18 @@ public class GlMaintenance {
 
     @Column(name = "deleted_by")
     private String deletedBy;
+
+    private String requestedBy;
+
+    private String reason;
+
+    private String verifiedBy;
+
+     public enum ApprovalStatus {
+        PENDING,
+        APPROVED,
+        REJECTED
+    }
+
 
 }

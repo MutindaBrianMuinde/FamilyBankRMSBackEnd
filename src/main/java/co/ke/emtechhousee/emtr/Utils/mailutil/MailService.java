@@ -1,35 +1,15 @@
 package co.ke.emtechhousee.emtr.Utils.mailutil;
 
-import co.ke.emtechhousee.emtr.Utils.mailutil.records.MailConfigRequestDTO;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Scheduled;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
+import java.util.List;
 
 @Service
 public interface MailService {
-//    void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
-//
-//    void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO);
-//
-//    MailConfigRequestDTO getConfigurationById(Long id);
-//
-//    Page<MailConfigRequestDTO> getConfigurations(Pageable pageable);
-//    MailConfigRequestDTO getConfigurationsSet();
+    void readInboxAndDownloadAttachments(long scheduledTime, List<String> fromEmails ,List<String> fileNames,String downloadDir,String username,String password,String hostname,
+                                         String port) throws Exception;
 
-    void resetCredential();
+    SourceLocationResponse findConfigurationsByEmail(String email);
 
-    String getAuthorizationUrl();
-
-    void handleAuthorizationCode(String code) throws Exception;
-
-
-    void readInboxAndDownloadAttachmentsGmail(int sheduledTimeInterval) throws Exception;
-
-    void readInboxAndDownloadAttachments(int scheduledTime ) throws Exception;
-
-    void uploadSecretFile(MultipartFile file) throws IOException;
 }

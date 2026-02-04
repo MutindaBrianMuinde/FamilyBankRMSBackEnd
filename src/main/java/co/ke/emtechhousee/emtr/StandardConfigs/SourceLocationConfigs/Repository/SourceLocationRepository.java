@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import org.springframework.data.domain.Page;
@@ -34,5 +35,14 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
     List<SourceLocation> findBySourceTypeInAndStatus(@Param("types") List<SourceType> types, boolean status);
 
     Optional<SourceLocation> findByReconFileConfigId(@Param("reconFileConfig") Long reconFileConfigId);
+
+    @Query("""
+       SELECT sl FROM SourceLocation sl
+       JOIN FETCH sl.reconFileConfig fc
+       JOIN FETCH fc.glMaintenance
+    """)
+    Page<SourceLocation> findAllWithGl(Pageable pageable);
+
+    Optional<SourceLocation> findByUsernameAndSourceType(String username, SourceType sourceType);
 }
 

@@ -49,7 +49,7 @@ public class ModuleTypeController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(required = false) String sortBy, @RequestParam(required = false) String direction) {
+    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "ASC") String direction) {
         Page<ModuleTypeResponseDTO> data = moduleConfigService.findAll(page, size, sortBy, direction);
 
         String message = data.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";
@@ -68,12 +68,27 @@ public class ModuleTypeController {
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String direction
     ) {
-        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ModuleType> moduleTypes = moduleTypeRepo.findBySearch(keyword, pageable);
+        String sortField = (sortBy != null && !sortBy.isBlank()) ? sortBy : "id";
+        Sort.Direction dir = (direction != null && direction.equalsIgnoreCase("desc"))
+                ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Sort sort = Sort.by(dir, sortField);
 
-        String message = moduleTypes.getContent().isEmpty() ? "No modules found." : "modules found successfully.";
-        ApiResponse<?> response = ResponseBuilder.paged(moduleTypes.getContent(), moduleTypes.getNumber(), moduleTypes.getTotalElements(), moduleTypes.getTotalPages(), message);
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<ModuleType> modulePage = moduleTypeRepo.findBySearch(keyword, pageable);
+
+        Page<ModuleTypeResponseDTO> dtoPage = modulePage.map(this.moduleConfigService::mapToDto);
+
+
+        String message = dtoPage.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(
+                dtoPage.getContent(),
+                dtoPage.getNumber(),
+                dtoPage.getTotalElements(),
+                dtoPage.getTotalPages(),
+                message
+        );
+
         return ResponseEntity.ok(response);
     }
 

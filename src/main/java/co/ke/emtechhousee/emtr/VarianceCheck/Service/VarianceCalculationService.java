@@ -403,10 +403,10 @@ public class VarianceCalculationService {
         boolean checkDest = false;
 
         // TODO: Consider onboarded closing balances in case no completed recon is found
-        if (reconMgtRepo.findTopByTypeAndStatusTrueOrderByReconDateDesc(moduleType.getModuleName()).isPresent()) {
-            checkSource = moduleType.getHasSourceBalance();
-            checkDest = moduleType.getHasDestBalance();
-        }
+//        if (reconMgtRepo.findTopByModuleTypeIdAndStatusTrueOrderByReconDateDesc(moduleType.getId()).isPresent()) {
+//            checkSource = moduleType.getHasSourceBalance();
+//            checkDest = moduleType.getHasDestBalance();
+//        }
 
         return new VarianceCheckConfig(
                 checkSource,

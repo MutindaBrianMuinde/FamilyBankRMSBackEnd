@@ -1,36 +1,20 @@
 package co.ke.emtechhousee.emtr.Utils.mailutil;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service.SourceLocationService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.mailutil.config.MailConfig;
-import com.google.api.client.auth.oauth2.Credential;
-import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
-import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets;
-import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse;
-import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
-import com.google.api.client.json.jackson2.JacksonFactory;
-import com.google.api.services.gmail.Gmail;
-import com.google.api.services.gmail.model.ListMessagesResponse;
-import com.google.api.services.gmail.model.Message;
-import com.google.api.services.gmail.model.MessagePart;
-import com.google.api.services.gmail.model.MessagePartBody;
 import jakarta.mail.*;
-import jakarta.mail.search.ComparisonTerm;
-import jakarta.mail.search.ReceivedDateTerm;
-import jakarta.mail.search.SearchTerm;
+import jakarta.mail.search.*;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -38,42 +22,24 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class MailServiceImpl implements MailService {
 
-    private final GoogleAuthorizationCodeFlow flow;
-    private final GoogleClientSecrets clientSecrets;
     private final MailConfig mailConfig;
-    private SourceLocationService sourceLocationService;
-
-    @Value("${mail.download-directory}")
-    private String downloadDir;
-
-    private Credential credential;
+    private final SourceLocationService sourceLocationService;
     private Session session;
     private Store store;
+    private final Set<String> processedMessageIds = ConcurrentHashMap.newKeySet();
 
-
-
-    public MailServiceImpl(GoogleAuthorizationCodeFlow flow, GoogleClientSecrets clientSecrets, SourceLocationService sourceLocationService, MailConfigRepository mailConfigRepository,MailConfig mailConfig) {
-        this.flow = flow;
-        this.clientSecrets = clientSecrets;
+    public MailServiceImpl(SourceLocationService sourceLocationService, MailConfig mailConfig) {
         this.mailConfig = mailConfig;
         this.sourceLocationService = sourceLocationService;
     }
 
-    /**
-     * Initialize IMAP connection
-     */
-    public void initializeConnection() throws Exception {
+    public void initializeConnection(String email, String imapPassword,String  hostname, String port) throws Exception {
         Boolean configurable = mailConfig.getConfigurable();
-        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
 
         Properties props = new Properties();
         props.put("mail.store.protocol", "imaps");
-        props.put("mail.imaps.host", configurable ?
-                sourceConfigs.get(0).getHostname() :
-                mailConfig.getImapHost());
-        props.put("mail.imaps.port", configurable ?
-                sourceConfigs.getFirst().getPort() :
-                mailConfig.getImapPort());
+        props.put("mail.imaps.host", configurable?hostname: mailConfig.getImapHost());
+        props.put("mail.imaps.port", configurable?port:mailConfig.getImapPort());
         props.put("mail.imaps.ssl.enable", "true");
         props.put("mail.imaps.ssl.trust", "*");
         props.put("mail.imaps.timeout", "10000");
@@ -82,382 +48,332 @@ public class MailServiceImpl implements MailService {
         session = Session.getInstance(props);
         store = session.getStore("imaps");
 
-        String username = configurable ?
-                sourceConfigs.getFirst().getUsername() :
-                mailConfig.getImapUsername();
-        String password = configurable ?
-                sourceConfigs.getFirst().getPassword():
-                mailConfig.getImapPassword();
+        String username = configurable ? email : mailConfig.getImapUsername();
+        String password = configurable ? imapPassword : mailConfig.getImapPassword();
 
         store.connect(username, password);
     }
 
-    /**
-     * Check if connection is established
-     */
     public boolean isConnected() {
         return store != null && store.isConnected();
     }
 
-    /**
-     * Close IMAP connection
-     */
     public void closeConnection() {
         try {
             if (store != null && store.isConnected()) {
                 store.close();
             }
         } catch (MessagingException e) {
-            System.err.println("Error closing IMAP connection: " + e.getMessage());
-        }
-    }
-//    @Override
-//    public void createConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
-//        mailConfigRepository.save(MailConfigRequestDTO.fromResponseDtoToEntity(mailConfigRequestDTO));
-//    }
-//
-//    @Override
-//    public void updateConfiguration(MailConfigRequestDTO mailConfigRequestDTO) {
-//       var mail= mailConfigRepository.findById(mailConfigRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Mail config not found"));
-//       mail.setEmail(mailConfigRequestDTO.email());
-//       mail.setFileNames(mailConfigRequestDTO.fileNames());
-//       mail.setDownloadDir(mailConfigRequestDTO.downloadDir());
-//       mail.setDownloadInterval(mailConfigRequestDTO.downloadInterval());
-//       mail.setUpdatedAt(LocalDateTime.now());
-//       mailConfigRepository.save(mail);
-//
-//
-//    }
-
-//    @Override
-//    public MailConfigRequestDTO getConfigurationById(Long id) {
-//        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findById(id)
-//                .orElseThrow(()->new ResourceNotFoundException("Mail config not found")));
-//    }
-//
-//    @Override
-//    public Page<MailConfigRequestDTO> getConfigurations(Pageable pageable) {
-//      return   mailConfigRepository
-//              .findAll(pageable).map(MailConfigRequestDTO::fromEntityToResponseDto);
-//    }
-//
-//    @Override
-//    public MailConfigRequestDTO getConfigurationsSet() {
-//        return MailConfigRequestDTO.fromEntityToResponseDto(mailConfigRepository.findAll().getFirst());
-//    }
-
-
-    @Override
-    public void resetCredential() {
-        this.credential = null;
-    }
-
-    // Generate login URL
-    @Override
-    public String getAuthorizationUrl() {
-        String url= flow.newAuthorizationUrl()
-                .setRedirectUri(clientSecrets.getWeb().getRedirectUris().get(0)) // ✅ Use clientSecrets here
-                .build();
-        return url;
-    }
-
-    // Handle redirect code
-    @Override
-    public void handleAuthorizationCode(String code) throws Exception {
-        GoogleTokenResponse tokenResponse = flow.newTokenRequest(code)
-                .setRedirectUri(clientSecrets.getWeb().getRedirectUris().get(0))
-                .execute();
-
-        credential = flow.createAndStoreCredential(tokenResponse, "user");
-    }
-
-//    @Scheduled(cron = "${mail.download-intervals}")
-    @Override
-    public void readInboxAndDownloadAttachmentsGmail(int sheduledTimeInterval) throws Exception {
-        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
-
-        Boolean configurable=mailConfig.getConfigurable();
-        if (credential == null) throw new RuntimeException("Not authorized yet");
-
-        Gmail service = new Gmail.Builder(
-                GoogleNetHttpTransport.newTrustedTransport(),
-                JacksonFactory.getDefaultInstance(),
-                credential
-        ).setApplicationName("EMTR Gmail Service").build();
-
-        long time = configurable?System.currentTimeMillis() / 1000 -sheduledTimeInterval: System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
-//        String query = "after:" + time + " has:attachment";
-        String query = "has:attachment (in:inbox OR in:spam) after:" + time;
-
-        ListMessagesResponse messagesResponse = service.users().messages().list("me")
-                .setQ(query)
-                .execute();
-
-        if (messagesResponse.getMessages() == null) return;
-
-        // Define which filenames to download (add your patterns here)
-        List<String> allowedFilenames = configurable?sourceConfigs.getFirst().getFileNames():mailConfig.getFileNames();
-
-        // Track downloaded files to handle duplicates
-        Map<String, Integer> filenameCounter = new HashMap<>();
-
-        for (Message messageSummary : messagesResponse.getMessages()) {
-            Message message = service.users().messages().get("me", messageSummary.getId()).execute();
-
-            if (message.getPayload().getParts() != null) {
-                for (MessagePart part : message.getPayload().getParts()) {
-                    String filename = part.getFilename();
-
-                    if (filename != null && !filename.isEmpty()) {
-                        // Check if filename matches allowed list
-                        if (allowedFilenames.contains(filename)) {
-                            String attachId = part.getBody().getAttachmentId();
-                            MessagePartBody attachPart = service.users().messages()
-                                    .attachments()
-                                    .get("me", message.getId(), attachId)
-                                    .execute();
-
-                            byte[] fileBytes = Base64.getUrlDecoder().decode(attachPart.getData());
-
-                            // Generate unique filename with counter
-                            String uniqueFilename = generateUniqueFilename(filename, filenameCounter);
-                            Path path = Paths.get(configurable?sourceConfigs.getFirst().getLocalPath():downloadDir, uniqueFilename);
-
-                            // Sanitize path to prevent directory traversal
-                            if (!path.normalize().startsWith(Paths.get(configurable?sourceConfigs.getFirst().getLocalPath():downloadDir).normalize())) {
-                                System.err.println("Security: Rejected unsafe path for " + filename);
-                                continue;
-                            }
-
-                            Files.write(path, fileBytes);
-                            System.out.println("Downloaded: " + uniqueFilename);
-                        }
-                    }
-                }
-            }
+            log.error("Error closing IMAP connection: {}", e.getMessage());
         }
     }
 
-    @Override
-    public void uploadSecretFile(MultipartFile file) throws IOException {
-        if (file == null||file.isEmpty()) throw new IllegalArgumentException("Secret client file is required");
-        Path dirPath = Paths.get(mailConfig.getSecretFileLocation());
-        Files.createDirectories(dirPath);
-        Path targetFile = dirPath.resolve("secret-client.json");
-
-        Files.copy(file.getInputStream(),targetFile, StandardCopyOption.REPLACE_EXISTING);
-    }
-
-    private String generateUniqueFilename(String originalFilename, Map<String, Integer> counter) {
-        // Get or initialize counter for this filename
-        int count = counter.getOrDefault(originalFilename, 0) + 1;
-        counter.put(originalFilename, count);
-
-        // Split filename and extension
-        int dotIndex = originalFilename.lastIndexOf('.');
-        String nameWithoutExt = dotIndex > 0 ? originalFilename.substring(0, dotIndex) : originalFilename;
-        String extension = dotIndex > 0 ? originalFilename.substring(dotIndex) : "";
-
-        // Append counter: "report.pdf" becomes "report_1.pdf", "report_2.pdf", etc.
-        return nameWithoutExt + "_" + count + extension;
-    }
-
-
-    // Add a Set to track processed message IDs (class-level field)
-    private final Set<String> processedMessageIds = ConcurrentHashMap.newKeySet();
-
-//    @Scheduled(cron = "${mail.download-intervals}")
-    public void readInboxAndDownloadAttachments(int scheduledTimeInterval ) throws Exception {
-        var sourceConfigs=sourceLocationService.getSourceLocationBySourceType(SourceType.EMAIL);
-
+    public void readInboxAndDownloadAttachments(long scheduledTimeInterval,
+                                                List<String> fromEmails,
+                                                List<String> fileNames,
+                                                String downloadDirectory,
+                                                String username,
+                                                String password,
+                                                String hostname,
+                                                String port) throws Exception {
         if (!isConnected()) {
-            initializeConnection();
+            initializeConnection(username, password,hostname,port);
         }
+
+        fromEmails = fromEmails != null ? fromEmails : Collections.emptyList();
+        fileNames = fileNames != null ? fileNames : Collections.emptyList();
 
         Boolean configurable = mailConfig.getConfigurable();
 
-        // Open INBOX folder
         Folder inbox = store.getFolder("INBOX");
         inbox.open(Folder.READ_ONLY);
 
-        // Calculate time threshold
-        long timeThreshold = configurable ?
-                System.currentTimeMillis() / 1000- scheduledTimeInterval:
-                System.currentTimeMillis() / 1000 - mailConfig.getIntervals();
-        Date searchDate = new Date(timeThreshold * 1000);
+        try {
+            // Calculate time threshold - FIXED: convert seconds to milliseconds properly
+            long timeThresholdSeconds = configurable ?
+                    scheduledTimeInterval :
+                    mailConfig.getIntervals();
 
-        // Search for messages with attachments after the threshold date
-        SearchTerm searchTerm = new ReceivedDateTerm(ComparisonTerm.GE, searchDate);
-        jakarta.mail.Message[] messages = inbox.search(searchTerm);
+            long currentTimeMillis = System.currentTimeMillis();
+            long searchTimeMillis = currentTimeMillis - (timeThresholdSeconds * 1000);
+            Date searchDate = new Date(searchTimeMillis);
 
-        if (messages.length == 0) {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+            log.info("=== SEARCH CONFIGURATION ===");
+            log.info("Current time: {}", sdf.format(new Date()));
+            log.info("Search from date: {}", sdf.format(searchDate));
+            log.info("Time interval: {} seconds ({} hours)", timeThresholdSeconds, timeThresholdSeconds / 3600);
+            log.info("From email filter: {}", fromEmails.isEmpty() ? "ALL SENDERS" : fromEmails);
+            log.info("Filename filter: {}", fileNames.isEmpty() ? "ALL FILES" : fileNames);
+            log.info("===========================");
+
+            SearchTerm searchTerm = buildSearchTerm(searchDate, fromEmails);
+
+            Message[] messages = inbox.search(searchTerm);
+
+            if (messages.length == 0) {
+                log.info("No messages found matching search criteria");
+                return;
+            }
+
+            log.info("Found {} messages matching date/sender criteria", messages.length);
+
+            List<String> allowedFilenames = configurable ? fileNames : mailConfig.getFileNames();
+            String downloadDir = configurable ? downloadDirectory : mailConfig.getDownloadDirectory();
+
+            Files.createDirectories(Paths.get(downloadDir));
+
+            int messagesWithAttachments = 0;
+            int totalDownloaded = 0;
+            int skippedDuplicates = 0;
+            int messagesWithoutAttachments = 0;
+
+            for (Message message : messages) {
+                String messageId = getMessageId(message);
+
+                // Use add() which returns false if already exists - atomic operation
+//                if (!processedMessageIds.add(messageId)) {
+//                    skippedDuplicates++;
+//                    continue;
+//                }
+
+                int downloadedCount = processMessageAttachments(message, allowedFilenames, downloadDir);
+
+                if (downloadedCount > 0) {
+                    messagesWithAttachments++;
+                    totalDownloaded += downloadedCount;
+                } else {
+                    messagesWithoutAttachments++;
+                    // Remove from processed set if no attachments found
+                    processedMessageIds.remove(messageId);
+                }
+            }
+
+            log.info("=== PROCESSING SUMMARY ===");
+            log.info("Messages with attachments: {}", messagesWithAttachments);
+            log.info("Total files downloaded: {}", totalDownloaded);
+            log.info("Messages without attachments: {}", messagesWithoutAttachments);
+            log.info("Duplicate messages skipped: {}", skippedDuplicates);
+            log.info("=========================");
+
+        } finally {
             inbox.close(false);
-            return;
         }
-
-        // Get allowed filenames
-        List<String> allowedFilenames = configurable ?
-                sourceConfigs.getFirst().getFileNames():
-                mailConfig.getFileNames();
-
-        String downloadDir = configurable ?
-                sourceConfigs.getFirst().getLocalPath() :
-                mailConfig.getDownloadDirectory();
-
-        // Ensure download directory exists
-        Files.createDirectories(Paths.get(downloadDir));
-
-        int processedCount = 0;
-        for (jakarta.mail.Message message : messages) {
-            // Get unique message ID
-            String messageId = getMessageId(message);
-
-            // Skip if already processed
-            if (processedMessageIds.contains(messageId)) {
-                continue;
-            }
-
-            boolean downloaded = processMessageAttachments(message, allowedFilenames, downloadDir);
-
-            // Mark as processed only if we successfully processed it
-            if (downloaded) {
-                processedMessageIds.add(messageId);
-                processedCount++;
-            }
-        }
-
-        System.out.println("Processed " + processedCount + " new messages");
-        inbox.close(false);
     }
 
-    /**
-     * Get unique identifier for a message
-     */
-    private String getMessageId(jakarta.mail.Message message) {
-        try {
+    @Override
+    public SourceLocationResponse findConfigurationsByEmail(String email) {
+        return sourceLocationService.getSourceLocationByUsernameAndSourcweType(email, SourceType.EMAIL);
+    }
 
-            // Try to get Message-ID header first (most reliable)
+    private SearchTerm buildSearchTerm(Date searchDate, List<String> fromEmails) {
+        SearchTerm dateTerm = new ReceivedDateTerm(ComparisonTerm.GE, searchDate);
+
+        if (fromEmails == null || fromEmails.isEmpty()) {
+            return dateTerm;
+        }
+
+        SearchTerm fromTerm = null;
+        for (String email : fromEmails) {
+            FromStringTerm currentFromTerm = new FromStringTerm(email);
+            fromTerm = (fromTerm == null) ? currentFromTerm : new OrTerm(fromTerm, currentFromTerm);
+        }
+
+        return new AndTerm(dateTerm, fromTerm);
+    }
+
+    private String getMessageId(Message message) {
+        try {
             String[] messageIds = message.getHeader("Message-ID");
             if (messageIds != null && messageIds.length > 0) {
                 return messageIds[0];
             }
 
-            // Fallback: use combination of date + subject + from
             Date sentDate = message.getSentDate();
             String subject = message.getSubject();
             String from = message.getFrom()[0].toString();
             return sentDate.getTime() + "_" + subject + "_" + from;
         } catch (Exception e) {
-            // Last resort: use current time (not ideal but prevents crash)
+            log.warn("Error getting message ID, using timestamp: {}", e.getMessage());
             return String.valueOf(System.currentTimeMillis());
         }
     }
 
     /**
-     * Process attachments in a message
-     * @return true if any attachments were downloaded
+     * Process message attachments - returns count of downloaded files
      */
-    private boolean processMessageAttachments(jakarta.mail.Message message, List<String> allowedFilenames,
-                                              String downloadDir) {
-        boolean downloaded = false;
+    private int processMessageAttachments(Message message,
+                                          List<String> allowedFilenames,
+                                          String downloadDir) {
+        int downloadedCount = 0;
+        Map<String, Integer> filenameCounter = new HashMap<>();
+
         try {
-            if (message.getContent() instanceof Multipart) {
-                Multipart multipart = (Multipart) message.getContent();
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+            String subject = message.getSubject();
+            String from = message.getFrom()[0].toString();
+            Date receivedDate = message.getReceivedDate();
 
-                for (int i = 0; i < multipart.getCount(); i++) {
-                    BodyPart bodyPart = multipart.getBodyPart(i);
+            Object content = message.getContent();
 
-                    if (Part.ATTACHMENT.equalsIgnoreCase(bodyPart.getDisposition()) ||
-                            isAttachment(bodyPart)) {
+            if (!(content instanceof Multipart)) {
+                log.debug("Message '{}' from {} has no multipart content", subject, from);
+                return 0;
+            }
 
-                        String filename = bodyPart.getFileName();
+            Multipart multipart = (Multipart) content;
 
-                        if (filename != null && !filename.isEmpty() && allowedFilenames.contains(filename)) {
-                            Path path = Paths.get(downloadDir, filename);
+            // Recursively process all parts including nested multipart
+            List<BodyPart> attachments = findAllAttachments(multipart);
 
-                            // Sanitize path to prevent directory traversal
-                            if (!path.normalize().startsWith(Paths.get(downloadDir).normalize())) {
-                                System.err.println("Security: Rejected unsafe path for " + filename);
-                                continue;
-                            }
+            if (attachments.isEmpty()) {
+                log.debug("Message '{}' from {} (received: {}) has no attachments",
+                        subject, from, sdf.format(receivedDate));
+                return 0;
+            }
 
-                            // Skip if file already exists
-                            if (Files.exists(path)) {
-                                System.out.println("Skipped (already exists): " + filename);
-                                continue;
-                            }
+            log.info("Found {} attachment(s) in message '{}' from {} (received: {})",
+                    attachments.size(), subject, from, sdf.format(receivedDate));
 
-                            // Save attachment
-                            try (InputStream inputStream = bodyPart.getInputStream();
-                                 FileOutputStream outputStream = new FileOutputStream(path.toFile())) {
+            for (BodyPart attachment : attachments) {
+                String filename = attachment.getFileName();
 
-                                byte[] buffer = new byte[4096];
-                                int bytesRead;
-                                while ((bytesRead = inputStream.read(buffer)) != -1) {
-                                    outputStream.write(buffer, 0, bytesRead);
-                                }
+                if (filename == null || filename.isEmpty()) {
+                    continue;
+                }
 
-                                System.out.println("Downloaded: " + filename);
-                                downloaded = true;
-                            }
-                        }
-                    }
+                if (!isFilenameAllowed(filename, allowedFilenames)) {
+                    log.info("  - Skipping '{}' (not in allowed list)", filename);
+                    continue;
+                }
+
+                boolean success = downloadAttachment(attachment, filename, downloadDir, filenameCounter);
+                if (success) {
+                    downloadedCount++;
                 }
             }
+
+            if (downloadedCount > 0) {
+                log.info("Downloaded {}/{} attachments from this message", downloadedCount, attachments.size());
+            }
+
         } catch (Exception e) {
-            System.err.println("Error processing message attachments: " + e.getMessage());
+            log.error("Error processing message attachments: {}", e.getMessage(), e);
         }
-        return downloaded;
+
+        return downloadedCount;
     }
 
     /**
-     * Check if body part is an attachment
+     * Recursively find all attachments in multipart structure
      */
-    private boolean isAttachment(BodyPart bodyPart) throws MessagingException {
-        return bodyPart.getFileName() != null;
+    private List<BodyPart> findAllAttachments(Multipart multipart) throws MessagingException, java.io.IOException {
+        List<BodyPart> attachments = new ArrayList<>();
+
+        for (int i = 0; i < multipart.getCount(); i++) {
+            BodyPart bodyPart = multipart.getBodyPart(i);
+
+            // Check if this part itself is an attachment
+            if (isAttachmentPart(bodyPart)) {
+                attachments.add(bodyPart);
+            }
+            // If it's nested multipart, recurse into it
+            else if (bodyPart.getContent() instanceof Multipart) {
+                Multipart nestedMultipart = (Multipart) bodyPart.getContent();
+                attachments.addAll(findAllAttachments(nestedMultipart));
+            }
+        }
+
+        return attachments;
     }
 
-    /**
-     * Generate unique filename with counter to handle duplicates
-     */
-//    private String generateUniqueFilename(String filename, Map<String, Integer> filenameCounter) {
-//        int count = filenameCounter.getOrDefault(filename, 0);
-//        filenameCounter.put(filename, count + 1);
+//    private boolean isAttachmentPart(BodyPart bodyPart) throws MessagingException {
+//        String disposition = bodyPart.getDisposition();
 //
-//        if (count == 0) {
-//            return filename;
+//        // Explicitly marked as attachment
+//        if (Part.ATTACHMENT.equalsIgnoreCase(disposition)) {
+//            return true;
 //        }
 //
-//        int dotIndex = filename.lastIndexOf('.');
-//        if (dotIndex > 0) {
-//            String name = filename.substring(0, dotIndex);
-//            String extension = filename.substring(dotIndex);
-//            return name + "_" + count + extension;
-//        } else {
-//            return filename + "_" + count;
+//        // Has filename but not inline (excludes embedded images)
+//        if (bodyPart.getFileName() != null && !Part.INLINE.equalsIgnoreCase(disposition)) {
+//            return true;
 //        }
+//
+//        return false;
 //    }
 
-    /**
-     * Get configurations from repository
-     */
-//    private MailConfigEntity getConfigurationsSet() {
-//        return mailConfigRepository.findAll().getFirst();
-//    }
+    private boolean isAttachmentPart(BodyPart part) throws MessagingException {
+        return Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())
+                || Part.INLINE.equalsIgnoreCase(part.getDisposition())
+                || part.getFileName() != null;
+    }
 
-    /**
-     * Test connection
-     */
-    public boolean testConnection() {
+
+    private boolean isFilenameAllowed(String filename, List<String> allowedFilenames) {
+        if (allowedFilenames == null || allowedFilenames.isEmpty()) {
+            return true;
+        }
+
+        String lowerFilename = filename.toLowerCase().trim();
+
+        for (String allowed : allowedFilenames) {
+            String lowerAllowed = allowed.toLowerCase().trim();
+            if (lowerFilename.contains(lowerAllowed)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private boolean downloadAttachment(BodyPart bodyPart, String filename,
+                                       String downloadDir, Map<String, Integer> filenameCounter) {
         try {
-            initializeConnection();
-            boolean connected = isConnected();
-            closeConnection();
-            return connected;
+            Path basePath = Paths.get(downloadDir, filename);
+            Path actualPath = basePath;
+
+            if (Files.exists(basePath)) {
+                String uniqueFilename = generateUniqueFilename(filename, filenameCounter);
+                actualPath = Paths.get(downloadDir, uniqueFilename);
+                log.debug("File exists, using unique name: {}", uniqueFilename);
+            }
+
+            if (!actualPath.normalize().startsWith(Paths.get(downloadDir).normalize())) {
+                log.error("Security: Rejected unsafe path for {}", filename);
+                return false;
+            }
+
+            try (InputStream inputStream = bodyPart.getInputStream();
+                 FileOutputStream outputStream = new FileOutputStream(actualPath.toFile())) {
+
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                long totalBytes = 0;
+
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, bytesRead);
+                    totalBytes += bytesRead;
+                }
+
+                log.info("  ✓ Downloaded: {} ({} KB)", filename, totalBytes / 1024);
+                return true;
+            }
+
         } catch (Exception e) {
-            System.err.println("Connection test failed: " + e.getMessage());
+            log.error("  ✗ Error downloading attachment {}: {}", filename, e.getMessage());
             return false;
         }
     }
-}
 
+    private String generateUniqueFilename(String originalFilename, Map<String, Integer> counter) {
+        int count = counter.getOrDefault(originalFilename, 0) + 1;
+        counter.put(originalFilename, count);
+
+        int dotIndex = originalFilename.lastIndexOf('.');
+        String nameWithoutExt = dotIndex > 0 ? originalFilename.substring(0, dotIndex) : originalFilename;
+        String extension = dotIndex > 0 ? originalFilename.substring(dotIndex) : "";
+
+        return nameWithoutExt + "_" + count + extension;
+    }
+}

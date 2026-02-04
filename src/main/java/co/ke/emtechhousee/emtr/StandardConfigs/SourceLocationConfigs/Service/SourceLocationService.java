@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.*;
@@ -16,9 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.LocalDateTime;
 import java.util.*;
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
-
-
 
 
 @Service
@@ -30,6 +29,8 @@ public class SourceLocationService {
     private final UserRepository userRepo;
     private final ApiAttributeRepository apiAttributeRepository;
     private final ApiHeaderRepository apiHeaderRepository;
+    private final FileConfigRepository fileConfigRepository;
+
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -40,8 +41,14 @@ public class SourceLocationService {
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
 
-        FileConfig reconFileConfig = new FileConfig();
-        reconFileConfig.setId(request.getReconFileConfigId());
+        // FileConfig reconFileConfig = new FileConfig();
+        // reconFileConfig.setId(request.getReconFileConfigId());
+
+        FileConfig reconFileConfig = fileConfigRepository.findById(request.getReconFileConfigId())
+        .orElseThrow(() -> new ResourceNotFoundException(
+                "FileConfig with id " + request.getReconFileConfigId() + " not found"
+        ));
+
 
         SourceLocation sourceLocation = SourceLocation.builder()
                 .sourceType(request.getSourceType())
@@ -71,6 +78,8 @@ public class SourceLocationService {
                 .createdBy(getFullNameOrEmail())
                 .createdAt(LocalDateTime.now())
                 .reconFileConfig(reconFileConfig)
+                .fileNames(request.getFileNames())
+                .fromEmails(request.getFromEmails())
                 .build();
 
         SourceLocation savedSource = sourceLocationRepository.save(sourceLocation);
@@ -138,6 +147,8 @@ public class SourceLocationService {
         sourceLocation.setTokenPath(request.getTokenPath());
         sourceLocation.setAuthType(request.getAuthType());
         sourceLocation.setTargetType(request.getTargetType());
+        sourceLocation.setFileNames(request.getFileNames());
+        sourceLocation.setFromEmails(request.getFromEmails());
 
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
@@ -187,7 +198,7 @@ public class SourceLocationService {
     @Transactional(readOnly = true)
     public Page<SourceLocationResponse> getAllSourceLocations(Pageable pageable) {
         log.info("Fetching all source locations");
-        return sourceLocationRepository.findAll(pageable).map(this::mapToResponse);
+        return sourceLocationRepository.findAllWithGl(pageable).map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
@@ -196,6 +207,11 @@ public class SourceLocationService {
         SourceLocation sourceLocation = sourceLocationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Source location with id " + id + " not found"));
         return mapToResponse(sourceLocation);
+    }
+
+    public SourceLocationResponse getSourceLocationByUsernameAndSourcweType(String email,SourceType sourceType) {
+        return mapToResponse(sourceLocationRepository.findByUsernameAndSourceType(email,sourceType)
+                .orElseThrow(()->new ResourceNotFoundException("Source location with email not found")));
     }
 
     @Transactional(readOnly = true)
@@ -245,17 +261,38 @@ public class SourceLocationService {
                 .createdBy(sourceLocation.getCreatedBy())
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
+                .fileNames(sourceLocation.getFileNames())
+                .password(sourceLocation.getPassword())
                 .build();
     }
 
+
     private ReconFileConfigSummary mapReconFileConfigSummary(FileConfig config) {
-        if (config == null) {
-            return null;
-        }
+        if (config == null) return null;
+
         return ReconFileConfigSummary.builder()
                 .id(config.getId())
                 .fileName(config.getFileName())
-                .fileType(String.valueOf(config.getFileType()))
+                .fileType(config.getFileType() != null ? config.getFileType().name() : null)
+                .sourceType(config.getSourceType() != null ? config.getSourceType().name() : null)
+                .glMaintenance(mapGlMaintenanceSummary(config.getGlMaintenance()))
                 .build();
     }
+
+
+
+    private GlMaintenanceSummary mapGlMaintenanceSummary(GlMaintenance gl) {
+        if (gl == null) {
+            return null;
+        }
+
+        return GlMaintenanceSummary.builder()
+                .id(gl.getId())
+                .glNumber(gl.getGlNumber())
+                .glName(gl.getGlName())
+                .status(gl.getStatus())
+                .build();
+    }
+
+
 }

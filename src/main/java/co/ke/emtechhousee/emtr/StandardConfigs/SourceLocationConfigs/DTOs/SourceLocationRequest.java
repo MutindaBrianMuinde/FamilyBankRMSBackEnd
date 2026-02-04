@@ -36,7 +36,7 @@ public class SourceLocationRequest {
 
     private Integer port;
 
-    @Sanitize
+
     private String username;
 
     private String password;
@@ -87,4 +87,8 @@ public class SourceLocationRequest {
     private List<ApiHeaderRequestDto> apiHeaders;
     
     private List<ApiAttributeRequestDto> apiAttributes;
+
+    private List<String> fileNames;
+
+    private List<String> fromEmails;
 }

@@ -1,12 +1,19 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
+import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import jakarta.persistence.QueryHint;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -21,19 +28,29 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     void deleteByGlMaintenanceIdAndReconDate(Long glId, java.util.Date reconDate);
 
 
-    @Query("SELECT t FROM Transactions t " +
-            "JOIN t.glMaintenance gl " +
-            "JOIN gl.moduleType mt " +
-            "WHERE t.source = :sourceType " +
-            "AND t.status IN :statuses " +
-            "AND t.reconDate < :processingDate " +
-            "AND t.matchDate IS NULL " +
-            "AND mt.id = :moduleTypeId")
+    @Query("""
+        SELECT t FROM Transactions t
+        WHERE t.moduleTypeId = :moduleTypeId
+        AND t.reconDate < :processingDate
+        AND t.source = :sourceType
+        AND t.status IN :statuses
+        AND t.matchDate IS NULL
+        """)
+    @QueryHints({
+            @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
+            @QueryHint(name = "org.hibernate.cacheable", value = "false")
+    })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(
             @Param("moduleTypeId") Long moduleTypeId,
             @Param("sourceType") SourceType sourceType,
             @Param("statuses") List<String> statuses,
-            @Param("processingDate") Date processingDate);
+            @Param("processingDate") Date processingDate
+    );
+
+    @Query("SELECT t FROM Transactions t WHERE t.id IN :ids")
+    @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
+    List<Transactions> findAllById(@Param("ids") List<Long> ids);
 
     @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
     List<Transactions> findByGlMaintenance_IdInAndStatusIn(
@@ -44,4 +61,69 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
     @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
     List<ModuleType> findDistinctModuleTypes();
+
+
+    @Query("""
+    SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
+        t.id,
+
+        t.rrn,
+        t.tranParticular,
+        t.tranType,
+        CAST(t.tranAmount AS string),
+
+        c.rrn,
+        c.tranParticular,
+        c.tranType,
+        CAST(c.tranAmount AS string),
+
+        CAST(t.manualMatchStatus AS string),
+        t.manualMatchReason,
+        CAST(t.manualMatchAction AS string),
+        t.manualMatchRequestedBy,
+        t.manualMatchReviewedBy,
+        CAST(t.correspondingManualMatchTransactionId AS string),
+        CAST(t.manualMatchRequestedAt AS string),
+        CAST(t.manualMatchReviewedAt AS string),
+
+        CAST(t.reconDate AS string)
+    )
+    FROM Transactions t
+    JOIN Transactions c
+        ON c.id = t.correspondingManualMatchTransactionId
+    JOIN t.glMaintenance gm
+    WHERE t.manualMatchStatus = :status
+      AND (
+            :reconDate IS NULL
+            OR FUNCTION('DATE', t.reconDate) = FUNCTION('DATE', :reconDate)
+          )
+      AND (
+            :glMaintenanceIds IS NULL
+            OR gm.id IN :glMaintenanceIds
+          )
+      AND t.id < c.id
+""")
+    Page<TransactionPairResponseDTO> findManualMatchPairsbyStatus(
+            @Param("status") ManualMatchStatus status,
+            @Param("reconDate") Date reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN t.glMaintenance gm
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
+      AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
+""")
+    Page<Transactions> findMatchesWithRefs(
+            @Param("reconDate") String reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+
 }
