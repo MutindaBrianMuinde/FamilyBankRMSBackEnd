@@ -108,6 +108,7 @@ public class ReconMgtService {
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(Long moduleTypeId, @RequestParam int page, @RequestParam int size) {
         Optional<ModuleType> moduleType = moduleTypeRepo.findById(moduleTypeId);
+        String moduleName = moduleType.isPresent() ? moduleType.get().getModuleName() : "Unknown Module";
         try {
             ReconMgtRecords fullResponse = getAllReconMgtRecordsByModuleTypeId(moduleTypeId);
             List<ReconMgtData> fullList = fullResponse.getData();
@@ -141,10 +142,7 @@ public class ReconMgtService {
             responseMap.put("totalItems", fullList.size());
             responseMap.put("totalPages", (int) Math.ceil((double) fullList.size() / size));
 
-
-            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
-                    Map.of("Fetching recon mgt recordsFor Module", moduleType.isPresent() ? moduleType.get().getModuleName() : "Unknown Module"),
-                    "Initiated by: " + userService.getFullNameOrEmail());
+            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Fetching recon mgt recordsFor Module",moduleName), "Initiated by: " + userService.getFullNameOrEmail());
             return ResponseEntity.ok(responseMap);
 
         } catch (Exception e) {
