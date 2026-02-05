@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.Summary.Controller;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
+import co.ke.emtechhousee.emtr.Summary.Service.SummaryConfigService;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,7 @@ import java.util.Date;
 public class SummaryController {
     private final SummaryService summaryService;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final SummaryConfigService summaryConfigService;
 
     @GetMapping("/get-summary-file")
     public ResponseEntity<?> geSummaryFile(
@@ -46,4 +49,10 @@ public class SummaryController {
                     .body(null);
         }
     }
+
+    @PostMapping
+    public ResponseEntity<?> create(@RequestBody SummaryConfigCreateRequest request) {
+        return ResponseEntity.ok(summaryConfigService.create(request));
+    }
+
 }
