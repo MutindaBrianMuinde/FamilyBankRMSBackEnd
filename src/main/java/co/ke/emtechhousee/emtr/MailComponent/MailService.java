@@ -1,7 +1,9 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
+import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import jakarta.mail.MessagingException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,7 +15,8 @@ import org.springframework.stereotype.Service;
 import java.util.Date;
 import java.util.Objects;
 
-@Service @Slf4j
+@Service
+@Slf4j
 public class MailService extends BaseMailService{
 
     @Autowired
@@ -72,15 +75,19 @@ public class MailService extends BaseMailService{
         }
     }
 
-    public void sendEmail(String to, String subject, String bodyContent,Boolean formatted) throws MessagingException {
-            sendEmailFormated(to, subject, buildContent(bodyContent));
+    public void sendEmail(String to, NotificationType notificationType, String bodyContent,Boolean formatted
+    ) throws MessagingException {
+            sendEmailFormated(to, notificationType.getSubject(), bodyContent,notificationType);
 
     }
 
 
 
     @Override
-    public String  buildContent(String message) {
+    public  String  buildContent(String message,NotificationType notificationType) throws MailServiceException {
+//        var msg = switch (notificationType){
+//            case PASSWORD ->
+//        }
         return message;
 
     }

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
+import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +18,7 @@ public class MailController {
     @PostMapping("/send-mail")
 public void sendMail(@RequestParam String to, @RequestParam String subject, @RequestParam String bodyContent) throws MessagingException, IOException {
         log.warn("Send mail to {}", to);
-        mailService.sendEmail(to, subject, bodyContent,Boolean.TRUE);
+        mailService.sendEmail(to, NotificationType.LOGIN_OTP, bodyContent,Boolean.TRUE);
     }
 
 }
