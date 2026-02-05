@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.User.LoginData;
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserData;
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserRoleData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
+import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
@@ -43,11 +44,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
+import javax.management.relation.Role;
 import java.sql.Timestamp;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -150,7 +153,7 @@ public class UserService extends BaseConfig {
                         CompletableFuture.runAsync(() ->
                                 {
                                     try {
-                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP.getSubject(),NotificationType.LOGIN_OTP.getSubject()+ otp,Boolean.TRUE);
+                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject()+ otp,Boolean.TRUE);
                                     } catch (MessagingException e) {
                                         throw new RuntimeException(e);
                                     }
@@ -177,7 +180,7 @@ public class UserService extends BaseConfig {
             }
         }, () -> {
             log.info("Error login no user account found");
-            response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Error").build());
+            response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
             audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
         });
 
@@ -213,7 +216,7 @@ public class UserService extends BaseConfig {
 
                 try {
 //                    if (production)
-                        mailService.sendEmail(user.getEmail(),NotificationType.PASSWORD.getSubject(),
+                        mailService.sendEmail(user.getEmail(),NotificationType.PASSWORD,
                                 NotificationType.PASSWORD.getSubject()+ password + "  Do not share your password with anyone"
                                 ,true);
 
@@ -636,7 +639,7 @@ public class UserService extends BaseConfig {
 
 //            if (production)
                 try {
-                    mailService.sendEmail(email ,NotificationType.PASSWORD_RESET.getSubject(),NotificationType.PASSWORD_RESET.getSubject() + password, true);
+                    mailService.sendEmail(email ,NotificationType.PASSWORD_RESET,NotificationType.PASSWORD_RESET.getSubject() + password, true);
                 } catch (MailServiceException e) {
                     audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
@@ -788,7 +791,7 @@ public class UserService extends BaseConfig {
 
 //        if (production)
             try {
-                this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP.getSubject(),NotificationType.LOGIN_OTP.getSubject() + otp,true);
+                this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject() + otp,true);
             } catch (MailServiceException e) {
                 audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
                 throw new MailServiceException("Something went wrong. Please wait and try again");
@@ -843,4 +846,42 @@ public class UserService extends BaseConfig {
     private void acceptAuto() {
         userRepository.acceptTerms();
     }
+
+    public UserData getUserById(Long id) {
+       var user=userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
+        List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
+        return userResponseMapper(user,userRoles.stream().map(this::userRoleMapper).collect(Collectors.toList()));
+    }
+
+    private UserData userResponseMapper(User user,List<UserRoleData>  userRoles) {
+        return  UserData.builder()
+
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .roles(userRoles)
+                .build();
+    }
+
+    private UserRoleData userRoleMapper(UserRole userRole) {
+        return  UserRoleData.builder()
+                .name(userRole.getRole().getName())
+                .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
+                .build();
+    }
+    private RoleAccessRights toRoleAccessRights(AccessRight accessRight) {
+        return RoleAccessRights.builder()
+                .name(accessRight.getName())
+                .accessRights(accessRight)
+                .category(accessRight.getCategory())
+                .subCategory(accessRight.getSubCategory())
+                .build();
+
+    }
+
 }

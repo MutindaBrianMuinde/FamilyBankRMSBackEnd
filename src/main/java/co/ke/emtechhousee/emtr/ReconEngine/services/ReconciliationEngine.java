@@ -83,14 +83,11 @@ public class ReconciliationEngine {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
-        if (!lockRegistry.tryAcquire(lockKey)) {
-            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
-        }
         boolean hasBridgeFile = moduleType.getHasBridgeFile();
         List<GlMaintenance> validatedGls;
         Date processingDate = null;
         boolean success = false;
-        try {
+        try (var lockHandle = lockRegistry.acquire(lockKey)){
             ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
             if(preConditionCheck != null) return preConditionCheck;
 
@@ -305,7 +302,6 @@ public class ReconciliationEngine {
             if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
-            try {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
@@ -318,17 +314,12 @@ public class ReconciliationEngine {
                         .build();
                 success = true;
                 return ResponseEntity.ok(successResponse);
-            } catch (Exception e) {
-                lockRegistry.release(lockKey);
-                throw new RuntimeException("Reconciliation failed, please contact your system admin for assistance", e);
-            }
 
         } finally {
             // save mgt with appropriate status
             reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(),
                         success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
             varianceTracking.cleanUp();
-                lockRegistry.release(lockKey);
         }
     }
 

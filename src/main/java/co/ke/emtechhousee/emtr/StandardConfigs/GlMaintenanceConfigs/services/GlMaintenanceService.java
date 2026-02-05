@@ -10,6 +10,7 @@ public interface GlMaintenanceService {
     GlMaintenanceDTO createGlMaintenance(GlMaintenanceDTO dto);
     GlMaintenanceDTO updateGlMaintenance(Long id, GlMaintenanceDTO dto);
     GlMaintenanceDTO getGlMaintenanceById(Long id);
+    List<GlMaintenanceDTO> getGls();
     Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable); // Changed return type
     Page<GlMaintenanceDTO> getAllByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
     void deleteGlMaintenance(Long id);

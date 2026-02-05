@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 
 @Repository
 public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRollbackRequest, Long>, JpaSpecificationExecutor<GlobalRollbackRequest> {
-    Page<GlobalRollbackRequest> findByGlMaintenanceId(Long glMaintenanceId, Pageable pageable);
+//    Page<GlobalRollbackRequest> findByGlMaintenanceId(Long glMaintenanceId, Pageable pageable);
 
     @Query("""
 SELECT r FROM GlobalRollbackRequest r

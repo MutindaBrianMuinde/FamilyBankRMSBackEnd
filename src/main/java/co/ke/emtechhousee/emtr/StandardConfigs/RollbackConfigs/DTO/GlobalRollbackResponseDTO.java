@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
@@ -46,8 +47,11 @@ public record GlobalRollbackResponseDTO(
 ) {
     public static GlobalRollbackResponseDTO fromGlobalRollbackRequest(GlobalRollbackRequest globalRollbackRequest, List<String> glMaintenanceName) {
 
-        return new GlobalRollbackResponseDTO(globalRollbackRequest.getId(),
-                globalRollbackRequest.getGlMaintenanceId(),glMaintenanceName,globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
+        return new GlobalRollbackResponseDTO(
+                globalRollbackRequest.getId(),
+globalRollbackRequest.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).toList(),
+//                globalRollbackRequest.getGlMaintenanceId(),
+                glMaintenanceName,globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
                 globalRollbackRequest.getRequestedBy(),globalRollbackRequest.getCreatedAt(),globalRollbackRequest.getRequestStatus(),
                 globalRollbackRequest.getVerifiedBy(),globalRollbackRequest.getVerifiedAt(),globalRollbackRequest.getVerifierRemarks(),
                 globalRollbackRequest.getProcessingStatus(),globalRollbackRequest.getProcessedBy(),globalRollbackRequest.getProcessedAt(),

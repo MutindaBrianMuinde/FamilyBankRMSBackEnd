@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -94,10 +95,10 @@ public class OnboardExceptionsService {
                 }
 
                 // Set JPA relationships
-                GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new RuntimeException(
+                GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException(
                 "GL Maintenance not found with id: " + glMaintenanceId));
 
-                ModuleType moduleType = moduleTypeRepository.findById(moduleTypeId).orElseThrow(() -> new RuntimeException(
+                ModuleType moduleType = moduleTypeRepository.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException(
                                 "Module Type not found with id: " + moduleTypeId));
 
                 tx.setGlMaintenance(glMaintenance);
