@@ -5,10 +5,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,23 +28,41 @@ public class SummaryConfigService {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public SummaryConfig create(SummaryConfigCreateRequest request) {
+    public ResponseEntity<EntityResponse<?>> create(SummaryConfigCreateRequest request) {
+        try {
+            ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
 
-        ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+            SummaryConfig config = SummaryConfig.builder()
+                    .moduleType(moduleType)
+                    .summaryComputationTree(toJson(request.getSummaryComputationTree()))
+                    .isActive(true)
+                    .createdBy(userService.getFullNameOrEmail())
+                    .createdAt(new Date())
+                    .build();
 
-        SummaryConfig config = SummaryConfig.builder()
-                .moduleType(moduleType)
-                .summaryComputationTree(
-                        toJson(request.getSummaryComputationTree())
-                )
-                .isActive(true)
-                .createdBy(userService.getFullNameOrEmail())
-                .createdAt(new Date())
-                .build();
+            SummaryConfig saved = summaryConfigRepo.save(config);
 
-        return summaryConfigRepo.save(config);
+            EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration created successfully")
+                    .build();
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            log.error("Error creating summary configuration", e);
+
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to create summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
     }
+
 
     private String toJson(Object tree) {
         try {

@@ -50,9 +50,16 @@ public class SummaryController {
         }
     }
 
-    @PostMapping
+    @PostMapping("/config")
     public ResponseEntity<?> create(@RequestBody SummaryConfigCreateRequest request) {
-        return ResponseEntity.ok(summaryConfigService.create(request));
+        try {
+            return summaryConfigService.create(request);
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(e.getMessage());
+        }
     }
+
 
 }
