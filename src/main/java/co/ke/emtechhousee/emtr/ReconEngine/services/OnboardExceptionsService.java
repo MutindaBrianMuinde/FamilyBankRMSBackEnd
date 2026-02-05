@@ -1,0 +1,184 @@
+package co.ke.emtechhousee.emtr.ReconEngine.services;
+
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionUploadSummary;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import lombok.RequiredArgsConstructor;
+import org.apache.poi.ss.usermodel.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class OnboardExceptionsService {
+
+    private final TransactionsRepository transactionsRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
+    private final ModuleTypeRepo moduleTypeRepository;
+
+    /**
+     * Preview transactions before saving
+     */
+    public TransactionUploadSummary previewTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId) {
+        return importTransactions(file, moduleTypeId, glMaintenanceId, false);
+    }
+
+    /**
+     * Save transactions after preview
+     */
+    public TransactionUploadSummary saveTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId) {
+        return importTransactions(file, moduleTypeId, glMaintenanceId, true);
+    }
+
+    /**
+     * Core parsing logic
+     */
+    public TransactionUploadSummary importTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId, boolean saveToDb) {
+        BigDecimal totalDebit = BigDecimal.ZERO;
+        BigDecimal totalCredit = BigDecimal.ZERO;
+        List<Transactions> transactions = new ArrayList<>();
+
+        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+            Sheet sheet = workbook.getSheetAt(0);
+            int startRow = findTransactionStartRow(sheet);
+
+            for (int i = startRow; i <= sheet.getLastRowNum(); i++) {
+                Row row = sheet.getRow(i);
+                if (row == null) continue;
+
+                Cell dateCell = row.getCell(0);
+                if (dateCell == null || dateCell.getCellType() == CellType.BLANK) {
+                    continue; // skip summary or empty rows
+                }
+
+                Date reconDate = getDate(dateCell);
+                if (reconDate == null) continue;
+
+                Transactions tx = new Transactions();
+                tx.setReconDate(reconDate);
+                tx.setRrn(getString(row.getCell(1)));
+                tx.setTranParticular(getString(row.getCell(2)));
+
+                BigDecimal rawAmount = getDecimal(row.getCell(3));
+                if (rawAmount == null || rawAmount.compareTo(BigDecimal.ZERO) == 0) continue;
+
+                if (rawAmount.signum() < 0) {
+                    BigDecimal amount = rawAmount.abs();
+                    tx.setTranType("D");
+                    tx.setTranAmount(amount);
+                    tx.setTotalAmount(amount);
+                    totalDebit = totalDebit.add(amount);
+                } else {
+                    tx.setTranType("C");
+                    tx.setTranAmount(rawAmount);
+                    tx.setTotalAmount(rawAmount);
+                    totalCredit = totalCredit.add(rawAmount);
+                }
+
+                // Set JPA relationships
+                GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new RuntimeException(
+                "GL Maintenance not found with id: " + glMaintenanceId));
+
+                ModuleType moduleType = moduleTypeRepository.findById(moduleTypeId).orElseThrow(() -> new RuntimeException(
+                                "Module Type not found with id: " + moduleTypeId));
+
+                tx.setGlMaintenance(glMaintenance);
+                tx.setModuleType(moduleType);
+
+
+                // Default fields
+                tx.setSource(SourceType.SOURCE);
+                tx.setStatus(CONSTANTS.EXCEPTION);
+                tx.setProcessedDate(new Date());
+
+                transactions.add(tx);
+            }
+
+            if (saveToDb) {
+                transactionsRepository.saveAll(transactions);
+            }
+
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to import transactions", e);
+        }
+
+        BigDecimal glBalance = totalCredit.subtract(totalDebit);
+
+        return new TransactionUploadSummary(
+                transactions.size(),
+                totalDebit,
+                totalCredit,
+                glBalance
+        );
+    }
+
+    /* ===================== HELPERS ===================== */
+
+    private int findTransactionStartRow(Sheet sheet) {
+        for (int i = 0; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null) continue;
+
+            Cell cell = row.getCell(0);
+            if (cell != null &&
+                cell.getCellType() == CellType.STRING &&
+                "date".equalsIgnoreCase(cell.getStringCellValue().trim())) {
+                return i + 1;
+            }
+        }
+        throw new RuntimeException("Transaction header row not found");
+    }
+
+    private String getString(Cell cell) {
+        if (cell == null) return null;
+        cell.setCellType(CellType.STRING);
+        return cell.getStringCellValue().trim();
+    }
+
+    private BigDecimal getDecimal(Cell cell) {
+        if (cell == null) return BigDecimal.ZERO;
+
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return BigDecimal.valueOf(cell.getNumericCellValue());
+        }
+
+        String value = cell.getStringCellValue().replace(",", "").trim();
+        return value.isEmpty() ? BigDecimal.ZERO : new BigDecimal(value);
+    }
+
+    private Date getDate(Cell cell) {
+        if (cell == null) return null;
+
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return cell.getDateCellValue();
+        }
+
+        if (cell.getCellType() == CellType.STRING) {
+            String value = cell.getStringCellValue().trim();
+            if (value.isEmpty()) return null;
+
+            LocalDate localDate = LocalDate.parse(value, DateTimeFormatter.ofPattern("d-MMM-yy"));
+            return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        }
+
+        return null;
+    }
+}
