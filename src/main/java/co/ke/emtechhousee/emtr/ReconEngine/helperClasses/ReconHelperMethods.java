@@ -277,11 +277,11 @@ public class ReconHelperMethods {
             }
         }
 
-//        if (!allGlBalances.isEmpty()) {
-//            glBalanceService.saveGlBalances(allGlBalances);
-//            log.info("Saved {} GL balances for reconciliation date: {}",
-//                    allGlBalances.size(), processingDate);
-//        }
+        if (!allGlBalances.isEmpty()) {
+            glBalanceService.saveGlBalances(allGlBalances);
+            log.info("Saved {} GL balances for reconciliation date: {}",
+                    allGlBalances.size(), processingDate);
+        }
     }
 
     private Map<String, String> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
@@ -396,7 +396,8 @@ public class ReconHelperMethods {
     }
 
 
-    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
+    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
+
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
         }

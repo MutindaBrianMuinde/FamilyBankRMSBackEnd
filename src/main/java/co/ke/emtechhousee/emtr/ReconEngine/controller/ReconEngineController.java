@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
+import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
@@ -28,6 +29,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Map;
+import org.springframework.web.multipart.MultipartFile;
+
+
 
 
 @Slf4j
@@ -41,7 +45,7 @@ public class ReconEngineController {
     private final ManualExecutionService manualExecutionService;
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
-
+    private final OnboardExceptionsService onboardingExceptionService;
 
 
     @GetMapping("/getAllManualTriggerRequests")
@@ -168,5 +172,12 @@ public class ReconEngineController {
        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,tpResponse,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
     }
 
+
+    @PostMapping(value = "/onboard-exceptions", consumes = "multipart/form-data")
+    public ResponseEntity<TransactionUploadSummary> uploadTransactions(@RequestParam("file") MultipartFile file, @RequestParam("moduleTypeId") Long moduleTypeId, @RequestParam("glMaintenanceId") Long glMaintenanceId, @RequestParam("saveToDb") Boolean saveToDb) {
+        TransactionUploadSummary summary = onboardingExceptionService.importTransactions(file, moduleTypeId, glMaintenanceId, saveToDb);
+
+        return ResponseEntity.ok(summary);
+    }
 
 }
