@@ -19,11 +19,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
         return buildResponse(ex.getStatus(), ex.getMessage(), ex.getErrorCode());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
         String message = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
@@ -34,11 +36,25 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MailServiceException.class)
     public ResponseEntity<ErrorResponse> handleMailServiceException(MailServiceException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(),"MAIL_SERVICE_ERROR");
     }
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), "INVALID_ARGUMENT");
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalStateException(IllegalStateException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), "INVALID_STATE");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please contact support.", "EXCEPTION");
     }
 
     private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {

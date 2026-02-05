@@ -48,5 +48,15 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
 
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.sourceType = :sourceType AND f.deletedBy IS NULL")
     List<FileConfig> findAllByGlMaintenanceIdAndFileType(@Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType);
+    @Query("""
+                SELECT fc.glMaintenance.id
+                FROM FileConfig fc
+                WHERE fc.glMaintenance.id IN :glMaintenanceIds
+                  AND fc.sourceType = :sourceType
+                  AND fc.fileName IS NOT NULL
+                  AND TRIM(fc.fileName) <> ''
+                ORDER BY fc.id ASC
+            """)
+    Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
 
 }

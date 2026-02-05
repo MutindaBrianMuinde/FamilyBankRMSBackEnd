@@ -396,7 +396,8 @@ public class ReconHelperMethods {
     }
 
 
-    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
+    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
+
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
         }
