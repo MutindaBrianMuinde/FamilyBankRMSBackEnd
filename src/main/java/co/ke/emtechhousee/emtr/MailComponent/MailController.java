@@ -16,9 +16,9 @@ public class MailController {
         this.mailService = mailService;
     }
     @PostMapping("/send-mail")
-public void sendMail(@RequestParam String to, @RequestParam String subject, @RequestParam String bodyContent) throws MessagingException, IOException {
+public void sendMail(@RequestParam String to, @RequestParam NotificationType notificationType, @RequestParam String bodyContent) throws MessagingException, IOException {
         log.warn("Send mail to {}", to);
-        mailService.sendEmail(to, NotificationType.LOGIN_OTP, bodyContent,Boolean.TRUE);
+        mailService.sendEmail(to, notificationType, bodyContent,Boolean.TRUE);
     }
 
 }

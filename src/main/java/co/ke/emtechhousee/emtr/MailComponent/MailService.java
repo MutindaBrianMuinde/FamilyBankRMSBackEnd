@@ -85,7 +85,7 @@ public class MailService extends BaseMailService{
 
     @Override
     public  String  buildContent(String message,NotificationType notificationType) throws MailServiceException {
-//        var msg = switch (notificationType){
+//      switch (notificationType){
 //            case PASSWORD ->
 //        }
         return message;
