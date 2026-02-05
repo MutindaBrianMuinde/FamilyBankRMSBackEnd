@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils;
+package co.ke.emtechhousee.emtr.Utils.Consants;
 
 public class CONSTANTS {
     public static final String REVERSAL = "Reversal";

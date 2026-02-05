@@ -42,6 +42,7 @@ public class ReconMgt {
     private Integer totalMatches;
     private Integer totalNonMatched;
     private String summaryMessage;
+    @Builder.Default
     private Long retryCount = 0L;
     private String glAccount;
     @Temporal(TemporalType.DATE)
