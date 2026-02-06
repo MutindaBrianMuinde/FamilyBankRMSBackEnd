@@ -47,7 +47,60 @@ public enum AccessRight {
     // -------------------------------------------------------------------------------------------------------------
     //                                              SUBSIDIARIES
     // -------------------------------------------------------------------------------------------------------------
-    CREATE_SUBSIDIARY("Create Subsidiary", RoleCategories.ACCESS_CONTROL.getCategory(), "users");
+    CREATE_SUBSIDIARY("Create Subsidiary", RoleCategories.CONFIGURATIONS.getCategory(), "subsidiary"),
+    VIEW_SUBSIDIARIES("View Subsidiaries", RoleCategories.CONFIGURATIONS.getCategory(), "Subsidiary"),
+    UPDATE_SUBSIDIARY("Update Subsidiary", RoleCategories.CONFIGURATIONS.getCategory(), "subsidiary"),
+    DELETE_SUBSIDIARY("Delete Subsidiary", RoleCategories.CONFIGURATIONS.getCategory(), "subsidiary"),
+
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              CURRENCY
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_CURRENCY("Create currency", RoleCategories.CONFIGURATIONS.getCategory(), "currency"),
+    VIEW_CURRENCIES("View currencies", RoleCategories.CONFIGURATIONS.getCategory(), "currency"),
+    UPDATE_CURRENCY("Update currency", RoleCategories.CONFIGURATIONS.getCategory(), "currency"),
+    DELETE_CURRENCY("Delete currency", RoleCategories.CONFIGURATIONS.getCategory(), "currency"),
+    
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              Module Type
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_MODULETYPE("Create module type", RoleCategories.CONFIGURATIONS.getCategory(), "module type"),
+    VIEW_MODULETYPES("View module types", RoleCategories.CONFIGURATIONS.getCategory(), "module type"),
+    UPDATE_MODULETYPE("Update module type", RoleCategories.CONFIGURATIONS.getCategory(), "module type"),
+    DELETE_MODULETYPE("Delete module type", RoleCategories.CONFIGURATIONS.getCategory(), "module type"),
+
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              GL Maintenance
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_GL("Create GL", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+    VIEW_GLS("View GLs", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+    UPDATE_GL("Update GL", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+    DELETE_GL("Delete GL", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+    APPROVE_GL("Approve GL", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+    REJECT_GL("Reject GL", RoleCategories.CONFIGURATIONS.getCategory(), "GL maintenance"),
+
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              File CONFIGURATIONS
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_FILECONFIG("Create file configuration", RoleCategories.CONFIGURATIONS.getCategory(), "file configuration"),
+    VIEW_FILECONFIGS("View file configurations", RoleCategories.CONFIGURATIONS.getCategory(), "file configuration"),
+    UPDATE_FILECONFIG("Update file configuration", RoleCategories.CONFIGURATIONS.getCategory(), "file configuration"),
+    DELETE_FILECONFIG("Delete file configuration", RoleCategories.CONFIGURATIONS.getCategory(), "file configuration"),
+    
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              Source Location CONFIGURATIONS
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_SOURCELOCATION("Create source location", RoleCategories.CONFIGURATIONS.getCategory(), "source location"),
+    VIEW_SOURCELOCATIONS("View source locations", RoleCategories.CONFIGURATIONS.getCategory(), "source location"),
+    UPDATE_SOURCELOCATION("Update source location", RoleCategories.CONFIGURATIONS.getCategory(), "source location"),
+    DELETE_SOURCELOCATION("Delete source location", RoleCategories.CONFIGURATIONS.getCategory(), "source location"),
+
+    // -------------------------------------------------------------------------------------------------------------
+    //                                              Matching CONFIGURATIONS
+    // -------------------------------------------------------------------------------------------------------------
+    CREATE_MATCHINGCONFIG("Create matching configuration", RoleCategories.CONFIGURATIONS.getCategory(), "matching configuration"),
+    VIEW_MATCHINGCONFIGS("View matching configurations", RoleCategories.CONFIGURATIONS.getCategory(), "matching configuration"),
+    UPDATE_MATCHINGCONFIG("Update matching configuration", RoleCategories.CONFIGURATIONS.getCategory(), "matching configuration"),
+    DELETE_MATCHINGCONFIG("Delete matching configuration", RoleCategories.CONFIGURATIONS.getCategory(), "matching configuration");
 
 
     private final String name;
