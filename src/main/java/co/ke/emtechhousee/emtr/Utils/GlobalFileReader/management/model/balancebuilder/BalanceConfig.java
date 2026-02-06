@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Cache;
@@ -41,6 +41,6 @@ public class BalanceConfig implements Serializable {
     @OneToOne
     @MapsId
     @JoinColumn(name = "id")
-    @JsonIgnore
+    @JsonBackReference("filetypeConfig-balanceConfig")
     private GFRFiletypeConfig filetypeConfig;
 }

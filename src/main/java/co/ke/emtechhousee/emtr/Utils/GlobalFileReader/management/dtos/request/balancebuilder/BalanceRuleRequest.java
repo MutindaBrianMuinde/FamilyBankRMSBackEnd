@@ -5,8 +5,11 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
@@ -109,4 +112,18 @@ public class BalanceRuleRequest {
     @Size(max = 500, message = "Description too long")
     @JsonProperty("description")
     private String description;
+
+    // CONDITIONAL FILTERING (for RUNNING_BALANCE method)
+    @JsonProperty("useConditionalFiltering")
+    private Boolean useConditionalFiltering;
+
+    @JsonProperty("searchDirection")
+    private SearchDirection searchDirection;
+
+    @JsonProperty("conditionLogic")
+    private ConditionLogic conditionLogic;
+
+    @Valid
+    @JsonProperty("conditions")
+    private List<BalanceConditionRequest> conditions;
 }

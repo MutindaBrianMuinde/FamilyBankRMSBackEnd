@@ -7,10 +7,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -92,12 +96,8 @@ public class BalanceBuilderService {
                     .build();
         }
 
-        // Apply line filters to raw file lines before extraction
-        List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters);
-        
-        log.info("Applied line filters: {} raw lines -> {} filtered lines", 
-                rawFileLines != null ? rawFileLines.size() : 0, 
-                filteredLines.size());
+        // Apply line filters to raw file lines before extraction with delimiter support
+        List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters, delimiter);
 
         double openingBalance = 0.0;
         double closingBalance = 0.0;
@@ -158,10 +158,10 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Apply line filters to raw file lines.
-     * This ensures balance extraction uses the same filtered data as transaction processing.
+     * Apply ONLY preprocessing filters (skip_header/skip_footer) for balance extraction.
+     * Column-based data filters should NOT affect balance extraction - they're for transaction processing.
      */
-    private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters) {
+    private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
         if (rawLines == null || rawLines.isEmpty()) {
             return new ArrayList<>();
         }
@@ -172,7 +172,10 @@ public class BalanceBuilderService {
         }
 
         try {
-            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters);
+            // Only apply preprocessing filters (skip_header/skip_footer) for balance extraction
+            // Column-based filters like is_empty, contains, etc. are for transaction data, not balances
+            log.debug("Applying preprocessing-only filters for balance extraction");
+            return lineFiltersHelper.applyPreProcessingFiltersOnly(rawLines, lineFilters);
         } catch (Exception e) {
             log.error("Error applying line filters: {}", e.getMessage(), e);
             return rawLines; // Return unfiltered lines on error
@@ -419,6 +422,7 @@ public class BalanceBuilderService {
     /**
      * Extract balance from raw file lines at first or last position.
      * This is the correct implementation for RUNNING_BALANCE extraction.
+     * Supports conditional filtering based on other column values.
      */
     private Double extractRunningBalanceFromRawLines(BalanceRule rule, List<String> rawLines, String delimiter) {
         if (rawLines == null || rawLines.isEmpty()) {
@@ -432,6 +436,190 @@ public class BalanceBuilderService {
             return null;
         }
 
+        // STEP 1: Check if conditional filtering is enabled
+        if (rule.getUseConditionalFiltering() != null && rule.getUseConditionalFiltering() 
+                && rule.getConditions() != null && !rule.getConditions().isEmpty()) {
+            
+             return extractRunningBalanceWithConditionalFiltering(rule, rawLines, delimiter, colIndex);
+        }
+
+        // STEP 2: Legacy mode - no conditional filtering
+        log.debug("Using legacy RUNNING_BALANCE extraction (no conditional filtering)");
+        return extractRunningBalanceLegacy(rule, rawLines, delimiter, colIndex);
+    }
+
+    /**
+     * Extract running balance with conditional filtering
+     */
+    private Double extractRunningBalanceWithConditionalFiltering(
+            BalanceRule rule, List<String> rawLines, String delimiter, Integer balanceColIndex) {
+        
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : "~;~";
+        ConditionLogic logic = rule.getConditionLogic() != null ? rule.getConditionLogic() : ConditionLogic.AND;
+        SearchDirection direction = rule.getSearchDirection() != null ? rule.getSearchDirection() : 
+                (rule.getBalanceType() == BalanceType.OPENING ? SearchDirection.FIRST : SearchDirection.LAST);
+
+        // Log all conditions
+        for (int i = 0; i < rule.getConditions().size(); i++) {
+            BalanceCondition cond = rule.getConditions().get(i);
+        }
+
+        // Filter rows based on conditions
+        List<String> filteredLines = new ArrayList<>();
+        for (int i = 0; i < rawLines.size(); i++) {
+            String line = rawLines.get(i);
+            String[] columns = line.split(Pattern.quote(delim));
+            
+            log.debug("Evaluating row {}: {} columns, Line preview: '{}'", 
+                    i, columns.length, line.length() > 100 ? line.substring(0, 100) + "..." : line);
+            
+            if (evaluateRowConditions(columns, rule.getConditions(), logic)) {
+                filteredLines.add(line);
+            }
+        }
+
+        if (filteredLines.isEmpty()) {
+            return rule.getFallbackValue();
+        }
+
+        log.info("Filtered {} rows out of {} total rows", filteredLines.size(), rawLines.size());
+
+        // Select row based on search direction
+        String selectedLine = direction == SearchDirection.FIRST ? 
+                filteredLines.get(0) : filteredLines.get(filteredLines.size() - 1);
+        
+        int selectedIndex = direction == SearchDirection.FIRST ? 0 : filteredLines.size() - 1;
+
+        String[] columns = selectedLine.split(Pattern.quote(delim));
+        
+        if (balanceColIndex >= columns.length) {
+            return rule.getFallbackValue();
+        }
+
+        String rawValue = columns[balanceColIndex];
+        Double value = parseNumericValue(rawValue);
+        
+        return value;
+    }
+
+    /**
+     * Evaluate if a row matches all/any conditions based on logic
+     */
+    private boolean evaluateRowConditions(String[] columns, List<BalanceCondition> conditions, ConditionLogic logic) {
+        if (logic == ConditionLogic.AND) {
+            // All conditions must match
+            return conditions.stream().allMatch(cond -> evaluateCondition(columns, cond));
+        } else {
+            // At least one condition must match
+            return conditions.stream().anyMatch(cond -> evaluateCondition(columns, cond));
+        }
+    }
+
+    /**
+     * Evaluate a single condition against a row
+     */
+    private boolean evaluateCondition(String[] columns, BalanceCondition condition) {
+        Integer colIndex = condition.getColumnIndex();
+        
+        if (colIndex == null || colIndex >= columns.length) {
+            log.debug("Column index {} out of bounds (colIndex={}, columns.length={})", colIndex, colIndex, columns.length);
+            return false;
+        }
+
+        String cellValue = columns[colIndex];
+        ConditionMatchType matchType = condition.getMatchType();
+
+        if (matchType == null) {
+            log.warn("Match type is null for condition on column {}", colIndex);
+            return false;
+        }
+
+        boolean result;
+        switch (matchType) {
+            case IS_EMPTY:
+                result = cellValue == null || cellValue.trim().isEmpty();
+                log.debug("IS_EMPTY check on column {} - value='{}', result={}", colIndex, cellValue, result);
+                return result;
+                
+            case IS_NOT_EMPTY:
+                result = cellValue != null && !cellValue.trim().isEmpty();
+                log.debug("IS_NOT_EMPTY check on column {} - value='{}', result={}", colIndex, cellValue, result);
+                return result;
+                
+            case EQUALS:
+                String matchValue = condition.getValue();
+                if (matchValue == null || cellValue == null) {
+                    log.debug("EQUALS check on column {} - matchValue or cellValue is null, result=false", colIndex);
+                    return false;
+                }
+                result = cellValue.trim().equals(matchValue.trim());
+                log.debug("EQUALS check on column {} - cellValue='{}', matchValue='{}', result={}", colIndex, cellValue, matchValue, result);
+                return result;
+                
+            case CONTAINS:
+                String containsValue = condition.getValue();
+                if (containsValue == null || cellValue == null) {
+                    log.debug("CONTAINS check on column {} - containsValue or cellValue is null, result=false", colIndex);
+                    return false;
+                }
+                result = cellValue.contains(containsValue);
+                log.debug("CONTAINS check on column {} - cellValue='{}', containsValue='{}', result={}", colIndex, cellValue, containsValue, result);
+                return result;
+                
+            case STARTS_WITH:
+                String startsValue = condition.getValue();
+                if (startsValue == null || cellValue == null) {
+                    log.debug("STARTS_WITH check on column {} - startsValue or cellValue is null, result=false", colIndex);
+                    return false;
+                }
+                result = cellValue.startsWith(startsValue);
+                log.debug("STARTS_WITH check on column {} - cellValue='{}', startsValue='{}', result={}", colIndex, cellValue, startsValue, result);
+                return result;
+                
+            case ENDS_WITH:
+                String endsValue = condition.getValue();
+                if (endsValue == null || cellValue == null) {
+                    log.debug("ENDS_WITH check on column {} - endsValue or cellValue is null, result=false", colIndex);
+                    return false;
+                }
+                result = cellValue.endsWith(endsValue);
+                log.debug("ENDS_WITH check on column {} - cellValue='{}', endsValue='{}', result={}", colIndex, cellValue, endsValue, result);
+                return result;
+                
+            case REGEX:
+                String regexPattern = condition.getRegexPattern();
+                if (regexPattern == null || cellValue == null) {
+                    log.debug("REGEX check on column {} - regexPattern or cellValue is null, result=false", colIndex);
+                    return false;
+                }
+                try {
+                    int flags = 0;
+                    String regexFlags = condition.getRegexFlags();
+                    if (regexFlags != null) {
+                        if (regexFlags.contains("i")) flags |= Pattern.CASE_INSENSITIVE;
+                        if (regexFlags.contains("m")) flags |= Pattern.MULTILINE;
+                        if (regexFlags.contains("s")) flags |= Pattern.DOTALL;
+                    }
+                    Pattern pattern = Pattern.compile(regexPattern, flags);
+                    result = pattern.matcher(cellValue).find();
+                    log.debug("REGEX check on column {} - cellValue='{}', pattern='{}', flags='{}', result={}", 
+                            colIndex, cellValue, regexPattern, regexFlags, result);
+                    return result;
+                } catch (Exception e) {
+                    log.error("Error evaluating regex pattern '{}' on column {}: {}", regexPattern, colIndex, e.getMessage());
+                    return false;
+                }
+                
+            default:
+                log.warn("Unknown match type: {} on column {}", matchType, colIndex);
+                return false;
+        }
+    }
+
+    /**
+     * Legacy running balance extraction (backward compatible)
+     */
+    private Double extractRunningBalanceLegacy(BalanceRule rule, List<String> rawLines, String delimiter, Integer colIndex) {
         // Determine which line to use based on staticRowPosition or balanceType
         StaticRowPosition position = rule.getStaticRowPosition();
         if (position == null) {
