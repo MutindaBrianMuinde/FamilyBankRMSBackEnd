@@ -93,6 +93,16 @@ public class ConfigurationLoader {
                         ruleConfig.setPriority(rule.getPriority());
                         ruleConfig.setRegexFlags(rule.getRegexFlags());
                         ruleConfig.setCaptureGroup(rule.getCaptureGroup());
+                        // Advanced fields
+                        ruleConfig.setApplyTo(rule.getApplyTo() != null ? rule.getApplyTo() : "entire_line");
+                        ruleConfig.setColumnIndex(rule.getColumnIndex());
+                        ruleConfig.setNegate(rule.getNegate() != null ? rule.getNegate() : false);
+                        ruleConfig.setLogicOperator(rule.getLogicOperator() != null ? rule.getLogicOperator() : "AND");
+                        ruleConfig.setGroupId(rule.getGroupId());
+                        ruleConfig.setGroupLogic(rule.getGroupLogic());
+                        ruleConfig.setAction(rule.getAction() != null ? rule.getAction() : "INCLUDE");
+                        ruleConfig.setCaseSensitive(rule.getCaseSensitive() != null ? rule.getCaseSensitive() : true);
+                        ruleConfig.setDescription(rule.getDescription());
                         return ruleConfig;
                     })
                     .toList();
@@ -201,6 +211,16 @@ public class ConfigurationLoader {
                         ruleConfig.setPriority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0);
                         ruleConfig.setRegexFlags(ruleReq.getRegexFlags());
                         ruleConfig.setCaptureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0);
+                        // Advanced fields
+                        ruleConfig.setApplyTo(ruleReq.getApplyTo() != null ? ruleReq.getApplyTo() : "entire_line");
+                        ruleConfig.setColumnIndex(ruleReq.getColumnIndex());
+                        ruleConfig.setNegate(ruleReq.getNegate() != null ? ruleReq.getNegate() : false);
+                        ruleConfig.setLogicOperator(ruleReq.getLogicOperator() != null ? ruleReq.getLogicOperator() : "AND");
+                        ruleConfig.setGroupId(ruleReq.getGroupId());
+                        ruleConfig.setGroupLogic(ruleReq.getGroupLogic());
+                        ruleConfig.setAction(ruleReq.getAction() != null ? ruleReq.getAction() : "INCLUDE");
+                        ruleConfig.setCaseSensitive(ruleReq.getCaseSensitive() != null ? ruleReq.getCaseSensitive() : true);
+                        ruleConfig.setDescription(ruleReq.getDescription());
                         return ruleConfig;
                     })
                     .toList();

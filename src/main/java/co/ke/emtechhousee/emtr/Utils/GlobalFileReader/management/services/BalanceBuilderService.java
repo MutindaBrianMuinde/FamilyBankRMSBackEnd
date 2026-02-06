@@ -96,8 +96,8 @@ public class BalanceBuilderService {
                     .build();
         }
 
-        // Apply line filters to raw file lines before extraction
-        List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters);
+        // Apply line filters to raw file lines before extraction with delimiter support
+        List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters, delimiter);
 
         double openingBalance = 0.0;
         double closingBalance = 0.0;
@@ -158,10 +158,10 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Apply line filters to raw file lines.
+     * Apply line filters to raw file lines with delimiter support for column-based filtering.
      * This ensures balance extraction uses the same filtered data as transaction processing.
      */
-    private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters) {
+    private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
         if (rawLines == null || rawLines.isEmpty()) {
             return new ArrayList<>();
         }
@@ -172,7 +172,9 @@ public class BalanceBuilderService {
         }
 
         try {
-            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters);
+            // Pass delimiter for column-based filtering support
+            String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ",";
+            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters, delim);
         } catch (Exception e) {
             log.error("Error applying line filters: {}", e.getMessage(), e);
             return rawLines; // Return unfiltered lines on error

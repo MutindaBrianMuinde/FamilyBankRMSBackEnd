@@ -37,18 +37,23 @@ public class GFRFiletypeConfig {
     private Boolean useNamespace;  // whether to use namespace-aware parsing
 
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
+    @JsonManagedReference("filetypeConfig-columns")
     private List<GFRFileColumnConfig> columns = new ArrayList<>();
 
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JsonManagedReference("filetypeConfig-lineFilters")
     private List<LineFilterRule> lineFilters = new ArrayList<>();
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonManagedReference("filetypeConfig-trantypeFilter")
     private GFRTrantypeFilter trantypeFilter;
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonManagedReference("filetypeConfig-referencePipeline")
     private ReferencePipeline referencePipeline;
 
     @OneToOne(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonManagedReference("filetypeConfig-balanceConfig")
     private BalanceConfig balanceConfig;
 
 

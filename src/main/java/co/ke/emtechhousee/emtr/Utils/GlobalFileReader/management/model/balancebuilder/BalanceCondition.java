@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Cache;
@@ -44,6 +45,7 @@ public class BalanceCondition implements Serializable {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "balance_rule_id", foreignKey = @ForeignKey(name = "fk_condition_balance_rule"))
+    @JsonBackReference("balanceRule-conditions")
     private BalanceRule balanceRule;
 
     @Version

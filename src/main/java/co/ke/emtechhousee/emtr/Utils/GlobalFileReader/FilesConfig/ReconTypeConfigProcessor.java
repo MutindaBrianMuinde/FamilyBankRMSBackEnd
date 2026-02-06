@@ -93,6 +93,16 @@ public class ReconTypeConfigProcessor {
                                 .priority(rule.getPriority() != null ? rule.getPriority() : 0)
                                 .regexFlags(rule.getRegexFlags())
                                 .captureGroup(rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 0)
+                                // Advanced fields
+                                .applyTo(rule.getApplyTo() != null ? rule.getApplyTo() : "entire_line")
+                                .columnIndex(rule.getColumnIndex())
+                                .negate(rule.getNegate() != null ? rule.getNegate() : false)
+                                .logicOperator(rule.getLogicOperator() != null ? rule.getLogicOperator() : "AND")
+                                .groupId(rule.getGroupId())
+                                .groupLogic(rule.getGroupLogic())
+                                .action(rule.getAction() != null ? rule.getAction() : "INCLUDE")
+                                .caseSensitive(rule.getCaseSensitive() != null ? rule.getCaseSensitive() : true)
+                                .description(rule.getDescription())
                                 .build())
                         .collect(Collectors.toList());
             }
