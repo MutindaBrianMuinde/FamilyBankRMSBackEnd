@@ -163,8 +163,9 @@ public class Transactions {
     @CreatedBy
     private String createdBy;
     private String updatedBy;
-
+    @Builder.Default
     private  String postedFlag = "N";
+    @Builder.Default
     private  String verifiedForPosting ="N";
     private  String postedComent;
     private  String VerifiedBy;
