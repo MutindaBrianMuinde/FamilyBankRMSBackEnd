@@ -1,11 +1,14 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 
 
+ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
  import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+
+ import java.util.Optional;
 
 
 @Repository
@@ -13,4 +16,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     @Modifying
     @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
     void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
+
+    @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
+    Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
 }

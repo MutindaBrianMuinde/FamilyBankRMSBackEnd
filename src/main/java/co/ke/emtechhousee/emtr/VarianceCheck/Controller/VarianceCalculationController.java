@@ -33,7 +33,7 @@ public class VarianceCalculationController {
     public ResponseEntity<EntityResponse<List<VarianceCalculationDTO>>> computeVariance(
             @RequestParam @NotNull Long moduleTypeId,
             @RequestParam @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
-    ) throws FileNotFoundException, FilerException, ParseException {
+    ) throws FilerException, ParseException {
         EntityResponse<List<VarianceCalculationDTO>> response = varianceCalculationService.computeVariance(moduleTypeId, date);
         return ResponseEntity.ok(response);
     }
