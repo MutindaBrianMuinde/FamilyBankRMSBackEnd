@@ -54,7 +54,6 @@ public class VarianceCalculationService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ReconLockRegistry lockRegistry;
     private final ModuleTypeRepo moduleTypeRepo;
-    private final ReconMgtRepo reconMgtRepo;
     private final ReconStatusRepo reconStatusRepo;
     private final ReconHelperMethods reconHelperMethods;
     private final TransactionFilePreview transactionFilePreview;
@@ -83,14 +82,14 @@ public class VarianceCalculationService {
             log.info("\n");
             log.info("==================== Computing Variance for {} Module for Date {} ====================", moduleType.getModuleName(), date);
 
-            VarianceCheckConfig checkConfig = determineVarianceChecks(moduleType);
-
             List<GlMaintenance> glMaintenances = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
 
             if (glMaintenances.isEmpty()) {
                 log.warn("No active GLs found for module type: {}", moduleTypeId);
                 return buildSuccessResponse(Collections.emptyList());
             }
+
+            VarianceCheckConfig checkConfig = determineVarianceChecks(moduleType, glMaintenances.get(0).getId());
 
             List<Long> glIds = glMaintenances.stream()
                     .map(GlMaintenance::getId)
@@ -635,20 +634,23 @@ public class VarianceCalculationService {
         }
     }
 
-    private VarianceCheckConfig determineVarianceChecks(ModuleType moduleType) {
-        boolean checkSource = false;
-        boolean checkDest = false;
-
+    private VarianceCheckConfig determineVarianceChecks(ModuleType moduleType, Long glId) {
         // TODO: Consider onboarded closing balances in case no completed recon is found
-//        if (reconMgtRepo.findTopByModuleTypeIdAndStatusTrueOrderByReconDateDesc(moduleType.getId()).isPresent()) {
-//            checkSource = moduleType.getHasSourceBalance();
-//            checkDest = moduleType.getHasDestBalance();
-//        }
+
+        boolean checkSource = moduleType.getHasSourceBalance()
+                && glBalanceRepository
+                .findLastBalanceBySourceType(glId, SourceType.SOURCE)
+                .isPresent();
+
+        boolean checkDest = moduleType.getHasDestBalance()
+                && glBalanceRepository
+                .findLastBalanceBySourceType(glId, SourceType.DESTINATION)
+                .isPresent();
+
 
         return new VarianceCheckConfig(
                 checkSource,
-                checkDest,
-                moduleType.getHasSourceBalance() && moduleType.getHasDestBalance()
+                checkDest
         );
     }
 
@@ -835,20 +837,15 @@ public class VarianceCalculationService {
 
     // ==================== Inner Classes ====================
 
+    @Getter
     private static class VarianceCheckConfig {
-        @Getter
         private final boolean checkSourceVariance;
-        @Getter
         private final boolean checkDestVariance;
-        private final boolean hasSourceAndDest;
 
-        public VarianceCheckConfig(boolean checkSource, boolean checkDest, boolean hasBoth) {
+        public VarianceCheckConfig(boolean checkSource, boolean checkDest) {
             this.checkSourceVariance = checkSource;
             this.checkDestVariance = checkDest;
-            this.hasSourceAndDest = hasBoth;
         }
-
-        public boolean hasSourceAndDest() { return hasSourceAndDest; }
     }
 
     private record VarianceResult(VarianceCalculation entity, VarianceCalculationDTO dto) {}
