@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.LineFilterRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
@@ -379,7 +380,7 @@ public class GFRService {
     }
 
     private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
-        return BalanceRule.builder()
+        BalanceRule rule = BalanceRule.builder()
                 .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
                 .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
@@ -403,8 +404,35 @@ public class GFRService {
                 .xmlValuePath(ruleReq.getXmlValuePath())
                 .xmlConditionPath(ruleReq.getXmlConditionPath())
                 .xmlConditionValue(ruleReq.getXmlConditionValue())
+                // Conditional filtering fields
+                .useConditionalFiltering(ruleReq.getUseConditionalFiltering() != null ? ruleReq.getUseConditionalFiltering() : false)
+                .searchDirection(ruleReq.getSearchDirection())
+                .conditionLogic(ruleReq.getConditionLogic())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
+                .build();
+
+        // Map conditions
+        if (ruleReq.getConditions() != null && !ruleReq.getConditions().isEmpty()) {
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition> conditions = 
+                    ruleReq.getConditions().stream()
+                            .map(condReq -> createBalanceCondition(condReq, rule))
+                            .collect(java.util.stream.Collectors.toList());
+            rule.setConditions(conditions);
+        }
+
+        return rule;
+    }
+
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition 
+            createBalanceCondition(BalanceConditionRequest condReq, BalanceRule rule) {
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition.builder()
+                .columnIndex(condReq.getColumnIndex())
+                .matchType(condReq.getMatchType())
+                .value(condReq.getValue())
+                .regexPattern(condReq.getRegexPattern())
+                .regexFlags(condReq.getRegexFlags())
+                .balanceRule(rule)
                 .build();
     }
 
@@ -918,20 +946,6 @@ public class GFRService {
         return a.toString().compareToIgnoreCase(b.toString());
     }
 
-    /**
-     * Preview RRN extraction by re-reading the file with RRN extraction enabled.
-     * This method re-runs the entire file reading process (like /preview) but now extracts RRNs.
-     * The cache is updated with the same previewId, now containing extracted RRNs.
-     *
-     * @param configRequest The full GFR configuration (must include referencePipeline)
-     * @param reconDate     The reconciliation date
-     * @param previewId     The existing preview ID to update
-     * @param page          Page number for pagination
-     * @param size          Page size for pagination
-     * @param sort          Sort parameter (optional)
-     * @param searchValue   Search filter (optional)
-     * @return Paginated preview with extracted RRNs
-     */
     public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
                                        Integer page, Integer size, String sort, String direction, String searchValue) throws FileNotFoundException, FilerException {
         final int safePage = (page == null || page < 0) ? 0 : page;

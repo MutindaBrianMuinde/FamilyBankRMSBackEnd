@@ -210,6 +210,22 @@ public class ProductsConfig {
         // Common fields
         private Double fallbackValue;
         private String description;
+
+        // CONDITIONAL FILTERING (for RUNNING_BALANCE method)
+        private Boolean useConditionalFiltering;
+        private SearchDirection searchDirection;
+        private ConditionLogic conditionLogic;
+        private List<BalanceCondition> conditions;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class BalanceCondition {
+        private Integer columnIndex;
+        private ConditionMatchType matchType;
+        private String value;
+        private String regexPattern;
+        private String regexFlags;
     }
 
     @Getter
@@ -242,6 +258,29 @@ public class ProductsConfig {
         STARTS_WITH("STARTS_WITH"),
         ENDS_WITH("ENDS_WITH"),
         REGEX("REGEX");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SearchDirection {
+        FIRST("FIRST"),
+        LAST("LAST");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum ConditionMatchType {
+        CONTAINS("CONTAINS"),
+        EQUALS("EQUALS"),
+        STARTS_WITH("STARTS_WITH"),
+        ENDS_WITH("ENDS_WITH"),
+        REGEX("REGEX"),
+        IS_EMPTY("IS_EMPTY"),
+        IS_NOT_EMPTY("IS_NOT_EMPTY");
 
         private final String value;
     }
