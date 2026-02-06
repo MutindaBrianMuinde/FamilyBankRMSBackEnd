@@ -3,6 +3,7 @@ import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
+import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigResponseDTO;
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -70,6 +72,57 @@ public class SummaryConfigService {
         } catch (Exception e) {
             throw new RuntimeException("Failed to serialize summary computation tree", e);
         }
+    }
+
+    // get all summary configs
+    public ResponseEntity<EntityResponse<?>> getAll() {
+        try {
+            List<SummaryConfigResponseDTO> configs = summaryConfigRepo.findAll().stream().map(this::toResponse).toList();
+
+            EntityResponse<?> response = EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configurations retrieved successfully")
+                    .entity(configs)
+                    .build();
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            log.error("Error retrieving summary configurations", e);
+
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to retrieve summary configurations")
+                    .entity(null)
+                    .build();
+
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(errorResponse);
+        }
+    }
+
+
+    public SummaryConfigResponseDTO toResponse(SummaryConfig config) {
+
+        SummaryConfigResponseDTO dto = new SummaryConfigResponseDTO();
+        dto.setId(config.getId());
+        dto.setModuleTypeId(config.getModuleType().getId());
+        dto.setIsActive(config.getIsActive());
+        dto.setCreatedBy(config.getCreatedBy());
+        dto.setCreatedAt(config.getCreatedAt());
+        dto.setUpdatedBy(config.getUpdatedBy());
+        dto.setUpdatedAt(config.getUpdatedAt());
+
+        try {
+            dto.setSummaryComputationTree(
+                    objectMapper.readValue(config.getSummaryComputationTree(), Object.class)
+            );
+        } catch (Exception e) {
+            throw new RuntimeException("Invalid computation tree JSON", e);
+        }
+
+        return dto;
     }
 }
 
