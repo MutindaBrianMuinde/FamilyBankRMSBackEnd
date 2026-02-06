@@ -6,16 +6,20 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.S
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"subsidiary", "glMaintenances", "reconStatuses"})
+@EqualsAndHashCode(exclude = {"subsidiary", "glMaintenances", "reconStatuses"})
 @Table(name = "module_type")
 public class ModuleType {
     @Id
@@ -60,6 +64,9 @@ public class ModuleType {
 
     @Column(name = "has_bridge_file", nullable = false)
     private Boolean hasBridgeFile = false;
+
+    private LocalDate lastRollBackDate;
+
 
     @CreationTimestamp
     private LocalDateTime createdAt;

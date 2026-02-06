@@ -23,7 +23,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
-import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
@@ -82,14 +83,11 @@ public class ReconciliationEngine {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
-        if (!lockRegistry.tryAcquire(lockKey)) {
-            throw new ResourceNotFoundException("Reconciliation already running for Module " + moduleType.getModuleName() + " Please try again later");
-        }
         boolean hasBridgeFile = moduleType.getHasBridgeFile();
         List<GlMaintenance> validatedGls;
         Date processingDate = null;
         boolean success = false;
-        try {
+        try (var lockHandle = lockRegistry.acquire(lockKey)){
             ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
             if(preConditionCheck != null) return preConditionCheck;
 
@@ -222,6 +220,7 @@ public class ReconciliationEngine {
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate1);
                             }
+                            txn.setLastCheckedDate(finalProcessingDate1);
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -265,6 +264,7 @@ public class ReconciliationEngine {
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate);
                             }
+                            txn.setLastCheckedDate(finalProcessingDate);
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -302,7 +302,6 @@ public class ReconciliationEngine {
             if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
-            try {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
@@ -315,17 +314,12 @@ public class ReconciliationEngine {
                         .build();
                 success = true;
                 return ResponseEntity.ok(successResponse);
-            } catch (Exception e) {
-                lockRegistry.release(lockKey);
-                throw new RuntimeException("Reconciliation failed, please contact your system admin for assistance", e);
-            }
 
         } finally {
             // save mgt with appropriate status
             reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(),
                         success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
             varianceTracking.cleanUp();
-                lockRegistry.release(lockKey);
         }
     }
 
@@ -464,7 +458,7 @@ public class ReconciliationEngine {
             if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
         });
 
-        audit.log("Recon Engine ", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
+        audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
@@ -578,14 +572,14 @@ public class ReconciliationEngine {
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    markAsPending(coreTxn,  processingDate,
+                    markAsPending(coreTxn,
                             "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsPending(coreTxn,  processingDate,
+                    markAsPending(coreTxn,
                             "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
@@ -595,9 +589,9 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(coreTxn, processingDate,
+                        markAsPending(coreTxn,
                                 "WRONG_ACCOUNT: " + validator.errorDescription(), null);
-                        markAsPending(thirdPartyTxn, processingDate,
+                        markAsPending(thirdPartyTxn,
                                 "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
@@ -609,7 +603,7 @@ public class ReconciliationEngine {
                 buildMatchedTransactionOneToOne(thirdPartyTxn, coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                markAsPending(coreTxn, processingDate,
+                markAsPending(coreTxn,
                         "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
             }
         }
@@ -1012,9 +1006,8 @@ public class ReconciliationEngine {
         return Objects.equals(srcGroup, dstGroup);
     }
 
-    private void markAsPending(Transactions transaction, Date processingDate,
+    private void markAsPending(Transactions transaction,
                                String exceptionReason, String description) {
-        transaction.setLastCheckedDate(processingDate);
         transaction.setExceptionReason(exceptionReason);
         transaction.setDescription(description);
     }
@@ -1151,8 +1144,8 @@ public class ReconciliationEngine {
                 if (glNumberMatchWithStatementAccount && coreGl != null && thirdPartyGl != null) {
                     ReconHelperMethods.Validator validator = helperMethods.validator(core, thirdParty, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(core,  processingDate, validator.errorDescription(), null);
-                        markAsPending(thirdParty, processingDate, validator.errorDescription(), null);
+                        markAsPending(core, validator.errorDescription(), null);
+                        markAsPending(thirdParty, validator.errorDescription(), null);
                         thirdPartyIterator.remove();
                         continue;
                     }
@@ -1173,8 +1166,8 @@ public class ReconciliationEngine {
                 }
 
                 matchResult.coreToThirdParty.putIfAbsent(core.getRrn(), matchedTp.getRrn());
-                buildMatchedTransaction(core, "MANY_TO_MANY_RRN_MATCH", processingDate);
-                buildMatchedTransaction(matchedTp, "MANY_TO_MANY_RRN_MATCH", processingDate);
+                buildMatchedTransaction(core, processingDate);
+                buildMatchedTransaction(matchedTp, processingDate);
                 matchResult.matchedByRule.putIfAbsent(core.getRrn(), "MANY_TO_MANY_RRN_MATCH");
 
                 matchedThirdPartyRrns.add(matchedTp.getRrn());
@@ -1300,7 +1293,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void buildMatchedTransaction(Transactions original, String matchingRule, Date processingDate) {
+    private void buildMatchedTransaction(Transactions original, Date processingDate) {
         original.setMatchDate(new Date());
         original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
@@ -1310,20 +1303,18 @@ public class ReconciliationEngine {
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
-            original.setLastCheckedDate(processingDate);
 
             String desc = String.format("Matched via rule: %s | Original RRN: %s",
-                    matchingRule, original.getRrn());
+                    "MANY_TO_MANY_RRN_MATCH", original.getRrn());
             original.setDescription(desc);
 
         } else {
             original.setMatchDate(new Date());
-            original.setLastCheckedDate(processingDate);
 
             long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
             String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
                             "First seen: %s | Matched after %d day(s)",
-                    matchingRule,
+                    "MANY_TO_MANY_RRN_MATCH",
                     original.getRrn(),
                     original.getReconDate(),
                     daysToMatch);
@@ -1334,7 +1325,7 @@ public class ReconciliationEngine {
 
     private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding, String matchingRule, Date processingDate) {
         original.setMatchDate(new Date());
-        original.setStatusUpdate(CONSTANTS.MATCH);
+        original.setStatus(CONSTANTS.MATCH);
         boolean isNewTransaction = original.getReconDate() != null &&
                 original.getReconDate().toInstant()
                         .truncatedTo(ChronoUnit.DAYS)
@@ -1342,7 +1333,6 @@ public class ReconciliationEngine {
         original.setCorrespondingRef(corresponding.getUniqueRef());
         if (isNewTransaction) {
             original.setStatus(CONSTANTS.MATCH);
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 
@@ -1351,7 +1341,6 @@ public class ReconciliationEngine {
             original.setDescription(desc);
 
         } else {
-            original.setStatusUpdate(CONSTANTS.MATCH);
             original.setMatchDate(new Date());
             original.setLastCheckedDate(processingDate);
 

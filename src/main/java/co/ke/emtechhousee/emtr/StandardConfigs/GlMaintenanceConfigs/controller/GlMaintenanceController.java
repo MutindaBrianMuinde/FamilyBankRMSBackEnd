@@ -54,8 +54,30 @@ public class GlMaintenanceController {
         return ResponseEntity.ok(dto);
     }
 
-
     @GetMapping
+    public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> getGls() {
+
+        List<GlMaintenanceDTO> list = service.getGls();
+
+        String message = list.isEmpty()
+                ? "No GL maintenance accounts found."
+                : "GL maintenance records fetched successfully.";
+
+        ApiResponse<PagedResponse<GlMaintenanceDTO>> response =
+                ResponseBuilder.paged(
+                        list,
+                        0,                  // page number
+                        list.size(),         // total elements
+                        1,                  // total pages
+                        message
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+
+
+    @GetMapping("/paginated")
     public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> getAllGlMaintenance(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, 
         @RequestParam(defaultValue = "asc") String direction) {
         

@@ -4,7 +4,7 @@ import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.Utils.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -21,7 +21,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -183,9 +182,6 @@ public class DynamicAnalyticsService {
         return summary;
     }
 
-    /**
-     * Get paginated transactions by status
-     */
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
                                                   String status, Pageable pageable) {
         EntityResponse response = new EntityResponse();
@@ -382,7 +378,7 @@ public class DynamicAnalyticsService {
 
         if (!sourceTransactions.isEmpty()) {
 
-            Sheet sourceSheet = workbook.createSheet("Source");
+            Sheet sourceSheet = workbook.createSheet("CORE");
 
             List<String> sourceColumns =
                     determineColumnsWithData(sourceTransactions, includeAge);
@@ -401,7 +397,7 @@ public class DynamicAnalyticsService {
 
         if (!destinationTransactions.isEmpty()) {
 
-            Sheet destinationSheet = workbook.createSheet("Destination");
+            Sheet destinationSheet = workbook.createSheet("THIRDPARTY");
 
             List<String> destinationColumns =
                     determineColumnsWithData(destinationTransactions, includeAge);
@@ -434,9 +430,8 @@ public class DynamicAnalyticsService {
 
             String col = columns.get(i);
 
-            // Make long-text columns bigger
             if ("tranParticular".equals(col)) {
-                sheet.setColumnWidth(i, 50 * 256); // very wide
+                sheet.setColumnWidth(i, 50 * 256);
             } else if ("tranRemarks".equals(col)) {
                 sheet.setColumnWidth(i, 30 * 256);
             }
@@ -553,8 +548,6 @@ public class DynamicAnalyticsService {
         }
     }
 
-
-
     public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId, String status, SourceType source, String search, Pageable pageable) {
 
         String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
@@ -592,7 +585,6 @@ public class DynamicAnalyticsService {
         }
         return ids;
     }
-
 
 
 }

@@ -70,7 +70,8 @@ public class ConfigurationLoader {
         fileTypeConfig.setFileConfigId(reconType.getFileConfigId());
         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
-        fileTypeConfig.setDelimiter(fileType.getDelimiter());
+        fileTypeConfig.setCustomDelimiter(fileType.getCustomDelimiter());
+        fileTypeConfig.setDelimiter(fileType.getDelimiter().equalsIgnoreCase("custom") ? fileType.getCustomDelimiter() : fileType.getDelimiter());
         fileTypeConfig.setParsingMethod(fileType.getParsingMethod());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
         // XML fields
@@ -176,7 +177,8 @@ public class ConfigurationLoader {
         // FileTypeConfig
         ProductsConfig.FileTypeConfig fileTypeConfig = new ProductsConfig.FileTypeConfig();
         fileTypeConfig.setGlMaintenanceId(request.getGlMaintenanceId());
-        fileTypeConfig.setDelimiter(request.getDelimiter());
+        fileTypeConfig.setCustomDelimiter(request.getCustomDelimiter());
+        fileTypeConfig.setDelimiter(request.getDelimiter().equalsIgnoreCase("custom") ? request.getCustomDelimiter() : request.getDelimiter());
         fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());

@@ -14,6 +14,6 @@ public interface ModuleConfigService {
     Map<String, String>  softDelete(Long id) throws ResourceNotFoundException;
     ModuleTypeResponseDTO findById(Long id) throws ResourceNotFoundException;
     Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) throws ResourceNotFoundException;
-
+    ModuleType findModuleTypeById(Long id) ;
     ModuleTypeResponseDTO mapToDto(ModuleType moduleType);
 }

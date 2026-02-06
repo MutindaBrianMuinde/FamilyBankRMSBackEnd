@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
     @Override
@@ -34,10 +33,13 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                         .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
                         .requestMatchers("/api/v1/analytics/**").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/api/httum-config/**").permitAll()
+                        .requestMatchers("/api/v1/httum/**").permitAll()
                         .requestMatchers("/mail/**").permitAll()
                         .requestMatchers("/api/v1/recon-management/**").permitAll()
                         .requestMatchers("/api/v1/manual-execution/**").permitAll()
                         .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
+                        .requestMatchers("/api/v1/summary/**").permitAll()
 
                 );
     }

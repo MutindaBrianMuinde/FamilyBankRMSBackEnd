@@ -224,7 +224,29 @@ public class TransactionFilePreview {
                 "Preview",
                 previewRequest);
 
-        log.info("balances ", transactions.getFirst().getBalanceConfig().toString());
+        // Log balance config information if available
+        ReconTypeFileInfo fileInfo = transactions.getFirst();
+        if (fileInfo.getBalanceConfig() != null) {
+            if (fileInfo.getBalanceConfig().getEnabled()) {
+                log.info("Balance extraction is enabled");
+                if (fileInfo.getBalanceConfig().getOpeningBalanceRule() != null) {
+                    log.debug("Opening balance rule configured: {}", 
+                            fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled() ? "enabled" : "disabled");
+                } else {
+                    log.debug("No opening balance rule configured");
+                }
+                if (fileInfo.getBalanceConfig().getClosingBalanceRule() != null) {
+                    log.debug("Closing balance rule configured: {}", 
+                            fileInfo.getBalanceConfig().getClosingBalanceRule().getEnabled() ? "enabled" : "disabled");
+                } else {
+                    log.debug("No closing balance rule configured");
+                }
+            } else {
+                log.info("Balance extraction is disabled");
+            }
+        } else {
+            log.info("No balance configuration found");
+        }
 
          return transactions;
     }

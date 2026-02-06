@@ -91,6 +91,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         return pagedData.map(this::mapToDto);
     }
 
+    @Override
+    public ModuleType findModuleTypeById(Long id) {
+        return moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+    }
+
 
     public ModuleTypeResponseDTO mapToDto(ModuleType moduleType) {
         ModuleTypeResponseDTO dto = new ModuleTypeResponseDTO();

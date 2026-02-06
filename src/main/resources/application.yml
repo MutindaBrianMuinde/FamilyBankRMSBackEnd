@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -180,8 +180,6 @@ mm:
     subject1: "PASSWORD RESET."
 
 mail:
-  scopes: https://www.googleapis.com/auth/gmail.readonly
-  tokens-dir: tokens
   download-directory: /home/gathu/Documents/recon/mail
   filenames:
     - resume
@@ -193,16 +191,13 @@ mail:
     - pset2.docx
   intervals: 86400
   download-intervals: "0 0 * * * *"
-
   secret-file-location:  src/main/resources
-
-  configurable: false
-
   imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
   imap-port: 993
   imap-username: noreply-ib@emtechhouse.co.ke
   imap-password:  N8r!X9v#Q2z@L5m
-  use-imap: false
+  configurable: true
+
 
 #management:
 #  endpoint:

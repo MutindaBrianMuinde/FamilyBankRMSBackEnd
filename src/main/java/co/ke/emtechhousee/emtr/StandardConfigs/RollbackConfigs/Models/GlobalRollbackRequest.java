@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlResponse;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -22,9 +24,12 @@ public class GlobalRollbackRequest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-//    @Column(nullable = false)
-    @ElementCollection
-    private List<Long> glMaintenanceId;
+//    //    @Column(nullable = false)
+//    @ElementCollection
+//    private List<Long> glMaintenanceId;
+
+    @ManyToOne
+    private ModuleType moduleType;
 
     @Column(nullable = false)
     private LocalDate reconDate;
@@ -55,6 +60,8 @@ public class GlobalRollbackRequest {
     private String processedBy;
 
     private LocalDateTime processedAt;
+
+    private LocalDate lastRollBackDate;
 
     @Column(columnDefinition = "TEXT")
     private String processingLog;

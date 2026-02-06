@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.services;
 
+import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig.Frequency;
@@ -24,21 +25,15 @@ import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestC
 public class SchedulerConfigService {
     private final SchedulerConfigRepository schedulerConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
-    private final UserRepository userRepo;
+    private final UserService userService;
     private final AuditTrailProvider audit;
 
-
-    public String getFullNameOrEmail() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepo.findByEmail(email)
-                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
-    }
 
     @Transactional
     public SchedulerConfig createSchedulerConfig(SchedulerConfig config) {
         validateScheduleType(config);
         config.setCronExpression(generateCron(config.getInputTime(), config.getFrequency(), config.getCustomRegex()));
-        config.setCreatedBy(getFullNameOrEmail());
+        config.setCreatedBy(userService.getFullNameOrEmail());
         return schedulerConfigRepository.save(config);
     }
 
@@ -64,7 +59,7 @@ public class SchedulerConfigService {
         existing.setInputTime(updatedConfig.getInputTime());
         existing.setFrequency(updatedConfig.getFrequency());
         existing.setEnabled(updatedConfig.isEnabled());
-        existing.setUpdatedBy(getFullNameOrEmail());
+        existing.setUpdatedBy(userService.getFullNameOrEmail());
         // Regenerate cron
         existing.setCronExpression(generateCron(updatedConfig.getInputTime(), updatedConfig.getFrequency(),updatedConfig.getCustomRegex()));
         return schedulerConfigRepository.save(existing);

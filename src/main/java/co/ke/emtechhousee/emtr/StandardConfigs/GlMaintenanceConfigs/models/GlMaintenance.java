@@ -5,9 +5,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
@@ -17,7 +15,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "gl_maintenance")
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"moduleType", "currency"})
+@EqualsAndHashCode(exclude = {"moduleType", "currency"})
 @NoArgsConstructor
 @AllArgsConstructor
 public class GlMaintenance {

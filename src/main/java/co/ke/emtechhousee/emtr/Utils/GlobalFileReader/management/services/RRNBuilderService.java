@@ -324,8 +324,6 @@ public class RRNBuilderService {
                     String extracted = matcher.group(0);
                     return StringUtils.hasText(extracted) ? extracted.trim() : null;
                 } else {
-                    log.warn("Capture group {} not found in regex match for RegexRule '{}'", 
-                            captureGroup, rule.getName());
                     return null;
                 }
             }

@@ -162,6 +162,16 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         return mapToDTO(entity);
     }
 
+    
+    @Override
+    public List<GlMaintenanceDTO> getGls() {
+        return glMaintenanceRepository.findAll()
+                .stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+
     @Override
     public Page<GlMaintenanceDTO> getAllGlMaintenance(Pageable pageable) {
         Page<GlMaintenance> entityPage = glMaintenanceRepository.findAll(pageable);

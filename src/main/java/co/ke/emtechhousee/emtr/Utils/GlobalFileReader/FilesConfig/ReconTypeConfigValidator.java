@@ -22,7 +22,6 @@ public class ReconTypeConfigValidator {
             String invalidColsList = String.join(", ", invalidColumns);
             log.warn("GL {}: The following columns are not recognized in TransactionRecord: {}",
                     glMaintenanceId, invalidColsList);
-            log.warn("Available columns: {}", columnMapper.getAllAvailableColumns());
             // Don't throw - just warn. Allows for flexible column additions.
         }
 
