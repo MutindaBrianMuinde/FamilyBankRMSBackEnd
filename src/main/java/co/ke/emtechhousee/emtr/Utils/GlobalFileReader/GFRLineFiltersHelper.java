@@ -28,6 +28,17 @@ public class GFRLineFiltersHelper {
     }
     
     /**
+     * Apply only preprocessing filters (skip_header/skip_footer) for balance extraction.
+     * This ensures balance extraction is not affected by column-based data filters.
+     */
+    public List<String> applyPreProcessingFiltersOnly(List<String> lines, List<LineFilterRuleInfo> filterRules) {
+        if (lines == null || lines.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return applyPreProcessingFilters(lines, filterRules);
+    }
+    
+    /**
      * Apply multiple line filters with custom delimiter for column-based filtering
      */
     public List<String> applyMultipleFilters(List<String> lines, List<LineFilterRuleInfo> filterRules, String delimiter) {

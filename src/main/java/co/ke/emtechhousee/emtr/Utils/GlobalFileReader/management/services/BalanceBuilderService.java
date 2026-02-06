@@ -158,8 +158,8 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Apply line filters to raw file lines with delimiter support for column-based filtering.
-     * This ensures balance extraction uses the same filtered data as transaction processing.
+     * Apply ONLY preprocessing filters (skip_header/skip_footer) for balance extraction.
+     * Column-based data filters should NOT affect balance extraction - they're for transaction processing.
      */
     private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
         if (rawLines == null || rawLines.isEmpty()) {
@@ -172,9 +172,10 @@ public class BalanceBuilderService {
         }
 
         try {
-            // Pass delimiter for column-based filtering support
-            String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ",";
-            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters, delim);
+            // Only apply preprocessing filters (skip_header/skip_footer) for balance extraction
+            // Column-based filters like is_empty, contains, etc. are for transaction data, not balances
+            log.debug("Applying preprocessing-only filters for balance extraction");
+            return lineFiltersHelper.applyPreProcessingFiltersOnly(rawLines, lineFilters);
         } catch (Exception e) {
             log.error("Error applying line filters: {}", e.getMessage(), e);
             return rawLines; // Return unfiltered lines on error
