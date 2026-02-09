@@ -1312,6 +1312,7 @@ public class ReconciliationEngine {
 
         } else {
             original.setMatchDate(new Date());
+            original.setStatus(CONSTANTS.MATCH);
 
             long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
             String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
