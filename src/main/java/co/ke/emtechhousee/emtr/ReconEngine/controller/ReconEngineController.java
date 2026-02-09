@@ -103,19 +103,6 @@ public class ReconEngineController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/executeManualExecution")
-    public ResponseEntity<ApiResponse<Map<String, String>>> executeManualMatch(@RequestBody Long requestId) {
-        manualExecutionService.executeManualMatch(requestId);
-
-        String message = String.format("Manual match request #%s executed successfully.", requestId);
-        Map<String, String> result = Map.of(
-                "message", message,
-                "requestId", requestId.toString(),
-                "status", "EXECUTED"
-        );
-        ApiResponse<Map<String, String>> response = ResponseBuilder.success(result, message);
-        return ResponseEntity.ok(response);
-    }
 
 
     @PostMapping("/init")

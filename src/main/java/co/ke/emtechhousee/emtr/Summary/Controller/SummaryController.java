@@ -44,6 +44,7 @@ public class SummaryController {
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
 
         } catch (Exception e) {
+            log.info("Error generating summary file: {}", e.getMessage());
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(null);
