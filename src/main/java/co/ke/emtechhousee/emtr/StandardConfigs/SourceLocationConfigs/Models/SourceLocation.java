@@ -34,12 +34,10 @@ public class SourceLocation {
     @Enumerated(EnumType.STRING)
     private SourceType sourceType = SourceType.LOCAL;
 
-    @Lob
-    @Column(name = "local_path")
+    @Column(name = "local_path", columnDefinition = "TEXT")
     private String localPath;
 
-    @Lob
-    @Column(name = "remote_path")
+    @Column(name = "remote_path", columnDefinition = "TEXT")
     private String remotePath;
 
     @Column(name = "hostname", length = 255)
@@ -69,8 +67,7 @@ public class SourceLocation {
     @Column(name = "protocol", length = 255)
     private String protocol;
 
-    @Lob
-    @Column(name = "query")
+    @Column(name = "query", columnDefinition = "TEXT")
     private String query;
 
     @Enumerated(EnumType.STRING)
@@ -160,8 +157,7 @@ public class SourceLocation {
     @Column(name = "auth_database", length = 255)
     private String authDatabase = "admin"; // MongoDB authentication database, usually "admin"
 
-    @Lob
-    @Column(name = "response_format")
+    @Column(name = "response_format", columnDefinition = "TEXT")
     private String responseFormat;
 
     @Column(name = "response_data_path")
