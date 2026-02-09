@@ -34,8 +34,8 @@ public class SummaryController {
             @RequestParam("moduleTypeId") Long moduleTypeId) {
         try {
 
-            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId);
             String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("UnknownModule");
+            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId, moduleName);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             headers.setContentDispositionFormData("attachment",
@@ -61,5 +61,15 @@ public class SummaryController {
         }
     }
 
+    @GetMapping("/config")
+    public ResponseEntity<?> getAll() {
+        try {
+            return summaryConfigService.getAll();
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(e.getMessage());
+        }
+    }
 
 }

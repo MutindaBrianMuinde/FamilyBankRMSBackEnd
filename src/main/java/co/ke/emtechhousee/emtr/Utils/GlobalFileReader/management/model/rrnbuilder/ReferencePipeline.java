@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.GFRFiletypeConfig;
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
@@ -46,11 +46,12 @@ public class ReferencePipeline {
             fetch = FetchType.LAZY
     )
     @OrderBy("priorityOrder ASC")
+    @JsonManagedReference("pipeline-rules")
     private List<ReferenceRule> rules = new ArrayList<>();
 
     @OneToOne
     @MapsId
     @JoinColumn(name = "id")
-    @JsonIgnore
+    @JsonBackReference("filetypeConfig-referencePipeline")
     private GFRFiletypeConfig filetypeConfig;
 }

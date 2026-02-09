@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.SFTP.service;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.SFTP.handler.ConnectionTestResponse;
 import co.ke.emtechhousee.emtr.Utils.SFTP.handler.DownloadProgressTracker;
 import co.ke.emtechhousee.emtr.Utils.SFTP.strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.Utils.SFTP.strategy.SourceHandlerFactory;
@@ -218,8 +219,7 @@ public class SftpService {
         return sdf.parse(dateStr);
     }
 
-    public Map<String, Object> testSftpConnection(SourceLocation location) {
-        Map<String, Object> result = new HashMap<>();
+    public ConnectionTestResponse testSftpConnection(SourceLocation location) {
         Session session = null;
 
         try {
@@ -235,6 +235,7 @@ public class SftpService {
             int port = location.getPort() != null ? location.getPort() : 22;
             String username = location.getUsername();
             String password = location.getPassword();
+            String remotePath = location.getRemotePath();
 
             session = jsch.getSession(username, host, port);
             session.setPassword(password);
@@ -244,45 +245,40 @@ public class SftpService {
             session.connect();
 
             if (session.isConnected()) {
-                boolean canAccessPath = testRemotePathAccess(session, location.getRemotePath());
+                boolean canAccessPath = testRemotePathAccess(session, remotePath);
 
-                result.put("status", "SUCCESS");
-                result.put("message", "SFTP connection established successfully");
-                result.put("hostname", host);
-                result.put("port", port);
-                result.put("username", username);
-                result.put("remotePathAccessible", canAccessPath);
-                result.put("timestamp", new Date());
-
-                if (canAccessPath) {
-                    result.put("pathMessage", "Remote path is accessible: " + location.getRemotePath());
-                } else {
-                    result.put("pathMessage", "Connected but remote path may not exist: " + location.getRemotePath());
-                }
+                return ConnectionTestResponse.success(
+                        host,
+                        port,
+                        username,
+                        canAccessPath,
+                        remotePath != null ? remotePath : "/"
+                );
             } else {
                 throw new JSchException("Connection failed - session not connected");
             }
 
         } catch (ApiException e) {
             log.error("SFTP connection validation failed: {}", e.getMessage());
-            result.put("status", "FAILED");
-            result.put("error", e.getMessage());
-            result.put("errorCode", e.getErrorCode());
-            result.put("timestamp", new Date());
+            return ConnectionTestResponse.failure(
+                    e.getMessage(),
+                    "VALIDATION_ERROR",
+                    e.getErrorCode()
+            );
 
         } catch (JSchException e) {
             log.error("SFTP connection failed: {}", e.getMessage());
-            result.put("status", "FAILED");
-            result.put("error", extractConnectionError(e));
-            result.put("errorType", "CONNECTION_ERROR");
-            result.put("timestamp", new Date());
+            return ConnectionTestResponse.failure(
+                    extractConnectionError(e),
+                    "CONNECTION_ERROR"
+            );
 
         } catch (Exception e) {
             log.error("Unexpected error testing SFTP connection: {}", e.getMessage());
-            result.put("status", "FAILED");
-            result.put("error", e.getMessage());
-            result.put("errorType", "UNEXPECTED_ERROR");
-            result.put("timestamp", new Date());
+            return ConnectionTestResponse.failure(
+                    "Unexpected error: " + e.getMessage(),
+                    "UNEXPECTED_ERROR"
+            );
 
         } finally {
             if (session != null && session.isConnected()) {
@@ -290,8 +286,6 @@ public class SftpService {
                 log.debug("Test session disconnected");
             }
         }
-
-        return result;
     }
 
     private boolean testRemotePathAccess(Session session, String remotePath) {
@@ -320,7 +314,6 @@ public class SftpService {
             }
         }
     }
-
 
     private String extractConnectionError(JSchException e) {
         String message = e.getMessage();

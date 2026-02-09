@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
@@ -92,6 +93,16 @@ public class ConfigurationLoader {
                         ruleConfig.setPriority(rule.getPriority());
                         ruleConfig.setRegexFlags(rule.getRegexFlags());
                         ruleConfig.setCaptureGroup(rule.getCaptureGroup());
+                        // Advanced fields
+                        ruleConfig.setApplyTo(rule.getApplyTo() != null ? rule.getApplyTo() : "entire_line");
+                        ruleConfig.setColumnIndex(rule.getColumnIndex());
+                        ruleConfig.setNegate(rule.getNegate() != null ? rule.getNegate() : false);
+                        ruleConfig.setLogicOperator(rule.getLogicOperator() != null ? rule.getLogicOperator() : "AND");
+                        ruleConfig.setGroupId(rule.getGroupId());
+                        ruleConfig.setGroupLogic(rule.getGroupLogic());
+                        ruleConfig.setAction(rule.getAction() != null ? rule.getAction() : "INCLUDE");
+                        ruleConfig.setCaseSensitive(rule.getCaseSensitive() != null ? rule.getCaseSensitive() : true);
+                        ruleConfig.setDescription(rule.getDescription());
                         return ruleConfig;
                     })
                     .toList();
@@ -200,6 +211,16 @@ public class ConfigurationLoader {
                         ruleConfig.setPriority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0);
                         ruleConfig.setRegexFlags(ruleReq.getRegexFlags());
                         ruleConfig.setCaptureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0);
+                        // Advanced fields
+                        ruleConfig.setApplyTo(ruleReq.getApplyTo() != null ? ruleReq.getApplyTo() : "entire_line");
+                        ruleConfig.setColumnIndex(ruleReq.getColumnIndex());
+                        ruleConfig.setNegate(ruleReq.getNegate() != null ? ruleReq.getNegate() : false);
+                        ruleConfig.setLogicOperator(ruleReq.getLogicOperator() != null ? ruleReq.getLogicOperator() : "AND");
+                        ruleConfig.setGroupId(ruleReq.getGroupId());
+                        ruleConfig.setGroupLogic(ruleReq.getGroupLogic());
+                        ruleConfig.setAction(ruleReq.getAction() != null ? ruleReq.getAction() : "INCLUDE");
+                        ruleConfig.setCaseSensitive(ruleReq.getCaseSensitive() != null ? ruleReq.getCaseSensitive() : true);
+                        ruleConfig.setDescription(ruleReq.getDescription());
                         return ruleConfig;
                     })
                     .toList();
@@ -342,10 +363,33 @@ public class ConfigurationLoader {
         balanceRule.setXmlValuePath(request.getXmlValuePath());
         balanceRule.setXmlConditionPath(request.getXmlConditionPath());
         balanceRule.setXmlConditionValue(request.getXmlConditionValue());
+        //Conditional filtering fields
+        balanceRule.setUseConditionalFiltering(request.getUseConditionalFiltering() != null ? request.getUseConditionalFiltering() : false);
+        if (request.getSearchDirection() != null) {
+            balanceRule.setSearchDirection(ProductsConfig.SearchDirection.valueOf(request.getSearchDirection().name()));
+        }
+        if (request.getConditionLogic() != null) {
+            balanceRule.setConditionLogic(ProductsConfig.ConditionLogic.valueOf(request.getConditionLogic().name()));
+        }
+        if (request.getConditions() != null && !request.getConditions().isEmpty()) {
+            balanceRule.setConditions(request.getConditions().stream()
+                    .map(this::mapBalanceCondition)
+                    .collect(java.util.stream.Collectors.toList()));
+        }
         //common fields
         balanceRule.setFallbackValue(request.getFallbackValue());
 
         return balanceRule;
+    }
+
+    private ProductsConfig.BalanceCondition mapBalanceCondition(BalanceConditionRequest request) {
+        ProductsConfig.BalanceCondition condition = new ProductsConfig.BalanceCondition();
+        condition.setColumnIndex(request.getColumnIndex());
+        condition.setMatchType(ProductsConfig.ConditionMatchType.valueOf(request.getMatchType().name()));
+        condition.setValue(request.getValue());
+        condition.setRegexPattern(request.getRegexPattern());
+        condition.setRegexFlags(request.getRegexFlags());
+        return condition;
     }
 
     private List<ProductsConfig.RuleCondition> mapRuleConditions(List<RuleConditionRequest> ruleConditions) {
@@ -471,9 +515,34 @@ public class ConfigurationLoader {
         balanceRule.setXmlConditionPath(entityRule.getXmlConditionPath());
         balanceRule.setXmlConditionValue(entityRule.getXmlConditionValue());
 
+        // Conditional filtering fields
+        balanceRule.setUseConditionalFiltering(entityRule.getUseConditionalFiltering() != null ? entityRule.getUseConditionalFiltering() : false);
+        if (entityRule.getSearchDirection() != null) {
+            balanceRule.setSearchDirection(ProductsConfig.SearchDirection.valueOf(entityRule.getSearchDirection().name()));
+        }
+        if (entityRule.getConditionLogic() != null) {
+            balanceRule.setConditionLogic(ProductsConfig.ConditionLogic.valueOf(entityRule.getConditionLogic().name()));
+        }
+        if (entityRule.getConditions() != null && !entityRule.getConditions().isEmpty()) {
+            balanceRule.setConditions(entityRule.getConditions().stream()
+                    .map(this::mapEntityBalanceConditionToProductConfig)
+                    .collect(java.util.stream.Collectors.toList()));
+        }
+
         // Common fields
         balanceRule.setFallbackValue(entityRule.getFallbackValue());
 
         return balanceRule;
+    }
+
+    private ProductsConfig.BalanceCondition mapEntityBalanceConditionToProductConfig(
+            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition entityCondition) {
+        ProductsConfig.BalanceCondition condition = new ProductsConfig.BalanceCondition();
+        condition.setColumnIndex(entityCondition.getColumnIndex());
+        condition.setMatchType(ProductsConfig.ConditionMatchType.valueOf(entityCondition.getMatchType().name()));
+        condition.setValue(entityCondition.getValue());
+        condition.setRegexPattern(entityCondition.getRegexPattern());
+        condition.setRegexFlags(entityCondition.getRegexFlags());
+        return condition;
     }
 }
