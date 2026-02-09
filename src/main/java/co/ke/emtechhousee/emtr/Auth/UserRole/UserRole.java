@@ -30,7 +30,7 @@ public class UserRole implements Serializable {
     private Long id;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "user",
+    @JoinColumn(name = "\"user\"",
             referencedColumnName = "id",
             nullable = false,
             updatable = false,
