@@ -540,6 +540,13 @@ public class ReconciliationEngine {
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
     }
 
+    public TransactionPreferenceRequestDTO getPreferenceByModuleIdAndStatusClassificationName(Long moduleTypeId, String statusClassificationName) {
+       var tp= transactionPrefenceRepository.findByModuleTypeIdAndStatusClassificationName(moduleTypeId, statusClassificationName)
+                .orElse(transactionPrefenceRepository
+                        .findByModuleTypeIdAndStatusClassificationName(moduleTypeId,"All Records").orElse(null));
+       return tp==null?null:TransactionPreferenceRequestDTO.fromEntitityToDTO(tp);
+    }
+
 
     private static class MatchResult {
         final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
