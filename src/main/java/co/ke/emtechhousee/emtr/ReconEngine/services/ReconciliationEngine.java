@@ -526,7 +526,7 @@ public class ReconciliationEngine {
              var tpf=transactionPrefenceRepository.findById(transactionPreferenceRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Preference table not found"));
              tpf.setColumnPreference(TransactionPreferenceRequestDTO.getColumnPreferenceToEntity(transactionPreferenceRequestDTO.columnPreference()));
              tpf.setModuleTypeId(transactionPreferenceRequestDTO.moduleTypeId());
-             tpf.setEmail(transactionPreferenceRequestDTO.email());
+//             tpf.setEmail(transactionPreferenceRequestDTO.email());
              tpf.setStatusClassificationName(transactionPreferenceRequestDTO.statusClassificationName());
              transactionPrefenceRepository.save(tpf);
 

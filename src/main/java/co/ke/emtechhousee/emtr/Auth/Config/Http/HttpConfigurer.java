@@ -84,14 +84,15 @@ public class HttpConfigurer {
                 .authorizeHttpRequests((auth) -> auth
                         // PERMIT ALL OPTIONS REQUEST
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
+//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
+//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .requestMatchers("/api/v1/authentication/**").permitAll()
-                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
+//                        .requestMatchers("/api/v1/authentication/**").permitAll()
+//                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
+                                .anyRequest().authenticated()
 
                         //RECON FILES MANAGEMENT
-                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
+//                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
 
                 )
                 .formLogin(AbstractHttpConfigurer::disable)

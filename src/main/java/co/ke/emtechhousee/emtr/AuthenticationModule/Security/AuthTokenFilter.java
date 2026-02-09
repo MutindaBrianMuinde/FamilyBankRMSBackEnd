@@ -65,8 +65,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
             // Bypass authentication for specific endpoints
             if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token)")
-                || request.getRequestURI().matches("/auth/(signin|signup)")
-                || request.getRequestURI().matches("/swagger-ui/.*")) {
+                    || request.getRequestURI().matches("/auth/(signin|signup)")
+                    || request.getRequestURI().matches("/swagger-ui/.*")) {
                 if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
                     UserRequestContext.setCurrentUser("Guest");
                     EntityRequestContext.setCurrentEntityId("001");
@@ -88,8 +88,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                     if (user.isPresent() && (
                             (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
-                            || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
-                               && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp)|/users/accept-terms")
+                                    || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
+                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp)|/users/accept-terms")
                             )
                     )) {
                         Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
@@ -228,7 +228,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         log.info("Remote user is: {}", request.getRemoteHost());
         String finalCurrentUserDetails = currentUserDetails;
         usersRepository.findByEmail(currentUserDetails).ifPresentOrElse(user ->
-                log.info("-------------------------------Saved " + maskLastHalf(user.getFirstName()) + " " + maskLastHalf(user.getLastName()) + " request logs"),
+                        log.info("-------------------------------Saved " + maskLastHalf(user.getFirstName()) + " " + maskLastHalf(user.getLastName()) + " request logs"),
                 () -> log.info("-------------------------------Saved " + ("guest".equals(finalCurrentUserDetails) ? finalCurrentUserDetails : maskLastHalf(finalCurrentUserDetails)) + " request logs")
         );
         String method = request.getMethod();
@@ -246,7 +246,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             if (Files.exists(path)) {
                 FileWriter writer = new FileWriter(path.toFile(), true); // true flag to append
                 writer.write("\n" + "method: " + method + " uri: " + uri + " queryString: " + queryString + " " +
-                             "protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
+                        "protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
                 writer.close();
             } else {
                 FileWriter writer = new FileWriter(path.toFile());
