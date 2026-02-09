@@ -2,13 +2,13 @@ package co.ke.emtechhousee.emtr.Utils.Httum;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 
-import co.ke.emtechhousee.emtr.Auth.Utilities.Configurations;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -42,6 +42,12 @@ public class TransactionService {
     private final AuditTrailProvider audit;
 
     private final ReconMgtRepo reconMgtRepo;
+
+    @Value("${fin.host}")
+    private String host;
+    
+    @Value("${fin.port}")
+    private String port;
 
     public List<TransactionResponse> processBulkTransactionRecords(List<TransactionHeader> transactionHeaders) throws ParseException {
         List<TransactionResponse> response = new ArrayList<>();
@@ -113,12 +119,6 @@ public class TransactionService {
 
         return response;
     }
-
-
-    private final Configurations c = new Configurations();
-    private String host = c.getProperties().getProperty("fin.host");
-    private String port = c.getProperties().getProperty("fin.port");
-
 
     private ISOChannel channel;
     public TransactionResponse postTransactionToCore(List<TransactionParticular> particulars, String rrn, String bankId) throws ParseException {

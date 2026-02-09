@@ -3,7 +3,9 @@ package co.ke.emtechhousee.emtr.Auth.Utilities;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Component;
 
 import jakarta.mail.*;
 import java.io.File;
@@ -11,31 +13,64 @@ import java.io.IOException;
 import java.util.Calendar;
 import java.util.Properties;
 
+@Component
 public class SendCredentialsToEmail {
-    static Configurations c = new Configurations();
-    static String host = c.getProperties().getProperty("spring.mail.host");
-    static String port = c.getProperties().getProperty("mm.email.port");
-    static String password = c.getProperties().getProperty("mm.email.password");
-    static String subject = c.getProperties().getProperty("mm.email.subject");
-    static String subject1 = c.getProperties().getProperty("mm.email.subject1");
-    static String sender = c.getProperties().getProperty("mm.email.sender");
-    static String greetings = c.getProperties().getProperty("mm.email.greetings");
-    static String signoff = c.getProperties().getProperty("mm.email.signoff");
-    static String body1 = c.getProperties().getProperty("mm.email.body1");
-    static String body2 = c.getProperties().getProperty("mm.email.body2");
-    static String body3 = c.getProperties().getProperty("mm.email.body3");
-    static String body4 = c.getProperties().getProperty("mm.email.body4");
-    static String body5 = c.getProperties().getProperty("mm.email.body5");
-    static String body6 = c.getProperties().getProperty("mm.email.body6");
-    static String reseturl = c.getProperties().getProperty("mm.token.url");
+    
+    @Value("${spring.mail.host}")
+    private String host;
+    
+    @Value("${mm.email.port}")
+    private String port;
+    
+    @Value("${mm.email.password}")
+    private String password;
+    
+    @Value("${mm.email.subject}")
+    private String subject;
+    
+    @Value("${mm.email.subject1}")
+    private String subject1;
+    
+    @Value("${mm.email.sender}")
+    private String sender;
+    
+    @Value("${mm.email.greetings}")
+    private String greetings;
+    
+    @Value("${mm.email.signoff}")
+    private String signoff;
+    
+    @Value("${mm.email.body1}")
+    private String body1;
+    
+    @Value("${mm.email.body2}")
+    private String body2;
+    
+    @Value("${mm.email.body3}")
+    private String body3;
+    
+    @Value("${mm.email.body4}")
+    private String body4;
+    
+    @Value("${mm.email.body5}")
+    private String body5;
+    
+    @Value("${mm.email.body6}")
+    private String body6;
+    
+    @Value("${mm.token.url}")
+    private String reseturl;
 
     //Current Year
-    static int year = Calendar.getInstance().get(Calendar.YEAR);
+    private int year = Calendar.getInstance().get(Calendar.YEAR);
 
     //Company logo path
-    static String company_logo_path = c.getProperties().getProperty("company_logo_path");
+    @Value("${company_logo_path}")
+    private String company_logo_path;
+    
     //Banner logo path
-    static String banner_path = c.getProperties().getProperty("equity_banner_path");
+    @Value("${equity_banner_path}")
+    private String banner_path;
 
     public void sendMail(String recipient,String uname,String pass) throws javax.mail.MessagingException, IOException, MessagingException {
         Properties props = new Properties();

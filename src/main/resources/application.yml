@@ -175,6 +175,15 @@ mm:
     body5: "\">Reset Password"
     body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
     subject1: "PASSWORD RESET."
+  token:
+    url: "http://localhost:4200/reset-password"
+
+company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
+equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
+
+fin:
+  host: localhost
+  port: 8583
 
 mail:
   scopes: https://www.googleapis.com/auth/gmail.readonly
