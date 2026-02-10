@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.services;
 
+import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto.FileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -27,14 +28,10 @@ public class FileConfigService {
     
     private final FileConfigRepository fileConfigRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
-    private final UserRepository userRepo;
+    private final UserService userService;
     private final AuditTrailProvider audit;
 
-    public String getFullNameOrEmail() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepo.findByEmail(email)
-                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
-    }
+
     
     @Transactional
     public FileConfigDTO create(FileConfigDTO dto) {
@@ -56,10 +53,10 @@ public class FileConfigService {
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileExtension(dto.getFileExtension());
         fileConfig.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
-        fileConfig.setCreatedBy(getFullNameOrEmail());
+        fileConfig.setCreatedBy(userService.getFullNameOrEmail());
         
         FileConfig saved = fileConfigRepository.save(fileConfig);
-        audit.log("File Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating File Configs " , dto), "Created By " + getFullNameOrEmail());
+        audit.log("File Configs ", AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("Creating File Configs " , dto), "Created By " + userService.getFullNameOrEmail());
 
 
         return mapToDTO(saved);
@@ -78,7 +75,7 @@ public class FileConfigService {
 
     public Page<FileConfigDTO> search(String keyword, Pageable pageable) {
         Page<FileConfig> results = fileConfigRepository.search(keyword, pageable);
-        audit.log("File Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching File Configs " , keyword), "Searched By " + getFullNameOrEmail());
+        audit.log("File Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching File Configs " , keyword), "Searched By " + userService.getFullNameOrEmail());
 
         return results.map(this::mapToDTO);
     }
@@ -120,10 +117,10 @@ public class FileConfigService {
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileExtension(dto.getFileExtension());
         fileConfig.setStatus(dto.getStatus());
-        fileConfig.setUpdatedBy(getFullNameOrEmail());
+        fileConfig.setUpdatedBy(userService.getFullNameOrEmail());
         
         FileConfig updated = fileConfigRepository.save(fileConfig);
-        audit.log("File Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Configs with ID " + id + " to ", dto), "Updated By " + getFullNameOrEmail());
+        audit.log("File Configs ", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating Matching Configs with ID " + id + " to ", dto), "Updated By " + userService.getFullNameOrEmail());
 
         return mapToDTO(updated);
     }
@@ -133,7 +130,7 @@ public class FileConfigService {
         FileConfig fileConfig = fileConfigRepository.findByIdAndNotDeleted(id)
             .orElseThrow(() -> new ResourceNotFoundException("File Config not found with id: " + id));
         
-        audit.log("File Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleteing File Configs with ID:", id), "Deleted By " + getFullNameOrEmail());
+        audit.log("File Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleteing File Configs with ID:", id), "Deleted By " + userService.getFullNameOrEmail());
 
         fileConfigRepository.delete(fileConfig);
     }

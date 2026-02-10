@@ -1,0 +1,345 @@
+package co.ke.emtechhousee.emtr.Summary.Service;
+
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
+import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.stereotype.Service;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.apache.http.client.utils.DateUtils.formatDate;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SummaryService {
+
+    private final GlMaintenanceRepository glMaintenanceRepo;
+    private final SummaryConfigRepository summaryConfigRepository;
+    private final ObjectMapper objectMapper;
+    private final GLBalanceRepository glBalanceRepository;
+    private final TransactionsRepository transactionsRepository;
+
+    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName) throws Exception {
+        Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeId(moduleId);
+        List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
+        String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
+        if (activeGls.isEmpty()) {
+            throw new IllegalStateException("No active reconciliation GLs found for this module");
+        }
+
+        Workbook workbook = new XSSFWorkbook();
+        SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
+
+        for (GlMaintenance gl : activeGls) {
+            Sheet sheet = workbook.createSheet(gl.getGlNumber());
+
+            int rowIdx = 0;
+            Row dateRow = sheet.createRow(rowIdx++);
+            dateRow.setHeightInPoints(26);
+            createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
+            createCell(dateRow, 1, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
+
+            Row glNoRow = sheet.createRow(rowIdx++);
+            glNoRow.setHeightInPoints(26);
+            createCell(glNoRow, 0, "GL NO", styles.headerLabel);
+            createCell(glNoRow, 1, gl.getGlNumber(), styles.headerValue);
+
+            Row glNameRow = sheet.createRow(rowIdx++);
+            glNameRow.setHeightInPoints(26);
+            createCell(glNameRow, 0, "GL NAME", styles.headerLabel);
+            createCell(glNameRow, 1, gl.getGlName(), styles.headerValue);
+
+            rowIdx ++;
+
+
+
+            if (computationTreeJson != null) {
+                Map<String, Object> tree =
+                        objectMapper.readValue(computationTreeJson,
+                                new TypeReference<LinkedHashMap<String, Object>>() {});
+
+                rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles);
+
+                List<String> statusKeys = extractStatusKeys(tree);
+
+                rowIdx += 2;
+
+                for (String statusKey : statusKeys) {
+                    rowIdx = renderStatusSection(
+                            sheet,
+                            rowIdx,
+                            statusKey,
+                            gl,
+                            reconDate,
+                            styles
+                    );
+                }
+
+
+            }
+
+
+
+            sheet.setColumnWidth(0, 40 * 256);
+            sheet.setColumnWidth(1, 40 * 256);
+            sheet.setColumnWidth(2, 40 * 256);
+            sheet.setColumnWidth(3, 40 * 256);
+            sheet.setColumnWidth(4, 40 * 256);
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        workbook.write(out);
+        workbook.close();
+
+        return out.toByteArray();
+    }
+
+    private int renderComputationTree(Sheet sheet, int rowIdx, Map<String, Object> tree, GlMaintenance gl, Date reconDate, SummaryExcelStyles styles) {
+        int step = 1;
+        String firstKey = (String) tree.get("value_1");
+        double running = resolveValue(firstKey, gl, reconDate);
+        rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(firstKey), running, styles.amount);
+        while (true) {
+            String operator = (String) tree.get("operator_" + step);
+            if (operator == null) break;
+            String nextKey = (String) tree.get("value_" + (step + 1));
+            double nextValue = resolveValue(nextKey, gl, reconDate);
+
+            rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(nextKey), nextValue, styles.amount);
+
+            if ("minus".equalsIgnoreCase(operator)) {
+                running -= nextValue;
+            } else if ("plus".equalsIgnoreCase(operator)) {
+                running += nextValue;
+            }
+
+            String computedName = (String) tree.get("computed_value_name_" + step);
+
+            if (computedName != null) {
+                rowIdx = createSummaryLine(sheet, rowIdx, computedName, running, styles.variance);
+            }
+
+            step++;
+        }
+
+        return rowIdx;
+    }
+    private String resolveLabel(String key) {
+
+        if (key == null) return "";
+
+        if (!key.startsWith("balance_") && !key.startsWith("status_")) {
+            return key;
+        }
+
+        String label;
+
+        if (key.startsWith("balance_")) {
+            label = key.substring("balance_".length());
+        } else {
+            label = key.substring("status_".length());
+        }
+
+        label = label.replace("_", " ");
+        return capitalize(label);
+    }
+
+    private String capitalize(String text) {
+        String[] parts = text.split(" ");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            sb.append(Character.toUpperCase(p.charAt(0)))
+                    .append(p.substring(1))
+                    .append(" ");
+        }
+        return sb.toString().trim();
+    }
+
+    private double resolveValue(
+            String key,
+            GlMaintenance gl,
+            Date reconDate
+    ) {
+        if (key == null) return 0.0;
+
+        if (key.startsWith("balance_")) {
+            SourceType sourceType = extractSourceType(key);
+
+            return glBalanceRepository
+                    .findByGlAccountAndReconDateAndSourceType(
+                            gl.getGlNumber(),
+                            reconDate,
+                            sourceType
+                    )
+                    .map(GLBalance::getClosingBalance)
+                    .orElse(0.0);
+        }
+
+        if (key.startsWith("status_")) {
+            SourceType sourceType = extractSourceType(key);
+            String status = extractStatus(key);
+
+            return transactionsRepository.sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+        }
+
+        return 0.0;
+    }
+
+
+    private SourceType extractSourceType(String key) {
+        if (key.endsWith("_source")) {
+            return SourceType.SOURCE;
+        }
+        if (key.endsWith("_destination")) {
+            return SourceType.DESTINATION;
+        }
+        throw new IllegalArgumentException(
+                "Invalid source type in computation key: " + key
+        );
+    }
+
+
+
+    private int createSummaryLine(
+            Sheet sheet,
+            int rowIdx,
+            String label,
+            double value,
+            CellStyle style
+    ) {
+
+        Row row = sheet.createRow(rowIdx++);
+        row.setHeightInPoints(24);
+
+        createCell(row, 0, label, null);
+        createAmount(row, 3, value, style);
+
+        return rowIdx;
+    }
+
+
+
+    private String extractStatus(String key) {
+        String withoutPrefix = key.replace("status_", "");
+        if (withoutPrefix.endsWith("_source")) {
+            return withoutPrefix.replace("_source", "");
+        }
+        if (withoutPrefix.endsWith("_destination")) {
+            return withoutPrefix.replace("_destination", "");
+        }
+        throw new IllegalArgumentException("Invalid status key: " + key);
+    }
+
+    private List<String> extractStatusKeys(Map<String, Object> tree) {
+        return tree.values().stream()
+                .filter(v -> v instanceof String)
+                .map(String.class::cast)
+                .filter(v -> v.startsWith("status_"))
+                .distinct()
+                .toList();
+    }
+    private StatusDescriptor parseStatusKey(String key) {
+
+        String[] parts = key.split("_");
+        if (parts.length < 3) {
+            throw new IllegalArgumentException("Invalid status key: " + key);
+        }
+        return new StatusDescriptor(parts[1], SourceType.valueOf(parts[2].toUpperCase()));
+    }
+
+    record StatusDescriptor(String status, SourceType sourceType) {}
+
+    private int renderStatusSection(
+            Sheet sheet,
+            int rowIdx,
+            String statusKey,
+            GlMaintenance gl,
+            Date reconDate,
+            SummaryExcelStyles styles
+    ) {
+
+        StatusDescriptor descriptor = parseStatusKey(statusKey);
+
+        String title = descriptor.status().toUpperCase() + " " +
+                descriptor.sourceType().name();
+
+        Row titleRow = sheet.createRow(rowIdx++);
+        createCell(titleRow, 0, title, styles.sectionHeader);
+        sheet.addMergedRegion(new CellRangeAddress(
+                titleRow.getRowNum(),
+                titleRow.getRowNum(),
+                0, 4
+        ));
+
+        // ===== TABLE HEADER =====
+        Row header = sheet.createRow(rowIdx++);
+        createCell(header, 0, "Date", styles.tableHeader);
+        createCell(header, 1, "Ref No", styles.tableHeader);
+        createCell(header, 2, "Narration", styles.tableHeader);
+        createCell(header, 3, "Amount", styles.tableHeader);
+        createCell(header, 4, "Aging", styles.tableHeader);
+
+        List<Transactions> txs = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(descriptor.status(), gl, reconDate, descriptor.sourceType());
+
+        for (Transactions tx : txs) {
+            Row r = sheet.createRow(rowIdx++);
+            createCell(r, 0, safeFormatDate(tx.getTranDate()), null);
+            createCell(r, 1, tx.getRrn(), null);
+            createCell(r, 2, tx.getTranParticular(), null);
+            createAmount(r, 3, tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0, styles.amount);
+            createCell(r, 4,  tx.getAgeInDays(), null);
+        }
+
+        return rowIdx + 1;
+    }
+
+    private void createCell(Row row, int col, long value, CellStyle style) {
+        Cell cell = row.createCell(col);
+        cell.setCellValue(value);
+        if (style != null) cell.setCellStyle(style);
+    }
+
+
+    private void createCell(Row row, int col, String value, CellStyle style) {
+        Cell cell = row.createCell(col);
+        cell.setCellValue(value);
+        if (style != null) cell.setCellStyle(style);
+    }
+
+    private void createAmount(Row row, int col, double value, CellStyle style) {
+        Cell cell = row.createCell(col);
+        cell.setCellValue(value);
+        if (style != null) cell.setCellStyle(style);
+    }
+
+    private String safeFormatDate(Date date) {
+        return date == null ? "" : new SimpleDateFormat("dd/MM/yyyy").format(date);
+    }
+
+
+}

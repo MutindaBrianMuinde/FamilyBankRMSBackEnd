@@ -93,7 +93,7 @@ public class ReferenceRule {
     // THE REQUIRED MAPPING
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pipeline_id", nullable = false)
-    @JsonIgnore
+    @JsonBackReference("pipeline-rules")
     private ReferencePipeline pipeline;
 
 }

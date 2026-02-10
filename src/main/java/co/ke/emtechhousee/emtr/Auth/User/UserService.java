@@ -834,6 +834,12 @@ public class UserService extends BaseConfig {
         }
     }
 
+    public String getFullNameOrEmail() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
+    }
+
     @PostConstruct
     private void acceptAuto() {
         userRepository.acceptTerms();

@@ -2,8 +2,11 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balanceb
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Cache;
@@ -91,7 +94,7 @@ public class BalanceRule implements Serializable {
     @Column(name = "regex_pattern", length = 500)
     private String regexPattern;
 
-    @Column(name = "regex_flags", length = 10)
+    @Column(name = "regex_flags", length = 20)
     private String regexFlags;
 
     @Column(name = "regex_column_index")
@@ -119,6 +122,24 @@ public class BalanceRule implements Serializable {
 
     @Column(length = 500)
     private String description;
+
+    // CONDITIONAL FILTERING (for RUNNING_BALANCE method)
+    @Column(name = "use_conditional_filtering")
+    private Boolean useConditionalFiltering = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "search_direction", length = 10)
+    private SearchDirection searchDirection;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "condition_logic", length = 10)
+    private ConditionLogic conditionLogic;
+
+    @OneToMany(mappedBy = "balanceRule", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+    @OrderBy("id ASC")
+    @JsonManagedReference("balanceRule-conditions")
+    private List<BalanceCondition> conditions = new ArrayList<>();
 
     @Version
     private Long version;

@@ -12,26 +12,26 @@ import org.springframework.stereotype.Service;
 @Service
 public class BaseLoader {
     public void load() {
-        Playwright  playwright = Playwright.create();
-        Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(false));
-        Page page=browser.newPage();
+        Playwright playwright = Playwright.create();
+        Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(false));
+        Page page = browser.newPage();
         page.navigate("https://www.moneygram.com/us/en");
         page.waitForLoadState();
         page.navigate("https://www.moneygram.com/us/en/log-in");
         page.waitForLoadState();
 
 //        page.waitForSelector()
-        page.fill("input[type='email']","sgathuh@gmail.com");
+        page.fill("input[type='email']", "sgathuh@gmail.com");
         page.waitForLoadState();
 
 //        page.waitForSelector()
-        page.fill("input[type='password']","Visionplus@2031");
+        page.fill("input[type='password']", "Visionplus@2031");
         page.waitForLoadState();
         page.press("input[type='password']", "Enter");
-page.waitForLoadState(LoadState.NETWORKIDLE);
-log.warn("login attempt done {}",LoadState.NETWORKIDLE.toString());
-browser.close();
-
+        page.waitForLoadState(LoadState.NETWORKIDLE);
+        log.warn("login attempt done {}", LoadState.NETWORKIDLE.toString());
+        browser.close();
+        playwright.close();
 
 
     }

@@ -2,7 +2,10 @@ package co.ke.emtechhousee.emtr.Utils.SFTP.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.SFTP.handler.ConnectionTestResponse;
 import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -13,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -26,7 +30,7 @@ public class SftpfilesController {
     private final SourceLocationRepository sourceLocationRepository;
 
     @GetMapping("/download-file")
-    public ResponseEntity<String> downloadFileFromSFTP(
+    public ResponseEntity<ApiResponse<Void>> downloadFileFromSFTP(
             @RequestParam Long sourceLocationId,
             @RequestParam String dateStr) throws Exception {
 
@@ -39,8 +43,17 @@ public class SftpfilesController {
 
         sftpService.processSftpFiles(location, date);
 
-        return ResponseEntity.ok("SFTP Download Triggered Successfully!");
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .success(true)
+                .result(null)
+                .code(HttpStatus.OK.value())
+                .message("SFTP download triggered successfully")
+                .timestamp(LocalDateTime.now().toString())
+                .build();
+
+        return ResponseEntity.ok(response);
     }
+
 
     @PostMapping("/download-folder")
     public ResponseEntity<?> downloadFolderFromSFTP(
@@ -103,12 +116,12 @@ public class SftpfilesController {
     }
 
     @PostMapping("/test-connection")
-    public ResponseEntity<?> testSftpConnection(
+    public ResponseEntity<ConnectionTestResponse> testSftpConnection(
             @RequestBody SftpConnectionTestRequest request) {
 
         try {
             SourceLocation tempLocation = SourceLocation.builder()
-                    .sourceType(co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType.SFTP)
+                    .sourceType(SourceType.SFTP)
                     .hostname(request.getHostname())
                     .port(request.getPort())
                     .username(request.getUsername())
@@ -117,20 +130,22 @@ public class SftpfilesController {
                     .localPath(request.getLocalPath())
                     .build();
 
-            Map<String, Object> testResult = sftpService.testSftpConnection(tempLocation);
+            ConnectionTestResponse response = sftpService.testSftpConnection(tempLocation);
 
-            String status = (String) testResult.get("status");
-            HttpStatus httpStatus = "SUCCESS".equals(status) ?
+            HttpStatus httpStatus = response.isSuccess() ?
                     HttpStatus.OK : HttpStatus.BAD_REQUEST;
 
-            return ResponseEntity.status(httpStatus).body(testResult);
+            return ResponseEntity.status(httpStatus).body(response);
 
         } catch (Exception e) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("status", "FAILED");
-            error.put("error", "Unexpected error: " + e.getMessage());
-            error.put("timestamp", new Date());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+
+            ConnectionTestResponse errorResponse = ConnectionTestResponse.failure(
+                    "Unexpected error: " + e.getMessage(),
+                    "INTERNAL_ERROR"
+            );
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(errorResponse);
         }
     }
 
