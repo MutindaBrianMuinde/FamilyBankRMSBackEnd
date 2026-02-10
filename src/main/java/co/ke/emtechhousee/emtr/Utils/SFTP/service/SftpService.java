@@ -51,60 +51,116 @@ public class SftpService {
         log.info("Downloaded file: {}", fileName);
     }
 
-    @Async("sftpTaskExecutor")
-    public CompletableFuture<Map<String, Object>> processSftpFolder(
-            SourceLocation location, String dateStr, String sessionId) throws Exception {
 
+    @lombok.Builder
+    @lombok.Value
+    public static class SftpJobSpec {
+        String hostname;
+        int port;
+        String username;
+        String password;
+        String remotePath;
+        String localPath;
+        String fileDateFormat;
+    }
+
+    public SftpJobSpec buildJobSpec(SourceLocation location) {
         validateSourceType(location);
         validateSftpConfig(location);
-
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
-        Date date = parseDate(dateStr);
 
-        // Build folder paths
-        String dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(date);
-        String remoteFolder = location.getRemotePath() + File.separator + dateSuffix;
-        String localFolder = location.getLocalPath() + File.separator + dateSuffix;
+        return SftpJobSpec.builder()
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(location.getPassword())
+                .remotePath(location.getRemotePath())
+                .localPath(location.getLocalPath())
+                .fileDateFormat(fileConfig.getFileDateFormat())
+                .build();
+    }
 
-        log.info("Remote: {}", remoteFolder);
-        log.info("Local: {}", localFolder);
 
-        if (location.getReconFileConfig() != null) {
-            FileConfig currentFileConfig = location.getReconFileConfig();
-            remoteFolder = location.getRemotePath() + File.separator +
-                    currentFileConfig.getFileName() + "_" + dateSuffix;
-            localFolder = location.getLocalPath() + File.separator +
-                    currentFileConfig.getFileName() + "_" + dateSuffix;
+    public CompletableFuture<Map<String, Object>> processSftpFolder(
+            SourceLocation location, String dateStr, String sessionId) throws Exception {
+        SftpJobSpec spec = buildJobSpec(location);
+        return processSftpFolder(spec, dateStr, sessionId);
+    }
+
+    @Async("sftpTaskExecutor")
+    public CompletableFuture<Map<String, Object>> processSftpFolder(
+            SftpJobSpec spec, String dateStr, String sessionId) {
+
+        Date date = null;
+        try {
+            date = parseDate(dateStr);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         }
+        String dateSuffix = new SimpleDateFormat(spec.getFileDateFormat()).format(date);
 
-        // Check if folder exists
-        File localDir = new File(localFolder);
-        if (localDir.exists()) {
-            throw new DuplicateKeyException("Folder already exists: " + localFolder);
-        }
+        String baseRemotePath = normalizePath(spec.getRemotePath());
+        String baseLocalPath = normalizePath(spec.getLocalPath());
 
-        // Start progress tracking
-        progressTracker.startSession(sessionId, remoteFolder, localFolder);
+        log.info("Base Remote Path: {}", baseRemotePath);
+        log.info("Base Local Path: {}", baseLocalPath);
+        log.info("Searching for directories containing date suffix: {}", dateSuffix);
 
-        String finalRemoteFolder = remoteFolder;
-        String finalLocalFolder = localFolder;
+
+        progressTracker.startSession(sessionId, baseRemotePath, baseLocalPath);
+
         return CompletableFuture.supplyAsync(() -> {
             try {
-                SourceHandler handler = handlerFactory.getHandler("SFTP");
-                boolean success = handler.downloadFolder(location, finalRemoteFolder, finalLocalFolder, sessionId);
+                SourceLocation tmp = SourceLocation.builder()
+                        .sourceType(SourceType.SFTP)
+                        .hostname(spec.getHostname())
+                        .port(spec.getPort())
+                        .username(spec.getUsername())
+                        .password(spec.getPassword())
+                        .remotePath(baseRemotePath)
+                        .localPath(baseLocalPath)
+                        .build();
 
-                if (!success) {
-                    throw new ResourceNotFoundException("Remote folder not found: " + finalRemoteFolder);
+                SourceHandler handler = handlerFactory.getHandler("SFTP");
+                List<String> matches = handler.findMatchingDirectories(tmp, baseRemotePath, dateSuffix);
+
+                if (matches.isEmpty()) {
+                    String msg = "Target folder does not exist in the path";
+                    log.warn("{}: {} (dateSuffix={})", msg, baseRemotePath, dateSuffix);
+                    progressTracker.failSession(sessionId, msg);
+                    return responseFailed(sessionId, msg);
                 }
 
-                log.info("Downloaded folder: {} → {}", finalRemoteFolder, finalLocalFolder);
+                log.info("Found {} matching directories: {}", matches.size(), matches);
+
+                List<Map<String, String>> downloaded = new ArrayList<>();
+                for (String dirName : matches) {
+                    String remoteFolder = baseRemotePath + File.separator + dirName;
+                    String localFolder = baseLocalPath + File.separator + dirName;
+
+                    File targetLocal = new File(localFolder);
+                    if (targetLocal.exists()) {
+                        throw new DuplicateKeyException("Folder already exists: " + localFolder);
+                    }
+
+                    boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, sessionId);
+                    if (!ok) {
+                        throw new RuntimeException("Folder download failed: " + remoteFolder);
+                    }
+
+                    log.info("Downloaded folder: {} → {}", remoteFolder, localFolder);
+                    Map<String, String> entry = new HashMap<>();
+                    entry.put("remoteFolder", remoteFolder);
+                    entry.put("localFolder", localFolder);
+                    downloaded.add(entry);
+                }
 
                 Map<String, Object> result = new HashMap<>();
                 result.put("status", "COMPLETED");
                 result.put("sessionId", sessionId);
-                result.put("localFolder", finalLocalFolder);
-                result.put("remoteFolder", finalRemoteFolder);
+                result.put("downloadedFolders", downloaded);
+                result.put("count", downloaded.size());
                 result.put("message", "Folder download completed successfully");
                 result.put("timestamp", new Date());
 
@@ -113,17 +169,25 @@ public class SftpService {
 
             } catch (Exception e) {
                 log.error("Async download failed for session: {}", sessionId, e);
-                progressTracker.failSession(sessionId, e.getMessage());
-
-                Map<String, Object> errorResult = new HashMap<>();
-                errorResult.put("status", "FAILED");
-                errorResult.put("sessionId", sessionId);
-                errorResult.put("error", e.getMessage());
-                errorResult.put("timestamp", new Date());
-
-                return errorResult;
+                String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                progressTracker.failSession(sessionId, message);
+                return responseFailed(sessionId, message);
             }
         });
+    }
+
+    private Map<String, Object> responseFailed(String sessionId, String msg) {
+        Map<String, Object> errorResult = new HashMap<>();
+        errorResult.put("status", "FAILED");
+        errorResult.put("sessionId", sessionId);
+        errorResult.put("error", msg);
+        errorResult.put("timestamp", new Date());
+        return errorResult;
+    }
+
+    private String normalizePath(String p) {
+        if (p == null) return null;
+        return p.replace("\\", "/").replaceAll("/+", "/");
     }
 
     public void processSftpFolderSync(SourceLocation location, String dateStr) throws Exception {
