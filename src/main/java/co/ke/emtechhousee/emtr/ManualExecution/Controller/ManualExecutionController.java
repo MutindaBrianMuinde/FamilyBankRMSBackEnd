@@ -118,6 +118,27 @@ public class ManualExecutionController {
         }
     }
 
+    @GetMapping("/by-status")
+    public ResponseEntity<EntityResponse<?>> getPendingManualMatches(
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) ManualMatchStatus manualMatchStatus,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            EntityResponse<?> response = manualExecutionService.getPendingRecords(date, moduleTypeId, manualMatchStatus,  pageable);
+
+            return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
+
+        } catch (Exception e) {
+            log.error("Error fetching pending manual matches: {}", e.getMessage(), e);
+            throw new RuntimeException("Error fetching pending manual matches.");
+        }
+
+    }
+
 
 
 
