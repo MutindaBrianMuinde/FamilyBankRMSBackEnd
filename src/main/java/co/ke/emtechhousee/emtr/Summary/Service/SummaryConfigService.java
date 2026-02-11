@@ -194,4 +194,29 @@ public class SummaryConfigService {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }
     }
+
+    public ResponseEntity<EntityResponse<?>> getById(Long id) {
+        try {
+            SummaryConfig config = summaryConfigRepo.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+            SummaryConfigResponseDTO dto = toResponse(config);
+
+            EntityResponse<?> response = EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration retrieved successfully")
+                    .entity(dto)
+                    .build();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error retrieving summary configuration", e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to retrieve summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
 }
