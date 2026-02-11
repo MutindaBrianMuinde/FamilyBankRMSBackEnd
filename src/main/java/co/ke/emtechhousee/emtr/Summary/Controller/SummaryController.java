@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
+import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryConfigService;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +67,28 @@ public class SummaryController {
     public ResponseEntity<?> getAll() {
         try {
             return summaryConfigService.getAll();
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(e.getMessage());
+        }
+    }
+
+    @PutMapping("/config")
+    public ResponseEntity<?> updateConfig(@RequestBody SummaryConfigUpdateRequest request) {
+        try {
+            return summaryConfigService.updateConfig(request);
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/config/{id}")
+    public ResponseEntity<?> deleteConfig(@PathVariable Long id) {
+        try {
+            return summaryConfigService.deleteConfig(id);
         } catch (Exception e) {
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)

@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigResponseDTO;
+import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -43,7 +44,7 @@ public class SummaryConfigService {
                     .createdAt(new Date())
                     .build();
 
-            SummaryConfig saved = summaryConfigRepo.save(config);
+            summaryConfigRepo.save(config);
 
             EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
                     .statusCode(HttpStatus.OK.value())
@@ -124,5 +125,73 @@ public class SummaryConfigService {
 
         return dto;
     }
-}
 
+    @Transactional
+    public ResponseEntity<EntityResponse<?>> updateConfig(SummaryConfigUpdateRequest request) {
+        try {
+            SummaryConfig config = summaryConfigRepo.findById(request.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+            if (request.getModuleTypeId() != null) {
+                ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+                config.setModuleType(moduleType);
+            }
+
+            if (request.getSummaryComputationTree() != null) {
+                config.setSummaryComputationTree(toJson(request.getSummaryComputationTree()));
+            }
+
+            if (request.getIsActive() != null) {
+                config.setIsActive(request.getIsActive());
+            }
+
+            config.setUpdatedBy(userService.getFullNameOrEmail());
+            config.setUpdatedAt(new Date());
+
+            SummaryConfig updated = summaryConfigRepo.save(config);
+
+            EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration updated successfully")
+                    .entity(updated)
+                    .build();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error updating summary configuration", e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to update summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+    @Transactional
+    public ResponseEntity<EntityResponse<?>> deleteConfig(Long id) {
+        try {
+            SummaryConfig config = summaryConfigRepo.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+            summaryConfigRepo.delete(config);
+
+            EntityResponse<Object> response = EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration deleted successfully")
+                    .entity(null)
+                    .build();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error deleting summary configuration", e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to delete summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+}
