@@ -38,7 +38,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
         """)
     @QueryHints({
             @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
+            @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
             @QueryHint(name = "org.hibernate.cacheable", value = "false")
     })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(
@@ -124,6 +124,34 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );
+
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE LOWER(t.status) = LOWER(:status)
+      AND t.glMaintenance = :glMaintenance
+      AND t.reconDate = :reconDate
+      AND t.source = :sourceType
+""")
+    Double sumTranAmountByStatusIgnoreCase(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+          AND t.source = :sourceType
+    """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+
+
+
 
 
 }

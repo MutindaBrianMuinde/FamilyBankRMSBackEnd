@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,9 @@ public class SourceLocationService {
 
         // FileConfig reconFileConfig = new FileConfig();
         // reconFileConfig.setId(request.getReconFileConfigId());
-
+   if (request.getSourceType()==SourceType.EMAIL && sourceLocationRepository.findByUsernameAndSourceType(request.getUsername(),SourceType.EMAIL).isPresent()) {
+       throw new MailServiceException("Email already exists");
+   }
         FileConfig reconFileConfig = fileConfigRepository.findById(request.getReconFileConfigId())
         .orElseThrow(() -> new ResourceNotFoundException(
                 "FileConfig with id " + request.getReconFileConfigId() + " not found"

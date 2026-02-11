@@ -25,6 +25,7 @@ import java.util.*;
 @AllArgsConstructor
 @SQLDelete(sql = "UPDATE source_location SET deleted_by = 'SYSTEM' WHERE id = ?")
 @Where(clause = "deleted_by IS NULL")
+
 public class SourceLocation {
 
     @Id

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
+import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import jakarta.mail.MessagingException;
@@ -24,6 +25,8 @@ public class MailService extends BaseMailService{
 
     @Value("${spring.mail.sender}")
     private String fromEmail;
+    @Autowired
+    private OtpService otpService;
 
 
     public void sendEmail(String to, String message, String subject) throws MailServiceException {

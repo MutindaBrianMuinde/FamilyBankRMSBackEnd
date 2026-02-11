@@ -103,19 +103,6 @@ public class ReconEngineController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/executeManualExecution")
-    public ResponseEntity<ApiResponse<Map<String, String>>> executeManualMatch(@RequestBody Long requestId) {
-        manualExecutionService.executeManualMatch(requestId);
-
-        String message = String.format("Manual match request #%s executed successfully.", requestId);
-        Map<String, String> result = Map.of(
-                "message", message,
-                "requestId", requestId.toString(),
-                "status", "EXECUTED"
-        );
-        ApiResponse<Map<String, String>> response = ResponseBuilder.success(result, message);
-        return ResponseEntity.ok(response);
-    }
 
 
     @PostMapping("/init")
@@ -172,6 +159,12 @@ public class ReconEngineController {
        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,tpResponse,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
     }
 
+    @GetMapping("/get-preference-table-by-module-type-and-status")
+    public ResponseEntity<ApiResponse> getTransactionPreferenceTableByModuleTypeAndStatus(@RequestParam Long moduleTypeId,@RequestParam String statusClassificationName){
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,reconciliationEngine
+                .getPreferenceByModuleIdAndStatusClassificationName(moduleTypeId,statusClassificationName)
+                ,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
+    }
 
     @PostMapping(value = "/onboard-exceptions", consumes = "multipart/form-data")
     public ResponseEntity<TransactionUploadSummary> uploadTransactions(@RequestParam("file") MultipartFile file, @RequestParam("moduleTypeId") Long moduleTypeId, @RequestParam("glMaintenanceId") Long glMaintenanceId, @RequestParam("saveToDb") Boolean saveToDb) {
