@@ -48,63 +48,6 @@ public class ReconEngineController {
     private final OnboardExceptionsService onboardingExceptionService;
 
 
-    @GetMapping("/getAllManualTriggerRequests")
-    public ResponseEntity<ApiResponse<PagedResponse<ManualExecutionRequestDetailDto>>> getRequests(
-            @RequestParam(required = false) Long glId,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String action,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction) {
-
-        ManualExecutionRequest.ManualMatchStatus statusEnum = helperMethods.validateAndConvertStatus(status);
-        ManualExecutionRequest.ActionType actionEnum = helperMethods.validateAndConvertAction(action);
-
-        Sort sort = direction.equalsIgnoreCase("desc") ?
-                Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-
-        Page<ManualExecutionRequestDetailDto> data = manualExecutionService.getRequests(
-                glId, reconDate, statusEnum, actionEnum, pageable);
-
-        String feedback = data.getContent().isEmpty() ?
-                "No manual match requests found." :
-                "Manual match requests fetched successfully.";
-
-        ApiResponse<PagedResponse<ManualExecutionRequestDetailDto>> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
-
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/manualExecutionRequestsAnalytics")
-    public ResponseEntity<ApiResponse<Map<String, Long>>> getAnalyticsCounts(
-            @RequestParam(required = false) Long glId,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam(required = false) String action) {
-
-        ManualExecutionRequest.ActionType actionEnum = helperMethods.validateAndConvertAction(action);
-        Map<String, Long> counts = manualExecutionService.getAnalyticsCounts(glId, reconDate, actionEnum);
-
-        String feedback = "Analytics counts fetched successfully.";
-        ApiResponse<Map<String, Long>> response = ResponseBuilder.success(counts, feedback);
-
-        return ResponseEntity.ok(response);
-    }
-
-    @PutMapping("/reviewManualExecutionRequest")
-    public ResponseEntity<ApiResponse<ManualExecutionRequestDetailDto>> reviewManualMatchRequest(@RequestBody ReviewManualExecutionRequestDto reviewManualMatchRequestDto) {
-        ManualExecutionRequestDetailDto manualMatchRequestDetailDto = manualExecutionService.reviewManualMatchRequest(reviewManualMatchRequestDto);
-        String action = reviewManualMatchRequestDto.isApprove() ? "approved" : "rejected";
-        String message = String.format("Manual match request %s successfully %s.", reviewManualMatchRequestDto.getRequestId(), action);
-
-        ApiResponse<ManualExecutionRequestDetailDto> response = ResponseBuilder.success(manualMatchRequestDetailDto, message);
-        return ResponseEntity.ok(response);
-    }
-
-
-
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
