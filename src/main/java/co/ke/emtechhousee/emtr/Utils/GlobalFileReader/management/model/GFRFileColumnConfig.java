@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -32,6 +32,6 @@ public class GFRFileColumnConfig {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "filetype_config_id", nullable = false)
-    @JsonIgnore
+    @JsonBackReference("filetypeConfig-columns")
     private GFRFiletypeConfig filetypeConfig;
 }

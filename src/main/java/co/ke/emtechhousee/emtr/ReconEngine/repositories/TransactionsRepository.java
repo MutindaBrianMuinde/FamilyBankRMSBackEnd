@@ -38,7 +38,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
         """)
     @QueryHints({
             @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
+            @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
             @QueryHint(name = "org.hibernate.cacheable", value = "false")
     })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(

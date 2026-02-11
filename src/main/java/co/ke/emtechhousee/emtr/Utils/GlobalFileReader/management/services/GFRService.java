@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GF
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.LineFilterRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferencePipelineRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
@@ -132,13 +133,27 @@ public class GFRService {
             if (req.getLineFilters() != null && !req.getLineFilters().isEmpty()) {
                 List<LineFilterRule> rules = req.getLineFilters().stream()
                         .map(ruleReq -> {
+                            // Normalize legacy not_* types
+                            String normalizedType = normalizeLegacyFilterType(ruleReq.getType());
+                            Boolean isNegated = ruleReq.getNegate() != null ? ruleReq.getNegate() : isLegacyNegatedType(ruleReq.getType());
+                            
                             LineFilterRule rule = LineFilterRule.builder()
-                                    .type(ruleReq.getType())
+                                    .type(normalizedType)
                                     .value(ruleReq.getValue())
                                     .enabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true)
                                     .priority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0)
                                     .regexFlags(ruleReq.getRegexFlags())
                                     .captureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0)
+                                    // Advanced fields with defaults
+                                    .applyTo(ruleReq.getApplyTo() != null ? ruleReq.getApplyTo() : "entire_line")
+                                    .columnIndex(ruleReq.getColumnIndex())
+                                    .negate(isNegated)
+                                    .logicOperator(ruleReq.getLogicOperator() != null ? ruleReq.getLogicOperator() : "AND")
+                                    .groupId(ruleReq.getGroupId())
+                                    .groupLogic(ruleReq.getGroupLogic())
+                                    .action(determineAction(normalizedType, ruleReq.getAction()))
+                                    .caseSensitive(ruleReq.getCaseSensitive() != null ? ruleReq.getCaseSensitive() : true)
+                                    .description(ruleReq.getDescription())
                                     .filetypeConfig(filetypeConfig)
                                     .build();
                             return rule;
@@ -379,7 +394,7 @@ public class GFRService {
     }
 
     private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
-        return BalanceRule.builder()
+        BalanceRule rule = BalanceRule.builder()
                 .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
                 .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
@@ -403,8 +418,35 @@ public class GFRService {
                 .xmlValuePath(ruleReq.getXmlValuePath())
                 .xmlConditionPath(ruleReq.getXmlConditionPath())
                 .xmlConditionValue(ruleReq.getXmlConditionValue())
+                // Conditional filtering fields
+                .useConditionalFiltering(ruleReq.getUseConditionalFiltering() != null ? ruleReq.getUseConditionalFiltering() : false)
+                .searchDirection(ruleReq.getSearchDirection())
+                .conditionLogic(ruleReq.getConditionLogic())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
+                .build();
+
+        // Map conditions
+        if (ruleReq.getConditions() != null && !ruleReq.getConditions().isEmpty()) {
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition> conditions = 
+                    ruleReq.getConditions().stream()
+                            .map(condReq -> createBalanceCondition(condReq, rule))
+                            .collect(java.util.stream.Collectors.toList());
+            rule.setConditions(conditions);
+        }
+
+        return rule;
+    }
+
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition 
+            createBalanceCondition(BalanceConditionRequest condReq, BalanceRule rule) {
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition.builder()
+                .columnIndex(condReq.getColumnIndex())
+                .matchType(condReq.getMatchType())
+                .value(condReq.getValue())
+                .regexPattern(condReq.getRegexPattern())
+                .regexFlags(condReq.getRegexFlags())
+                .balanceRule(rule)
                 .build();
     }
 
@@ -537,22 +579,48 @@ public class GFRService {
                 if (ruleReq.getId() != null && existingRulesMap.containsKey(ruleReq.getId())) {
                     // Update existing rule
                     rule = existingRulesMap.get(ruleReq.getId());
-                    rule.setType(ruleReq.getType());
+                    String normalizedType = normalizeLegacyFilterType(ruleReq.getType());
+                    Boolean isNegated = ruleReq.getNegate() != null ? ruleReq.getNegate() : isLegacyNegatedType(ruleReq.getType());
+                    
+                    rule.setType(normalizedType);
                     rule.setValue(ruleReq.getValue());
                     rule.setEnabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true);
                     rule.setPriority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0);
                     rule.setRegexFlags(ruleReq.getRegexFlags());
                     rule.setCaptureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0);
+                    // Advanced fields
+                    rule.setApplyTo(ruleReq.getApplyTo() != null ? ruleReq.getApplyTo() : "entire_line");
+                    rule.setColumnIndex(ruleReq.getColumnIndex());
+                    rule.setNegate(isNegated);
+                    rule.setLogicOperator(ruleReq.getLogicOperator() != null ? ruleReq.getLogicOperator() : "AND");
+                    rule.setGroupId(ruleReq.getGroupId());
+                    rule.setGroupLogic(ruleReq.getGroupLogic());
+                    rule.setAction(determineAction(normalizedType, ruleReq.getAction()));
+                    rule.setCaseSensitive(ruleReq.getCaseSensitive() != null ? ruleReq.getCaseSensitive() : true);
+                    rule.setDescription(ruleReq.getDescription());
                     existingRulesMap.remove(ruleReq.getId()); // Mark as processed
                 } else {
                     // Create new rule
+                    String normalizedType = normalizeLegacyFilterType(ruleReq.getType());
+                    Boolean isNegated = ruleReq.getNegate() != null ? ruleReq.getNegate() : isLegacyNegatedType(ruleReq.getType());
+                    
                     rule = LineFilterRule.builder()
-                            .type(ruleReq.getType())
+                            .type(normalizedType)
                             .value(ruleReq.getValue())
                             .enabled(ruleReq.getEnabled() != null ? ruleReq.getEnabled() : true)
                             .priority(ruleReq.getPriority() != null ? ruleReq.getPriority() : 0)
                             .regexFlags(ruleReq.getRegexFlags())
                             .captureGroup(ruleReq.getCaptureGroup() != null ? ruleReq.getCaptureGroup() : 0)
+                            // Advanced fields
+                            .applyTo(ruleReq.getApplyTo() != null ? ruleReq.getApplyTo() : "entire_line")
+                            .columnIndex(ruleReq.getColumnIndex())
+                            .negate(isNegated)
+                            .logicOperator(ruleReq.getLogicOperator() != null ? ruleReq.getLogicOperator() : "AND")
+                            .groupId(ruleReq.getGroupId())
+                            .groupLogic(ruleReq.getGroupLogic())
+                            .action(determineAction(normalizedType, ruleReq.getAction()))
+                            .caseSensitive(ruleReq.getCaseSensitive() != null ? ruleReq.getCaseSensitive() : true)
+                            .description(ruleReq.getDescription())
                             .filetypeConfig(existingFiletype)
                             .build();
                 }
@@ -577,6 +645,47 @@ public class GFRService {
         tranTypeFilter.setColName(tranTypeFilterRequest.getColName());
 
         existingFiletype.setTrantypeFilter(tranTypeFilter);
+    }
+    
+    /**
+     * Normalize legacy not_* filter types to base types
+     */
+    private String normalizeLegacyFilterType(String type) {
+        if (type == null) {
+            return null;
+        }
+        
+        // Remove "not_" prefix from legacy types
+        if (type.startsWith("not_")) {
+            String baseType = type.substring(4); // Remove "not_"
+            log.warn("Legacy filter type '{}' detected. Migrating to '{}' with negate=true", type, baseType);
+            return baseType;
+        }
+        
+        return type;
+    }
+    
+    /**
+     * Check if filter type is a legacy negated type
+     */
+    private boolean isLegacyNegatedType(String type) {
+        return type != null && type.startsWith("not_");
+    }
+    
+    /**
+     * Determine action based on filter type and provided action
+     */
+    private String determineAction(String type, String providedAction) {
+        if (providedAction != null) {
+            return providedAction;
+        }
+        
+        // Auto-set action for special types
+        if ("skip_header".equals(type) || "skip_footer".equals(type)) {
+            return "EXCLUDE";
+        }
+        
+        return "INCLUDE";
     }
 
     private GFRReconTypeConfig createReconTypeConfig(GFRProductConfigRequest req) {
@@ -918,20 +1027,6 @@ public class GFRService {
         return a.toString().compareToIgnoreCase(b.toString());
     }
 
-    /**
-     * Preview RRN extraction by re-reading the file with RRN extraction enabled.
-     * This method re-runs the entire file reading process (like /preview) but now extracts RRNs.
-     * The cache is updated with the same previewId, now containing extracted RRNs.
-     *
-     * @param configRequest The full GFR configuration (must include referencePipeline)
-     * @param reconDate     The reconciliation date
-     * @param previewId     The existing preview ID to update
-     * @param page          Page number for pagination
-     * @param size          Page size for pagination
-     * @param sort          Sort parameter (optional)
-     * @param searchValue   Search filter (optional)
-     * @return Paginated preview with extracted RRNs
-     */
     public PreviewPageDTO previewGFRRN(GFRProductConfigRequest configRequest, String reconDate, String previewId,
                                        Integer page, Integer size, String sort, String direction, String searchValue) throws FileNotFoundException, FilerException {
         final int safePage = (page == null || page < 0) ? 0 : page;

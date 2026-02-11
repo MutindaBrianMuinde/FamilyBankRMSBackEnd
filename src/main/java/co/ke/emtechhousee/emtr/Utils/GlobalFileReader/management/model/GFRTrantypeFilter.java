@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -24,6 +23,6 @@ public class GFRTrantypeFilter {
     @OneToOne
     @MapsId
     @JoinColumn(name = "id")
-    @JsonIgnore
+    @JsonBackReference("filetypeConfig-trantypeFilter")
     private GFRFiletypeConfig filetypeConfig;
 }

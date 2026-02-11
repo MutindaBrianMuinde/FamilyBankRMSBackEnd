@@ -201,7 +201,7 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * Apply configured line filters to the lines
+     * Apply configured line filters to the lines with delimiter support for column-based filtering
      */
     private List<String> applyLineFilter(List<String> lines, ReconTypeFileInfo fileInfo) {
         if (fileInfo.getLineFilters() == null || fileInfo.getLineFilters().isEmpty()) {
@@ -209,7 +209,10 @@ public class GlobalFileTypeReaders {
             return lines;
         }
 
-        return gfrLineFiltersHelper.applyMultipleFilters(lines, fileInfo.getLineFilters());
+        // Get delimiter for column-based filtering
+        String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : "~|~";
+        
+        return gfrLineFiltersHelper.applyMultipleFilters(lines, fileInfo.getLineFilters(), delimiter);
     }
 
     private String convertRowToString(String[] row, String delimiter) {

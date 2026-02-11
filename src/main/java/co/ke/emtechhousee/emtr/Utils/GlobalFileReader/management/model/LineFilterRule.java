@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,8 +36,36 @@ public class LineFilterRule {
     @Column(name = "capture_group")
     private Integer captureGroup = 0; // For regex matches - which capture group to extract
     
+    // Advanced filtering fields
+    @Column(name = "apply_to", length = 20)
+    private String applyTo = "entire_line"; // 'entire_line' | 'column'
+    
+    @Column(name = "column_index")
+    private Integer columnIndex; // Zero-based column position when applyTo='column'
+    
+    @Column(name = "negate")
+    private Boolean negate = false; // Invert the match result
+    
+    @Column(name = "logic_operator", length = 10)
+    private String logicOperator = "AND"; // 'AND' | 'OR' - how to combine with next filter
+    
+    @Column(name = "group_id", length = 50)
+    private String groupId; // For grouping filters (future use)
+    
+    @Column(name = "group_logic", length = 10)
+    private String groupLogic; // 'AND' | 'OR' - logic within group (future use)
+    
+    @Column(name = "action", length = 10)
+    private String action = "INCLUDE"; // 'INCLUDE' | 'EXCLUDE' - what to do when filter matches
+    
+    @Column(name = "case_sensitive")
+    private Boolean caseSensitive = true; // Case-sensitive text matching
+    
+    @Column(name = "description", length = 500)
+    private String description; // Human-readable documentation
+    
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "filetype_config_id")
-    @JsonIgnore
+    @JsonBackReference("filetypeConfig-lineFilters")
     private GFRFiletypeConfig filetypeConfig;
 }

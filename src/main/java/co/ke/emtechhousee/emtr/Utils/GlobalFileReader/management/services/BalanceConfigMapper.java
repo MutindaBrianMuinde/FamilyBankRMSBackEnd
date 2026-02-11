@@ -3,14 +3,23 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.InvalidEnumValueException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -42,7 +51,7 @@ public class BalanceConfigMapper {
             return null;
         }
 
-        return BalanceRule.builder()
+        BalanceRule rule = BalanceRule.builder()
                 .id(request.getId())
                 .balanceType(parseBalanceType(String.valueOf(request.getBalanceType())))
                 .enabled(request.getEnabled())
@@ -71,9 +80,39 @@ public class BalanceConfigMapper {
                 .xmlValuePath(request.getXmlValuePath())
                 .xmlConditionPath(request.getXmlConditionPath())
                 .xmlConditionValue(request.getXmlConditionValue())
+                // CONDITIONAL FILTERING
+                .useConditionalFiltering(request.getUseConditionalFiltering() != null ? request.getUseConditionalFiltering() : false)
+                .searchDirection(request.getSearchDirection())
+                .conditionLogic(request.getConditionLogic())
                 // Common
                 .fallbackValue(request.getFallbackValue())
                 .description(request.getDescription())
+                .build();
+
+        // Map conditions
+        if (request.getConditions() != null && !request.getConditions().isEmpty()) {
+            List<BalanceCondition> conditions = request.getConditions().stream()
+                    .map(condReq -> toBalanceConditionEntity(condReq, rule))
+                    .collect(Collectors.toList());
+            rule.setConditions(conditions);
+        }
+
+        return rule;
+    }
+
+    private BalanceCondition toBalanceConditionEntity(BalanceConditionRequest request, BalanceRule rule) {
+        if (request == null) {
+            return null;
+        }
+
+        return BalanceCondition.builder()
+                .id(request.getId())
+                .columnIndex(request.getColumnIndex())
+                .matchType(request.getMatchType())
+                .value(request.getValue())
+                .regexPattern(request.getRegexPattern())
+                .regexFlags(request.getRegexFlags())
+                .balanceRule(rule)
                 .build();
     }
 

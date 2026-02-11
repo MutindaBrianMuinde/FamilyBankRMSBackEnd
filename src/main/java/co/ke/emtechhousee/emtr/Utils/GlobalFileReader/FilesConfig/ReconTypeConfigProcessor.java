@@ -93,6 +93,16 @@ public class ReconTypeConfigProcessor {
                                 .priority(rule.getPriority() != null ? rule.getPriority() : 0)
                                 .regexFlags(rule.getRegexFlags())
                                 .captureGroup(rule.getCaptureGroup() != null ? rule.getCaptureGroup() : 0)
+                                // Advanced fields
+                                .applyTo(rule.getApplyTo() != null ? rule.getApplyTo() : "entire_line")
+                                .columnIndex(rule.getColumnIndex())
+                                .negate(rule.getNegate() != null ? rule.getNegate() : false)
+                                .logicOperator(rule.getLogicOperator() != null ? rule.getLogicOperator() : "AND")
+                                .groupId(rule.getGroupId())
+                                .groupLogic(rule.getGroupLogic())
+                                .action(rule.getAction() != null ? rule.getAction() : "INCLUDE")
+                                .caseSensitive(rule.getCaseSensitive() != null ? rule.getCaseSensitive() : true)
+                                .description(rule.getDescription())
                                 .build())
                         .collect(Collectors.toList());
             }
@@ -318,7 +328,7 @@ public class ReconTypeConfigProcessor {
             return null;
         }
 
-        return BalanceRule.builder()
+        BalanceRule balanceRule = BalanceRule.builder()
                 .balanceType(configRule.getBalanceType() != null ?
                         BalanceType.valueOf(configRule.getBalanceType().name()) : null)
                 .enabled(configRule.getEnabled())
@@ -350,8 +360,48 @@ public class ReconTypeConfigProcessor {
                 .xmlValuePath(configRule.getXmlValuePath())
                 .xmlConditionPath(configRule.getXmlConditionPath())
                 .xmlConditionValue(configRule.getXmlConditionValue())
+                // Conditional filtering
+                .useConditionalFiltering(configRule.getUseConditionalFiltering() != null ? configRule.getUseConditionalFiltering() : false)
+                .searchDirection(configRule.getSearchDirection() != null ?
+                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection.valueOf(configRule.getSearchDirection().name()) : null)
+                .conditionLogic(configRule.getConditionLogic() != null ?
+                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic.valueOf(configRule.getConditionLogic().name()) : null)
                 // Common
                 .fallbackValue(configRule.getFallbackValue())
+                .build();
+
+        // Convert conditions
+        if (configRule.getConditions() != null && !configRule.getConditions().isEmpty()) {
+            java.util.List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition> conditions =
+                    configRule.getConditions().stream()
+                            .map(configCond -> convertToEntityBalanceCondition(configCond, balanceRule))
+                            .collect(java.util.stream.Collectors.toList());
+            balanceRule.setConditions(conditions);
+        }
+
+        return balanceRule;
+    }
+
+    /**
+     * Convert ProductsConfig.BalanceCondition to entity BalanceCondition
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition
+            convertToEntityBalanceCondition(
+            ProductsConfig.BalanceCondition configCondition,
+            BalanceRule balanceRule) {
+
+        if (configCondition == null) {
+            return null;
+        }
+
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition.builder()
+                .columnIndex(configCondition.getColumnIndex())
+                .matchType(configCondition.getMatchType() != null ?
+                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType.valueOf(configCondition.getMatchType().name()) : null)
+                .value(configCondition.getValue())
+                .regexPattern(configCondition.getRegexPattern())
+                .regexFlags(configCondition.getRegexFlags())
+                .balanceRule(balanceRule)
                 .build();
     }
 }
