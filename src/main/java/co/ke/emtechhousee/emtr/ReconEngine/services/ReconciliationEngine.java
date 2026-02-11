@@ -520,7 +520,7 @@ public class ReconciliationEngine {
              var tpf=transactionPrefenceRepository.findById(transactionPreferenceRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Preference table not found"));
              tpf.setColumnPreference(TransactionPreferenceRequestDTO.getColumnPreferenceToEntity(transactionPreferenceRequestDTO.columnPreference()));
              tpf.setModuleTypeId(transactionPreferenceRequestDTO.moduleTypeId());
-             tpf.setEmail(transactionPreferenceRequestDTO.email());
+//             tpf.setEmail(transactionPreferenceRequestDTO.email());
              tpf.setStatusClassificationName(transactionPreferenceRequestDTO.statusClassificationName());
              transactionPrefenceRepository.save(tpf);
 
@@ -532,6 +532,13 @@ public class ReconciliationEngine {
     public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email,Long moduleTypeId, String statusClassificationId, Long id, Pageable pageable) {
         Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,moduleTypeId,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
+    }
+
+    public TransactionPreferenceRequestDTO getPreferenceByModuleIdAndStatusClassificationName(Long moduleTypeId, String statusClassificationName) {
+       var tp= transactionPrefenceRepository.findByModuleTypeIdAndStatusClassificationName(moduleTypeId, statusClassificationName)
+                .orElse(transactionPrefenceRepository
+                        .findByModuleTypeIdAndStatusClassificationName(moduleTypeId,"All Records").orElse(null));
+       return tp==null?null:TransactionPreferenceRequestDTO.fromEntitityToDTO(tp);
     }
 
 
@@ -605,8 +612,7 @@ public class ReconciliationEngine {
                 buildMatchedTransactionOneToOne(thirdPartyTxn, coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
                 trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                markAsPending(coreTxn,
-                        "PAIRING FAILED", "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")));
+                markAsPending(coreTxn, "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")), "PAIRING FAILED");
             }
         }
 
@@ -1296,65 +1302,45 @@ public class ReconciliationEngine {
 
 
     private void buildMatchedTransaction(Transactions original, Date processingDate) {
-        original.setMatchDate(new Date());
-        original.setStatus(CONSTANTS.MATCH);
-        boolean isNewTransaction = original.getReconDate() != null &&
-                original.getReconDate().toInstant()
-                        .truncatedTo(ChronoUnit.DAYS)
-                        .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
-        if (isNewTransaction) {
-            original.setStatus(CONSTANTS.MATCH);
-            original.setMatchDate(new Date());
+        setMatchedTransactionFields(original, processingDate, "MANY_TO_MANY_RRN_MATCH", null);
+    }
 
-            String desc = String.format("Matched via rule: %s | Original RRN: %s",
-                    "MANY_TO_MANY_RRN_MATCH", original.getRrn());
-            original.setDescription(desc);
-
-        } else {
-            original.setMatchDate(new Date());
-
-            long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
-            String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
-                            "First seen: %s | Matched after %d day(s)",
-                    "MANY_TO_MANY_RRN_MATCH",
-                    original.getRrn(),
-                    original.getReconDate(),
-                    daysToMatch);
-            original.setDescription(desc);
-        }
+    private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding,
+                                                 String matchingRule, Date processingDate) {
+        setMatchedTransactionFields(original, processingDate, matchingRule, corresponding);
     }
 
 
-    private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding, String matchingRule, Date processingDate) {
+    private void setMatchedTransactionFields(Transactions original, Date processingDate,
+                                             String matchingRule, Transactions corresponding) {
         original.setMatchDate(new Date());
         original.setStatus(CONSTANTS.MATCH);
+        original.setLastCheckedDate(processingDate);
+
+        if (corresponding != null) {
+            original.setCorrespondingRef(corresponding.getUniqueRef());
+        }
+
+
         boolean isNewTransaction = original.getReconDate() != null &&
                 original.getReconDate().toInstant()
                         .truncatedTo(ChronoUnit.DAYS)
                         .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
-        original.setCorrespondingRef(corresponding.getUniqueRef());
+
+        String desc;
         if (isNewTransaction) {
-            original.setStatus(CONSTANTS.MATCH);
-            original.setMatchDate(new Date());
-            original.setLastCheckedDate(processingDate);
-
-            String desc = String.format("Matched via rule: %s | Original RRN: %s",
+            desc = String.format("Matched via rule: %s | Original RRN: %s",
                     matchingRule, original.getRrn());
-            original.setDescription(desc);
-
         } else {
-            original.setMatchDate(new Date());
-            original.setLastCheckedDate(processingDate);
-
             long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
-            String desc = String.format("Matched via rule: %s | Original RRN: %s | " +
-                            "First seen: %s | Matched after %d day(s)",
+            desc = String.format("Matched via rule: %s | Original RRN: %s | First seen: %s | Matched after %d day(s)",
                     matchingRule,
                     original.getRrn(),
                     original.getReconDate(),
                     daysToMatch);
-            original.setDescription(desc);
         }
+
+        original.setDescription(desc);
     }
 
 

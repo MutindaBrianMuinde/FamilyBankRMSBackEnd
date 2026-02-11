@@ -188,67 +188,55 @@ public class TransactionFilePreview {
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
-        FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
-                .orElseThrow(() -> new RuntimeException(
-                        previewRequest.getFileType() + " file for selected date not available for processing"));
+        List<TransactionRecord> transactionRecords = new ArrayList<>();
+        ReconTypeFileInfo reconTypeFileInfo = null;
 
-        SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
-                .orElseThrow(() -> new RuntimeException(
-                        previewRequest.getFileType() + " file for selected date not available for processing"));
+        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(previewRequest.getGlMaintenanceId(), previewRequest.getSourceType());
 
-        File fileDir = new File(sourceLocation.getLocalPath());
-        if (!fileDir.isDirectory() || !fileDir.exists()) {
-            throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+        if (reconFileConfigs.isEmpty()) {
+            throw new ResourceNotFoundException(previewRequest.getSourceType() + " file for selected date not available for processing");
         }
-        log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
-        List<File> reconFiles;
+        for (FileConfig reconFileConfig : reconFileConfigs) {
 
-        switch (reconFileConfig.getFileExtension().toLowerCase()) {
-            case ".txt", ".csv", ".xml", ".xls", ".xlsx"  -> {
-                reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
+            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(
+                            previewRequest.getFileType() + " file for selected date not available for processing"));
+
+            File fileDir = new File(sourceLocation.getLocalPath());
+            if (!fileDir.isDirectory() || !fileDir.exists()) {
+                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
             }
-            default -> throw new FilerException(
-                    "Unsupported file extension: " + reconFileConfig.getFileExtension());
-        }
+            log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
-        if (reconFiles.isEmpty()) {
-            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
-            throw new FileNotFoundException(String.format("No reconciliation file found for filename: %s, date: %s, and extension: %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
-        }
+            List<File> reconFiles;
 
-        var transactions = globalFileReader.readTransactionsFile(
-                previewRequest.getGlMaintenanceId(),
-                previewRequest.getMgtType(),
-                reconFiles,
-                "Preview",
-                previewRequest);
-
-        // Log balance config information if available
-        ReconTypeFileInfo fileInfo = transactions.getFirst();
-        if (fileInfo.getBalanceConfig() != null) {
-            if (fileInfo.getBalanceConfig().getEnabled()) {
-                log.info("Balance extraction is enabled");
-                if (fileInfo.getBalanceConfig().getOpeningBalanceRule() != null) {
-                    log.debug("Opening balance rule configured: {}", 
-                            fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled() ? "enabled" : "disabled");
-                } else {
-                    log.debug("No opening balance rule configured");
+            switch (reconFileConfig.getFileExtension().toLowerCase()) {
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
+                    reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate);
                 }
-                if (fileInfo.getBalanceConfig().getClosingBalanceRule() != null) {
-                    log.debug("Closing balance rule configured: {}", 
-                            fileInfo.getBalanceConfig().getClosingBalanceRule().getEnabled() ? "enabled" : "disabled");
-                } else {
-                    log.debug("No closing balance rule configured");
-                }
-            } else {
-                log.info("Balance extraction is disabled");
+                default -> throw new FilerException(
+                        "Unsupported file extension: " + reconFileConfig.getFileExtension());
             }
-        } else {
-            log.info("No balance configuration found");
-        }
 
-         return transactions;
+            if (reconFiles.isEmpty()) {
+                log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+                throw new FileNotFoundException(String.format("No reconciliation file found for filename: %s, date: %s, and extension: %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+            }
+
+            var transactions = globalFileReader.readTransactionsFile(
+                    previewRequest.getGlMaintenanceId(),
+                    previewRequest.getMgtType(),
+                    reconFiles,
+                    "Preview",
+                    previewRequest);
+
+            transactionRecords.addAll(transactions.getSecond());
+            if (reconTypeFileInfo == null) {
+                reconTypeFileInfo = transactions.getFirst();
+            }
+        }
+        return Pair.of(reconTypeFileInfo, transactionRecords);
     }
 
     public List<File> listMatchingFiles(File directory, FileConfig config, String reconDate) {
