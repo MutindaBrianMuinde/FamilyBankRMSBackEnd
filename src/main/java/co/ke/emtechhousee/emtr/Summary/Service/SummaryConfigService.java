@@ -156,7 +156,6 @@ public class SummaryConfigService {
             EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
                     .statusCode(HttpStatus.OK.value())
                     .message("Summary configuration updated successfully")
-                    .entity(updated)
                     .build();
 
             return ResponseEntity.ok(response);
