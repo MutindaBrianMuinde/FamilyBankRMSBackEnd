@@ -74,10 +74,10 @@ public class SummaryController {
         }
     }
 
-    @PutMapping("/config")
-    public ResponseEntity<?> updateConfig(@RequestBody SummaryConfigUpdateRequest request) {
+    @PutMapping("/config/{id}")
+    public ResponseEntity<?> updateConfig(@PathVariable Long id, @RequestBody SummaryConfigUpdateRequest request) {
         try {
-            return summaryConfigService.updateConfig(request);
+            return summaryConfigService.updateConfig(id, request);
         } catch (Exception e) {
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
