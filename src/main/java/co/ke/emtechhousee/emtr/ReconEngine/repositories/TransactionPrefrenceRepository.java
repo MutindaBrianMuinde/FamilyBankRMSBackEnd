@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public interface TransactionPrefrenceRepository extends JpaRepository<TransactionPreference, Long> {
     @Query("""
@@ -21,4 +23,6 @@ public interface TransactionPrefrenceRepository extends JpaRepository<Transactio
             @Param("statusClassificationName") String statusClassificationName,
             @Param("id") Long id,
             Pageable pageable);
+
+    Optional<TransactionPreference> findByModuleTypeIdAndStatusClassificationName(Long moduleTypeId, String statusClassificationName);
 }

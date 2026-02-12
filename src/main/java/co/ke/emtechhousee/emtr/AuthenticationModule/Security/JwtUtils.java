@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.AuthenticationModule.Security;
 
+import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserData;
+import co.ke.emtechhousee.emtr.Auth.Data.User.UserRoleData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -36,13 +38,15 @@ public class JwtUtils {
         headers.put("otpAuthenticated", otpAuthenticated);
 
         long now = (new Date()).getTime();
-        long exp = now + (long) jwtExpirationMs *60*60*1000;
+        long exp = now + (long) jwtExpirationMs *60*1000;
 
         return Jwts.builder()
                 .setSubject((userData.getEmail()))
                 .setHeader(headers)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(exp))
+                .claim("type", "access_token")
+                .claim("ROLE",userData.getRoles().stream().map(UserRoleData::getName).toList())
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
     }
@@ -59,6 +63,7 @@ public class JwtUtils {
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(exp))
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
+                .claim("type", "refresh_token")
                 .compact();
     }
 
@@ -80,6 +85,7 @@ public class JwtUtils {
 
     public boolean validateJwtAccessToken(String authToken, String type) {
         try {
+
             if ("Access".equals(type)) {
                 Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
                 return otpService.validateJwtToken(authToken, "Access");

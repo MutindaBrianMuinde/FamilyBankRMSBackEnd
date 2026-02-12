@@ -2,8 +2,10 @@ package co.ke.emtechhousee.emtr.Summary.Service;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigResponseDTO;
+import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigUpdateRequest;
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -28,6 +30,7 @@ public class SummaryConfigService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final UserService userService;
     private final ObjectMapper objectMapper;
+    private final ReconStatusRepo reconStatusRepo;
 
     @Transactional
     public ResponseEntity<EntityResponse<?>> create(SummaryConfigCreateRequest request) {
@@ -43,7 +46,7 @@ public class SummaryConfigService {
                     .createdAt(new Date())
                     .build();
 
-            SummaryConfig saved = summaryConfigRepo.save(config);
+            summaryConfigRepo.save(config);
 
             EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
                     .statusCode(HttpStatus.OK.value())
@@ -124,5 +127,226 @@ public class SummaryConfigService {
 
         return dto;
     }
-}
 
+    @Transactional
+    public ResponseEntity<EntityResponse<?>> updateConfig(Long id, SummaryConfigUpdateRequest request) {
+        try {
+            SummaryConfig config = summaryConfigRepo.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+            if (request.getModuleTypeId() != null) {
+                ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+                config.setModuleType(moduleType);
+            }
+
+            if (request.getSummaryComputationTree() != null) {
+                config.setSummaryComputationTree(toJson(request.getSummaryComputationTree()));
+            }
+
+            if (request.getIsActive() != null) {
+                config.setIsActive(request.getIsActive());
+            }
+
+            config.setUpdatedBy(userService.getFullNameOrEmail());
+            config.setUpdatedAt(new Date());
+
+            SummaryConfig updated = summaryConfigRepo.save(config);
+
+            EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration updated successfully")
+                    .build();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error updating summary configuration", e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to update summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+    @Transactional
+    public ResponseEntity<EntityResponse<?>> deleteConfig(Long id) {
+        try {
+            SummaryConfig config = summaryConfigRepo.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+            summaryConfigRepo.delete(config);
+
+            EntityResponse<Object> response = EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Summary configuration deleted successfully")
+                    .entity(null)
+                    .build();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error deleting summary configuration", e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Failed to delete summary configuration: " + e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+    private Object transformComputationTree(String json, Long moduleTypeId) {
+        try {
+            var tree = objectMapper.readValue(json, java.util.Map.class);
+
+            java.util.List<java.util.Map<String, String>> balances = new java.util.ArrayList<>();
+            java.util.List<java.util.Map<String, String>> statuses = new java.util.ArrayList<>();
+            java.util.List<java.util.Map<String, Object>> calculations = new java.util.ArrayList<>();
+
+            // collect value keys in numeric order
+            java.util.List<String> valueKeys = new java.util.ArrayList<>();
+            for (Object k : tree.keySet()) {
+                String key = k.toString();
+                if (key.startsWith("value_")) valueKeys.add(key);
+            }
+            valueKeys.sort((a, b) -> {
+                try {
+                    int ai = Integer.parseInt(a.split("_")[1]);
+                    int bi = Integer.parseInt(b.split("_")[1]);
+                    return Integer.compare(ai, bi);
+                } catch (Exception e) {
+                    return a.compareTo(b);
+                }
+            });
+
+            java.util.List<java.util.Map<String, String>> operands = new java.util.ArrayList<>();
+
+            for (int idx = 0; idx < valueKeys.size(); idx++) {
+                String valueKey = valueKeys.get(idx);
+                String source = String.valueOf(tree.get(valueKey));
+                String operatorKey = "operator_" + (idx + 1);
+                String operator = tree.containsKey(operatorKey) ? String.valueOf(tree.get(operatorKey)) : "";
+
+                // detect balances
+                if (source.startsWith("balance_")) {
+                    // format: balance_{type_parts...}_{from}
+                    String[] bparts = source.split("_");
+                    if (bparts.length >= 3) {
+                        String from = bparts[bparts.length - 1].toUpperCase();
+                        // type is the middle parts between 'balance' and the last segment
+                        StringBuilder typeSb = new StringBuilder();
+                        for (int i = 1; i < bparts.length - 1; i++) {
+                            if (typeSb.length() > 0) typeSb.append("_");
+                            typeSb.append(bparts[i]);
+                        }
+                        String type = typeSb.toString().toUpperCase();
+                        java.util.Map<String, String> bal = new java.util.HashMap<>();
+                        bal.put("type", type);
+                        bal.put("from", from);
+                        balances.add(bal);
+                    } else if (bparts.length == 2) {
+                        // fallback: balance_{from}
+                        String from = bparts[1].toUpperCase();
+                        java.util.Map<String, String> bal = new java.util.HashMap<>();
+                        bal.put("type", "");
+                        bal.put("from", from);
+                        balances.add(bal);
+                    }
+                }
+
+                // detect statuses
+                if (source.startsWith("status_")) {
+                    // status_{name}_{from}
+                    String[] parts = source.split("_");
+                    String statusName = parts.length >= 2 ? parts[1] : "";
+                    String fromRaw = parts.length >= 3 ? parts[2] : "";
+                    String from = fromRaw.toUpperCase();
+                    java.util.Map<String, String> st = new java.util.HashMap<>();
+                    // lookup status id from repo using statusName, moduleTypeId and conditionCategory (source)
+                    try {
+                        java.util.Optional<Long> optId = reconStatusRepo.findStatusIdByStatusNameAndModuleTypeIdAndConditionCategory(statusName, moduleTypeId, fromRaw);
+                        st.put("statusId", optId.map(String::valueOf).orElse(""));
+                    } catch (Exception ex) {
+                        st.put("statusId", "");
+                    }
+                    st.put("from", from);
+                    st.put("statusName", statusName.isEmpty() ? "" : statusName.substring(0,1).toUpperCase() + statusName.substring(1));
+                    statuses.add(st);
+                }
+
+                String op = operator;
+                if (source.startsWith("status_")) op = "ASSIGN_RESULT";
+
+                java.util.Map<String, String> operand = new java.util.HashMap<>();
+                operand.put("source", source);
+                operand.put("operator", op);
+                operands.add(operand);
+            }
+
+            // computed name: take first computed_value_name_1 if present
+            String computedName = null;
+            for (int i = 1; i <= 5; i++) {
+                String key = "computed_value_name_" + i;
+                if (tree.containsKey(key)) {
+                    Object v = tree.get(key);
+                    if (v != null) {
+                        computedName = String.valueOf(v).toLowerCase();
+                        break;
+                    }
+                }
+            }
+
+            java.util.Map<String, Object> calc = new java.util.HashMap<>();
+            calc.put("operands", operands);
+            calc.put("computed_name", computedName == null ? "" : computedName);
+            calculations.add(calc);
+
+            java.util.Map<String, Object> result = new java.util.HashMap<>();
+            result.put("balances", balances);
+            result.put("statuses", statuses);
+            result.put("calculations", calculations);
+
+            return result;
+        } catch (Exception e) {
+            log.error("Error transforming computation tree", e);
+            try {
+                return objectMapper.readValue(json, Object.class);
+            } catch (Exception ex) {
+                return json;
+            }
+         }
+     }
+
+     public ResponseEntity<EntityResponse<?>> getById(Long id) {
+         try {
+             SummaryConfig config = summaryConfigRepo.findById(id)
+                     .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+
+             SummaryConfigResponseDTO dto = toResponse(config);
+
+             // transform the computation tree into a structured representation for getById
+             try {
+                 dto.setSummaryComputationTree(transformComputationTree(config.getSummaryComputationTree(), config.getModuleType().getId()));
+             } catch (Exception ignore) {
+                 // keep original if transform fails
+             }
+
+             EntityResponse<?> response = EntityResponse.builder()
+                     .statusCode(HttpStatus.OK.value())
+                     .message("Summary configuration retrieved successfully")
+                     .entity(dto)
+                     .build();
+
+             return ResponseEntity.ok(response);
+         } catch (Exception e) {
+             log.error("Error retrieving summary configuration", e);
+             EntityResponse<Object> errorResponse = EntityResponse.builder()
+                     .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                     .message("Failed to retrieve summary configuration: " + e.getMessage())
+                     .entity(null)
+                     .build();
+             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+         }
+     }
+}

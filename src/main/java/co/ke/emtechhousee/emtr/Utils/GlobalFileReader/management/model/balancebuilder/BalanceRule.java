@@ -94,7 +94,7 @@ public class BalanceRule implements Serializable {
     @Column(name = "regex_pattern", length = 500)
     private String regexPattern;
 
-    @Column(name = "regex_flags", length = 10)
+    @Column(name = "regex_flags", length = 20)
     private String regexFlags;
 
     @Column(name = "regex_column_index")

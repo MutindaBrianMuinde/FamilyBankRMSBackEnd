@@ -48,76 +48,6 @@ public class ReconEngineController {
     private final OnboardExceptionsService onboardingExceptionService;
 
 
-    @GetMapping("/getAllManualTriggerRequests")
-    public ResponseEntity<ApiResponse<PagedResponse<ManualExecutionRequestDetailDto>>> getRequests(
-            @RequestParam(required = false) Long glId,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String action,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction) {
-
-        ManualExecutionRequest.ManualMatchStatus statusEnum = helperMethods.validateAndConvertStatus(status);
-        ManualExecutionRequest.ActionType actionEnum = helperMethods.validateAndConvertAction(action);
-
-        Sort sort = direction.equalsIgnoreCase("desc") ?
-                Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
-
-        Page<ManualExecutionRequestDetailDto> data = manualExecutionService.getRequests(
-                glId, reconDate, statusEnum, actionEnum, pageable);
-
-        String feedback = data.getContent().isEmpty() ?
-                "No manual match requests found." :
-                "Manual match requests fetched successfully.";
-
-        ApiResponse<PagedResponse<ManualExecutionRequestDetailDto>> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
-
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/manualExecutionRequestsAnalytics")
-    public ResponseEntity<ApiResponse<Map<String, Long>>> getAnalyticsCounts(
-            @RequestParam(required = false) Long glId,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam(required = false) String action) {
-
-        ManualExecutionRequest.ActionType actionEnum = helperMethods.validateAndConvertAction(action);
-        Map<String, Long> counts = manualExecutionService.getAnalyticsCounts(glId, reconDate, actionEnum);
-
-        String feedback = "Analytics counts fetched successfully.";
-        ApiResponse<Map<String, Long>> response = ResponseBuilder.success(counts, feedback);
-
-        return ResponseEntity.ok(response);
-    }
-
-    @PutMapping("/reviewManualExecutionRequest")
-    public ResponseEntity<ApiResponse<ManualExecutionRequestDetailDto>> reviewManualMatchRequest(@RequestBody ReviewManualExecutionRequestDto reviewManualMatchRequestDto) {
-        ManualExecutionRequestDetailDto manualMatchRequestDetailDto = manualExecutionService.reviewManualMatchRequest(reviewManualMatchRequestDto);
-        String action = reviewManualMatchRequestDto.isApprove() ? "approved" : "rejected";
-        String message = String.format("Manual match request %s successfully %s.", reviewManualMatchRequestDto.getRequestId(), action);
-
-        ApiResponse<ManualExecutionRequestDetailDto> response = ResponseBuilder.success(manualMatchRequestDetailDto, message);
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/executeManualExecution")
-    public ResponseEntity<ApiResponse<Map<String, String>>> executeManualMatch(@RequestBody Long requestId) {
-        manualExecutionService.executeManualMatch(requestId);
-
-        String message = String.format("Manual match request #%s executed successfully.", requestId);
-        Map<String, String> result = Map.of(
-                "message", message,
-                "requestId", requestId.toString(),
-                "status", "EXECUTED"
-        );
-        ApiResponse<Map<String, String>> response = ResponseBuilder.success(result, message);
-        return ResponseEntity.ok(response);
-    }
-
-
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
@@ -172,6 +102,12 @@ public class ReconEngineController {
        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,tpResponse,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
     }
 
+    @GetMapping("/get-preference-table-by-module-type-and-status")
+    public ResponseEntity<ApiResponse> getTransactionPreferenceTableByModuleTypeAndStatus(@RequestParam Long moduleTypeId,@RequestParam String statusClassificationName){
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,reconciliationEngine
+                .getPreferenceByModuleIdAndStatusClassificationName(moduleTypeId,statusClassificationName)
+                ,HttpStatus.OK.value(), "Preference table retrieved succesfully", LocalDateTime.now().toString()));
+    }
 
     @PostMapping(value = "/onboard-exceptions", consumes = "multipart/form-data")
     public ResponseEntity<TransactionUploadSummary> uploadTransactions(@RequestParam("file") MultipartFile file, @RequestParam("moduleTypeId") Long moduleTypeId, @RequestParam("glMaintenanceId") Long glMaintenanceId, @RequestParam("saveToDb") Boolean saveToDb) {

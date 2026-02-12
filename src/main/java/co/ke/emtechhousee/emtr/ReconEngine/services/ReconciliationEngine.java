@@ -520,7 +520,7 @@ public class ReconciliationEngine {
              var tpf=transactionPrefenceRepository.findById(transactionPreferenceRequestDTO.id()).orElseThrow(()->new ResourceNotFoundException("Preference table not found"));
              tpf.setColumnPreference(TransactionPreferenceRequestDTO.getColumnPreferenceToEntity(transactionPreferenceRequestDTO.columnPreference()));
              tpf.setModuleTypeId(transactionPreferenceRequestDTO.moduleTypeId());
-             tpf.setEmail(transactionPreferenceRequestDTO.email());
+//             tpf.setEmail(transactionPreferenceRequestDTO.email());
              tpf.setStatusClassificationName(transactionPreferenceRequestDTO.statusClassificationName());
              transactionPrefenceRepository.save(tpf);
 
@@ -532,6 +532,13 @@ public class ReconciliationEngine {
     public Page<TransactionPreferenceRequestDTO> getPreferenceRecords(String email,Long moduleTypeId, String statusClassificationId, Long id, Pageable pageable) {
         Page<TransactionPreference> transactionPreference= transactionPrefenceRepository.search(email,moduleTypeId,statusClassificationId,id,pageable);
         return transactionPreference.map(TransactionPreferenceRequestDTO::fromEntitityToDTO);
+    }
+
+    public TransactionPreferenceRequestDTO getPreferenceByModuleIdAndStatusClassificationName(Long moduleTypeId, String statusClassificationName) {
+       var tp= transactionPrefenceRepository.findByModuleTypeIdAndStatusClassificationName(moduleTypeId, statusClassificationName)
+                .orElse(transactionPrefenceRepository
+                        .findByModuleTypeIdAndStatusClassificationName(moduleTypeId,"All Records").orElse(null));
+       return tp==null?null:TransactionPreferenceRequestDTO.fromEntitityToDTO(tp);
     }
 
 
