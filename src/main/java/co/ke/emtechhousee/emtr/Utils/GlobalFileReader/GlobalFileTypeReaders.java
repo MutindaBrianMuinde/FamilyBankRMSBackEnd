@@ -12,6 +12,7 @@ import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.util.IOUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
@@ -70,6 +71,10 @@ public class GlobalFileTypeReaders {
     public FileReadResult processedXLSXTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
+
+
+        // Increase the limit for large Excel files (default is 100MB, setting to 1GB)
+        IOUtils.setByteArrayMaxOverride(1073741824);
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
             Sheet sheet = workbook.getSheetAt(fileInfo.getSheetIndex());
