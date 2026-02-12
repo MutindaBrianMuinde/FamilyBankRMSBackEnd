@@ -693,14 +693,14 @@ public class ReconciliationEngine {
             }
 
             if (candidates == null) {
-                Optional<Transactions> match = availableThirdParty.values().stream()
-                        .filter(third -> {
-                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
-                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
-                            return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
-                        })
-                        .findFirst();
-                if (match.isPresent()) return match;
+//                Optional<Transactions> match = availableThirdParty.values().stream()
+//                        .filter(third -> {
+//                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
+//                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
+//                            return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
+//                        })
+//                        .findFirst();
+//                if (match.isPresent()) return match;
                 continue;
             }
 

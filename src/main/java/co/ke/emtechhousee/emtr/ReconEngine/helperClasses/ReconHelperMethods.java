@@ -157,7 +157,7 @@ public class ReconHelperMethods {
 
         if (isCoreCombined) {
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr);
-            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null);
             List<GLBalance> combinedCoreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.SOURCE, moduleType,validatedGls.getFirst());
 
             allGlBalances.addAll(combinedCoreGlBalances);
@@ -179,7 +179,7 @@ public class ReconHelperMethods {
         } else {
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, gl.getId(), reconDateStr);
-                List<Transactions> coreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType);
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl);
                 List<GLBalance> coreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl);
 
                 allGlBalances.addAll(coreGlBalances);
@@ -191,10 +191,7 @@ public class ReconHelperMethods {
                     chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
                 }
 
-                for (Transactions t : coreRecords) {
-                    t.setGlMaintenance(gl);
-                    allCoreRecords.add(t);
-                }
+                allCoreRecords.addAll(coreRecords);
 
                 log.info("GL {}: {} core records", gl.getGlName(), coreRecords.size());
             }
@@ -202,7 +199,7 @@ public class ReconHelperMethods {
 
         if (isThirdPartyCombined) {
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr);
-            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType);
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null);
             List<GLBalance> combinedThirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst());
 
             allGlBalances.addAll(combinedThirdPartyGlBalances);
@@ -226,7 +223,7 @@ public class ReconHelperMethods {
         } else {
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr);
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType);
+                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl);
                 List<GLBalance> thirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl);
 
                 allGlBalances.addAll(thirdPartyGlBalances);
@@ -237,10 +234,7 @@ public class ReconHelperMethods {
                     chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                 }
 
-                for (Transactions t : thirdPartyRecords) {
-                    t.setGlMaintenance(gl);
-                    allThirdPartyRecords.add(t);
-                }
+                allThirdPartyRecords.addAll(thirdPartyRecords);
 
                 log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
             }
@@ -252,7 +246,7 @@ public class ReconHelperMethods {
 
                 List<Transactions> bridgeFileRecords = transactionsMapper(
                         Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()),
-                        processingDate, SourceType.BRIDGE, moduleType);
+                        processingDate, SourceType.BRIDGE, moduleType, gl);
 
                 for (Transactions t : bridgeFileRecords) {
                     t.setGlMaintenance(gl);
@@ -393,7 +387,7 @@ public class ReconHelperMethods {
     }
 
 
-    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType) {
+    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
@@ -462,6 +456,7 @@ public class ReconHelperMethods {
                         .source(sourceType)
                         .lastCheckedDate(reconDate)
                         .moduleType(moduleType)
+                        .glMaintenance(gl)
                         .uniqueRef(UUID.randomUUID().toString())
                         .build())
                 .toList();
