@@ -21,5 +21,9 @@ public class ReconMgtRecords implements Serializable {
 
     @Builder.Default
     private List<ReconMgtData> data = null;
+
+    private int currentPage;
+    private long totalItems;
+    private int totalPages;
 }
 
