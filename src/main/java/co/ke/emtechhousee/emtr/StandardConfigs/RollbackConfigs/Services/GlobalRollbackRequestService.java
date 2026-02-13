@@ -19,7 +19,7 @@ public interface GlobalRollbackRequestService {
 
 
     @Transactional
-    GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto);
+    GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto);
 
 //    Page<GlobalRollbackResponseDTO> getAllRequests(Pageable pageable);
 

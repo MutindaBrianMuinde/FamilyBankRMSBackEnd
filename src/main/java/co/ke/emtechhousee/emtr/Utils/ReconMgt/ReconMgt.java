@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.Authentication;
@@ -18,6 +20,7 @@ import java.util.Date;
 @Table
 @Builder
 @ToString
+
 public class ReconMgt {
 
     @Id
@@ -32,6 +35,8 @@ public class ReconMgt {
     private ReconMgtStatus status;
     @ManyToOne
     @JoinColumn(name = "module_type_id")
+    @JsonIgnore
+
     private ModuleType moduleType;
     private Instant startTime;
     private Instant endTime;

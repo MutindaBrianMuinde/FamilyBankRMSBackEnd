@@ -52,6 +52,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
+        log.error("request {} ",request.toString());
         try {
             log.info("-------------------------------Authentication Entry");
             String accessToken = request.getHeader("Authorization");
@@ -85,15 +86,14 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     Optional<User> user = usersRepository.findByEmail(email);
 
                     UserRequestContext.setCurrentUser(email);
-
                     if (user.isPresent() && (
                             (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
                                     || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
                                     && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp)|/users/accept-terms")
                             )
                     )) {
-                        Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
 
+                        Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
                         if (isOtpAuthenticated || request.getRequestURI().matches("/api/v1/authentication/(otp|resend-otp)|/users/accept-terms")) {
                             UserRequestContext.setCurrentUser(email);
                             EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
@@ -132,7 +132,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
     private void handleTokenException(HttpServletResponse response, TokenValidationException e)
             throws IOException {
-        log.warn("Token validation error: {}", e.getMessage());
         SecurityContextHolder.clearContext();
 
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
@@ -214,6 +213,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;
+
         try {
             currentUserDetails =
                     ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();

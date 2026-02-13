@@ -9,7 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
@@ -21,7 +20,7 @@ import java.util.Random;
 public class OtpService {
     private final OtpRepository otpRepository;
     @Value("${jwt.jwtSecret}")
-    private  String jwtSecret;
+    private String jwtSecret;
 
     public String generateOTP(String email, String jwt) {
         invalidateAllOtps(email);
@@ -132,32 +131,28 @@ public class OtpService {
 
     public Boolean validateJwtToken(String jwt, String expectedType) {
         log.info("Validating");
-        log.warn("token {} ",jwt);
-
 
         if ("Access".equalsIgnoreCase(expectedType)) {
-           Claims claims= Jwts.parserBuilder().setSigningKey(jwtSecret)
+            Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret)
                     .build().parseClaimsJws(jwt).getBody();
-           var actualType =claims.get("type",String.class);
-            log.warn("token? {} ","access");
-            var acces=actualType.equalsIgnoreCase("access_token");
-log.warn("valid access? {} ",acces);
+            var actualType = claims.get("type", String.class);
+//            log.warn("token? {} ", "access");
+            var acces = actualType.equalsIgnoreCase("access_token");
+            log.warn("valid access? {} ", acces);
             return acces;
 
 //            return !this.otpRepository.findByJwt(jwt).isEmpty();
         } else if ("Refresh".equalsIgnoreCase(expectedType)) {
-         Claims claims=   Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
-         var actualType =claims.get("type",String.class);
-            log.warn("token? {} ","refresh");
+            Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
+            var actualType = claims.get("type", String.class);
+//            log.warn("token? {} ", "refresh");
 
             return actualType.equalsIgnoreCase("refresh_token");
 //            return !this.otpRepository.findByRefreshToken(jwt).isEmpty();
         }
-        log.warn("retun {} ",false);
+        log.warn("retun {} ", false);
         return false;
     }
-
-
 
 
 }

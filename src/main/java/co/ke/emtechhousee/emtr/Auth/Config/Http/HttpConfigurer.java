@@ -54,16 +54,16 @@ public class HttpConfigurer {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                .exceptionHandling((exception) -> exception
-                        .authenticationEntryPoint(((request, response, authException) -> {
-                            response.setHeader("Access-Control-Allow-Origin", "*");
-                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Authorization failure. Kindly ensure that your session has not expired.");
-                        }
-                        ))
-                        .accessDeniedHandler(((request, response, accessDeniedException) -> {
-                            response.setHeader("Access-Control-Allow-Origin", "*");
-                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Access denied for the requested resource. Contact your system admin.");
-                        })))
+//                .exceptionHandling((exception) -> exception
+//                        .authenticationEntryPoint(((request, response, authException) -> {
+//                            response.setHeader("Access-Control-Allow-Origin", "*");
+//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Authorization failure. Kindly ensure that your session has not expired.");
+//                        }
+//                        ))
+//                        .accessDeniedHandler(((request, response, accessDeniedException) -> {
+//                            response.setHeader("Access-Control-Allow-Origin", "*");
+//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Access denied for the requested resource. Contact your system admin.");
+//                        })))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers
