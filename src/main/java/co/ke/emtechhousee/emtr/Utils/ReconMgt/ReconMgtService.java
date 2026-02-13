@@ -14,6 +14,10 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -73,6 +77,7 @@ public class ReconMgtService {
         List<ReconMgtData> reconMgtDataRecords = new ArrayList<>();
         List<ReconMgt> reconMgts;
         reconMgts = reconMgtRepo.findAllByModuleTypeId(moduleTypeId);
+        log.info("Fetched {} recon management records for moduleTypeId {}", reconMgts.size(), moduleTypeId);
         if (!reconMgts.isEmpty()) {
             reconMgts.forEach(reconMgt -> {
                 ReconMgtData reconMgtData = ReconMgtData
@@ -107,53 +112,77 @@ public class ReconMgtService {
     }
 
 
+    public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
+        Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdNullable(moduleTypeId, pageable);
+
+        List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
+                ReconMgtData.builder()
+                        .initiatedBy(reconMgt.getInitiatedBy())
+                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
+                        .status(reconMgt.getStatus())
+                        .moduleName(reconMgt.getModuleType().getModuleName())
+                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
+                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
+                        .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
+                        .totalRecords(reconMgt.getTotalRecords())
+                        .manualMatched(reconMgt.getManualMatched())
+                        .totalMatches(reconMgt.getTotalMatches())
+                        .totalNonMatched(reconMgt.getTotalNonMatched())
+                        .retryCount(reconMgt.getRetryCount())
+                        .processType(reconMgt.getModuleType().getProcessType().toString())
+                        .reconType(reconMgt.getModuleType().getReconType().toString())
+                        .moduleTypeId(reconMgt.getModuleType().getId())
+                        .build()
+        ).toList();
+
+        return ReconMgtRecords.builder()
+                .message(reconMgtDataRecords.isEmpty() ? "Recon mgt records not found" : "Recon mgt records found")
+                .status(reconMgtDataRecords.isEmpty() ? HttpStatus.NO_CONTENT.value() : HttpStatus.OK.value())
+                .data(reconMgtDataRecords)
+                .currentPage(reconPage.getNumber())
+                .totalItems(reconPage.getTotalElements())
+                .totalPages(reconPage.getTotalPages())
+                .build();
+    }
 
 
 
-    public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(Long moduleTypeId, @RequestParam int page, @RequestParam int size) {
-        Optional<ModuleType> moduleType = moduleTypeRepo.findById(moduleTypeId);
-        String moduleName = moduleType.isPresent() ? moduleType.get().getModuleName() : "Unknown Module";
+
+
+    public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(
+            @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam int page,
+            @RequestParam int size) {
+
+        String moduleName = "Unknown Module";
+        if (moduleTypeId != null) {
+            moduleName = moduleTypeRepo.findById(moduleTypeId)
+                    .map(ModuleType::getModuleName)
+                    .orElse("Unknown Module");
+        }
+
         try {
-            ReconMgtRecords fullResponse = getAllReconMgtRecordsByModuleTypeId(moduleTypeId);
-            List<ReconMgtData> fullList = fullResponse.getData();
-
-            if (fullList == null || fullList.isEmpty()) {
-                return ResponseEntity.ok(Map.of(
-                        "payload", Collections.emptyList(),
-                        "currentPage", page,
-                        "totalItems", 0,
-                        "totalPages", 0
-                ));
-            }
-
-            int start = page * size;
-            int end = Math.min(start + size, fullList.size());
-
-            if (start >= fullList.size()) {
-                return ResponseEntity.ok(Map.of(
-                        "payload", Collections.emptyList(),
-                        "currentPage", page,
-                        "totalItems", fullList.size(),
-                        "totalPages", (int) Math.ceil((double) fullList.size() / size)
-                ));
-            }
-
-            List<ReconMgtData> paginatedList = fullList.subList(start, end);
+            ReconMgtRecords reconMgtRecords = getReconMgtRecordsPageable(moduleTypeId, page, size);
 
             Map<String, Object> responseMap = new HashMap<>();
-            responseMap.put("payload", paginatedList);
-            responseMap.put("currentPage", page);
-            responseMap.put("totalItems", fullList.size());
-            responseMap.put("totalPages", (int) Math.ceil((double) fullList.size() / size));
+            responseMap.put("payload", reconMgtRecords.getData());
+            responseMap.put("currentPage", reconMgtRecords.getCurrentPage());
+            responseMap.put("totalItems", reconMgtRecords.getTotalItems());
+            responseMap.put("totalPages", reconMgtRecords.getTotalPages());
 
-            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Fetching recon mgt recordsFor Module",moduleName), "Initiated by: " + userService.getFullNameOrEmail());
+            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
+                    Map.of("Fetching recon mgt records for Module", moduleName),
+                    "Initiated by: " + userService.getFullNameOrEmail());
+
             return ResponseEntity.ok(responseMap);
 
         } catch (Exception e) {
             log.error("Error fetching recon management records: {}", e.getMessage());
-            throw new RuntimeException("Error fetching recon management records.");
+            throw new RuntimeException("Error fetching recon management records.", e);
         }
     }
+
     public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
         reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
     }
