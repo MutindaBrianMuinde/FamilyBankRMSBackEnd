@@ -397,7 +397,15 @@ public class ExcelServiceImpl implements ExcelService {
             case STRING:
                 return cell.getStringCellValue().trim();
             case NUMERIC:
-                return String.valueOf((long) cell.getNumericCellValue());
+                // Avoid exponential notation and preserve decimals if present
+                double numericValue = cell.getNumericCellValue();
+                // Check if it's a whole number
+                if (Math.abs(numericValue - Math.round(numericValue)) < 0.0000001) {
+                    return String.valueOf((long) numericValue);
+                } else {
+                    // Has decimal places - use BigDecimal to avoid scientific notation
+                    return new java.math.BigDecimal(numericValue).stripTrailingZeros().toPlainString();
+                }
             case BOOLEAN:
                 return String.valueOf(cell.getBooleanCellValue());
             default:

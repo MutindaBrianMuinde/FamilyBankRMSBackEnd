@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.*;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -246,22 +247,30 @@ public class GlobalReaderService {
     private String getCellValueAsString(Cell cell) {
         if (cell == null) return "";
 
-        switch (cell.getCellType()) {
+        CellType cellType = cell.getCellType();
+        
+        // Handle formula cells by getting their cached result type
+        if (cellType == CellType.FORMULA) {
+            cellType = cell.getCachedFormulaResultType();
+        }
+
+        switch (cellType) {
             case STRING:
                 return cell.getStringCellValue();
             case NUMERIC:
                 if (DateUtil.isCellDateFormatted(cell)) {
                     return cell.getDateCellValue().toString();
                 }
-                return String.valueOf(cell.getNumericCellValue());
+                // Avoid exponential notation by using BigDecimal
+                double numericValue = cell.getNumericCellValue();
+                // Check if it's a whole number
+                if (Math.abs(numericValue - Math.round(numericValue)) < 0.0000001) {
+                    return new BigDecimal(numericValue).toBigInteger().toString();
+                } else {
+                    return new BigDecimal(numericValue).stripTrailingZeros().toPlainString();
+                }
             case BOOLEAN:
                 return String.valueOf(cell.getBooleanCellValue());
-            case FORMULA:
-                try {
-                    return cell.getStringCellValue();
-                } catch (Exception e) {
-                    return String.valueOf(cell.getNumericCellValue());
-                }
             default:
                 return "";
         }
