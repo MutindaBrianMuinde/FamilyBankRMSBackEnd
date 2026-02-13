@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.chrono.ChronoLocalDate;
 import java.util.Calendar;
 import java.util.Date;
@@ -216,7 +217,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
-        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), targetDate);
+        var zoneId =ZoneId.systemDefault();
+        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant()),
+                Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23,59,59).atZone(zoneId).toInstant()));
         List<Transactions> transactions = transactionsRepository.findByGlMaintenance(glMaintance);
 
         Calendar cal = Calendar.getInstance();

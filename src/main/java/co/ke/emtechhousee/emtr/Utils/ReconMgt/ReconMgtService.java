@@ -184,7 +184,7 @@ public class ReconMgtService {
     }
 
     public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType, reconDate);
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType.getId(), reconDate);
     }
     public void deleteById(@NonNull Long id) {
         reconMgtRepo.deleteById(id);
