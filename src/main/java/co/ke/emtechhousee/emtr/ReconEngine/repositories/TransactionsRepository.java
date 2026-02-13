@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
-import co.ke.emtechhousee.emtr.ManualExecution.DTO.PendingManualMatchDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -24,8 +23,15 @@ import java.util.List;
 @Repository
 public interface TransactionsRepository extends JpaRepository<Transactions, Long> {
     @Modifying
-    @Query("DELETE FROM Transactions t WHERE t.glMaintenance.id >= :glId AND DATE(t.reconDate) = DATE(:reconDate)")
-    void deleteByGlMaintenanceIdAndReconDate(Long glId, java.util.Date reconDate);
+    @Query("""
+DELETE FROM Transactions t
+WHERE t.glMaintenance.id >= :glId
+AND t.reconDate >= :startOfDay
+AND t.reconDate < :nextDay
+""")
+    void deleteByGlMaintenanceIdAndReconDate(  Long glId,
+                                               Date startOfDay,
+                                               Date nextDay);
 
 
     @Query("""

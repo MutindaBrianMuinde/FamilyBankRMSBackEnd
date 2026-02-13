@@ -68,6 +68,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
-    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(ModuleType moduleType, Date reconDate);
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
 
 }
