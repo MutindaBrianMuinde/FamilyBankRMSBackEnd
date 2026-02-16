@@ -31,8 +31,8 @@ public class VarianceCalculationController {
 
     @PostMapping
     public ResponseEntity<EntityResponse<List<VarianceCalculationDTO>>> computeVariance(
-            @RequestParam @NotNull Long moduleTypeId,
-            @RequestParam @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
+            @RequestParam(name = "moduleTypeId") @NotNull Long moduleTypeId,
+            @RequestParam(name = "date") @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
     ) throws FilerException, ParseException {
         EntityResponse<List<VarianceCalculationDTO>> response = varianceCalculationService.computeVariance(moduleTypeId, date);
         return ResponseEntity.ok(response);
@@ -40,10 +40,10 @@ public class VarianceCalculationController {
 
     @GetMapping("/fetch-by-date")
     public ResponseEntity<EntityResponse<Map<String, Object>>> fetchVarianceComputationsByDate(
-            @RequestParam @Min(0) Integer page,
-            @RequestParam @Min(1) Integer size,
-            @RequestParam @NotNull Long moduleTypeId,
-            @RequestParam @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
+            @RequestParam(name = "page") @Min(0) Integer page,
+            @RequestParam(name = "size") @Min(1) Integer size,
+            @RequestParam(name = "moduleTypeId") @NotNull Long moduleTypeId,
+            @RequestParam(name = "date") @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date
     ) {
         Pageable pageable = PageRequest.of(page, size);
         EntityResponse<Map<String, Object>> response = varianceCalculationService.fetchVarianceComputationsByDate(pageable, moduleTypeId, date);
@@ -52,9 +52,9 @@ public class VarianceCalculationController {
 
     @GetMapping("/all")
     public ResponseEntity<EntityResponse<Map<String, Object>>> fetchAllVarianceComputations(
-            @RequestParam @Min(0) Integer page,
-            @RequestParam @Min(1) Integer size,
-            @RequestParam @NotNull Long moduleTypeId
+            @RequestParam(name = "page") @Min(0) Integer page,
+            @RequestParam(name = "size") @Min(1) Integer size,
+            @RequestParam(name = "moduleTypeId") @NotNull Long moduleTypeId
     ) {
         Pageable pageable = PageRequest.of(page, size);
         EntityResponse<Map<String, Object>> response = varianceCalculationService.fetchAllVarianceComputations(pageable, moduleTypeId);
