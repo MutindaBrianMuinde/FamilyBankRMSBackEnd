@@ -33,11 +33,11 @@ public class OnboardExceptionsService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleTypeRepo moduleTypeRepository;
 
-    public TransactionUploadSummary previewTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId, boolean saveToDb) {
+    public TransactionUploadSummary previewTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId) {
         return importTransactions(file, moduleTypeId, glMaintenanceId, false);
     }
 
-    public TransactionUploadSummary saveTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId, boolean saveToDb) {
+    public TransactionUploadSummary saveTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId) {
         return importTransactions(file, moduleTypeId, glMaintenanceId, true);
     }
 
@@ -50,7 +50,10 @@ public class OnboardExceptionsService {
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
 
             Sheet sheet = workbook.getSheetAt(0);
-            int startRow = findTransactionStartRow(sheet);
+            int headerRowIndex = findHeaderRow(sheet);
+            Row headerRow = sheet.getRow(headerRowIndex);
+
+            var columnMap = buildColumnIndexMap(headerRow);
 
             GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                     .orElseThrow(() -> new ResourceNotFoundException(
@@ -60,56 +63,61 @@ public class OnboardExceptionsService {
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Module Type not found with id: " + moduleTypeId));
 
-            for (int i = startRow; i <= sheet.getLastRowNum(); i++) {
+            for (int i = headerRowIndex + 1; i <= sheet.getLastRowNum(); i++) {
 
                 Row row = sheet.getRow(i);
                 if (row == null) continue;
 
-                Cell dateCell = row.getCell(0);
-                if (dateCell == null || dateCell.getCellType() == CellType.BLANK) {
-                    continue; // skip summary/footer rows
-                }
-
-                Date reconDate = getDate(dateCell);
+                Date reconDate = getDate(row.getCell(columnMap.get("date")));
                 if (reconDate == null) continue;
 
-                BigDecimal rawAmount = getDecimal(row.getCell(3));
+                BigDecimal rawAmount = getDecimal(row.getCell(columnMap.get("amount")));
                 if (rawAmount == null || rawAmount.compareTo(BigDecimal.ZERO) == 0) continue;
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
-                tx.setRrn(getString(row.getCell(1)));
-                tx.setTranParticular(getString(row.getCell(2)));
-
-                if (rawAmount.signum() < 0) {
-                    BigDecimal amount = rawAmount.abs();
-                    tx.setTranType("D");
-                    tx.setTranAmount(amount);
-                    tx.setTotalAmount(amount);
-                    tx.setSource(SourceType.SOURCE);
-                    totalDebit = totalDebit.add(amount);
-                } else {
-                    tx.setTranType("C");
-                    tx.setTranAmount(rawAmount);
-                    tx.setTotalAmount(rawAmount);
-                    tx.setSource(SourceType.DESTINATION);
-                    totalCredit = totalCredit.add(rawAmount);
-                }
-
+                tx.setRrn(getString(row.getCell(columnMap.get("ref"))));
+                tx.setTranParticular(getString(row.getCell(columnMap.get("narration"))));
                 tx.setGlMaintenance(glMaintenance);
                 tx.setModuleType(moduleType);
                 tx.setStatus(CONSTANTS.EXCEPTION);
                 tx.setProcessedDate(new Date());
+
+                /* ========= DR / CR LOGIC ========= */
+                String drCr = getOptionalString(row, columnMap, "dr/cr");
+
+                if ("D".equalsIgnoreCase(drCr) || rawAmount.signum() < 0) {
+                    BigDecimal amount = rawAmount.abs();
+                    tx.setTranType("D");
+                    tx.setTranAmount(amount);
+                    tx.setTotalAmount(amount);
+                    totalDebit = totalDebit.add(amount);
+                } else {
+                    tx.setTranType("C");
+                    tx.setTranAmount(rawAmount.abs());
+                    tx.setTotalAmount(rawAmount.abs());
+                    totalCredit = totalCredit.add(rawAmount.abs());
+                }
+
+                /* ========= SOURCE LOGIC ========= */
+                String sourceVal = getOptionalString(row, columnMap, "source");
+                if ("core banking".equalsIgnoreCase(sourceVal)) {
+                    tx.setSource(SourceType.SOURCE);
+                } else if ("statement".equalsIgnoreCase(sourceVal)) {
+                    tx.setSource(SourceType.DESTINATION);
+                } else {
+                    // fallback if column missing
+                    tx.setSource(tx.getTranType().equals("D")
+                            ? SourceType.SOURCE
+                            : SourceType.DESTINATION);
+                }
 
                 transactions.add(tx);
             }
 
             if (transactions.isEmpty()) {
                 return new TransactionUploadSummary(
-                        0,
-                        BigDecimal.ZERO,
-                        BigDecimal.ZERO,
-                        BigDecimal.ZERO,
+                        0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                         "File is not in the correct template"
                 );
             }
@@ -120,10 +128,7 @@ public class OnboardExceptionsService {
 
         } catch (Exception e) {
             return new TransactionUploadSummary(
-                    0,
-                    BigDecimal.ZERO,
-                    BigDecimal.ZERO,
-                    BigDecimal.ZERO,
+                    0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                     saveToDb
                             ? "Failed to save transactions"
                             : "Records could not be previewed"
@@ -143,19 +148,35 @@ public class OnboardExceptionsService {
         );
     }
 
-    private int findTransactionStartRow(Sheet sheet) {
+    /* ===================== HELPERS ===================== */
+
+    private int findHeaderRow(Sheet sheet) {
         for (int i = 0; i <= sheet.getLastRowNum(); i++) {
             Row row = sheet.getRow(i);
             if (row == null) continue;
 
-            Cell cell = row.getCell(0);
-            if (cell != null &&
-                cell.getCellType() == CellType.STRING &&
-                "date".equalsIgnoreCase(cell.getStringCellValue().trim())) {
-                return i + 1;
+            for (Cell cell : row) {
+                if (cell.getCellType() == CellType.STRING &&
+                        "date".equalsIgnoreCase(cell.getStringCellValue().trim())) {
+                    return i;
+                }
             }
         }
         throw new ResourceNotFoundException("File is not in the correct template");
+    }
+
+    private java.util.Map<String, Integer> buildColumnIndexMap(Row headerRow) {
+        java.util.Map<String, Integer> map = new java.util.HashMap<>();
+        for (Cell cell : headerRow) {
+            cell.setCellType(CellType.STRING);
+            map.put(cell.getStringCellValue().trim().toLowerCase(), cell.getColumnIndex());
+        }
+        return map;
+    }
+
+    private String getOptionalString(Row row, java.util.Map<String, Integer> map, String key) {
+        Integer idx = map.get(key.toLowerCase());
+        return idx == null ? null : getString(row.getCell(idx));
     }
 
     private String getString(Cell cell) {
@@ -166,27 +187,26 @@ public class OnboardExceptionsService {
 
     private BigDecimal getDecimal(Cell cell) {
         if (cell == null) return BigDecimal.ZERO;
-
         if (cell.getCellType() == CellType.NUMERIC) {
             return BigDecimal.valueOf(cell.getNumericCellValue());
         }
-
-        String value = cell.getStringCellValue().replace(",", "").trim();
-        return value.isEmpty() ? BigDecimal.ZERO : new BigDecimal(value);
+        String val = cell.getStringCellValue().replace(",", "").trim();
+        return val.isEmpty() ? BigDecimal.ZERO : new BigDecimal(val);
     }
 
     private Date getDate(Cell cell) {
+        if (cell == null) return null;
+
         if (cell.getCellType() == CellType.NUMERIC) {
             return cell.getDateCellValue();
         }
 
-        if (cell.getCellType() == CellType.STRING) {
-            String value = cell.getStringCellValue().trim();
-            if (value.isEmpty()) return null;
+        String val = cell.getStringCellValue().trim();
+        if (val.isEmpty()) return null;
 
-            LocalDate localDate = LocalDate.parse(value, DateTimeFormatter.ofPattern("d-MMM-yy"));
-            return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
-        }
-        return null;
+        LocalDate localDate = LocalDate.parse(val, DateTimeFormatter.ofPattern("d-MMM-yy"));
+        return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
     }
 }
+
+
