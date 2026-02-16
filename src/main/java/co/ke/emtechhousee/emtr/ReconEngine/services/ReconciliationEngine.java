@@ -353,7 +353,7 @@ public class ReconciliationEngine {
         }
         DuplicateKeysIdentifier dupConfig = matchingConfig.getDuplicateKeysIdentifier();
         if (dupConfig == null || !Boolean.TRUE.equals(dupConfig.getStatus())) {
-            throw new InvalidConfigException("System cannot seperate duplicates from unique transactions, please configure one identifier");
+            throw new InvalidConfigException("System cannot separate duplicates from unique transactions, please configure one identifier");
         }
 
         return new ValidationOutcome(activeTpis, activeMrcs, dupConfig);
