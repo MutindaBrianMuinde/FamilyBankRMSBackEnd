@@ -25,10 +25,20 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
           FROM recon_mgt
           WHERE module_type_id = :moduleTypeId
           ORDER BY recon_date DESC
-          LIMIT 1
           """
     )
     List<ReconMgt> findAllByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
+
+    @Query("""
+    SELECT r
+    FROM ReconMgt r
+    WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
+    """)
+    Page<ReconMgt> findByModuleTypeIdNullable(
+            @Param("moduleTypeId") Long moduleTypeId,
+            Pageable pageable
+    );
+
 
 
     @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")
@@ -58,6 +68,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
-    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(ModuleType moduleType, Date reconDate);
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
 
 }
