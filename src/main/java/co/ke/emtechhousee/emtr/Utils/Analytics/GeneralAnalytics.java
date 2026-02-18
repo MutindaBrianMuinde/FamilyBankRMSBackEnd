@@ -6,3 +6,6 @@ public interface GeneralAnalytics {
     Integer getTotalMatches();
     Integer getTotalNonMatched();
 }
+
+
+
