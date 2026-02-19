@@ -33,5 +33,9 @@ public class FileConfigDTO {
     private String fileDateFormat;
     
     private Boolean status;
-    
+
+    private Long sessionId;
+    private String sessionName;
+
+
 }

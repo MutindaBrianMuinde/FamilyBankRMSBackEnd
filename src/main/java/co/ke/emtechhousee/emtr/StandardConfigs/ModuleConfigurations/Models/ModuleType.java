@@ -30,6 +30,7 @@ public class ModuleType {
     private Boolean isCoreCombinedFiles;
     private Boolean hasManyToManyMatching;
     private Boolean glNumberMatchWithStatementAccount;
+    private Boolean hasSessions;
     private Boolean status = true;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -81,6 +82,10 @@ public class ModuleType {
     @JsonManagedReference
     private List<ReconStatus> reconStatuses;
 
+    @OneToMany(mappedBy = "moduleType", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ModuleSession> sessions = new ArrayList<>();
+
+
     public void addReconStatus(ReconStatus reconStatus) {
         this.reconStatuses.add(reconStatus);
         reconStatus.setModuleType(this);
@@ -90,6 +95,17 @@ public class ModuleType {
         this.reconStatuses.remove(reconStatus);
         reconStatus.setModuleType(null);
     }
+
+    public void addSession(ModuleSession session) {
+        sessions.add(session);
+        session.setModuleType(this);
+    }
+
+    public void removeSession(ModuleSession session) {
+        sessions.remove(session);
+        session.setModuleType(null);
+    }
+
 
     public enum ProcessType {
         SETTLEMENT,
