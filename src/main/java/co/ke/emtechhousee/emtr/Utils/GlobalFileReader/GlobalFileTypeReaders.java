@@ -36,6 +36,9 @@ public class GlobalFileTypeReaders {
     private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
     private final GFRLineFiltersHelper gfrLineFiltersHelper;
 
+    // DataFormatter to handle cell formatting without exponential notation
+    private static final DataFormatter dataFormatter = new DataFormatter();
+
 
     public List<TransactionRecord> processedTXTTransactionsFile(ReconTypeFileInfo fileInfo, File file) throws IOException {
         FileReadResult result = processedTXTTransactionsFileWithRawLines(fileInfo, file);
@@ -236,7 +239,7 @@ public class GlobalFileTypeReaders {
 
         for (int i = 0; i < lastCell; i++) {
             Cell cell = row.getCell(i);
-            String cellValue = (cell != null) ? cell.toString().trim() : "";
+            String cellValue = (cell != null) ? getCellValueAsPlainString(cell) : "";
             record.append(cellValue).append(delimiter);
         }
 
@@ -793,7 +796,61 @@ public class GlobalFileTypeReaders {
     private String getCellValue(Row row, int index) {
         if (index < 0 || row == null) return "";
         Cell cell = row.getCell(index);
-        return (cell != null) ? cell.toString().trim() : "";
+        return (cell != null) ? getCellValueAsPlainString(cell) : "";
+    }
+
+    /**
+     * Extract cell value as plain string without exponential notation
+     * Bypasses Excel's display formatting to get the raw value without scientific notation
+     * This prevents scientific notation (e.g., 1.23E+10) and preserves as much precision as possible
+     */
+    private String getCellValueAsPlainString(Cell cell) {
+        if (cell == null) return "";
+
+        CellType cellType = cell.getCellType();
+        
+        // Handle formula cells by getting their cached result type
+        if (cellType == CellType.FORMULA) {
+            cellType = cell.getCachedFormulaResultType();
+        }
+
+        switch (cellType) {
+            case STRING:
+                return cell.getStringCellValue().trim();
+            case NUMERIC:
+                // Check if it's a date first
+                if (DateUtil.isCellDateFormatted(cell)) {
+                    // Use DataFormatter for dates to get proper date string
+                    return dataFormatter.formatCellValue(cell).trim();
+                }
+                
+                // For numeric values, get the raw value and format without scientific notation
+                double numericValue = cell.getNumericCellValue();
+                
+                // Use BigDecimal to format without exponential notation
+                // First convert double to string to preserve what precision we have
+                // Then use BigDecimal.toPlainString() to avoid scientific notation
+                BigDecimal bd = new BigDecimal(numericValue);
+                
+                // Check if it's a whole number (no significant decimal part)
+                // Use a small epsilon to handle floating point comparison
+                if (Math.abs(numericValue - Math.round(numericValue)) < 0.0000001) {
+                    // It's essentially a whole number - format without decimals
+                    // Use toBigInteger to strip decimal places
+                    return bd.toBigInteger().toString();
+                } else {
+                    // Has decimal places - use toPlainString to avoid scientific notation
+                    // This will show all significant decimal places
+                    return bd.stripTrailingZeros().toPlainString();
+                }
+            case BOOLEAN:
+                return String.valueOf(cell.getBooleanCellValue());
+            case BLANK:
+                return "";
+            default:
+                // Fallback to DataFormatter for any other type
+                return dataFormatter.formatCellValue(cell).trim();
+        }
     }
 
     private BigDecimal toBigDecimal(String value) {
