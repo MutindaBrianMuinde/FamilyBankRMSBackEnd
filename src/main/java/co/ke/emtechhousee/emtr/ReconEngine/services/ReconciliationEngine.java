@@ -84,7 +84,7 @@ public class ReconciliationEngine {
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         boolean hasBridgeFile = moduleType.getHasBridgeFile();
-        List<GlMaintenance> validatedGls;
+        List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
         try (var lockHandle = lockRegistry.acquire(lockKey)){
@@ -118,7 +118,6 @@ public class ReconciliationEngine {
 
             log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), mrcs.size());
 
-            validatedGls = new ArrayList<>();
             for (GlMaintenance gl : gls) {
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
@@ -317,7 +316,7 @@ public class ReconciliationEngine {
 
         } finally {
             // save mgt with appropriate status
-            reconMgtService.saveReconMgtDetails(moduleType, processingDate, executionStartTime, Instant.now(),
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(),
                         success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
             varianceTracking.cleanUp();
         }

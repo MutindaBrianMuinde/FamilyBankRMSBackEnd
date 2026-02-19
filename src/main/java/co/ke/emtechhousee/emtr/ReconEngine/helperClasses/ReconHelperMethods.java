@@ -589,7 +589,7 @@ public class ReconHelperMethods {
     }
 
     public String getLastReconDate(ModuleType moduleType) {
-        Optional<ReconMgt> lastReconOpt = reconMgtRepo.getLastReconRecord(moduleType.getId());
+        Optional<ReconMgt> lastReconOpt = reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(moduleType.getId(), ReconMgtStatus.COMPLETED);
         Optional<Date> lastReconDateOpt = lastReconOpt.map(ReconMgt::getReconDate);
         return lastReconDateOpt
                 .map(date -> new SimpleDateFormat("yyyy-MM-dd").format(date))

@@ -3,10 +3,12 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Date;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -19,12 +21,13 @@ public class ReconMgtController {
     private final ReconMgtService  reconMgtService;
     @GetMapping("/recon-mgt-records")
     public ResponseEntity<?> fetchReconMgtRecordsByModuleId(
-            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
+            @RequestParam(value = "reconDate", required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
             @RequestParam("page") int page,
             @RequestParam("size") int size
     ) {
         try {
-            return reconMgtService.fetchAllReconMgtRecords(moduleTypeId, page, size);
+            return reconMgtService.fetchAllReconMgtRecords(moduleTypeId, reconDate, page, size);
         }  catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(EntityResponse.builder()

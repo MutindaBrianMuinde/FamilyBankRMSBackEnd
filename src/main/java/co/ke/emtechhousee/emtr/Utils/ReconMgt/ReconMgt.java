@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -38,6 +39,9 @@ public class ReconMgt {
     @JsonIgnore
 
     private ModuleType moduleType;
+    @ManyToOne
+    @JoinColumn(name = "gl_maintenance_id")
+    private GlMaintenance glMaintenance;
     private Instant startTime;
     private Instant endTime;
     @Column(name = "processing_time_seconds")
@@ -54,6 +58,8 @@ public class ReconMgt {
     private Date startDate;
     @Temporal(TemporalType.DATE)
     private Date endDate;
+    @Builder.Default
+    private Date createdAt = new Date();
 
 
     private static String initUser() {
