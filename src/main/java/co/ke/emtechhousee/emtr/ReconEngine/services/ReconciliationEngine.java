@@ -3,7 +3,6 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
@@ -75,7 +74,6 @@ public class ReconciliationEngine {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
-    private final UserService userService;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -352,7 +350,7 @@ public class ReconciliationEngine {
         }
         DuplicateKeysIdentifier dupConfig = matchingConfig.getDuplicateKeysIdentifier();
         if (dupConfig == null || !Boolean.TRUE.equals(dupConfig.getStatus())) {
-            throw new InvalidConfigException("System cannot seperate duplicates from unique transactions, please configure one identifier");
+            throw new InvalidConfigException("System cannot separate duplicates from unique transactions, please configure one identifier");
         }
 
         return new ValidationOutcome(activeTpis, activeMrcs, dupConfig);
@@ -461,7 +459,7 @@ public class ReconciliationEngine {
 
         audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
-                "Initiated by: " + userService.getFullNameOrEmail());
+                "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
     }
@@ -692,14 +690,14 @@ public class ReconciliationEngine {
             }
 
             if (candidates == null) {
-//                Optional<Transactions> match = availableThirdParty.values().stream()
-//                        .filter(third -> {
-//                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
-//                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
-//                            return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
-//                        })
-//                        .findFirst();
-//                if (match.isPresent()) return match;
+                Optional<Transactions> match = availableThirdParty.values().stream()
+                        .filter(third -> {
+                            Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
+                            Object tv = getFieldValue(third, tpi.getDestinationColumn());
+                            return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
+                        })
+                        .findFirst();
+                if (match.isPresent()) return match;
                 continue;
             }
 
