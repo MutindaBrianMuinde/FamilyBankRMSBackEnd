@@ -58,6 +58,8 @@ public class ReconMgt {
     private Date startDate;
     @Temporal(TemporalType.DATE)
     private Date endDate;
+    @Builder.Default
+    private Date createdAt = new Date();
 
 
     private static String initUser() {

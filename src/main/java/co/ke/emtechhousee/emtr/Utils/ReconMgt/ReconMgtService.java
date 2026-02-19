@@ -48,12 +48,12 @@ public class ReconMgtService {
        return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
     public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
-        ReconMgt reconMgt = reconMgtRepo.findByModuleTypeIdAndReconDate(moduleType.getId(), reconDate).orElse(new ReconMgt());
+        ReconMgt reconMgt = reconMgtRepo.findTopByModuleTypeIdAndReconDateOrderByCreatedAtDesc(moduleType.getId(), reconDate);
 
-        long retryCount = reconMgt.getRetryCount() == null ? 0L : reconMgt.getRetryCount();
+        long retryCount = 0L;
 
-        if (reconMgt.getId() != null) {
-            retryCount++;
+        if (reconMgt != null) {
+            retryCount = reconMgt.getRetryCount() == null ? 1L : reconMgt.getRetryCount() + 1;
         }
         String initiatedBy = userService.getFullNameOrEmail();
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
@@ -92,7 +92,7 @@ public class ReconMgtService {
 
         List<ReconMgtData> reconMgtDataRecords = new ArrayList<>();
         List<ReconMgt> reconMgts;
-        reconMgts = reconMgtRepo.findAllByModuleTypeId(moduleTypeId);
+        reconMgts = reconMgtRepo.findByModuleType_IdOrderByReconDateDesc(moduleTypeId);
         log.info("Fetched {} recon management records for moduleTypeId {}", reconMgts.size(), moduleTypeId);
         if (!reconMgts.isEmpty()) {
             reconMgts.forEach(reconMgt -> {
@@ -128,9 +128,9 @@ public class ReconMgtService {
     }
 
 
-    public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, int page, int size) {
+    public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, Date reconDate, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
-        Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdNullable(moduleTypeId, pageable);
+        Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdAndReconDateNullable(moduleTypeId, reconDate, pageable);
 
         List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
                 ReconMgtData.builder()
@@ -168,6 +168,7 @@ public class ReconMgtService {
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(
             @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) Date reconDate,
             @RequestParam int page,
             @RequestParam int size) {
 
@@ -179,8 +180,7 @@ public class ReconMgtService {
         }
 
         try {
-            ReconMgtRecords reconMgtRecords = getReconMgtRecordsPageable(moduleTypeId, page, size);
-
+            ReconMgtRecords reconMgtRecords = getReconMgtRecordsPageable(moduleTypeId, reconDate, page, size);
             Map<String, Object> responseMap = new HashMap<>();
             responseMap.put("payload", reconMgtRecords.getData());
             responseMap.put("currentPage", reconMgtRecords.getCurrentPage());
