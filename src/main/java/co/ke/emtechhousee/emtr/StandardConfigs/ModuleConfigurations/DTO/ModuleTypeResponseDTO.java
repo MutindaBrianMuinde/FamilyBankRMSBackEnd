@@ -22,6 +22,7 @@ public class ModuleTypeResponseDTO {
     private Boolean hasDestBalance;
     private Boolean autoPosting;
     private Boolean postingFile;
+    private Boolean hasBridgeFile;
     private ProcessType processType;
     private ReconType reconType;
 

@@ -114,6 +114,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setPostingFile(moduleType.getPostingFile());
         dto.setProcessType(moduleType.getProcessType());
         dto.setReconType(moduleType.getReconType());
+        dto.setHasBridgeFile(moduleType.getHasBridgeFile());
 
         if (moduleType.getSubsidiary() != null) {
             dto.setSubsidiaryId(moduleType.getSubsidiary().getId());

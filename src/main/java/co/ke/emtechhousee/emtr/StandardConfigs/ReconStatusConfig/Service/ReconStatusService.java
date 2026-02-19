@@ -1015,27 +1015,38 @@ public class ReconStatusService {
     }
 
     private LocalDate convertToLocalDate(Object obj) {
-        if (obj instanceof Date) {
-            // Direct conversion from Date to LocalDate
-            return ((Date) obj).toInstant()
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate();
-        } else if (obj instanceof LocalDate) {
-            return (LocalDate) obj;
-        } else if (obj instanceof String) {
-            String str = ((String) obj).trim();
-            // Try ISO format first
-            try {
-                return LocalDate.parse(str);
-            } catch (Exception e) {
-                // Fallback: use your existing stringToDate method
-                Date date = reconHelperMethods.stringToDate(str);
-                if (date != null) {
-                    return date.toInstant()
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalDate();
+        switch (obj) {
+            case null -> {
+                return null;
+            }
+            case Date date1 -> {
+                // Direct conversion from Date to LocalDate
+                return date1.toInstant()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate();
+                // Direct conversion from Date to LocalDate
+            }
+            case LocalDate localDate -> {
+                return localDate;
+            }
+            case String s -> {
+                String str = s.trim();
+                // Try ISO format first
+                try {
+                    return LocalDate.parse(str);
+                } catch (Exception e) {
+                    // Fallback: use your existing stringToDate method
+                    Date date = reconHelperMethods.stringToDate(str);
+                    if (date != null) {
+                        return date.toInstant()
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate();
+                    }
+                    throw new IllegalArgumentException("Cannot parse date: " + str);
                 }
-                throw new IllegalArgumentException("Cannot parse date: " + str);
+                // Try ISO format first
+            }
+            default -> {
             }
         }
         throw new IllegalArgumentException("Unsupported type: " + obj.getClass());
