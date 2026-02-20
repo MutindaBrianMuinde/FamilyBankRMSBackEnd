@@ -12,7 +12,11 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "file_config")
+@Table(name = "file_config", indexes = {
+        @Index(name = "idx_file_config_distinct_search",
+                columnList = "file_name, gl_maintenance_id, file_type, source_type"
+        )
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
