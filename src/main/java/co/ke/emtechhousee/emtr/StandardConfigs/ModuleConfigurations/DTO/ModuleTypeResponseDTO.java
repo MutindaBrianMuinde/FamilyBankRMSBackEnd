@@ -20,6 +20,7 @@ public class ModuleTypeResponseDTO {
     private Boolean varianceCheck;
     private Boolean hasSourceBalance;
     private Boolean hasDestBalance;
+    private Boolean hasBridgeFile;
     private Boolean autoPosting;
     private Boolean postingFile;
     private Boolean hasBridgeFile;
@@ -31,4 +32,7 @@ public class ModuleTypeResponseDTO {
     private String subsidiaryName;
 
     private List<ModuleResponse> glMaintenances = new ArrayList<>();
+    private Boolean hasSessions;
+    private List<String> sessions = new ArrayList<>();
+
 }
