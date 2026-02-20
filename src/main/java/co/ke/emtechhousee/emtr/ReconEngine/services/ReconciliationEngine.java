@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -74,6 +75,7 @@ public class ReconciliationEngine {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionsRepository transactionsRepository;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
+    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -376,6 +378,7 @@ public class ReconciliationEngine {
 
         boolean hasManyToManyMatching = Boolean.TRUE.equals(moduleType.getHasManyToManyMatching());
         boolean glNumberMatchWithStatementAccount = Boolean.TRUE.equals(moduleType.getGlNumberMatchWithStatementAccount());
+        boolean isStreamEnabled = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageValueStreamingTrue(moduleType.getId());
 
         MatchResult matchResult;
         List<Transactions> unmatchedCore = new ArrayList<>();
@@ -398,7 +401,7 @@ public class ReconciliationEngine {
             });
 
             matchResult = processManyToMany(allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, tpis, rules,
-                    coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, tpKeyFn);
+                    coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, tpKeyFn, isStreamEnabled);
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
             allCoreTransactionsByDupKey.forEach((key, txn) -> {
@@ -412,7 +415,7 @@ public class ReconciliationEngine {
 
         } else {
             matchResult = matchRecordsOneToOne(uniqueCoreTransactions, uniqueThirdPartyTransactions,
-                    tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn);
+                    tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn, isStreamEnabled);
 
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
             uniqueCoreTransactions.forEach((key, txn) -> {
@@ -473,7 +476,8 @@ public class ReconciliationEngine {
                                           List<Transactions> thirdPartyDuplicates,
                                           boolean glNumberMatchWithStatementAccount,
                                           Date processingDate,
-                                          Function<Transactions, String> tpKeyFn) {
+                                          Function<Transactions, String> tpKeyFn,
+                                          boolean isStreamEnabled) {
 
         Map<String, Transactions> uniqueCoreTxns = new HashMap<>();
         Map<String, Transactions> uniqueThirdPartyTxns = new HashMap<>();
@@ -491,7 +495,7 @@ public class ReconciliationEngine {
         }
 
         MatchResult oneToOneResult = matchRecordsOneToOne(uniqueCoreTxns, uniqueThirdPartyTxns,
-                tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn);
+                tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn, isStreamEnabled);
 
 
         Set<String> matchedCoreKeys = oneToOneResult.coreToThirdParty.keySet();
@@ -550,7 +554,8 @@ public class ReconciliationEngine {
                                              List<MatchingRuleConfig> rules,
                                              boolean glNumberMatchWithStatementAccount,
                                              Date processingDate,
-                                             Function<Transactions, String> tpKeyFn) {
+                                             Function<Transactions, String> tpKeyFn,
+                                             boolean isStreamEnabled) {
 
         MatchResult result = new MatchResult();
         Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
@@ -566,7 +571,7 @@ public class ReconciliationEngine {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey);
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
 
             if (matchedThirdParty.isPresent()) {
                 Transactions thirdPartyTxn = matchedThirdParty.get();
@@ -620,7 +625,7 @@ public class ReconciliationEngine {
                                               Map<String, Transactions> availableThirdParty,
                                               List<TransactionPairIdentifier> tpis,
                                               Map<String, Map<String, List<Transactions>>> perTpiIndex,
-                                              Map<Transactions, String> thirdToKey) {
+                                              Map<Transactions, String> thirdToKey, boolean isStreamEnabled) {
 
 
         for (TransactionPairIdentifier tpi : tpis) {
@@ -689,7 +694,7 @@ public class ReconciliationEngine {
                 }
             }
 
-            if (candidates == null) {
+            if (candidates == null && isStreamEnabled) {
                 Optional<Transactions> match = availableThirdParty.values().stream()
                         .filter(third -> {
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
