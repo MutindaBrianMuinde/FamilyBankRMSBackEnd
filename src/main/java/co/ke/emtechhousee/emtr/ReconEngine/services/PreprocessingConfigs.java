@@ -1,0 +1,128 @@
+package co.ke.emtechhousee.emtr.ReconEngine.services;
+
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.PreprocessingConfigurationDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
+import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PreprocessingConfigs {
+
+    private final PreprocessingConfigurationsRepository repository;
+    private final ModuleTypeRepo moduleTypeRepo;
+
+    public PreprocessingConfigurationDTO create(PreprocessingConfigurationDTO dto) {
+        validate(dto, null);
+
+        ModuleType moduleType = moduleTypeRepo.findById(dto.moduleTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("ModuleType not found"));
+
+        PreprocessingConfigurations config = PreprocessingConfigurations.builder()
+                .moduleType(moduleType)
+                .sourceType(dto.sourceType())
+                .columnName(dto.columnName().toLowerCase().trim())
+                .operation(dto.operation())
+                .operationValue(dto.operationValue())
+                .active(dto.active() != null ? dto.active() : true)
+                .description(dto.description())
+                .engageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : false)
+                .build();
+
+        return PreprocessingConfigurationDTO.fromEntity(repository.save(config));
+    }
+
+    public PreprocessingConfigurationDTO update(Long id, PreprocessingConfigurationDTO dto) {
+        PreprocessingConfigurations existing = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Preprocessing configuration not found"));
+
+        validate(dto, id);
+
+        ModuleType moduleType = moduleTypeRepo.findById(dto.moduleTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("ModuleType not found"));
+
+        existing.setModuleType(moduleType);
+        existing.setSourceType(dto.sourceType());
+        existing.setColumnName(dto.columnName().toLowerCase().trim());
+        existing.setOperation(dto.operation());
+        existing.setOperationValue(dto.operationValue());
+        existing.setActive(dto.active() != null ? dto.active() : existing.getActive());
+        existing.setDescription(dto.description());
+        existing.setEngageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : existing.getEngageValueStreaming());
+
+        return PreprocessingConfigurationDTO.fromEntity(repository.save(existing));
+    }
+
+    public PreprocessingConfigurationDTO getById(Long id) {
+        return repository.findById(id)
+                .map(PreprocessingConfigurationDTO::fromEntity)
+                .orElseThrow(() -> new ResourceNotFoundException("Preprocessing configuration not found"));
+    }
+
+    public List<PreprocessingConfigurationDTO> getByModuleType(Long moduleTypeId) {
+        return repository.findByModuleType_Id(moduleTypeId)
+                .stream()
+                .map(PreprocessingConfigurationDTO::fromEntity)
+                .toList();
+    }
+
+    public void delete(Long id) {
+        if (!repository.existsById(id)) {
+            throw new ResourceNotFoundException("Preprocessing configuration not found");
+        }
+        repository.deleteById(id);
+    }
+
+    public PreprocessingConfigurationDTO toggleActive(Long id) {
+        PreprocessingConfigurations config = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Preprocessing configuration not found"));
+        config.setActive(!config.getActive());
+        return PreprocessingConfigurationDTO.fromEntity(repository.save(config));
+    }
+
+    private void validate(PreprocessingConfigurationDTO dto, Long existingId) {
+        if (dto.moduleTypeId() == null) {
+            throw new ResourceValidationException("ModuleType is required");
+        }
+        if (dto.sourceType() == null) {
+            throw new ResourceValidationException("SourceType is required");
+        }
+        if (dto.columnName() == null || dto.columnName().isBlank()) {
+            throw new ResourceValidationException("Column name is required");
+        }
+        if (dto.operation() == null) {
+            throw new ResourceValidationException("Operation is required");
+        }
+        if (dto.operationValue() == null) {
+            throw new ResourceValidationException("Operation value is required");
+        }
+        if (dto.operation() == AmountOperation.DIVIDE
+                && dto.operationValue().compareTo(BigDecimal.ZERO) == 0) {
+            throw new ResourceValidationException("Division by zero is not allowed. Please provide a non-zero operation value.");
+        }
+
+
+        boolean duplicateExists = existingId == null
+                ? repository.existsByModuleType_IdAndSourceTypeAndColumnName(
+                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim())
+                : repository.existsByModuleType_IdAndSourceTypeAndColumnNameAndIdNot(
+                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim(), existingId);
+
+        if (duplicateExists) {
+            throw new ResourceValidationException(
+                    String.format("A configuration for column '%s' on %s already exists for this module.",
+                            dto.columnName(), dto.sourceType()));
+        }
+    }
+}
