@@ -23,6 +23,7 @@ public class ModuleTypeResponseDTO {
     private Boolean hasBridgeFile;
     private Boolean autoPosting;
     private Boolean postingFile;
+    private Boolean hasBridgeFile;
     private ProcessType processType;
     private ReconType reconType;
 
