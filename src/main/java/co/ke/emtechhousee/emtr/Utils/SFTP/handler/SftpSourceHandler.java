@@ -14,7 +14,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.RecursiveAction;
@@ -44,6 +44,7 @@ public class SftpSourceHandler implements SourceHandler {
             Path localDir = Paths.get(location.getLocalPath());
             Files.createDirectories(localDir);
             String localFilePath = localDir.resolve(fileName).toString();
+            String tempFilePath = localFilePath + ".part";
 
             File localFile = new File(localFilePath);
             if (localFile.exists()) {
@@ -52,13 +53,69 @@ public class SftpSourceHandler implements SourceHandler {
 
             String remoteFilePath = location.getRemotePath() + File.separator + fileName;
 
-            try (FileOutputStream fos = new FileOutputStream(localFilePath)) {
-                channelSftp.get(remoteFilePath, fos);
+            try {
+                Files.deleteIfExists(Paths.get(tempFilePath));
+
+                channelSftp.get(remoteFilePath, tempFilePath);
+
+                long expected = channelSftp.stat(remoteFilePath).getSize();
+                long actual = Files.size(Paths.get(tempFilePath));
+                if (actual != expected) {
+                    throw new IOException("File size mismatch for " + fileName + ": expected=" + expected + ", got=" + actual);
+                }
+
+                Files.move(Paths.get(tempFilePath), Paths.get(localFilePath),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception e) {
+                try { Files.deleteIfExists(Paths.get(tempFilePath)); } catch (Exception ignore) {}
+                try {
+                    if (Files.exists(Paths.get(localFilePath)) && Files.size(Paths.get(localFilePath)) == 0L) {
+                        Files.delete(Paths.get(localFilePath));
+                    }
+                } catch (Exception ignore) {}
+                throw e;
             }
         } finally {
             if (channelSftp != null) channelSftp.disconnect();
             if (session != null) session.disconnect();
         }
+    }
+
+    @Override
+    public List<String> findMatchingDirectories(SourceLocation location, String baseRemotePath, String dateSuffix) throws Exception {
+        Session session = null;
+        ChannelSftp channelSftp = null;
+        List<String> matches = new ArrayList<>();
+
+        try {
+            JSch jsch = new JSch();
+            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
+            session.setPassword(location.getPassword());
+            session.setConfig("StrictHostKeyChecking", "no");
+            session.setTimeout(30000);
+            session.connect();
+
+            channelSftp = (ChannelSftp) session.openChannel("sftp");
+            channelSftp.connect();
+
+            @SuppressWarnings("unchecked")
+            Vector<ChannelSftp.LsEntry> entries = channelSftp.ls(baseRemotePath);
+            for (ChannelSftp.LsEntry entry : entries) {
+                String name = entry.getFilename();
+                if (".".equals(name) || "..".equals(name)) continue;
+                if (entry.getAttrs().isDir() && name.contains(dateSuffix)) {
+                    matches.add(name);
+                }
+            }
+        } catch (SftpException e) {
+            log.warn("Remote path not accessible: {} -> {}", baseRemotePath, e.getMessage());
+        } finally {
+            if (channelSftp != null) channelSftp.disconnect();
+            if (session != null) session.disconnect();
+        }
+
+        return matches;
     }
 
     @Override
@@ -95,29 +152,121 @@ public class SftpSourceHandler implements SourceHandler {
                 progressTracker.setTotalFiles(sessionId, allFiles.size());
             }
 
-            log.info("Found {} files to download", allFiles.size());
+            log.info("Found {} files to download from {}", allFiles.size(), remoteFolder);
 
-            ForkJoinPool pool = new ForkJoinPool(4);
-            AtomicInteger successCount = new AtomicInteger(0);
-
-            try {
-                pool.invoke(new DownloadTask(
-                        channelSftp,
-                        allFiles,
-                        0,
-                        allFiles.size(),
-                        sessionId,
-                        successCount
-                ));
-            } finally {
-                pool.shutdown();
+            int successCount = 0;
+            for (FileInfo fi : allFiles) {
+                try {
+                    if (downloadFile(channelSftp, fi, sessionId)) {
+                        successCount++;
+                    }
+                } finally {
+                    if (sessionId != null) {
+                        progressTracker.incrementCompleted(sessionId);
+                    }
+                }
             }
 
-            return successCount.get() == allFiles.size();
+            return successCount == allFiles.size();
 
         } finally {
             if (channelSftp != null) channelSftp.disconnect();
             if (session != null) session.disconnect();
+        }
+    }
+
+
+    private boolean downloadFile(ChannelSftp channelSftp, FileInfo file, String sessionId) {
+        String localFilePath = file.getLocalPath();
+        File localFile = new File(localFilePath);
+        File tempFile = new File(localFile.getParent(), localFile.getName() + ".part");
+
+        try {
+            Files.createDirectories(Paths.get(localFile.getParent()));
+
+            long remoteSize = file.getSize();
+
+            if (localFile.exists() && localFile.length() == remoteSize) {
+                log.debug("File already complete: {}", localFilePath);
+                return true;
+            }
+
+            long resumePosition = 0L;
+            boolean resume = false;
+
+            if (tempFile.exists()) {
+                long tempSize = tempFile.length();
+                if (tempSize == remoteSize) {
+                    Files.move(tempFile.toPath(), localFile.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE);
+                    return true;
+                } else if (tempSize < remoteSize) {
+                    resume = true;
+                    resumePosition = tempSize;
+                    log.info("Resuming download: {} ({}/{})", file.getRelativePath(), tempSize, remoteSize);
+                } else {
+                    Files.deleteIfExists(tempFile.toPath());
+                }
+            }
+
+            if (sessionId != null) {
+                progressTracker.updateFileStart(sessionId, file.getRelativePath(), remoteSize);
+            }
+
+            long finalResumePosition = resumePosition;
+            SftpProgressMonitor monitor = new SftpProgressMonitor() {
+                private long transferred = finalResumePosition;
+
+                @Override
+                public void init(int op, String src, String dest, long max) {
+                    log.debug("Starting download: {} ({} bytes)", file.getRelativePath(), max);
+                }
+
+                @Override
+                public boolean count(long count) {
+                    transferred += count;
+                    if (sessionId != null) {
+                        progressTracker.updateFileProgress(sessionId, transferred);
+                    }
+                    return true;
+                }
+
+                @Override
+                public void end() {
+                    log.debug("Completed download: {}", file.getRelativePath());
+                }
+            };
+
+            if (resume) {
+                try (FileOutputStream fos = new FileOutputStream(tempFile, true)) {
+                    channelSftp.get(file.getRemotePath(), fos, monitor, ChannelSftp.RESUME, resumePosition);
+                }
+            } else {
+                channelSftp.get(file.getRemotePath(), tempFile.getAbsolutePath());
+            }
+
+            long downloadedSize = Files.size(tempFile.toPath());
+            if (downloadedSize != remoteSize) {
+                log.error("File size mismatch: expected {}, got {} for {}", remoteSize, downloadedSize, file.getRelativePath());
+                return false;
+            }
+
+            Files.move(tempFile.toPath(), localFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+
+            return true;
+
+        } catch (Exception e) {
+            log.error("Error downloading file {} -> {}: {}: {}", file.getRemotePath(), localFilePath,
+                    e.getClass().getSimpleName(), e.getMessage());
+            try {
+                if (localFile.exists() && localFile.length() == 0L) {
+                    Files.deleteIfExists(localFile.toPath());
+                }
+            } catch (Exception ignore) {}
+            return false;
         }
     }
 
@@ -198,94 +347,94 @@ public class SftpSourceHandler implements SourceHandler {
         private boolean downloadSingleFile(FileInfo file) {
             String localFilePath = file.getLocalPath();
             File localFile = new File(localFilePath);
+            File tempFile = new File(localFile.getParent(), localFile.getName() + ".part");
 
             try {
                 Files.createDirectories(Paths.get(localFile.getParent()));
 
-                long resumePosition = 0;
+                long remoteSize = file.getSize();
+
+
+                if (localFile.exists() && localFile.length() == remoteSize) {
+                    log.debug("File already complete: {}", localFilePath);
+                    return true;
+                }
+
+                long resumePosition = 0L;
                 boolean resume = false;
 
-                if (localFile.exists()) {
-                    long localSize = localFile.length();
-                    long remoteSize = file.getSize();
 
-                    if (localSize == remoteSize) {
-                        log.debug("File already complete: {}", localFilePath);
+                if (tempFile.exists()) {
+                    long tempSize = tempFile.length();
+                    if (tempSize == remoteSize) {
+                        Files.move(tempFile.toPath(), localFile.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE);
                         return true;
-                    }
-
-                    if (localSize < remoteSize) {
-                        SftpATTRS attrs = channelSftp.stat(file.getRemotePath());
-                        if (attrs.getSize() == remoteSize) {
-                            resumePosition = localSize;
-                            resume = true;
-                            log.info("Resuming download: {} ({}/{})",
-                                    file.getRelativePath(), localSize, remoteSize);
-                        } else {
-                            log.warn("Remote file changed, restarting: {}", file.getRelativePath());
-                            Files.delete(localFile.toPath());
-                        }
+                    } else if (tempSize < remoteSize) {
+                        resume = true;
+                        resumePosition = tempSize;
+                        log.info("Resuming download: {} ({}/{})", file.getRelativePath(), tempSize, remoteSize);
                     } else {
-                        log.warn("Local file larger than remote, restarting: {}", file.getRelativePath());
-                        Files.delete(localFile.toPath());
+                        Files.deleteIfExists(tempFile.toPath());
                     }
                 }
 
                 if (sessionId != null) {
-                    progressTracker.updateFileStart(sessionId, file.getRelativePath(), file.getSize());
+                    progressTracker.updateFileStart(sessionId, file.getRelativePath(), remoteSize);
                 }
 
-                // Download with progress monitoring
-                try (RandomAccessFile raf = new RandomAccessFile(localFile, "rw")) {
-                    if (resume) {
-                        raf.seek(resumePosition);
+                long finalResumePosition = resumePosition;
+                SftpProgressMonitor monitor = new SftpProgressMonitor() {
+                    private long transferred = finalResumePosition;
+
+                    @Override
+                    public void init(int op, String src, String dest, long max) {
+                        log.debug("Starting download: {} ({} bytes)", file.getRelativePath(), max);
                     }
 
-                    long finalResumePosition = resumePosition;
-                    SftpProgressMonitor monitor = new SftpProgressMonitor() {
-                        private long total = 0;
-                        private long transferred = finalResumePosition;
-
-                        @Override
-                        public void init(int op, String src, String dest, long max) {
-                            this.total = max;
-                            log.debug("Starting download: {} ({} bytes)", file.getRelativePath(), max);
+                    @Override
+                    public boolean count(long count) {
+                        transferred += count;
+                        if (sessionId != null) {
+                            progressTracker.updateFileProgress(sessionId, transferred);
                         }
-
-                        @Override
-                        public boolean count(long count) {
-                            transferred += count;
-                            if (sessionId != null) {
-                                progressTracker.updateFileProgress(sessionId, transferred);
-                            }
-                            return true;
-                        }
-
-                        @Override
-                        public void end() {
-                            log.debug("Completed download: {} ({} bytes)",
-                                    file.getRelativePath(), transferred);
-                        }
-                    };
-
-                    if (resume) {
-                        downloadWithResume(channelSftp, file.getRemotePath(), localFile, resumePosition, monitor);
-                    } else {
-                        channelSftp.get(file.getRemotePath(), new FileOutputStream(localFile), monitor);
+                        return true;
                     }
+
+                    @Override
+                    public void end() {
+                        log.debug("Completed download: {}", file.getRelativePath());
+                    }
+                };
+
+                if (resume) {
+                    try (FileOutputStream fos = new FileOutputStream(tempFile, true)) {
+                        channelSftp.get(file.getRemotePath(), fos, monitor, ChannelSftp.RESUME, resumePosition);
+                    }
+                } else {
+                    channelSftp.get(file.getRemotePath(), tempFile.getAbsolutePath());
                 }
 
-                long downloadedSize = Files.size(localFile.toPath());
-                if (downloadedSize != file.getSize()) {
-                    log.error("File size mismatch: expected {}, got {}",
-                            file.getSize(), downloadedSize);
+                long downloadedSize = Files.size(tempFile.toPath());
+                if (downloadedSize != remoteSize) {
+                    log.error("File size mismatch: expected {}, got {}", remoteSize, downloadedSize);
                     return false;
                 }
+
+                Files.move(tempFile.toPath(), localFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
 
                 return true;
 
             } catch (Exception e) {
                 log.error("Error downloading file {}: {}", file.getRemotePath(), e.getMessage());
+                try {
+                    if (localFile.exists() && localFile.length() == 0L) {
+                        Files.deleteIfExists(localFile.toPath());
+                    }
+                } catch (Exception ignore) {}
                 return false;
             }
         }
@@ -293,14 +442,13 @@ public class SftpSourceHandler implements SourceHandler {
         private void downloadWithResume(ChannelSftp channelSftp, String remotePath,
                                         File localFile, long resumePosition,
                                         SftpProgressMonitor monitor) throws Exception {
-            // Create temp file for remaining data
+
             File tempFile = new File(localFile.getParent(), localFile.getName() + ".part");
 
             try (FileOutputStream fos = new FileOutputStream(tempFile)) {
                 channelSftp.get(remotePath, fos, monitor, ChannelSftp.RESUME, resumePosition);
             }
 
-            // Append temp file to original
             try (RandomAccessFile raf = new RandomAccessFile(localFile, "rw");
                  FileInputStream fis = new FileInputStream(tempFile)) {
 
@@ -312,7 +460,6 @@ public class SftpSourceHandler implements SourceHandler {
                 }
             }
 
-            // Delete temp file
             Files.delete(tempFile.toPath());
         }
     }

@@ -19,8 +19,8 @@ public class JWTUtil {
     @Value("${jwt.jwtSecret}")
     private String secret;
 
-    @Value("${jwt.jwtExpirationMinutes}")
-    private String expirationTime;
+//    @Value("${jwt.jwtExpirationMinutes}")
+//    private String expirationTime;
 
     private Key key;
 
@@ -45,24 +45,24 @@ public class JWTUtil {
         return expiration.before(new Date());
     }
 
-    public String generateToken(UserData user) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("role", user.getRoles());
-        return doGenerateToken(user.getEmail());
-    }
-
-    private String doGenerateToken(String username) {
-        Long expirationTimeLong = Long.parseLong(expirationTime); //in second
-        final Date createdDate = new Date();
-        final Date expirationDate = new Date(createdDate.getTime() + expirationTimeLong * 1000*60);
-
-        return Jwts.builder()
-                .setSubject(username)
-                .setIssuedAt(createdDate)
-                .setExpiration(expirationDate)
-                .signWith(Keys.hmacShaKeyFor(secret.getBytes()))
-                .compact();
-    }
+//    public String generateToken(UserData user) {
+//        Map<String, Object> claims = new HashMap<>();
+//        claims.put("role", user.getRoles());
+//        return doGenerateToken(user.getEmail());
+//    }
+//
+//    private String doGenerateToken(String username) {
+//        Long expirationTimeLong = Long.parseLong(expirationTime); //in second
+//        final Date createdDate = new Date();
+//        final Date expirationDate = new Date(createdDate.getTime() + expirationTimeLong *60*60*60);
+//
+//        return Jwts.builder()
+//                .setSubject(username)
+//                .setIssuedAt(createdDate)
+//                .setExpiration(expirationDate)
+//                .signWith(Keys.hmacShaKeyFor(secret.getBytes()))
+//                .compact();
+//    }
 
     public Boolean validateToken(String token) {
         return !isTokenExpired(token);

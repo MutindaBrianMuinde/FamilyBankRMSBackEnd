@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
-
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.Auth.Utilities.JWTUtil;

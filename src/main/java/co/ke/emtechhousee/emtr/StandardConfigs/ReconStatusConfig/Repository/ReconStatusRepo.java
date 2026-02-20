@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
@@ -57,4 +58,14 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     ORDER BY r.id DESC
     """)
     Page<ReconStatus> search(Pageable pageable, String searchValue);
+
+    @Query("""
+    SELECT DISTINCT r.id FROM ReconStatus r
+    JOIN r.conditions c
+    WHERE LOWER(r.statusName) = LOWER(:statusName)
+      AND r.moduleType.id = :moduleTypeId
+      AND c.conditionCategory = :conditionCategory
+    """)
+    Optional<Long> findStatusIdByStatusNameAndModuleTypeIdAndConditionCategory(String statusName, Long moduleTypeId, String conditionCategory);
+
 }
