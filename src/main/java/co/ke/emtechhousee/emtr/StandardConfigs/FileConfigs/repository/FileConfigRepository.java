@@ -62,4 +62,24 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
             """)
     Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
 
+    @Query("""
+                SELECT fc
+                FROM FileConfig fc
+                WHERE fc.id IN (
+                    SELECT MIN(f.id)
+                    FROM FileConfig f
+                    WHERE f.glMaintenance.id IN :glMaintenanceIds
+                    AND f.fileType = :fileType
+                    AND f.sourceType = :sourceType
+                    AND f.deletedBy IS NULL
+                    GROUP BY f.fileName
+                )
+            """)
+    List<FileConfig> findDistinctByFileNameAmongMatching(
+            List<Long> glMaintenanceIds,
+            FileType fileType,
+            SourceType sourceType
+    );
+
+
 }
