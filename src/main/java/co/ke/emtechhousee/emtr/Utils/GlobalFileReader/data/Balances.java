@@ -10,7 +10,13 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class Balances {
-    private double openingBalance;
-    private double closingBalance;
+    private Double openingBalance;
+    private Double closingBalance;
     private String account;
+
+    // Metadata about extraction success
+    private boolean openingExtractionSucceeded;
+    private boolean openingUsedFallback;
+    private boolean closingExtractionSucceeded;
+    private boolean closingUsedFallback;
 }
