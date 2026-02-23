@@ -162,7 +162,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                         SELECT
                             COUNT(*) AS totalRecords,
                             SUM(CASE WHEN UPPER(status) = 'Match' THEN 1 ELSE 0 END) AS totalMatches,
-                            SUM(CASE WHEN UPPER(status) <> 'Match' THEN 1 ELSE 0 END) AS totalNonMatches,
+                            SUM(CASE WHEN UPPER(status) <> 'Match' THEN 1 ELSE 0 END) AS totalNonMatched,
                             SUM(CASE WHEN UPPER(status) = 'Exception' THEN 1 ELSE 0 END) AS totalExceptions
                         FROM transactions
                         WHERE recon_date = :date
@@ -171,6 +171,24 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                         """
         )
         GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(@Param("date") Date date, @Param("moduleTypeId") Long moduleTypeId);
+
+
+        @Query(
+                nativeQuery = true,
+                value =
+                        """
+                        SELECT
+                            COUNT(*) AS totalRecords,
+                            SUM(CASE WHEN UPPER(status) = 'Match' THEN 1 ELSE 0 END) AS totalMatches,
+                            SUM(CASE WHEN UPPER(status) <> 'Match' THEN 1 ELSE 0 END) AS totalNonMatched,
+                            SUM(CASE WHEN UPPER(status) = 'Exception' THEN 1 ELSE 0 END) AS totalExceptions
+                        FROM transactions
+                        WHERE recon_date = :date
+                          AND gl_maintenance_id = :glMaintenanceId
+                          AND status IS NOT NULL
+                        """
+        )
+        GeneralAnalyticsByGl getAnalyticsByReconDateAndGlId(@Param("date") Date date, @Param("glMaintenanceId") Long glMaintenanceId);
 
 }
 

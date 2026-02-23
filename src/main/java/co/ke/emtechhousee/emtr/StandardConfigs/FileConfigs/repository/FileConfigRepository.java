@@ -46,6 +46,9 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.sourceType = :sourceType AND f.deletedBy IS NULL")
     Optional<FileConfig> findByGlMaintenanceIdAndFileType(@Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType);
 
+    @Query("SELECT f FROM FileConfig f WHERE f.id = :fileConfigId AND f.glMaintenance.id = :glMaintenanceId AND f.sourceType = :sourceType AND f.deletedBy IS NULL")
+    Optional<FileConfig> findByFileConfigIdAndGlMaintenanceIdAndFileType(@Param("fileConfigId") Long fileConfigId, @Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType);
+
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.sourceType = :sourceType AND f.deletedBy IS NULL")
     List<FileConfig> findAllByGlMaintenanceIdAndFileType(@Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType);
     @Query("""
@@ -58,5 +61,25 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
                 ORDER BY fc.id ASC
             """)
     Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
+
+    @Query("""
+                SELECT fc
+                FROM FileConfig fc
+                WHERE fc.id IN (
+                    SELECT MIN(f.id)
+                    FROM FileConfig f
+                    WHERE f.glMaintenance.id IN :glMaintenanceIds
+                    AND f.fileType = :fileType
+                    AND f.sourceType = :sourceType
+                    AND f.deletedBy IS NULL
+                    GROUP BY f.fileName
+                )
+            """)
+    List<FileConfig> findDistinctByFileNameAmongMatching(
+            List<Long> glMaintenanceIds,
+            FileType fileType,
+            SourceType sourceType
+    );
+
 
 }

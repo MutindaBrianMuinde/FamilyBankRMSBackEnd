@@ -1,13 +1,19 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -17,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +33,8 @@ import java.util.Map;
 public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
+    private final ModuleSessionRepository moduleSessionRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     public void create(ModuleRequestDTO moduleRequestDTO) {
 
@@ -39,6 +48,30 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
 
         ModuleType moduleType = new ModuleType();
         BeanUtils.copyProperties(moduleRequestDTO, moduleType);
+        moduleType.setHasSessions(moduleRequestDTO.getHasSessions());
+
+        if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
+
+            if (moduleRequestDTO.getSessions() == null || moduleRequestDTO.getSessions().size() < 2) {
+                throw new ResourceValidationException("If module has sessions, at least 2 sessions are required");
+            }
+
+            if(moduleRequestDTO.getSessions().size() > 3) {
+                throw new ResourceValidationException("Maximum of 3 sessions allowed per module");
+            }
+
+
+
+            moduleRequestDTO.getSessions().forEach(name -> {
+                ModuleSession session = new ModuleSession();
+                session.setSessionName(name);
+                moduleType.addSession(session);
+            });
+
+        } else {
+            moduleType.setSessions(new ArrayList<>());
+        }
+
 
         Subsidiary subsidiary = new Subsidiary();
         subsidiary.setId(moduleRequestDTO.getSubsidiaryId());
@@ -55,6 +88,28 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     public Map<String, String> update(Long id, ModuleRequestDTO moduleRequestDTO) throws ResourceNotFoundException {
         ModuleType m = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
         BeanUtils.copyProperties(moduleRequestDTO, m, "id", "createdBy", "createdAt", "updatedAt");
+        if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
+
+            if (moduleRequestDTO.getSessions() == null || moduleRequestDTO.getSessions().size() < 2) {
+                throw new ResourceValidationException("If hasSessions is true, at least 2 sessions are required");
+            }
+
+            if (moduleRequestDTO.getSessions().size() > 3) {
+                throw new ResourceValidationException("Maximum of 3 sessions allowed per module");
+            }
+
+            m.getSessions().clear();
+
+            moduleRequestDTO.getSessions().forEach(name -> {
+                ModuleSession session = new ModuleSession();
+                session.setSessionName(name);
+                m.addSession(session);
+            });
+
+        } else {
+            m.getSessions().clear();
+        }
+
         m.setUpdatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         moduleTypeRepo.save(m);
         return Map.of("message", "Module type updated successfully");
@@ -110,10 +165,22 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setVarianceCheck(moduleType.getVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
+        dto.setHasBridgeFile(moduleType.getHasBridgeFile());
         dto.setAutoPosting(moduleType.getAutoPosting());
         dto.setPostingFile(moduleType.getPostingFile());
         dto.setProcessType(moduleType.getProcessType());
         dto.setReconType(moduleType.getReconType());
+        dto.setHasSessions(moduleType.getHasSessions());
+
+        if (moduleType.getSessions() != null) {
+            dto.setSessions(
+                    moduleType.getSessions()
+                            .stream()
+                            .map(ModuleSession::getSessionName)
+                            .toList()
+            );
+        }
+
 
         if (moduleType.getSubsidiary() != null) {
             dto.setSubsidiaryId(moduleType.getSubsidiary().getId());
@@ -140,6 +207,25 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         }
 
         return dto;
+    }
+
+    @Override
+    public List<ModuleSessionResponseDTO> getSessionsByGlMaintenance(Long glMaintenanceId) {
+        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found"));
+        ModuleType moduleType = gl.getModuleType();
+
+        if (!Boolean.TRUE.equals(moduleType.getHasSessions())) {
+            throw new ResourceValidationException("The module linked to this GL Maintenance does not support sessions");
+        }
+
+        return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
+                .stream()
+                .map(s -> new ModuleSessionResponseDTO(
+                        s.getId(),
+                        s.getSessionName()
+                ))
+                .toList();
     }
 
 

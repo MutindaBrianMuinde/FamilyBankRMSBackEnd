@@ -10,9 +10,9 @@ import java.util.List;
 public record TransactionPreferenceRequestDTO(
 //        @Hidden
         Long id,
-        @NotNull(message = "Email cannot be null")
-        @Email(message = "Enter a valid email")
-        String email,
+//        @NotNull(message = "Email cannot be null")
+//        @Email(message = "Enter a valid email")
+//        String email,
         @NotNull(message = "Module type Id cannot be null")
         Long moduleTypeId,
         String statusClassificationName,
@@ -20,7 +20,7 @@ public record TransactionPreferenceRequestDTO(
 ) {
     public static TransactionPreference fromTPdtoToEntitity(TransactionPreferenceRequestDTO transactionPreferenceRequestDTO) {
         return TransactionPreference.builder()
-                .email(transactionPreferenceRequestDTO.email())
+//                .email(transactionPreferenceRequestDTO.email())
                 .moduleTypeId(transactionPreferenceRequestDTO.moduleTypeId())
                 .statusClassificationName(transactionPreferenceRequestDTO.statusClassificationName())
                 .columnPreference(getColumnPreferenceToEntity(transactionPreferenceRequestDTO.columnPreference))
@@ -30,7 +30,7 @@ public record TransactionPreferenceRequestDTO(
     public static TransactionPreferenceRequestDTO fromEntitityToDTO(TransactionPreference transactionPreference) {
         return new TransactionPreferenceRequestDTO(
                 transactionPreference.getId(),
-                transactionPreference.getEmail(),
+//                transactionPreference.getEmail(),
                 transactionPreference.getModuleTypeId(),
                 transactionPreference.getStatusClassificationName(),
                 getColumnPreferenceToResponse(transactionPreference.getColumnPreference())

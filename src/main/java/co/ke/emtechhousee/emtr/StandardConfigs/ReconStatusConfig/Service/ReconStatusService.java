@@ -896,7 +896,6 @@ public class ReconStatusService {
                 default -> false;
             };
         } catch (Exception e) {
-            log.error("Error evaluating pairwise condition: {}", e.getLocalizedMessage(), e);
             return false;
         }
     }
@@ -915,7 +914,6 @@ public class ReconStatusService {
                 default -> false;
             };
         } catch (Exception e) {
-            log.error("Error evaluating date pairwise: {}", e.getLocalizedMessage(), e);
             return false;
         }
     }
@@ -939,7 +937,6 @@ public class ReconStatusService {
             };
 
         } catch (Exception e) {
-            log.error("Error evaluating numeric pairwise: {}", e.getLocalizedMessage(), e);
             return false;
         }
     }
@@ -959,7 +956,6 @@ public class ReconStatusService {
             };
 
         } catch (Exception e) {
-            log.error("Error evaluating numeric pairwise: {}", e.getLocalizedMessage(), e);
             return false;
         }
     }
@@ -1016,19 +1012,20 @@ public class ReconStatusService {
 
     private LocalDate convertToLocalDate(Object obj) {
         if (obj instanceof Date) {
-            // Direct conversion from Date to LocalDate
             return ((Date) obj).toInstant()
                     .atZone(ZoneId.systemDefault())
                     .toLocalDate();
+
         } else if (obj instanceof LocalDate) {
             return (LocalDate) obj;
+
         } else if (obj instanceof String) {
             String str = ((String) obj).trim();
             // Try ISO format first
             try {
                 return LocalDate.parse(str);
             } catch (Exception e) {
-                // Fallback: use your existing stringToDate method
+                // Fallback
                 Date date = reconHelperMethods.stringToDate(str);
                 if (date != null) {
                     return date.toInstant()
@@ -1038,8 +1035,10 @@ public class ReconStatusService {
                 throw new IllegalArgumentException("Cannot parse date: " + str);
             }
         }
+
         throw new IllegalArgumentException("Unsupported type: " + obj.getClass());
     }
+
     private boolean evalRegex(Object a, StatusCondition condition) {
         try {
             return condition.getCachedPattern().matcher(a.toString()).find();

@@ -230,7 +230,9 @@ public class VarianceCalculationService {
                             .orElse(Collections.emptyList()),
                     processingDate,
                     SourceType.SOURCE,
-                    moduleType
+                    moduleType,
+                    null,
+                    null
             );
             mapTransactionsToGl(combinedSourceRecords, glMaintenances, sourceTransactionsByGl, "source");
 
@@ -247,7 +249,9 @@ public class VarianceCalculationService {
                                 .orElse(Collections.emptyList()),
                         processingDate,
                         SourceType.SOURCE,
-                        moduleType
+                        moduleType,
+                        null,
+                        null
                 );
                 sourceTransactionsByGl.put(glId, sourceRecords);
             }
@@ -283,7 +287,9 @@ public class VarianceCalculationService {
                             .orElse(Collections.emptyList()),
                     processingDate,
                     SourceType.DESTINATION,
-                    moduleType
+                    moduleType,
+                    null,
+                    null
             );
             mapTransactionsToGl(combinedDestRecords, glMaintenances, destTransactionsByGl, "destination");
 
@@ -300,7 +306,9 @@ public class VarianceCalculationService {
                                 .orElse(Collections.emptyList()),
                         processingDate,
                         SourceType.DESTINATION,
-                        moduleType
+                        moduleType,
+                        null,
+                        null
                 );
                 destTransactionsByGl.put(glId, destRecords);
             }

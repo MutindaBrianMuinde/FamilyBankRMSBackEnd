@@ -188,7 +188,7 @@ public class TransactionFilePreview {
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
-        FileConfig reconFileConfig = fileConfigRepository.findByGlMaintenanceIdAndFileType(previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
+        FileConfig reconFileConfig = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
                 .orElseThrow(() -> new RuntimeException(
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
@@ -224,31 +224,7 @@ public class TransactionFilePreview {
                 "Preview",
                 previewRequest);
 
-        // Log balance config information if available
-//        ReconTypeFileInfo fileInfo = transactions.getFirst();
-//        if (fileInfo.getBalanceConfig() != null) {
-//            if (fileInfo.getBalanceConfig().getEnabled()) {
-//                log.info("Balance extraction is enabled");
-//                if (fileInfo.getBalanceConfig().getOpeningBalanceRule() != null) {
-//                    log.debug("Opening balance rule configured: {}",
-//                            fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled() ? "enabled" : "disabled");
-//                } else {
-//                    log.debug("No opening balance rule configured");
-//                }
-//                if (fileInfo.getBalanceConfig().getClosingBalanceRule() != null) {
-//                    log.debug("Closing balance rule configured: {}",
-//                            fileInfo.getBalanceConfig().getClosingBalanceRule().getEnabled() ? "enabled" : "disabled");
-//                } else {
-//                    log.debug("No closing balance rule configured");
-//                }
-//            } else {
-//                log.info("Balance extraction is disabled");
-//            }
-//        } else {
-//            log.info("No balance configuration found");
-//        }
-
-         return transactions;
+        return transactions;
     }
 
     public List<File> listMatchingFiles(File directory, FileConfig config, String reconDate) {

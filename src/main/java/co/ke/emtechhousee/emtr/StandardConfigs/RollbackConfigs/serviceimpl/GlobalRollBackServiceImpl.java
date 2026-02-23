@@ -24,6 +24,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Hibernate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.chrono.ChronoLocalDate;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -52,7 +55,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
     @Transactional
     @Override
-    public GlobalRollbackRequest createRequest(CreateRollbackRequestDto dto) {
+    public GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto) {
 
 //        // Validation: Check if the GL Maintenance ID actually exists
 //        var module = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
@@ -60,17 +63,23 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
         var moduleType = gl.getModuleType();
+        log.warn("module type id{}", moduleType.getId());
         var rmgt = reconMgtService.findReconMgtByDateAndModuleType(Date.from(dto.getReconDate()
                 .atStartOfDay(ZoneId.of("Africa/Nairobi")).toInstant()), moduleType);
-        log.warn("recon mg {}", rmgt.toString());
+        log.warn("recon mgt {}", rmgt.toString());
 
         if (moduleType.getLastRollBackDate()!=null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
             throw new IllegalArgumentException("Roll back not allowed for date later than " + moduleType.getLastRollBackDate().minusDays(1));
         }else {
-            if (dto.getReconDate().isBefore(LocalDate.now().minusDays(1))) {
-                throw new IllegalArgumentException("Roll back not allowed for date later than " + LocalDate.now().minusDays(1));
+            if (Date.from(
+                    dto.getReconDate()
+                            .atStartOfDay(ZoneId.of("Africa/Nairobi"))
+                            .toInstant()
+            ).compareTo(rmgt.getReconDate())>0) {
+                throw new IllegalArgumentException("Roll back not allowed for date later than " +Date.from(rmgt.getReconDate().toInstant()));
             }
         }
+        log.warn("strting roll back ");
 
         GlobalRollbackRequest request = new GlobalRollbackRequest();
 //        request.setGlMaintenanceId(dto.getGlMaintenanceId());
@@ -90,7 +99,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
         request.setProcessingStatus(ProcessingStatus.PENDING);
-        return globalRollbackRequestRepository.save(request);
+        var gr=globalRollbackRequestRepository.save(request);
+        log.warn("saving request ");
+        Hibernate.initialize(gr);
+
+        return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr,null);
 
     }
 
@@ -204,7 +217,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
-        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), targetDate);
+        var zoneId =ZoneId.systemDefault();
+        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant()),
+                Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23,59,59).atZone(zoneId).toInstant()));
         List<Transactions> transactions = transactionsRepository.findByGlMaintenance(glMaintance);
 
         Calendar cal = Calendar.getInstance();
