@@ -60,7 +60,7 @@ public class NostroFileReader {
 
     public NostroStmtReaderOutput processNostroFiles(
             List<GlMaintenance> glMaintenances,
-            List<Long> glMaintenanceIds,
+            Set<Long> glMaintenanceIds,
             ModuleType moduleType,
             String reconDate,
             String action
