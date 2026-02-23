@@ -676,12 +676,19 @@ public class ReconciliationEngine {
                     case CONTAINS -> {
                         Object sv = getFieldValue(coreTxn, tpi.getSourceColumn());
                         String low = safeLower(sv);
-                        Set<String> grams = ngrams3(low);
-                        if (grams == null || grams.isEmpty()) {
-                            candidates = null;
-                        } else {
-                            candidates = intersectBuckets(idx, grams);
-                        }
+                        Set<String> coreGrams = ngrams3(low);
+                        List<Transactions> dir1 = intersectBuckets(idx, coreGrams);
+                        List<Transactions> dir2 = idx.getOrDefault("__ALL__", Collections.emptyList())
+                                .stream()
+                                .filter(tp -> {
+                                    String tpVal = safeLower(getFieldValue(tp, tpi.getDestinationColumn()));
+                                    Set<String> tpGrams = ngrams3(tpVal);
+                                    return !tpGrams.isEmpty() && coreGrams.containsAll(tpGrams);
+                                })
+                                .toList();
+                        Set<Transactions> combined = new LinkedHashSet<>(dir1);
+                        combined.addAll(dir2);
+                        candidates = new ArrayList<>(combined);
                     }
                     case NOT_CONTAINS -> {
                         String allKey = "__ALL__";
