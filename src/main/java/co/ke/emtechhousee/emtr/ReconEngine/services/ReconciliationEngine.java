@@ -718,7 +718,7 @@ public class ReconciliationEngine {
                 continue;
             }
 
-            if (!candidates.isEmpty()) {
+            if (!Objects.isNull(candidates) && !candidates.isEmpty()) {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
                     if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
