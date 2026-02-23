@@ -79,7 +79,7 @@ public class ReconEngineController {
         return ResponseEntity.ok(preprocessingConfigs.getById(id));
     }
 
-    @GetMapping("/module-type/{moduleTypeId}")
+    @GetMapping("/getConfigbyModuletype/{moduleTypeId}")
     public ResponseEntity<?> getByModuleType(@PathVariable Long moduleTypeId) {
         return ResponseEntity.ok(preprocessingConfigs.getByModuleType(moduleTypeId));
     }
@@ -101,6 +101,11 @@ public class ReconEngineController {
         String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
         ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/amount-columns")
+    public ResponseEntity<?> getAmountColumns() {
+        return ResponseEntity.ok(preprocessingConfigs.getConfigurableAmountColumns());
     }
 
 

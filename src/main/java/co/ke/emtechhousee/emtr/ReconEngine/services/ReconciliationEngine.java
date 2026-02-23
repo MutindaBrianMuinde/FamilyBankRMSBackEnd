@@ -22,6 +22,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operat
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
@@ -76,6 +77,7 @@ public class ReconciliationEngine {
     private final TransactionsRepository transactionsRepository;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
+    private final ReconStatusRepo reconStatusRepo;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -433,14 +435,17 @@ public class ReconciliationEngine {
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
+            Set<String> toBeKept = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleType.getId()).stream().map(String::toUpperCase).collect(Collectors.toSet());
             unmatchedCore.forEach(txn -> {
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                String status = txn.getStatus();
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())) {
                     helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
                 }
             });
 
             unmatchedThirdParty.forEach(txn -> {
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(txn.getStatus())) {
+                String status = txn.getStatus();
+                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())){
                     helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
                 }
             });

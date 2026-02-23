@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.AmountColumnDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.PreprocessingConfigurationDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
@@ -124,5 +125,22 @@ public class PreprocessingConfigs {
                     String.format("A configuration for column '%s' on %s already exists for this module.",
                             dto.columnName(), dto.sourceType()));
         }
+    }
+
+    public static final List<AmountColumnDTO> CONFIGURABLE_AMOUNT_COLUMNS = List.of(
+            new AmountColumnDTO("tranAmount",       "Transaction Amount"),
+            new AmountColumnDTO("feeAmount",        "Fee Amount"),
+            new AmountColumnDTO("commissionAmount", "Commission Amount"),
+            new AmountColumnDTO("fxAmount",         "FX Amount"),
+            new AmountColumnDTO("totalAmount",      "Total Amount"),
+            new AmountColumnDTO("columnA",          "Column A"),
+            new AmountColumnDTO("columnB",          "Column B"),
+            new AmountColumnDTO("columnC",          "Column C"),
+            new AmountColumnDTO("columnD",          "Column D"),
+            new AmountColumnDTO("columnE",          "Column E")
+    );
+
+    public List<AmountColumnDTO> getConfigurableAmountColumns() {
+        return CONFIGURABLE_AMOUNT_COLUMNS;
     }
 }
