@@ -46,10 +46,10 @@ public class ReconMgt {
     private Instant endTime;
     @Column(name = "processing_time_seconds")
     private Long processingTimeSeconds;
-    private Integer totalRecords;
-    private Integer manualMatched;
-    private Integer totalMatches;
-    private Integer totalNonMatched;
+    private Long totalRecords;
+    private Long manualMatched;
+    private Long totalMatches;
+    private Long totalNonMatched;
     private String summaryMessage;
     @Builder.Default
     private Long retryCount = 0L;
