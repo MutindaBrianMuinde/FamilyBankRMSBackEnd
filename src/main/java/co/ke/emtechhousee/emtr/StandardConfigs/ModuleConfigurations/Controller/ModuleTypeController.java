@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -95,6 +96,11 @@ public class ModuleTypeController {
     @GetMapping("/{id}")
     public ResponseEntity<?> getModuleType(@PathVariable Long id) {
         return ResponseEntity.status(HttpStatus.OK).body(moduleConfigService.findById(id));
+    }
+
+    @GetMapping("/getSessionsPergl/{glMaintenanceId}")
+    public ResponseEntity<List<ModuleSessionResponseDTO>> getSessionsByGl(@PathVariable Long glMaintenanceId) {
+        return ResponseEntity.ok(moduleConfigService.getSessionsByGlMaintenance(glMaintenanceId));
     }
 
     public record resp(String message, Integer statusCode) {
