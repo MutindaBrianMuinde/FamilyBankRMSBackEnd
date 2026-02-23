@@ -19,9 +19,11 @@ import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
@@ -73,6 +75,7 @@ public class ReconHelperMethods {
             case "columne"          -> txn.setColumnE(op.apply(txn.getColumnE(), value));
         }
     }
+    private final NostroFileReader nostroFileReader;
 
 
     public static long buildLockKey(Long moduleTypeId) {
@@ -244,25 +247,62 @@ public class ReconHelperMethods {
 
 
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
+
         } else {
-            for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr);
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs);
-                List<GLBalance> thirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl);
 
-                allGlBalances.addAll(thirdPartyGlBalances);
+            if (!Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
+                for (GlMaintenance gl : validatedGls) {
+                    FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr);
+                    List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs);
+                    List<GLBalance> thirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl);
 
-                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
+                    allGlBalances.addAll(thirdPartyGlBalances);
 
-                if (!chargeIdentifiers.isEmpty()) {
-                    chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                    List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
+
+                    if (!chargeIdentifiers.isEmpty()) {
+                        chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                    }
+
+                    allThirdPartyRecords.addAll(thirdPartyRecords);
+
+                    log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
                 }
 
-                allThirdPartyRecords.addAll(thirdPartyRecords);
+            } else {
+                Map<Long, GlMaintenance> glMaintenanceMap = new HashMap<>();
+                for (GlMaintenance glMaintenance : validatedGls) {
+                    glMaintenanceMap.put(glMaintenance.getId(), glMaintenance);
+                }
+                Set<Long> glIds = glMaintenanceMap.keySet();
 
-                log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
+                //Fetch Nostro stmt txs
+                NostroStmtReaderOutput nostroStmtReaderOutput = nostroFileReader.processNostroFiles(
+                        validatedGls, glIds, moduleType, reconDateStr, "Recon"
+                );
+
+                Map<Long, List<TransactionRecord>> destTransactionsByGl = nostroStmtReaderOutput.destTransactionsByGl();
+                Map<Long, Balances> balancesByGl = nostroStmtReaderOutput.balancesByGl();
+
+                for (Long glId : glIds) {
+                    GlMaintenance gl = glMaintenanceMap.get(glId);
+
+                    List<Transactions> thirdPartyRecords = transactionsMapper(
+                            Optional.of(destTransactionsByGl.get(glId)).orElse(Collections.emptyList()),
+                            processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs
+                    );
+                    List<GLBalance> thirdPartyGlBalances = balancesMapper(
+                            balancesByGl.get(glId), processingDate,
+                            SourceType.DESTINATION, moduleType, gl
+                    );
+
+                    allGlBalances.addAll(thirdPartyGlBalances);
+                    allThirdPartyRecords.addAll(thirdPartyRecords);
+                }
             }
+
         }
+
         if (hasBridgeFile) {
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fileProcessingResult = transactionFilePreview
