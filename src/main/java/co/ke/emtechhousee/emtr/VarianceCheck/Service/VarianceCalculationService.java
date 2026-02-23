@@ -224,7 +224,7 @@ public class VarianceCalculationService {
                 );
             }
 
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDate);
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDate, moduleType);
             List<Transactions> combinedSourceRecords = reconHelperMethods.transactionsMapper(
                     Optional.of(fileProcessingResult.getTransactions())
                             .orElse(Collections.emptyList()),
@@ -243,7 +243,7 @@ public class VarianceCalculationService {
             log.info("Fetching source records");
 
             for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glId, reconDate);
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glId, reconDate, moduleType);
                 List<Transactions> sourceRecords = reconHelperMethods.transactionsMapper(
                         Optional.of(fileProcessingResult.getTransactions())
                                 .orElse(Collections.emptyList()),
@@ -281,7 +281,7 @@ public class VarianceCalculationService {
                 );
             }
 
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDate);
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDate, moduleType);
             List<Transactions> combinedDestRecords = reconHelperMethods.transactionsMapper(
                     Optional.of(fileProcessingResult.getTransactions())
                             .orElse(Collections.emptyList()),
@@ -300,7 +300,7 @@ public class VarianceCalculationService {
             log.info("Fetching destination records");
 
             for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glId, reconDate);
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glId, reconDate, moduleType);
                 List<Transactions> destRecords = reconHelperMethods.transactionsMapper(
                         Optional.of(fileProcessingResult.getTransactions())
                                 .orElse(Collections.emptyList()),
