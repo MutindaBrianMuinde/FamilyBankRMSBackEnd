@@ -54,27 +54,27 @@ public class HttpConfigurer {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-//                .exceptionHandling((exception) -> exception
-//                        .authenticationEntryPoint(((request, response, authException) -> {
-//                            response.setHeader("Access-Control-Allow-Origin", "*");
-//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Authorization failure. Kindly ensure that your session has not expired.");
-//                        }
-//                        ))
-//                        .accessDeniedHandler(((request, response, accessDeniedException) -> {
-//                            response.setHeader("Access-Control-Allow-Origin", "*");
-//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Access denied for the requested resource. Contact your system admin.");
-//                        })))
+                .exceptionHandling((exception) -> exception
+                        .authenticationEntryPoint(((request, response, authException) -> {
+                            response.setHeader("Access-Control-Allow-Origin", "*");
+                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Authorization failure. Kindly ensure that your session has not expired.");
+                        }
+                        ))
+                        .accessDeniedHandler(((request, response, accessDeniedException) -> {
+                            response.setHeader("Access-Control-Allow-Origin", "*");
+                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Access denied for the requested resource. Contact your system admin.");
+                        })))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp
                                 .policyDirectives("default-src 'self'; " +
-                                                  "script-src 'self'; " +
-                                                  "style-src 'self' 'unsafe-inline'; " +
-                                                  "img-src 'self' data:; " +
-                                                  "font-src 'self'; " +
-                                                  "object-src 'none'; " +
-                                                  "frame-ancestors 'none';")
+                                        "script-src 'self'; " +
+                                        "style-src 'self' 'unsafe-inline'; " +
+                                        "img-src 'self' data:; " +
+                                        "font-src 'self'; " +
+                                        "object-src 'none'; " +
+                                        "frame-ancestors 'none';")
                         )
                 )
                 .with(new UserRolesHttpFilters(), Customizer.withDefaults())
@@ -84,15 +84,14 @@ public class HttpConfigurer {
                 .authorizeHttpRequests((auth) -> auth
                         // PERMIT ALL OPTIONS REQUEST
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/authentication/**").permitAll()
-//                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
-                                .anyRequest().authenticated()
+                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
 
                         //RECON FILES MANAGEMENT
-//                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
+                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
 
                 )
                 .formLogin(AbstractHttpConfigurer::disable)

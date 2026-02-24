@@ -6,8 +6,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
     @Override
     public void init(HttpSecurity http) throws Exception {
-//        http
-//                .authorizeHttpRequests(auth -> auth
+        http
+                .authorizeHttpRequests(auth -> auth
 //                        .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
 //                        .requestMatchers("/api/v1/sftp-files/**").permitAll()
 //                        .requestMatchers("/api/v1/file-configs/**").permitAll()
@@ -31,16 +31,16 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/mail/**").permitAll()
 //                        .requestMatchers("/oauth2/callback/google/**").permitAll()
 //                        .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
-//                        .requestMatchers("/api/v1/analytics/**").permitAll()
+                        .requestMatchers("/api/v1/analytics/**").permitAll()
 //                        .requestMatchers("/actuator/**").permitAll()
-//                        .requestMatchers("/api/httum-config/**").permitAll()
-//                        .requestMatchers("/api/v1/httum/**").permitAll()
+                        .requestMatchers("/api/httum-config/**").permitAll()
+                        .requestMatchers("/api/v1/httum/**").permitAll()
 //                        .requestMatchers("/mail/**").permitAll()
 //                        .requestMatchers("/api/v1/recon-management/**").permitAll()
 //                        .requestMatchers("/api/v1/manual-execution/**").permitAll()
 //                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
 //                        .requestMatchers("/api/v1/robot/**").permitAll()
 
-//                );
+                );
     }
 }
