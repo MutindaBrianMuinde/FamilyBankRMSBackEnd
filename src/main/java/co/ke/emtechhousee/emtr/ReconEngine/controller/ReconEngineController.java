@@ -74,14 +74,18 @@ public class ReconEngineController {
         return ResponseEntity.ok(preprocessingConfigs.update(id, dto));
     }
 
-    @GetMapping("get/{id}")
+    @GetMapping("getpreengineconfigs/{id}")
     public ResponseEntity<?> getById(@PathVariable Long id) {
         return ResponseEntity.ok(preprocessingConfigs.getById(id));
     }
 
     @GetMapping("/getConfigbyModuletype/{moduleTypeId}")
-    public ResponseEntity<?> getByModuleType(@PathVariable Long moduleTypeId) {
-        return ResponseEntity.ok(preprocessingConfigs.getByModuleType(moduleTypeId));
+    public ResponseEntity<?> getByModuleType(@PathVariable Long moduleTypeId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getByModuleType(moduleTypeId, pageable);
+        String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
     }
 
     @PatchMapping("/toggle-config-active/{id}")
@@ -97,7 +101,7 @@ public class ReconEngineController {
     ) {
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<PreprocessingConfigurations> data = preprocessingConfigurationsRepository.findAll(pageable);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getAllPreprocessingConfigs(pageable);
         String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
         ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
         return ResponseEntity.ok(response);

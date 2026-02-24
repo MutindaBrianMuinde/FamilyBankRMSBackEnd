@@ -62,10 +62,13 @@ spring:
     username: dev
     password: Portmore254@
 
+#    url: jdbc:mysql://172.16.0.22:3306/fam_recon_db_2?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+#    username: recon
+#    password: recon@2026
 
-#    url: jdbc:mysql://localhost/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
-#    username: root
-#    password: Agola@1960
+    url: jdbc:mysql://localhost/fam_recon_db?allowPublicKeyRetrieval=true&useSSL=false&createDatabaseIfNotExist=TRUE
+    username: root
+    password: Agola@1960
 
     driverClassName: com.mysql.cj.jdbc.Driver
     hikari:
