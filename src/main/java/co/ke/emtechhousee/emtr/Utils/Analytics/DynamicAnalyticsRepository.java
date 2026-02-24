@@ -23,7 +23,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
               AND t.glMaintenance.id IN :glMaintenanceIds
               AND t.status IS NOT NULL
               AND (
@@ -44,7 +44,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     FROM Transactions t
     JOIN FETCH t.glMaintenance gm
     JOIN FETCH gm.moduleType mt
-    WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') <= :reconDate
+    WHERE CAST(t.reconDate AS DATE) <= CAST(:reconDate AS DATE)
       AND t.glMaintenance.id IN :glMaintenanceIds
       AND t.status = "exception"   
       AND t.postedFlag = "N" 
@@ -63,7 +63,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
               AND t.glMaintenance.id IN :glMaintenanceIds
               AND (
                     :status = 'ALL'
@@ -91,7 +91,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
               AND t.glMaintenance.id IN :glMaintenanceIds
         
               AND (
@@ -133,7 +133,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         FROM Transactions t
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
-        WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
           AND t.glMaintenance.id IN :glMaintenanceIds
           AND t.status = :status
         ORDER BY t.refNum DESC
@@ -149,7 +149,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         FROM Transactions t
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
-        WHERE FUNCTION('DATE_FORMAT', t.reconDate, '%Y-%m-%d') = :reconDate
+        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
           AND t.glMaintenance.id IN :glMaintenanceIds
         ORDER BY t.refNum DESC
         """)
