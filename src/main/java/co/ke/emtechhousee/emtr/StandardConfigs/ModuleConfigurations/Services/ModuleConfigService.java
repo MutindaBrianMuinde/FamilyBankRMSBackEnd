@@ -3,10 +3,13 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public interface ModuleConfigService {
     void create(ModuleRequestDTO moduleRequestDTO) throws DuplicateKeyException;
@@ -16,4 +19,6 @@ public interface ModuleConfigService {
     Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) throws ResourceNotFoundException;
     ModuleType findModuleTypeById(Long id) ;
     ModuleTypeResponseDTO mapToDto(ModuleType moduleType);
+
+    List<ModuleType> findAllByIds(@NotNull(message = "Module Id cannot be null") Set<Long> longs);
 }

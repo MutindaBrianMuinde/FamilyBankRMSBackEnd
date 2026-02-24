@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Data
+
 public class ModuleTypeResponseDTO {
     private Long id;
     private String moduleName;

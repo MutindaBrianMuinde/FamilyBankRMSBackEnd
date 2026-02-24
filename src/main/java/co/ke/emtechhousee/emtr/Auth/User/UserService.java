@@ -16,6 +16,8 @@ import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
+import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
@@ -31,10 +33,7 @@ import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
-import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
-import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
-import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import jakarta.annotation.PostConstruct;
 import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +42,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -50,6 +50,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -101,10 +102,16 @@ public class UserService extends BaseConfig {
         }
     }
 
-    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password,HttpServletRequest httpServletRequest) {
+    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
         AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
+        var userDets = userRepository.findByEmail(email.trim());
+        if (userDets.isEmpty()) {
+            throw new ResourceNotFoundException("Incorrect username or password");
 
-        userRepository.findByEmail(email.trim()).ifPresentOrElse(user -> {
+        }
+        log.warn(":::::: {}",userDets);
+//                .orElseThrow(()-> new ResourceNotFoundException("Incorrect username or password"));
+        userDets.ifPresentOrElse(user -> {
             if (Objects.equals(user.getStatus(), "Active")) {
                 if (!otpService.validateLoginRetries(email)) {
                     updateUserStatus(email, "Locked");
@@ -129,9 +136,15 @@ public class UserService extends BaseConfig {
                     audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
                     return;
                 }
+                var storedPass = user.getPasswords();
+                if (storedPass == null||storedPass.isEmpty()) {
+                    throw new RuntimeException("Please reset your password first");
+                }
+                log.warn(":::::::::: {}",storedPass.toString());
+                var storedPassword = storedPass.getLast().getPassword();
 
-                if (passwordUtil.matches(password.trim(),
-                        user.getPasswords().get(user.getPasswords().size() - 1).getPassword())) {
+                if (passwordUtil.matches(password.trim(), storedPassword
+                )) {
 
                     UserData userData = getUserDetails(user.getEmail()).getUser();
 
@@ -151,12 +164,13 @@ public class UserService extends BaseConfig {
                         CompletableFuture.runAsync(() ->
                                 {
                                     try {
-                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject()+ otp,Boolean.TRUE);
+                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
                                     } catch (MessagingException e) {
                                         throw new RuntimeException(e);
                                     }
                                 }
-                        );                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
+                        );
+                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
                                 .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
                         audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
                     } catch (MailServiceException e) {
@@ -214,9 +228,9 @@ public class UserService extends BaseConfig {
 
                 try {
 //                    if (production)
-                        mailService.sendEmail(user.getEmail(),NotificationType.PASSWORD,
-                                NotificationType.PASSWORD.getSubject()+ password + "  Do not share your password with anyone"
-                                ,true);
+                    mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+                            NotificationType.PASSWORD.getSubject() + password + "  Do not share your password with anyone"
+                            , true);
 
                     user = userRepository.save(user);
 
@@ -636,14 +650,14 @@ public class UserService extends BaseConfig {
 
 
 //            if (production)
-                try {
-                    mailService.sendEmail(email ,NotificationType.PASSWORD_RESET,NotificationType.PASSWORD_RESET.getSubject() + password, true);
-                } catch (MailServiceException e) {
-                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
-                    throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
-                } catch (MessagingException e) {
-                    throw new RuntimeException(e);
-                }
+            try {
+                mailService.sendEmail(email, NotificationType.PASSWORD_RESET, NotificationType.PASSWORD_RESET.getSubject() + password, true);
+            } catch (MailServiceException e) {
+                audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
+                throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
+            } catch (MessagingException e) {
+                throw new RuntimeException(e);
+            }
             userRepository.save(user);
             audit.log("USERS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
             return true;
@@ -653,7 +667,7 @@ public class UserService extends BaseConfig {
         }
     }
 
-    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) throws MaximumRetriesException {
+    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
         String otpEmail = otp.getEmail();
         AtomicReference<LoginResponse> response = new AtomicReference<>();
         UserData userData = getUserDetails(otpEmail).getUser();
@@ -788,14 +802,14 @@ public class UserService extends BaseConfig {
         log.info("Your OTP is: {}", otp);
 
 //        if (production)
-            try {
-                this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject() + otp,true);
-            } catch (MailServiceException e) {
-                audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
-                throw new MailServiceException("Something went wrong. Please wait and try again");
-            } catch (MessagingException e) {
-                throw new RuntimeException(e);
-            }
+        try {
+            this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, true);
+        } catch (MailServiceException e) {
+            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+            throw new MailServiceException("Something went wrong. Please wait and try again");
+        } catch (MessagingException e) {
+            throw new RuntimeException(e);
+        }
         audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
 
@@ -840,19 +854,48 @@ public class UserService extends BaseConfig {
                 .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
     }
 
+
+    public String forgotPasswordRequest(PassweordForgotRequest passweordForgotRequest) throws ChangeSetPersister.NotFoundException, MessagingException {
+        var user = userRepository.findByEmail(passweordForgotRequest.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var otpvalue = otpService.generateOTP(user.getEmail());
+        mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD_FORGOT_REQUEST, NotificationType.PASSWORD_FORGOT_REQUEST.getSubject() + otpvalue, true);
+
+        return "Otp sent to your email";
+    }
+
+
+    public void confirmForgotPassword(ConfirmForgotPasswordRequestDto confirmForgotPasswordRequestDto) {
+        var user = userRepository.findByEmail(confirmForgotPasswordRequestDto.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        if (otpService.validateOtp(confirmForgotPasswordRequestDto.email(), confirmForgotPasswordRequestDto.otp())) {
+            var passwordHistory = user.getPasswords();
+//            user.setOtp("");
+            UserPassword userPassword = new UserPassword();
+            userPassword.setPassword(passwordUtil.encode(confirmForgotPasswordRequestDto.newPassword()));
+            List<UserPassword> userPasswords = new ArrayList<>();
+            userPasswords.add(userPassword);
+
+            user.setPasswords(userPasswords);
+//            passwordHistory.add(new UserPassword(user.getId(),
+//                    passwordUtil.encode(confirmForgotPasswordRequestDto.newPassword()),
+//                           new Timestamp( System.currentTimeMillis()),false));
+            userRepository.save(user);
+        }
+    }
+
     @PostConstruct
     private void acceptAuto() {
         userRepository.acceptTerms();
     }
 
     public UserData getUserById(Long id) {
-       var user=userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
         List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
-        return userResponseMapper(user,userRoles.stream().map(this::userRoleMapper).collect(Collectors.toList()));
+        return userResponseMapper(user, userRoles.stream().map(this::userRoleMapper).collect(Collectors.toList()));
     }
 
-    private UserData userResponseMapper(User user,List<UserRoleData>  userRoles) {
-        return  UserData.builder()
+    private UserData userResponseMapper(User user, List<UserRoleData> userRoles) {
+        return UserData.builder()
 
                 .id(user.getId())
                 .firstName(user.getFirstName())
@@ -867,11 +910,12 @@ public class UserService extends BaseConfig {
     }
 
     private UserRoleData userRoleMapper(UserRole userRole) {
-        return  UserRoleData.builder()
+        return UserRoleData.builder()
                 .name(userRole.getRole().getName())
                 .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
                 .build();
     }
+
     private RoleAccessRights toRoleAccessRights(AccessRight accessRight) {
         return RoleAccessRights.builder()
                 .name(accessRight.getName())

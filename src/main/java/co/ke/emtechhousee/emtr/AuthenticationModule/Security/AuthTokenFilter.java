@@ -65,7 +65,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
 
             // Bypass authentication for specific endpoints
-            if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token)")
+            if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password)")
                     || request.getRequestURI().matches("/auth/(signin|signup)")
                     || request.getRequestURI().matches("/swagger-ui/.*")) {
                 if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
@@ -89,7 +89,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     if (user.isPresent() && (
                             (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
                                     || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
-                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp)|/users/accept-terms")
+                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp|forgot-password|confirm-forgot-password)|/users/accept-terms")
                             )
                     )) {
 

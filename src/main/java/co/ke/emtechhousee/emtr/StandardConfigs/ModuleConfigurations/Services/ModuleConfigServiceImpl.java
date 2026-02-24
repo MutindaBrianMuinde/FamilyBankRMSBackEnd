@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -140,6 +141,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         }
 
         return dto;
+    }
+
+    @Override
+    public List<ModuleType> findAllByIds(Set<Long> ids) {
+        return moduleTypeRepo.findAllById(ids);
     }
 
 

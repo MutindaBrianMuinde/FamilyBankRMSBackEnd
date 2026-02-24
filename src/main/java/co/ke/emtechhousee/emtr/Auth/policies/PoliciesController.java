@@ -1,0 +1,87 @@
+package co.ke.emtechhousee.emtr.Auth.policies;
+
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+
+@RestController
+@RequestMapping("/api/v1/policies")
+@RequiredArgsConstructor
+@Slf4j
+public class PoliciesController {
+    private final PoliciesService policesService;
+
+    @Operation(summary = "Endpoint to create a policy")
+    @PostMapping("/create-policy")
+    public ResponseEntity<ApiResponse> createPolicy(@RequestBody PoliciesRequestDTO policiesRequestDTO) {
+        policesService.createPolicy(policiesRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201, "Success", LocalDateTime.now().toString()));
+    }
+
+    @Operation(summary = "Endpoint to create permissions")
+    @PostMapping("/create-permissions")
+    public ResponseEntity<ApiResponse> createPermission(@RequestBody PermissionRequestDto permisionRequestDto) {
+        policesService.createPermissions(permisionRequestDto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201, "Success", LocalDateTime.now().toString()));
+
+    }
+
+    @Operation(summary = "Endpoint to Update policies")
+    @PostMapping("/update-policies")
+    public ResponseEntity<ApiResponse> updatePolicies(@RequestBody PoliciesResponseDTO policiesRequestDTO) {
+        policesService.updatePolicies(policiesRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201, "Success", LocalDateTime.now().toString()));
+    }
+
+    @Operation(summary = "Endpoint to update permissions")
+    @PostMapping("/update-permission")
+    public ResponseEntity<ApiResponse> updatePermission(@RequestBody PermissionsResponseDTO permissionRequestDto) {
+        policesService.updatePermissions(permissionRequestDto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
+                "Success", LocalDateTime.now().toString()));
+    }
+
+
+    @Operation(summary = "Endpoint to get policies")
+    @GetMapping("/search-policies")
+    public ResponseEntity<ApiResponse> getPolicies(@RequestParam(required = false) String policyName, @RequestParam(required = false) Long moduleId,
+                                                   @RequestParam(required = false) Long permissionId, @RequestParam(required = false) String permissionCategory,
+                                                   @RequestParam(defaultValue = "50") int pageSize,
+                                                   @RequestParam(defaultValue = "0") int pageNumber
+    ) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId, permissionCategory, PageRequest.of(pageNumber, pageSize)), 200, "Success", LocalDateTime.now().toString()));
+    }
+
+    @Operation(summary = "Endpoint to search permissions")
+    @GetMapping("/search-permissions")
+    public ResponseEntity<ApiResponse> getPermissions(@RequestParam(required = false) String permissionName, @RequestParam(required = false) String permissionCategory,
+                                                      @RequestParam(defaultValue = "50") int pageSize,
+                                                      @RequestParam(defaultValue = "0") int pageNumber) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.searchPermissions(permissionName, permissionCategory, PageRequest.of(pageNumber, pageSize)), 200, "Success", LocalDateTime.now().toString()));
+
+    }
+
+    @Operation(summary = "Endpoint to get policies by Id")
+    @GetMapping("/get-policy-by-id")
+    public ResponseEntity<ApiResponse> getPolicyById(@RequestParam Long policyId) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPolicyById(policyId), 200, "Success", LocalDateTime.now().toString()));
+    }
+
+    @Operation(summary = "Endpoint to get permissions by id")
+    @GetMapping("get-permissions-by-id")
+    public ResponseEntity<ApiResponse> getPermissionsById(@RequestParam Long permissionId) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPermissionsById(permissionId), 200, "Success", LocalDateTime.now().toString()));
+    }
+
+}

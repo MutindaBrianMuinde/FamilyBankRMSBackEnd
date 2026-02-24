@@ -7,10 +7,16 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Request.User.UserCreateRequest;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
+import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.crossstore.ChangeSetPersister;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -155,4 +161,7 @@ public class UserHandler {
     public ResponseEntity<ApiResponse> getUserById(@RequestParam Long id) {
         return ResponseEntity.ok().body(new co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse<>(true,userService.getUserById(id),200,"Success", LocalDateTime.now().toString()));
     }
+
+
+
 }

@@ -18,6 +18,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
     void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
 
+    void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
+
     Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(
             String glAccount, Date reconDate, SourceType sourceType
     );

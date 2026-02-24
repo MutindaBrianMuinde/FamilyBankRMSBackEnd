@@ -14,7 +14,7 @@ public abstract class BaseEmailTemplate {
                     body { font-family: 'Roboto', Arial, sans-serif; margin: 0; padding: 0; background-color: #F5F6F5; }
                     .container { max-width: 600px; margin: 0 auto; background-color: #FFFFFF; border-radius: 8px; overflow: hidden; }
                     .header { background-color: #2A5CAA;  color: #FFFFFF; text-align: center; padding: 20px; }
-                    .header img { max-width: 150px; }
+                    .header img { max-width: 190px; }
                     .content { padding: 30px; }
                     .content h1 { font-size: 24px; color: #2A5CAA; }
                     .content p { font-size: 16px; line-height: 1.5; }
@@ -35,7 +35,6 @@ public abstract class BaseEmailTemplate {
                 <div class="container">
                     <div class="header">
                         <img src="%s" alt="Family Bank Logo">
-                        <h2>Family Bank</h2>
                     </div>
                     <div class="content">
                         %s

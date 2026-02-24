@@ -183,7 +183,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 log.info("Rollback request {} is now IN_PROGRESS.", id);
                 performTransactionDeletion(glInfo, targetDate, logBuilder);
                 performReconMgtDeletion(glInfo.getModuleType(), targetDate, logBuilder);
-                performGlBalanceDeletion(glInfo.getGlNumber(), targetDate, logBuilder);
+                performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
             }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
@@ -263,11 +263,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         logBuilder.append(logMsg);
     }
 
-    private void performGlBalanceDeletion(String glAccount, Date targetDate, StringBuilder logBuilder) {
-        glBalanceRepository.deleteByGlAccountAndReconDate(glAccount, targetDate);
+    private void performGlBalanceDeletion(Long glId, Date targetDate, StringBuilder logBuilder) {
+        glBalanceRepository.deleteByGlMaintenance_IdAndReconDate(glId, targetDate);
 
         String logMsg = String.format("SUCCESS: Deleted from 'gl_balance' for GL_ACC: %s and Date: %s.%n",
-                glAccount, targetDate);
+                glId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
     }
