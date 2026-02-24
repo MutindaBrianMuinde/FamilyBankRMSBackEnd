@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -76,7 +78,7 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
                 )
             """)
     List<FileConfig> findDistinctByFileNameAmongMatching(
-            List<Long> glMaintenanceIds,
+            Set<Long> glMaintenanceIds,
             FileType fileType,
             SourceType sourceType
     );

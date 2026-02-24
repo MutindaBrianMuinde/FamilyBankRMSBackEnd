@@ -14,12 +14,12 @@ import java.util.concurrent.TimeUnit;
 @EnableCaching
 @Slf4j
 public class CaffeineCacheConfig {
-    public static final String MODULE_TRANSACTIONS_CACHE = "moduleTransactions";
+    public static final String RECON_DATA_CACHE = "reconData";
 
     @Bean
     public CacheManager cacheManager() {
         CaffeineCacheManager cacheManager = new CaffeineCacheManager(
-                MODULE_TRANSACTIONS_CACHE
+                RECON_DATA_CACHE
         );
 
         cacheManager.setCaffeine(Caffeine.newBuilder()
