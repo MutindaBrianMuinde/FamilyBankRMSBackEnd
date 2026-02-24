@@ -15,11 +15,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
-import co.ke.emtechhousee.emtr.VarianceCheck.DTO.TransactionData;
-import co.ke.emtechhousee.emtr.VarianceCheck.DTO.VarianceCalculationDTO;
+import co.ke.emtechhousee.emtr.VarianceCheck.DTO.*;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
 import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
@@ -33,7 +35,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.processing.FilerException;
-import java.io.FileNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -51,13 +52,13 @@ public class VarianceCalculationService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ReconLockRegistry lockRegistry;
     private final ModuleTypeRepo moduleTypeRepo;
-    private final ReconMgtRepo reconMgtRepo;
     private final ReconStatusRepo reconStatusRepo;
     private final ReconHelperMethods reconHelperMethods;
     private final TransactionFilePreview transactionFilePreview;
     private final FileConfigRepository fileConfigRepository;
     private final TransactionsCacheService transactionsCacheService;
     private final AuditTrailProvider audit;
+    private final GLBalanceRepository glBalanceRepository;
 
     private static final DecimalFormat AMOUNT_FORMATTER = new DecimalFormat("#,##0.00");
 
@@ -65,7 +66,7 @@ public class VarianceCalculationService {
     public EntityResponse<List<VarianceCalculationDTO>> computeVariance(
             Long moduleTypeId,
             String date
-    ) throws FileNotFoundException, FilerException, ParseException {
+    ) throws FilerException, ParseException {
         ModuleType moduleType = validateModuleType(moduleTypeId);
         LocalDate reconDate = parseDate(date);
 
@@ -79,8 +80,6 @@ public class VarianceCalculationService {
             log.info("\n");
             log.info("==================== Computing Variance for {} Module for Date {} ====================", moduleType.getModuleName(), date);
 
-            VarianceCheckConfig checkConfig = determineVarianceChecks(moduleType);
-
             List<GlMaintenance> glMaintenances = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
 
             if (glMaintenances.isEmpty()) {
@@ -88,11 +87,13 @@ public class VarianceCalculationService {
                 return buildSuccessResponse(Collections.emptyList());
             }
 
+            VarianceCheckConfig checkConfig = determineVarianceChecks(moduleType, glMaintenances.get(0).getId());
+
             List<Long> glIds = glMaintenances.stream()
                     .map(GlMaintenance::getId)
                     .collect(Collectors.toList());
 
-            Map<Long, TransactionData> transactionDataMap = fetchTransactionDataBulk(
+            Map<Long, ReconData> reconDataMap = fetchTransactionsAndBalancesBulk(
                     glMaintenances, glIds, date, moduleType
             );
 
@@ -100,9 +101,11 @@ public class VarianceCalculationService {
             List<VarianceCalculationDTO> varianceCalculationDTOList = new ArrayList<>();
 
             for (GlMaintenance glMaintenance : glMaintenances) {
-                TransactionData txData = transactionDataMap.get(glMaintenance.getId());
+                ReconData reconData = reconDataMap.get(glMaintenance.getId());
 
-                VarianceResult result = processGlVariance(glMaintenance, reconDate, moduleType, checkConfig, txData);
+                VarianceResult result = processGlVariance(
+                        glMaintenance, reconDate, moduleType, checkConfig, reconData
+                );
 
                 varianceCalculationList.add(result.entity());
                 varianceCalculationDTOList.add(result.dto());
@@ -110,8 +113,8 @@ public class VarianceCalculationService {
 
             saveVarianceResults(reconDate, glIds, varianceCalculationList);
 
-            //Cache Transactions for Recon Engine
-            transactionsCacheService.putTransactions(moduleTypeId, transactionDataMap);
+            //Cache Transactions and Balances for Recon Engine
+            transactionsCacheService.putReconData(moduleTypeId, reconDataMap);
 
             log.info("==================== Variance Computation Complete ====================");
 
@@ -142,36 +145,35 @@ public class VarianceCalculationService {
         }
     }
 
-    private Map<Long, TransactionData> fetchTransactionDataBulk(
+    private Map<Long, ReconData> fetchTransactionsAndBalancesBulk(
             List<GlMaintenance> glMaintenances,
             List<Long> glIds,
-            String reconDate,
+            String reconDateString,
             ModuleType moduleType
-    ) throws FileNotFoundException, FilerException, ParseException {
+    ) throws FilerException, ParseException {
 
         log.info("\n");
-        log.info("---------- Fetching Transaction Data In Bulk ----------");
+        log.info("---------- Fetching Transactions And Balances In Bulk ----------");
 
-        Map<Long, TransactionData> dataMap = new HashMap<>();
+        Map<Long, ReconData> reconDataMap = new HashMap<>();
 
-        Map<Long, List<Transactions>> sourceTransactionsByGl = new HashMap<>();
-        Map<Long, List<Transactions>> destTransactionsByGl = new HashMap<>();
+        Map<Long, List<TransactionRecord>> sourceTransactionsByGl = new HashMap<>();
+        Map<Long, List<TransactionRecord>> destTransactionsByGl = new HashMap<>();
+        Map<Long, BalanceData> balancesByGl = new HashMap<>();
 
         boolean isCoreCombined = moduleType.getIsCoreCombinedFiles();
         boolean isThirdPartyCombined = moduleType.getIsThirdPartyCombinedFiles();
 
-        Date processingDate = reconHelperMethods.parseReconDate(reconDate);
-
-        // Fetch Source Records
+        // Fetch Source Records and Balances
         fetchSourceRecords(
-                glMaintenances, glIds, reconDate, isCoreCombined,
-                sourceTransactionsByGl, processingDate, moduleType
+                glMaintenances, glIds, reconDateString, isCoreCombined,
+                sourceTransactionsByGl, balancesByGl, moduleType
         );
 
-        // Fetch Destination Records
+        // Fetch Destination Records and Balances
         fetchDestinationRecords(
-                glMaintenances, glIds, reconDate, isThirdPartyCombined,
-                destTransactionsByGl, processingDate, moduleType
+                glMaintenances, glIds, reconDateString, isThirdPartyCombined,
+                destTransactionsByGl, balancesByGl, moduleType
         );
 
 
@@ -189,31 +191,38 @@ public class VarianceCalculationService {
         log.info("Done fetching records to be carried forward");
 
 
-        // Construct TransactionData For Each GL
+        // Construct TransactionData then ReconData For Each GL
         for (Long glId : glIds) {
-            TransactionData data = new TransactionData();
-            data.setSourceTransactions(sourceTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
-            data.setDestTransactions(destTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
-            data.setCarriedForwardTransactions(carriedForwardByGl.getOrDefault(glId, Collections.emptyList()));
-            dataMap.put(glId, data);
+            TransactionData txData = new TransactionData();
+            txData.setSourceTransactions(sourceTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
+            txData.setDestTransactions(destTransactionsByGl.getOrDefault(glId, Collections.emptyList()));
+            txData.setCarriedForwardTransactions(carriedForwardByGl.getOrDefault(glId, Collections.emptyList()));
+
+            ReconData reconData = new ReconData();
+            reconData.setTransactionData(txData);
+            reconData.setBalanceData(balancesByGl.get(glId));
+
+            reconDataMap.put(glId, reconData);
         }
 
-        log.info("---------- Done Fetching Transaction Data In Bulk ----------");
+        log.info("---------- Done Fetching Transactions And Balances In Bulk ----------");
 
-        return dataMap;
+        return reconDataMap;
     }
 
     private void fetchSourceRecords(
             List<GlMaintenance> glMaintenances,
             List<Long> glIds,
-            String reconDate,
+            String reconDateString,
             boolean isCoreCombined,
-            Map<Long, List<Transactions>> sourceTransactionsByGl,
-            Date processingDate,
+            Map<Long, List<TransactionRecord>> sourceTransactionsByGl,
+            Map<Long, BalanceData> balancesByGl,
             ModuleType moduleType
-    ) throws FilerException, FileNotFoundException {
+    ) throws FilerException {
 
         if (isCoreCombined) {
+
+            //Todo: Get rid of this if block
 
             log.info("Fetching combined source records");
 
@@ -224,16 +233,13 @@ public class VarianceCalculationService {
                 );
             }
 
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDate, moduleType);
-            List<Transactions> combinedSourceRecords = reconHelperMethods.transactionsMapper(
-                    Optional.of(fileProcessingResult.getTransactions())
-                            .orElse(Collections.emptyList()),
-                    processingDate,
-                    SourceType.SOURCE,
-                    moduleType,
-                    null,
-                    null
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
+                    SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDateString, moduleType
             );
+
+            //Transactions
+            List<TransactionRecord> combinedSourceRecords = Optional.of(fileProcessingResult.getTransactions())
+                    .orElse(Collections.emptyList());
             mapTransactionsToGl(combinedSourceRecords, glMaintenances, sourceTransactionsByGl, "source");
 
             log.info("Done fetching combined source records");
@@ -243,17 +249,16 @@ public class VarianceCalculationService {
             log.info("Fetching source records");
 
             for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glId, reconDate, moduleType);
-                List<Transactions> sourceRecords = reconHelperMethods.transactionsMapper(
-                        Optional.of(fileProcessingResult.getTransactions())
-                                .orElse(Collections.emptyList()),
-                        processingDate,
-                        SourceType.SOURCE,
-                        moduleType,
-                        null,
-                        null
-                );
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glId, reconDateString, moduleType);
+
+                //Transactions
+                List<TransactionRecord> sourceRecords = Optional.of(fileProcessingResult.getTransactions())
+                        .orElse(Collections.emptyList());
                 sourceTransactionsByGl.put(glId, sourceRecords);
+
+                //Balances
+                Balances balances = fileProcessingResult.getBalances();
+                balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setSourceBalances(balances);
             }
 
             log.info("Done fetching source records");
@@ -263,14 +268,16 @@ public class VarianceCalculationService {
     private void fetchDestinationRecords(
             List<GlMaintenance> glMaintenances,
             List<Long> glIds,
-            String reconDate,
+            String reconDateString,
             boolean isThirdPartyCombined,
-            Map<Long, List<Transactions>> destTransactionsByGl,
-            Date processingDate,
+            Map<Long, List<TransactionRecord>> destTransactionsByGl,
+            Map<Long, BalanceData> balancesByGl,
             ModuleType moduleType
-    ) throws FilerException, FileNotFoundException {
+    ) throws FilerException {
 
         if (isThirdPartyCombined) {
+
+            //Todo: Get rid of this if block
 
             log.info("Fetching combined destination records");
 
@@ -281,16 +288,11 @@ public class VarianceCalculationService {
                 );
             }
 
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDate, moduleType);
-            List<Transactions> combinedDestRecords = reconHelperMethods.transactionsMapper(
-                    Optional.of(fileProcessingResult.getTransactions())
-                            .orElse(Collections.emptyList()),
-                    processingDate,
-                    SourceType.DESTINATION,
-                    moduleType,
-                    null,
-                    null
-            );
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDateString, moduleType);
+
+            //Transactions
+            List<TransactionRecord> combinedDestRecords = Optional.of(fileProcessingResult.getTransactions())
+                    .orElse(Collections.emptyList());
             mapTransactionsToGl(combinedDestRecords, glMaintenances, destTransactionsByGl, "destination");
 
             log.info("Done fetching combined destination records");
@@ -300,42 +302,45 @@ public class VarianceCalculationService {
             log.info("Fetching destination records");
 
             for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glId, reconDate, moduleType);
-                List<Transactions> destRecords = reconHelperMethods.transactionsMapper(
-                        Optional.of(fileProcessingResult.getTransactions())
-                                .orElse(Collections.emptyList()),
-                        processingDate,
-                        SourceType.DESTINATION,
-                        moduleType,
-                        null,
-                        null
-                );
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glId, reconDateString, moduleType);
+
+                //Transactions
+                List<TransactionRecord> destRecords = Optional.of(fileProcessingResult.getTransactions())
+                        .orElse(Collections.emptyList());
                 destTransactionsByGl.put(glId, destRecords);
+
+                //Balances
+                Balances balances = fileProcessingResult.getBalances();
+                balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
             }
 
             log.info("Done fetching destination records");
         }
+
     }
 
     private void mapTransactionsToGl(
-            List<Transactions> transactions,
+            List<TransactionRecord> transactions,
             List<GlMaintenance> glMaintenances,
-            Map<Long, List<Transactions>> transactionsByGl,
+            Map<Long, List<TransactionRecord>> transactionsByGl,
             String source
     ) {
         log.info("Mapping {} transactions to their respective GLs", transactions.size());
 
-        for (Transactions t : transactions) {
+        for (TransactionRecord t : transactions) {
             Long glId = findGlId(t, glMaintenances, source);
             if (glId != null) {
-                transactionsByGl.getOrDefault(glId, new ArrayList<>()).add(t);
+                transactionsByGl.computeIfAbsent(glId, k -> new ArrayList<>()).add(t);
             } else {
-                log.warn("Could not map {} transaction with RRN {} to any active GL in this module", source, t.getRrn());
+                log.warn("Could not map {} transaction with RRN {} to any active GL in this module",
+                        source,
+                        t.getRrn()
+                );
             }
         }
     }
 
-    private Long findGlId(Transactions tx, List<GlMaintenance> glMaintenances, String source) {
+    private Long findGlId(TransactionRecord tx, List<GlMaintenance> glMaintenances, String source) {
         if ((source.equalsIgnoreCase("source") && tx.getGlAccount() != null)
                 || (source.equalsIgnoreCase("destination") && tx.getStatementAccount() != null)
         ) {
@@ -362,25 +367,28 @@ public class VarianceCalculationService {
             LocalDate reconDate,
             ModuleType moduleType,
             VarianceCheckConfig checkConfig,
-            TransactionData txData
+            ReconData reconData
     ) {
 
         log.info("\n");
         log.info("---------- Processing GL: {} ----------", glMaintenance.getGlName());
+
+        TransactionData txData = reconData.getTransactionData();
+        BalanceData balanceData = reconData.getBalanceData();
 
         VarianceCalculation entity = new VarianceCalculation();
         VarianceCalculationDTO dto = new VarianceCalculationDTO();
 
         initializeCommonFields(entity, dto, glMaintenance, reconDate);
 
-        // TODO: Get actual balances from file reader & recon mgt
-        BalanceData balanceData = fetchBalanceData(glMaintenance, reconDate);
+        //Get current and prev balances
+        VarianceCalculationBalances balances = populateBalances(glMaintenance, balanceData);
 
         // Calculate source variance
         if (moduleType.getHasSourceBalance()) {
             processSourceVariance(
                     entity, dto, txData.getSourceTransactions(),
-                    balanceData, checkConfig.isCheckSourceVariance()
+                    balances, checkConfig.isCheckSourceVariance()
             );
         }
 
@@ -388,13 +396,13 @@ public class VarianceCalculationService {
         if (moduleType.getHasDestBalance()) {
             processDestinationVariance(
                     entity, dto, txData.getDestTransactions(),
-                    balanceData, checkConfig.isCheckDestVariance()
+                    balances, checkConfig.isCheckDestVariance()
             );
         }
 
         // Calculate net variance (if both source and dest balances exist)
         if (moduleType.getHasSourceBalance() && moduleType.getHasDestBalance()) {
-            processNetVariance(entity, dto, txData.getCarriedForwardTransactions());
+            processNetVariance(entity, dto, txData.getCarriedForwardTransactions(), moduleType);
         }
 
         return new VarianceResult(entity, dto);
@@ -403,12 +411,12 @@ public class VarianceCalculationService {
     private void processSourceVariance(
             VarianceCalculation entity,
             VarianceCalculationDTO dto,
-            List<Transactions> sourceTransactions,
-            BalanceData balanceData,
+            List<TransactionRecord> sourceTransactions,
+            VarianceCalculationBalances balances,
             boolean checkVariance
     ) {
 
-        BigDecimal sourceClosingBal = balanceData.getCurrentSourceClosingBal();
+        BigDecimal sourceClosingBal = balances.getCurrentSourceClosingBal();
         BigDecimal sourceCredits = sumTransactionAmounts(sourceTransactions, "C");
         BigDecimal sourceDebits = sumTransactionAmounts(sourceTransactions, "D");
 
@@ -425,11 +433,11 @@ public class VarianceCalculationService {
         dto.setCurrentSourceCredits(sourceCredits);
         dto.setCurrentSourceDebits(sourceDebits);
 
-        // Check file integrity if previous balances exists
+        // Check file integrity if previous balances exist
         if (checkVariance) {
             log.info("Checking Source File Integrity.....");
 
-            BigDecimal prevClosingBal = balanceData.getPrevSourceClosingBal();
+            BigDecimal prevClosingBal = balances.getPrevSourceClosingBal();
             entity.setPrevSourceClosingBal(prevClosingBal);
             dto.setPrevSourceClosingBal(prevClosingBal);
 
@@ -451,12 +459,12 @@ public class VarianceCalculationService {
     private void processDestinationVariance(
             VarianceCalculation entity,
             VarianceCalculationDTO dto,
-            List<Transactions> destTransactions,
-            BalanceData balanceData,
+            List<TransactionRecord> destTransactions,
+            VarianceCalculationBalances balances,
             boolean checkVariance
     ) {
 
-        BigDecimal destClosingBal = balanceData.getCurrentDestClosingBal();
+        BigDecimal destClosingBal = balances.getCurrentDestClosingBal();
         BigDecimal destCredits = sumTransactionAmounts(destTransactions, "C");
         BigDecimal destDebits = sumTransactionAmounts(destTransactions, "D");
 
@@ -477,7 +485,7 @@ public class VarianceCalculationService {
         if (checkVariance) {
             log.info("Checking Destination File Integrity.....");
 
-            BigDecimal prevClosingBal = balanceData.getPrevDestClosingBal();
+            BigDecimal prevClosingBal = balances.getPrevDestClosingBal();
             entity.setPrevDestinationClosingBal(prevClosingBal);
             dto.setPrevDestinationClosingBal(prevClosingBal);
 
@@ -499,7 +507,8 @@ public class VarianceCalculationService {
     private void processNetVariance(
             VarianceCalculation entity,
             VarianceCalculationDTO dto,
-            List<Transactions> carriedForwardTxs
+            List<Transactions> carriedForwardTxs,
+            ModuleType moduleType
     ) {
 
         // Calculate carried forward amounts
@@ -538,7 +547,8 @@ public class VarianceCalculationService {
                 totalSourceCredits, totalSourceDebits,
                 totalDestCredits, totalDestDebits,
                 entity.getCurrentSourceClosingBal(),
-                entity.getCurrentDestinationClosingBal()
+                entity.getCurrentDestinationClosingBal(),
+                moduleType
         );
 
         entity.setNetComputedVariance(netVariance);
@@ -551,11 +561,13 @@ public class VarianceCalculationService {
             BigDecimal destCredits,
             BigDecimal destDebits,
             BigDecimal sourceClosingBal,
-            BigDecimal destClosingBal) {
+            BigDecimal destClosingBal,
+            ModuleType moduleType
+    ) {
 
         log.info("Processing Net Variance.....");
 
-        BigDecimal adjustedSourceBal = invertSign(sourceClosingBal);
+        BigDecimal adjustedSourceBal = invertSign(sourceClosingBal, moduleType);
 
         log.info("Source closing balance used: {}", formatAmount(adjustedSourceBal));
         log.info("Destination closing balance used: {}", formatAmount(destClosingBal));
@@ -622,20 +634,23 @@ public class VarianceCalculationService {
         }
     }
 
-    private VarianceCheckConfig determineVarianceChecks(ModuleType moduleType) {
-        boolean checkSource = false;
-        boolean checkDest = false;
-
+    private VarianceCheckConfig determineVarianceChecks(ModuleType moduleType, Long glId) {
         // TODO: Consider onboarded closing balances in case no completed recon is found
-//        if (reconMgtRepo.findTopByModuleTypeIdAndStatusTrueOrderByReconDateDesc(moduleType.getId()).isPresent()) {
-//            checkSource = moduleType.getHasSourceBalance();
-//            checkDest = moduleType.getHasDestBalance();
-//        }
+
+        boolean checkSource = moduleType.getHasSourceBalance()
+                && glBalanceRepository
+                .findLastBalanceBySourceType(glId, SourceType.SOURCE)
+                .isPresent();
+
+        boolean checkDest = moduleType.getHasDestBalance()
+                && glBalanceRepository
+                .findLastBalanceBySourceType(glId, SourceType.DESTINATION)
+                .isPresent();
+
 
         return new VarianceCheckConfig(
                 checkSource,
-                checkDest,
-                moduleType.getHasSourceBalance() && moduleType.getHasDestBalance()
+                checkDest
         );
     }
 
@@ -656,13 +671,59 @@ public class VarianceCalculationService {
         dto.setCurrency(glMaintenance.getCurrency().getCurrencyName());
     }
 
-    private BalanceData fetchBalanceData(GlMaintenance glMaintenance, LocalDate reconDate) {
-        // TODO: Implement actual balance fetching from file reader & recon mgt
-        return new BalanceData(
-                BigDecimal.ZERO, // currentSourceClosingBal
-                BigDecimal.ZERO, // currentDestClosingBal
-                BigDecimal.ZERO, // prevSourceClosingBal
-                BigDecimal.ZERO  // prevDestClosingBal
+    private VarianceCalculationBalances populateBalances(
+            GlMaintenance glMaintenance,
+            BalanceData balanceData
+    ) {
+
+        BigDecimal currentSourceClosingBal= BigDecimal.ZERO;
+        BigDecimal currentDestClosingBal= BigDecimal.ZERO;
+        BigDecimal prevSourceClosingBal= BigDecimal.ZERO;
+        BigDecimal prevDestClosingBal= BigDecimal.ZERO;
+
+        //Current closing balances
+        Balances sourceBalances = balanceData.getSourceBalances();
+        Balances destBalances = balanceData.getDestBalances();
+
+        if (!Objects.isNull(sourceBalances)
+                && !Objects.isNull(sourceBalances.getClosingBalance())
+        ) {
+            currentSourceClosingBal = BigDecimal.valueOf(sourceBalances.getClosingBalance());
+        }
+
+        if (!Objects.isNull(destBalances)
+                && !Objects.isNull(destBalances.getClosingBalance())
+        ) {
+            currentDestClosingBal = BigDecimal.valueOf(destBalances.getClosingBalance());
+        }
+
+        //Prev closing balances
+        Optional<GLBalance> prevSourceBalances = glBalanceRepository.findLastBalanceBySourceType(
+                glMaintenance.getId(), SourceType.SOURCE
+        );
+
+        Optional<GLBalance> prevDestBalances = glBalanceRepository.findLastBalanceBySourceType(
+                glMaintenance.getId(), SourceType.DESTINATION
+        );
+
+        if (prevSourceBalances.isPresent()
+                && !Objects.isNull(prevSourceBalances.get().getClosingBalance())
+        ) {
+            prevSourceClosingBal = BigDecimal.valueOf(prevSourceBalances.get().getClosingBalance());
+        }
+
+        if (prevDestBalances.isPresent()
+                && !Objects.isNull(prevDestBalances.get().getClosingBalance())
+        ) {
+            prevDestClosingBal = BigDecimal.valueOf(prevDestBalances.get().getClosingBalance());
+        }
+
+
+        return new VarianceCalculationBalances(
+                currentSourceClosingBal,
+                currentDestClosingBal,
+                prevSourceClosingBal,
+                prevDestClosingBal
         );
     }
 
@@ -676,20 +737,24 @@ public class VarianceCalculationService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    private BigDecimal invertSign(BigDecimal balance) {
-        int comparison = balance.compareTo(BigDecimal.ZERO);
-        if (comparison < 0) {
-            return balance.abs();
-        } else if (comparison > 0) {
-            return balance.negate();
+    private BigDecimal invertSign(BigDecimal balance, ModuleType moduleType) {
+        if (ModuleType.ReconType.NOSTROS.equals(moduleType.getReconType())) {
+            int comparison = balance.compareTo(BigDecimal.ZERO);
+            if (comparison < 0) {
+                return balance.abs();
+            } else if (comparison > 0) {
+                return balance.negate();
+            }
         }
+
         return balance;
+
     }
 
-    private BigDecimal sumTransactionAmounts(List<Transactions> transactions, String tranType) {
+    private BigDecimal sumTransactionAmounts(List<TransactionRecord> transactions, String tranType) {
         return transactions.stream()
                 .filter(tx -> tranType.equalsIgnoreCase(tx.getTranType()))
-                .map(Transactions::getTranAmount)
+                .map(TransactionRecord::getTranAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
@@ -772,37 +837,15 @@ public class VarianceCalculationService {
 
     // ==================== Inner Classes ====================
 
+    @Getter
     private static class VarianceCheckConfig {
-        @Getter
         private final boolean checkSourceVariance;
-        @Getter
         private final boolean checkDestVariance;
-        private final boolean hasSourceAndDest;
 
-        public VarianceCheckConfig(boolean checkSource, boolean checkDest, boolean hasBoth) {
+        public VarianceCheckConfig(boolean checkSource, boolean checkDest) {
             this.checkSourceVariance = checkSource;
             this.checkDestVariance = checkDest;
-            this.hasSourceAndDest = hasBoth;
         }
-
-        public boolean hasSourceAndDest() { return hasSourceAndDest; }
-    }
-
-    @Getter
-    private static class BalanceData {
-        private final BigDecimal currentSourceClosingBal;
-        private final BigDecimal currentDestClosingBal;
-        private final BigDecimal prevSourceClosingBal;
-        private final BigDecimal prevDestClosingBal;
-
-        public BalanceData(BigDecimal curSource, BigDecimal curDest,
-                           BigDecimal prevSource, BigDecimal prevDest) {
-            this.currentSourceClosingBal = curSource;
-            this.currentDestClosingBal = curDest;
-            this.prevSourceClosingBal = prevSource;
-            this.prevDestClosingBal = prevDest;
-        }
-
     }
 
     private record VarianceResult(VarianceCalculation entity, VarianceCalculationDTO dto) {}
