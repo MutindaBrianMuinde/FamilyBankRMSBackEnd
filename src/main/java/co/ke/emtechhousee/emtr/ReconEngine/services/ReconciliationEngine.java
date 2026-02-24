@@ -874,10 +874,7 @@ public class ReconciliationEngine {
 
 
     private String wrapKey(String key) {
-        if (key == null) {
-            throw new ResourceValidationException("Please make sure you have configured all fields required for pairing in all erecord");
-        }
-        return key;
+        return key == null ? "__NULL__" : key;
     }
 
     private String safeLower(Object o) {
