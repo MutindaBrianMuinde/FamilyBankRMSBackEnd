@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.VarianceCheck.Service;
 
+import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ReconData;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.TransactionData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,17 +15,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TransactionsCacheServiceHelper {
     private final TransactionsCacheService transactionsCacheService;
 
-    public void updateGlTransactions(Long moduleId, Long glId, TransactionData newData) {
-        Map<Long, TransactionData> currentTxs = transactionsCacheService.getTransactions(moduleId);
+    public void updateGlReconData(Long moduleId, Long glId, ReconData newData) {
+        Map<Long, ReconData> currentReconData = transactionsCacheService.getReconData(moduleId);
 
-        Map<Long, TransactionData> updatedTxs = new ConcurrentHashMap<>(currentTxs);
-        updatedTxs.put(glId, newData);
+        Map<Long, ReconData> updatedReconData = new ConcurrentHashMap<>(currentReconData);
+        updatedReconData.put(glId, newData);
 
-        transactionsCacheService.putTransactions(moduleId, updatedTxs);
+        transactionsCacheService.putReconData(moduleId, updatedReconData);
     }
 
-    public boolean moduleTransactionsExist(Long moduleId) {
-        Map<Long, TransactionData> inner = transactionsCacheService.getTransactions(moduleId);
+    public boolean moduleReconDataExists(Long moduleId) {
+        Map<Long, ReconData> inner = transactionsCacheService.getReconData(moduleId);
         return !inner.isEmpty();
     }
 }

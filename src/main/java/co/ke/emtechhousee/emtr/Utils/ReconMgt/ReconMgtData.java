@@ -22,10 +22,10 @@ public class ReconMgtData implements Serializable {
     private String startTime;
     private String endTime;
     private Long processingTimeSeconds;
-    private Integer totalRecords;
-    private Integer manualMatched;
-    private Integer totalMatches;
-    private Integer totalNonMatched;
+    private Long totalRecords;
+    private Long manualMatched;
+    private Long totalMatches;
+    private Long totalNonMatched;
     private String initiatedBy;
     private Long retryCount;
     private String processType;
