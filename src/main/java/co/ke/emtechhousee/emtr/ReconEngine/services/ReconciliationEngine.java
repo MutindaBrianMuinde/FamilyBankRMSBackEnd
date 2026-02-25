@@ -186,21 +186,12 @@ public class ReconciliationEngine {
                     txn -> {
                         var sb = new StringBuilder(96);
                         boolean first = true;
-                        boolean atLeastOneNonNull = false;
-
                         for (String col : coreColumns) {
                             Object val = getFieldValue(txn, col);
-                            if (val != null && !val.toString().trim().isEmpty()) {
-                                atLeastOneNonNull = true;
-                            }
                             String s = (val == null) ? "" : val.toString().trim().toUpperCase();
                             if (!first) sb.append('\u001E');
                             sb.append(s);
                             first = false;
-                        }
-
-                        if (!atLeastOneNonNull) {
-                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
                         return sb.isEmpty() ? null : sb.toString();
                     };
@@ -209,23 +200,13 @@ public class ReconciliationEngine {
                     txn -> {
                         var sb = new StringBuilder(96);
                         boolean first = true;
-                        boolean atLeastOneNonNull = false;
-
                         for (String col : tpColumns) {
                             Object val = getFieldValue(txn, col);
-                            if (val != null && !val.toString().trim().isEmpty()) {
-                                atLeastOneNonNull = true;
-                            }
                             String s = (val == null) ? "" : val.toString().trim().toUpperCase();
                             if (!first) sb.append('\u001E');
                             sb.append(s);
                             first = false;
                         }
-
-                        if (!atLeastOneNonNull) {
-                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
-                        }
-
                         return sb.isEmpty() ? null : sb.toString();
                     };
 
@@ -595,78 +576,62 @@ public class ReconciliationEngine {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            List<Transactions> allCandidates = findPotentialPairers(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
-            Transactions matchedPairer = null;
-            String failureReason = null;
-            String failureDescription = null;
+            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
 
-            Iterator<Transactions> candidateIterator = allCandidates.iterator();
-            while (candidateIterator.hasNext()) {
-                Transactions candidate = candidateIterator.next();
+            if (matchedThirdParty.isPresent()) {
+                Transactions thirdPartyTxn = matchedThirdParty.get();
+                String thirdKey = tpKeyFn.apply(thirdPartyTxn);
 
-                String thirdKey = tpKeyFn.apply(candidate);
                 if (thirdKey == null) continue;
 
-                Optional<String> failedField = ruleCheck(coreTxn, candidate, rules);
+                availableThirdParty.remove(thirdKey);
+
+                Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    failureReason = "RULE MISMATCH";
-                    failureDescription = "Rule mismatch on field: " + failedField.get();
+                    markAsPending(coreTxn,
+                            "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
                     continue;
                 }
 
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
-                if (!checkAllTolerances(coreTxn, candidate, rules, coreGl)) {
-                    failureReason = "AMOUNT MISMATCH";
-                    failureDescription = "Amount tolerance exceeded on column";
+                if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
+                    markAsPending(coreTxn,
+                            "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
                     continue;
                 }
 
-                GlMaintenance thirdPartyGl = candidate.getGlMaintenance();
+                GlMaintenance thirdPartyGl = thirdPartyTxn.getGlMaintenance();
                 if (glNumberMatchWithStatementAccount) {
                     ReconHelperMethods.Validator validator =
-                            helperMethods.validator(coreTxn, candidate, coreGl, thirdPartyGl);
+                            helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        failureReason = "WRONG_ACCOUNT: " + validator.errorDescription();
-                        failureDescription = null;
+                        markAsPending(coreTxn,
+                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        markAsPending(thirdPartyTxn,
+                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
                         continue;
                     }
                 }
 
-                matchedPairer = candidate;
-                break;
-            }
-
-
-            if (matchedPairer != null) {
-                String thirdKey = tpKeyFn.apply(matchedPairer);
-                GlMaintenance coreGl = coreTxn.getGlMaintenance();
-                GlMaintenance thirdPartyGl = matchedPairer.getGlMaintenance();
-
-                availableThirdParty.remove(thirdKey);
-
                 result.coreToThirdParty.put(coreKey, thirdKey);
-                result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, matchedPairer));
-                buildMatchedTransactionOneToOne(coreTxn, matchedPairer, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate);
-                buildMatchedTransactionOneToOne(matchedPairer, coreTxn, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate);
-                trackVarianceForMatch(coreTxn, matchedPairer, coreGl, thirdPartyGl);
+                result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
+                buildMatchedTransactionOneToOne(coreTxn, thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
+                buildMatchedTransactionOneToOne(thirdPartyTxn, coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
+                trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
             } else {
-                if (failureReason != null) {
-                    markAsPending(coreTxn, failureReason, failureDescription);
-                } else {
-                    markAsPending(coreTxn, "Pairing failed on: " + tpis.stream()
-                                    .map(TransactionPairIdentifier::getSourceColumn)
-                                    .collect(Collectors.joining(", ")),
-                            "PAIRING FAILED");
-                }
+                markAsPending(coreTxn, "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")), "PAIRING FAILED");
             }
         }
 
         return result;
     }
 
-    private List<Transactions> findPotentialPairers(Transactions coreTxn, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled) {
+    private Optional<Transactions> findPairer(Transactions coreTxn,
+                                              Map<String, Transactions> availableThirdParty,
+                                              List<TransactionPairIdentifier> tpis,
+                                              Map<String, Map<String, List<Transactions>>> perTpiIndex,
+                                              Map<Transactions, String> thirdToKey, boolean isStreamEnabled) {
 
-        List<Transactions> allCandidates = new ArrayList<>();
 
         for (TransactionPairIdentifier tpi : tpis) {
             String idxId = tpiId(tpi);
@@ -742,30 +707,31 @@ public class ReconciliationEngine {
             }
 
             if (candidates == null && isStreamEnabled) {
-                availableThirdParty.values().stream()
+                Optional<Transactions> match = availableThirdParty.values().stream()
                         .filter(third -> {
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                             Object tv = getFieldValue(third, tpi.getDestinationColumn());
                             return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
                         })
-                        .forEach(allCandidates::add);
+                        .findFirst();
+                if (match.isPresent()) return match;
                 continue;
             }
 
-            if (candidates != null && !candidates.isEmpty()) {
+            if (!Objects.isNull(candidates) && !candidates.isEmpty()) {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
                     if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
                     Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                     Object tv = getFieldValue(third, tpi.getDestinationColumn());
                     if (applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup())) {
-                        allCandidates.add(third);
+                        return Optional.of(third);
                     }
                 }
             }
         }
 
-        return allCandidates;
+        return Optional.empty();
     }
 
 
