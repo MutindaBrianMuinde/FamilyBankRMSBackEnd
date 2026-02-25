@@ -13,7 +13,7 @@ public record PolicyConfiGRequestDTO(
         @NotNull(message = "Please provide a policy description")
         String policyDescription,
         @Hidden
-        PoliciesStatus policiesStatus
+        PoliciesStatus policyStatus
 ) {
     public static PoliciesConfig fromPoliciesReqToEntity(PolicyConfiGRequestDTO policyConfiGRequestDTO) {
         return PoliciesConfig.builder()

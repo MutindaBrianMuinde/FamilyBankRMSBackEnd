@@ -39,7 +39,7 @@ public class PoliciesController {
 
     @Operation(summary = "Endpoint to Update policies")
     @PostMapping("/update-policies")
-    public ResponseEntity<ApiResponse> updatePolicies(@RequestBody PoliciesResponseDTO policiesRequestDTO) {
+    public ResponseEntity<ApiResponse> updatePolicies(@RequestBody PoliciesRequestDTO policiesRequestDTO) {
         policesService.updatePolicies(policiesRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201, "Success", LocalDateTime.now().toString()));
     }

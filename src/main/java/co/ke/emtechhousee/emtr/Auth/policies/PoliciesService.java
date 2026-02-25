@@ -6,9 +6,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsRespon
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
 
-@Service
 public interface PoliciesService {
     void createPolicy(PoliciesRequestDTO policiesRequestDTO);
 
@@ -22,7 +20,7 @@ public interface PoliciesService {
 
     PermissionsResponseDTO getPermissionsById(Long permissionId);
 
-    void updatePolicies(PoliciesResponseDTO policiesRequestDTO);
+    void updatePolicies(PoliciesRequestDTO policiesRequestDTO);
 
     void updatePermissions(PermissionsResponseDTO permissionRequestDto);
 }
