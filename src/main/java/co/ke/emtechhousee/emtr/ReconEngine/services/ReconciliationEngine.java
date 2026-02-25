@@ -186,12 +186,21 @@ public class ReconciliationEngine {
                     txn -> {
                         var sb = new StringBuilder(96);
                         boolean first = true;
+                        boolean atLeastOneNonNull = false;
+
                         for (String col : coreColumns) {
                             Object val = getFieldValue(txn, col);
+                            if (val != null && !val.toString().trim().isEmpty()) {
+                                atLeastOneNonNull = true;
+                            }
                             String s = (val == null) ? "" : val.toString().trim().toUpperCase();
                             if (!first) sb.append('\u001E');
                             sb.append(s);
                             first = false;
+                        }
+
+                        if (!atLeastOneNonNull) {
+                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
                         return sb.isEmpty() ? null : sb.toString();
                     };
@@ -200,13 +209,23 @@ public class ReconciliationEngine {
                     txn -> {
                         var sb = new StringBuilder(96);
                         boolean first = true;
+                        boolean atLeastOneNonNull = false;
+
                         for (String col : tpColumns) {
                             Object val = getFieldValue(txn, col);
+                            if (val != null && !val.toString().trim().isEmpty()) {
+                                atLeastOneNonNull = true;
+                            }
                             String s = (val == null) ? "" : val.toString().trim().toUpperCase();
                             if (!first) sb.append('\u001E');
                             sb.append(s);
                             first = false;
                         }
+
+                        if (!atLeastOneNonNull) {
+                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
+                        }
+
                         return sb.isEmpty() ? null : sb.toString();
                     };
 
@@ -576,27 +595,34 @@ public class ReconciliationEngine {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
 
-            Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
+            Set<String> handled = new HashSet<>();
+            String failureReason = null;
+            String failureDescription = null;
+            Transactions matchedPairer = null;
 
-            if (matchedThirdParty.isPresent()) {
-                Transactions thirdPartyTxn = matchedThirdParty.get();
+            while(true) {
+                Optional<Transactions> foundFriend = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled, handled);
+
+                if (foundFriend.isEmpty()) break;
+                Transactions thirdPartyTxn = foundFriend.get();
                 String thirdKey = tpKeyFn.apply(thirdPartyTxn);
-
-                if (thirdKey == null) continue;
 
                 availableThirdParty.remove(thirdKey);
 
                 Optional<String> failedField = ruleCheck(coreTxn, thirdPartyTxn, rules);
                 if (failedField.isPresent()) {
-                    markAsPending(coreTxn,
-                            "RULE MISMATCH", "Rule mismatch on field: " + failedField.get());
+                    failureReason = "RULE MISMATCH";
+                    failureDescription = "Rule mismatch on field: " + failedField.get();
+                    availableThirdParty.put(thirdKey, thirdPartyTxn);
+                    handled.add(thirdKey);
                     continue;
                 }
-
                 GlMaintenance coreGl = coreTxn.getGlMaintenance();
                 if (!checkAllTolerances(coreTxn, thirdPartyTxn, rules, coreGl)) {
-                    markAsPending(coreTxn,
-                            "AMOUNT MISMATCH", "Amount tolerance exceeded on column");
+                    failureReason = "AMOUNT MISMATCH";
+                    failureDescription = "Amount tolerance exceeded on column";
+                    availableThirdParty.put(thirdKey, thirdPartyTxn);
+                    handled.add(thirdKey);
                     continue;
                 }
 
@@ -605,21 +631,34 @@ public class ReconciliationEngine {
                     ReconHelperMethods.Validator validator =
                             helperMethods.validator(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
                     if (!validator.isValid()) {
-                        markAsPending(coreTxn,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
-                        markAsPending(thirdPartyTxn,
-                                "WRONG_ACCOUNT: " + validator.errorDescription(), null);
+                        failureReason = "WRONG_ACCOUNT: " + validator.errorDescription();
+                        failureDescription = null;
+                        availableThirdParty.put(thirdKey, thirdPartyTxn);
+                        handled.add(thirdKey);
                         continue;
                     }
                 }
 
+                matchedPairer = thirdPartyTxn;
+                break;
+            }
+
+            if (matchedPairer != null) {
+                String thirdKey = tpKeyFn.apply(matchedPairer);
+                GlMaintenance coreGl = coreTxn.getGlMaintenance();
+                GlMaintenance thirdPartyGl = matchedPairer.getGlMaintenance();
                 result.coreToThirdParty.put(coreKey, thirdKey);
-                result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn));
-                buildMatchedTransactionOneToOne(coreTxn, thirdPartyTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
-                buildMatchedTransactionOneToOne(thirdPartyTxn, coreTxn, getMatchingRuleName(tpis, coreTxn, thirdPartyTxn), processingDate);
-                trackVarianceForMatch(coreTxn, thirdPartyTxn, coreGl, thirdPartyGl);
-            } else {
-                markAsPending(coreTxn, "Pairing failed on : " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn).collect(Collectors.joining(", ")), "PAIRING FAILED");
+                result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, matchedPairer));
+                buildMatchedTransactionOneToOne(coreTxn, matchedPairer, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate);
+                buildMatchedTransactionOneToOne(matchedPairer, coreTxn, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate);
+                trackVarianceForMatch(coreTxn, matchedPairer, coreGl, thirdPartyGl);
+            }else {
+                if (failureReason != null) {
+                    markAsPending(coreTxn, failureReason, failureDescription);
+                } else {
+                    markAsPending(coreTxn, "Pairing failed on: " + tpis.stream().map(TransactionPairIdentifier::getSourceColumn)
+                            .collect(Collectors.joining(", ")), "PAIRING FAILED");
+                }
             }
         }
 
@@ -630,7 +669,7 @@ public class ReconciliationEngine {
                                               Map<String, Transactions> availableThirdParty,
                                               List<TransactionPairIdentifier> tpis,
                                               Map<String, Map<String, List<Transactions>>> perTpiIndex,
-                                              Map<Transactions, String> thirdToKey, boolean isStreamEnabled) {
+                                              Map<Transactions, String> thirdToKey, boolean isStreamEnabled, Set<String> toBeSkippedForThisCore) {
 
 
         for (TransactionPairIdentifier tpi : tpis) {
@@ -708,12 +747,13 @@ public class ReconciliationEngine {
 
             if (candidates == null && isStreamEnabled) {
                 Optional<Transactions> match = availableThirdParty.values().stream()
+                        .filter(third -> !toBeSkippedForThisCore.contains(thirdToKey.get(third)))
                         .filter(third -> {
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                             Object tv = getFieldValue(third, tpi.getDestinationColumn());
                             return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
                         })
-                        .findFirst();
+                        .findAny();
                 if (match.isPresent()) return match;
                 continue;
             }
@@ -722,6 +762,7 @@ public class ReconciliationEngine {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
                     if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
+                    if (toBeSkippedForThisCore.contains(thirdKey)) continue;
                     Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                     Object tv = getFieldValue(third, tpi.getDestinationColumn());
                     if (applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup())) {
