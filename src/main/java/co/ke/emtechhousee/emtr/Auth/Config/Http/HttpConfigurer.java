@@ -69,12 +69,12 @@ public class HttpConfigurer {
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp
                                 .policyDirectives("default-src 'self'; " +
-                                                  "script-src 'self'; " +
-                                                  "style-src 'self' 'unsafe-inline'; " +
-                                                  "img-src 'self' data:; " +
-                                                  "font-src 'self'; " +
-                                                  "object-src 'none'; " +
-                                                  "frame-ancestors 'none';")
+                                        "script-src 'self'; " +
+                                        "style-src 'self' 'unsafe-inline'; " +
+                                        "img-src 'self' data:; " +
+                                        "font-src 'self'; " +
+                                        "object-src 'none'; " +
+                                        "frame-ancestors 'none';")
                         )
                 )
                 .with(new UserRolesHttpFilters(), Customizer.withDefaults())
@@ -82,12 +82,12 @@ public class HttpConfigurer {
                 .with(new ConfigurationHTTPFilters(), Customizer.withDefaults())
                 .with(new GeneralHttpFilters(), Customizer.withDefaults())
                 .authorizeHttpRequests((auth) -> auth
-                        // PERMIT ALL OPTIONS REQUEST
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                // PERMIT ALL OPTIONS REQUEST
+                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 //                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
 //                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .requestMatchers("/api/v1/authentication/**").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                                .requestMatchers("/api/v1/authentication/**").permitAll()
 //                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
                                 .anyRequest().authenticated()
 

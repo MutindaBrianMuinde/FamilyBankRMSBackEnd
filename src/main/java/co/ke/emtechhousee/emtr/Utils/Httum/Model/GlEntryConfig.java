@@ -61,6 +61,9 @@ public class GlEntryConfig {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+    private Double rate = 1.0;
+    private String instrumentNo;
+
 
     public enum EntryType {
         DEBIT,
