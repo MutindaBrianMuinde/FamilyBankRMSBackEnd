@@ -97,6 +97,10 @@ public class HttumConfigService {
         config.setCreatedBy(currentUser);
         config.setApprovalStatus(HttumConfig.ApprovalStatus.PENDING);
         config.setStatus(false); // Not active until approved
+        config.setSourceCode(request.getSourceCode());
+        config.setUploadStat(request.getUploadStat());
+        config.setCcyCd(request.getCcyCd());
+        config.setTxnCode(request.getTxnCode());
 
         // Save the main config first
         HttumConfig savedConfig = httumConfigRepository.save(config);
@@ -254,6 +258,8 @@ public class HttumConfigService {
         glEntry.setPercentageValue(request.getPercentageValue());
         glEntry.setFixedAmount(request.getFixedAmount());
         glEntry.setAmountColumn(request.getAmountColumn());
+        glEntry.setInstrumentNo(request.getInstrumentNo());
+
 
         // Create narration config
         NarrationConfig narrationConfig = createNarrationConfig(request.getNarrationConfig(), glEntry);

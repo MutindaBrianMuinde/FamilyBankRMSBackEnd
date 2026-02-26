@@ -37,6 +37,10 @@ public class CreateHttumConfigRequest {
     private List<GlEntryConfigRequest> glEntryConfigs;
     @NotNull(message = "Transaction category is required")
     private HttumConfig.TransactionCategory transactionCategory;
+    private String sourceCode;
+    private String uploadStat;
+    private String ccyCd;
+    private String txnCode;
 
 
     // Inner class for GL Entry Config
@@ -69,6 +73,8 @@ public class CreateHttumConfigRequest {
 
         @JsonProperty("amountColumn")
         private String amountColumn;
+        private String instrumentNo;
+
 
         @Valid
         @NotNull(message = "Narration Configuration is required")

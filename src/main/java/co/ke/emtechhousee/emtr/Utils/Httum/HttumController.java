@@ -160,7 +160,6 @@ public class HttumController {
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
-
     @GetMapping("/download")
     public ResponseEntity<Resource> downloadTransactionExcel(
             @RequestParam String reconType,
@@ -168,28 +167,24 @@ public class HttumController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date
     ) throws IOException {
 
-        List<Object[]> rows = httumService.getTransactionRowsForExcel(reconType,postStatus, date);
+        double rate = 1;
+
+
+        List<Object[]> rows = httumService.getTransactionRowsForExcel(reconType, postStatus, date, rate); // pass rate
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet(postStatus + "_Transactions");
 
-        // Create a bold font for headers
         Font headerFont = workbook.createFont();
         headerFont.setBold(true);
-
-        // Create a style for headers with bold font
         CellStyle headerStyle = workbook.createCellStyle();
         headerStyle.setFont(headerFont);
 
-        // Create a style for "Copy text area" column with brown background
-        CellStyle brownBackgroundStyle = workbook.createCellStyle();
-        brownBackgroundStyle.setFillForegroundColor(IndexedColors.GREY_40_PERCENT.getIndex());
-        brownBackgroundStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-
-        // Define headers up to column L
         String[] headers = {
-                "Account No", "Branch", "Crncy", "part tran type", "amount",
-                "tran particular", "value date", "Copy text area", "Column I", "Column J", "Column K", "Column L"
+                "SOURCE_CODE","BATCH_NO","BRANCH_CODE","CURR_NO","UPLOAD_STAT","FIN_CYCLE",
+                "PERIOD_CODE","CCY_CD","INITIATION_DATE","AMOUNT","LCY_EQUIVALENT","EXCH_RATE",
+                "ACCOUNT","ACCOUNT_BRANCH","TXN_CODE","DR_CR","VALUE_DATE","ADDL_TEXT","INSTRUMENT_NO"
         };
+
         Row headerRow = sheet.createRow(0);
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
@@ -197,66 +192,53 @@ public class HttumController {
             cell.setCellStyle(headerStyle);
         }
 
-        // Populate data rows
         int rowNum = 1;
+        CreationHelper creationHelper = workbook.getCreationHelper();
+        CellStyle dateCellStyle = workbook.createCellStyle();
+        dateCellStyle.setDataFormat(creationHelper.createDataFormat().getFormat("yyyy-MM-dd"));
+
         for (Object[] rowData : rows) {
             Row row = sheet.createRow(rowNum);
 
-            // Populate columns A-G, I, K with rowData
-            for (int i = 0; i < rowData.length; i++) {
-                if (i != 7 && i != 9 && i != 11) { // Skip H (7), J (9), L (11)
-                    if (rowData[i] != null) {
-                        Cell cell = row.createCell(i);
-                        if (rowData[i] instanceof Double) {
-                            cell.setCellValue((Double) rowData[i]);
-                        } else {
-                            cell.setCellValue(rowData[i].toString());
-                        }
+
+                for (int i = 0; i < rowData.length; i++) {
+                    Cell cell = row.createCell(i);
+                    Object val = rowData[i];
+
+                    if (i == 10) {
+                        int excelRowNum = rowNum + 1; // +1 because Excel rows are 1-based and row 1 is header
+                        cell.setCellFormula("J" + excelRowNum + "*L" + excelRowNum);
+
+                    } else if (val == null) {
+                        // leave cell blank
+                    } else if (val instanceof Number) {
+                        cell.setCellValue(((Number) val).doubleValue());
+                    } else if (val instanceof java.util.Date) {
+                        cell.setCellValue((java.util.Date) val);
+                        cell.setCellStyle(dateCellStyle);
+                    } else {
+                        cell.setCellValue(val.toString());
                     }
                 }
+
+                rowNum++;
             }
 
-            // Set J (index 9) with the IF formula
-            Cell jCell = row.createCell(9);
-            String jFormula = String.format("IF(LEN(A%d)<12,\"      \",\"    \")", rowNum + 1);
-            jCell.setCellFormula(jFormula);
 
-            // Set L (index 11) with the padding formula
-            Cell lCell = row.createCell(11);
-            String lFormula = String.format("F%d&(REPT(\" \",133-LEN(F%d)))", rowNum + 1, rowNum + 1);
-            lCell.setCellFormula(lFormula);
-            Cell mCell = row.createCell(12);
-            String mFormula = String.format("REPT(\" \",17-LEN(E%d))&E%d", rowNum + 1, rowNum + 1);
-            mCell.setCellFormula(mFormula);
 
-            // Set H (index 7) with the CONCATENATE formula
-            Cell formulaCell = row.createCell(7);
-            String formula = String.format("CONCATENATE(A%d,J%d,C%d,B%d,\"     \",D%d,M%d,L%d,G%d,K%d)",
-                    rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1, rowNum + 1);
-            formulaCell.setCellFormula(formula);
-            formulaCell.setCellStyle(brownBackgroundStyle);
-
-            rowNum++;
+        int maxColumns = headers.length;
+        for (Object[] r : rows) {
+            if (r != null && r.length > maxColumns) maxColumns = r.length;
+        }
+        for (int i = 0; i < maxColumns; i++) {
+            sheet.autoSizeColumn(i);
         }
 
-        // Auto-size all columns except H, J, L
-        for (int i = 0; i < headers.length; i++) {
-            if (i != 7 && i != 9 && i != 11) { // Skip formula columns
-                sheet.autoSizeColumn(i);
-            }
-        }
-
-        // Manually set widths for formula columns
-        sheet.setColumnWidth(7, 30000); // H: Copy text area
-        sheet.setColumnWidth(9, 3000);  // J: IF formula
-
-        // Write workbook to byte array
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
         workbook.close();
         byte[] fileBytes = outputStream.toByteArray();
 
-        // Set headers for Excel download
         ByteArrayResource resource = new ByteArrayResource(fileBytes);
         HttpHeaders headersHttp = new HttpHeaders();
         headersHttp.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=TTUM_FILE_GENERATION.xlsx");
@@ -270,8 +252,6 @@ public class HttumController {
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(resource);
     }
-
-
 
     @PostMapping("/post")
 public ResponseEntity<List<TransactionResponse>> postATMHTTUMToFinacle(
@@ -408,6 +388,7 @@ public ResponseEntity<List<TransactionResponse>> postATMHTTUMToFinacle(
         response.put("failedTransactions", failedTransactions);
         response.put("notFoundTransactions", notFoundTransactions);
         response.put("statusCode", HttpStatus.OK.value());
+
 
         return new ResponseEntity<>(response,
                 failedTransactions.isEmpty() && notFoundTransactions.isEmpty()
