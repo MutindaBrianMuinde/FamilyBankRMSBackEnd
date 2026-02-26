@@ -367,7 +367,6 @@ public class ReconHelperMethods {
             String normalizedTpRrn = stripTailingZeros(tp.getRrn());
 
             if (normalizedTpRrn == null) {
-                tp.setRrn(null);
                 continue;
             }
 
