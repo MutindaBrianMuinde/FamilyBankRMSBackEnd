@@ -21,4 +21,6 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(
             String glAccount, Date reconDate, SourceType sourceType
     );
+    @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
+    Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
 }

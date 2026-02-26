@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.AmountColumnDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.PreprocessingConfigsResponseDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.PreprocessingConfigurationDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
@@ -10,10 +12,13 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -64,17 +69,18 @@ public class PreprocessingConfigs {
         return PreprocessingConfigurationDTO.fromEntity(repository.save(existing));
     }
 
-    public PreprocessingConfigurationDTO getById(Long id) {
-        return repository.findById(id)
-                .map(PreprocessingConfigurationDTO::fromEntity)
-                .orElseThrow(() -> new ResourceNotFoundException("Preprocessing configuration not found"));
+    public Optional<PreprocessingConfigsResponseDTO> getById(Long id) {
+        try {
+            Optional<PreprocessingConfigurations> configs = repository.findById(id);
+            return configs.map(this::mapToDto);
+        } catch (Exception e) {
+            throw new ResourceNotFoundException("Preprocessing configuration not found.");
+        }
     }
 
-    public List<PreprocessingConfigurationDTO> getByModuleType(Long moduleTypeId) {
-        return repository.findByModuleType_Id(moduleTypeId)
-                .stream()
-                .map(PreprocessingConfigurationDTO::fromEntity)
-                .toList();
+    public Page<PreprocessingConfigsResponseDTO> getByModuleType(Long moduleTypeId, Pageable pageable) {
+        Page<PreprocessingConfigurations> configurations = repository.findByModuleType_Id(moduleTypeId, pageable);
+        return configurations.map(this::mapToDto);
     }
 
     public void delete(Long id) {
@@ -124,5 +130,42 @@ public class PreprocessingConfigs {
                     String.format("A configuration for column '%s' on %s already exists for this module.",
                             dto.columnName(), dto.sourceType()));
         }
+    }
+
+    public static final List<AmountColumnDTO> CONFIGURABLE_AMOUNT_COLUMNS = List.of(
+            new AmountColumnDTO("tranAmount",       "Transaction Amount"),
+            new AmountColumnDTO("feeAmount",        "Fee Amount"),
+            new AmountColumnDTO("commissionAmount", "Commission Amount"),
+            new AmountColumnDTO("fxAmount",         "FX Amount"),
+            new AmountColumnDTO("totalAmount",      "Total Amount"),
+            new AmountColumnDTO("columnA",          "Column A"),
+            new AmountColumnDTO("columnB",          "Column B"),
+            new AmountColumnDTO("columnC",          "Column C"),
+            new AmountColumnDTO("columnD",          "Column D"),
+            new AmountColumnDTO("columnE",          "Column E")
+    );
+
+    public List<AmountColumnDTO> getConfigurableAmountColumns() {
+        return CONFIGURABLE_AMOUNT_COLUMNS;
+    }
+
+    public Page<PreprocessingConfigsResponseDTO> getAllPreprocessingConfigs(Pageable pageable) {
+        Page<PreprocessingConfigurations> configs = repository.findAll(pageable);
+        return configs.map(this::mapToDto);
+
+    }
+
+    private PreprocessingConfigsResponseDTO mapToDto(PreprocessingConfigurations configurations) {
+        PreprocessingConfigsResponseDTO responseDTO = new PreprocessingConfigsResponseDTO();
+        responseDTO.setModuleTypeName(configurations.getModuleType().getModuleName());
+        responseDTO.setDescription(configurations.getDescription());
+        responseDTO.setOperation(String.valueOf(configurations.getOperation()));
+        responseDTO.setOperationValue(configurations.getOperationValue());
+        responseDTO.setColumnName(configurations.getColumnName());
+        responseDTO.setActive(configurations.getActive());
+        responseDTO.setEngageValueStreaming(configurations.getEngageValueStreaming());
+        responseDTO.setActive(configurations.getActive());
+        return responseDTO;
+
     }
 }
