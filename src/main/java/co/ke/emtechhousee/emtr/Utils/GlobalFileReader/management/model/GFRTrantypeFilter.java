@@ -5,6 +5,9 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "gfr_trantype_filters")
 @Data
@@ -19,6 +22,35 @@ public class GFRTrantypeFilter {
     private String colName;
     private String debitIdentifier;
     private String creditIdentifier;
+
+    // Array-based identifiers for multiple debit/credit identifier values
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "gfr_trantype_debit_identifiers", joinColumns = @JoinColumn(name = "trantype_filter_id"))
+    @Column(name = "identifier")
+    private List<String> debitIdentifiers = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "gfr_trantype_credit_identifiers", joinColumns = @JoinColumn(name = "trantype_filter_id"))
+    @Column(name = "identifier")
+    private List<String> creditIdentifiers = new ArrayList<>();
+
+    // Negative amount handling
+    @Column(name = "has_negative_amounts")
+    private Boolean hasNegativeAmounts = false;
+
+    @Column(name = "negative_amount_handling", length = 30)
+    private String negativeAmountHandling = "ignore"; // ignore, invert_type, negatives_as_debit, negatives_as_credit
+
+    // Unmatched transaction type fallback
+    @Column(name = "unmatched_tran_type", length = 10)
+    private String unmatchedTranType = "unknown"; // unknown, debit, credit
+
+    // Per-side identification methods (allows debit and credit to use different matching strategies)
+    @Column(name = "debit_identifier_method", length = 20)
+    private String debitIdentifierMethod; // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
+
+    @Column(name = "credit_identifier_method", length = 20)
+    private String creditIdentifierMethod; // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
 
     @OneToOne
     @MapsId
