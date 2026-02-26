@@ -371,8 +371,9 @@ public class ReconHelperMethods {
             }
 
             String bridgeRrn = bridgeTranIdToRrnMap.get(normalizedTpRrn);
-
-            tp.setRrn(bridgeRrn);
+            if (bridgeRrn != null) {
+                tp.setRrn(bridgeRrn);
+            }
         }
     }
 
