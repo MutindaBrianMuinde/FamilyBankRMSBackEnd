@@ -90,6 +90,11 @@ public class ReconTypeFileInfo {
     // Negative amount handling
     private Boolean hasNegativeAmounts;
     private String negativeAmountHandling;
+    // Unmatched transaction type fallback
+    private String unmatchedTranType;
+    // Per-side identification methods
+    private String debitIdentifierMethod;
+    private String creditIdentifierMethod;
     
     /**
      * Reference pipeline for RRN extraction.

@@ -533,36 +533,147 @@ public class GlobalFileTypeReaders {
     /**
      * Extract base transaction type using dynamic identification rules.
      * Returns the base type BEFORE negative amount handling is applied.
-     * Supports array-based identifiers for all matching strategies.
+     * Supports array-based identifiers and per-side identification methods.
+     *
+     * For amount_columns / static_type: delegates directly (unchanged).
+     * For identifier-based methods (column, contains, starts_with, ends_with, regex):
+     *   - Check debit identifiers using debitIdentifierMethod (fallback: tranTypeIdentifier)
+     *   - Check credit identifiers using creditIdentifierMethod (fallback: tranTypeIdentifier)
+     *   - If neither matches, apply unmatchedTranType fallback
      */
     private String extractBaseTranType(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
 
-        switch (trantypeIdentifier.toLowerCase().trim()) {
+        if (trantypeIdentifier == null || trantypeIdentifier.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        String normalizedIdentifier = trantypeIdentifier.toLowerCase().trim();
+
+        // Non-identifier methods: delegate directly (no per-side logic needed)
+        switch (normalizedIdentifier) {
             case "amount_columns":
                 return extractTranTypeFromAmountColumns(line, values, fileInfo, columnConfigs);
-
             case "static_type":
                 return extractTranTypeFromStaticType(line, values, fileInfo, columnConfigs);
+        }
 
-            case "column":
-                return extractTranTypeFromColumn(line, values, fileInfo, columnConfigs);
+        // Identifier-based methods: use per-side method dispatch
+        String debitMethod = fileInfo.getDebitIdentifierMethod();
+        String creditMethod = fileInfo.getCreditIdentifierMethod();
 
-            case "contains":
-                return extractTranTypeUsingContains(line, values, fileInfo, columnConfigs);
+        // Fall back to global tranTypeIdentifier if per-side method not set
+        if (debitMethod == null || debitMethod.trim().isEmpty()) {
+            debitMethod = normalizedIdentifier;
+        }
+        if (creditMethod == null || creditMethod.trim().isEmpty()) {
+            creditMethod = normalizedIdentifier;
+        }
 
-            case "starts_with":
-                return extractTranTypeUsingStartsWith(line, values, fileInfo, columnConfigs);
+        java.util.List<String> debitIds = getEffectiveDebitIdentifiers(fileInfo);
+        java.util.List<String> creditIds = getEffectiveCreditIdentifiers(fileInfo);
 
-            case "ends_with":
-                return extractTranTypeUsingEndsWith(line, values, fileInfo, columnConfigs);
+        // Check debit identifiers using debit-side method
+        if (!debitIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, debitIds, debitMethod)) {
+            return "D";
+        }
 
-            case "regex":
-                return extractTranTypeUsingRegex(line, values, fileInfo, columnConfigs);
+        // Check credit identifiers using credit-side method
+        if (!creditIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, creditIds, creditMethod)) {
+            return "C";
+        }
+
+        // No match — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
+    }
+
+    /**
+     * Generic identifier matching using a specified method.
+     * Used by extractBaseTranType to check each side (debit/credit) independently.
+     *
+     * @param identifiers list of identifier strings to check
+     * @param method      one of: column, contains, starts_with, ends_with, regex
+     * @return true if the line/column value matches any identifier using the specified method
+     */
+    private boolean matchIdentifiersWithMethod(String line, String[] values, ReconTypeFileInfo fileInfo,
+                                               Map<String, ColumnConfig> columnConfigs,
+                                               java.util.List<String> identifiers, String method) {
+        if (identifiers == null || identifiers.isEmpty()) {
+            return false;
+        }
+
+        String normalizedMethod = method.toLowerCase().trim();
+
+        switch (normalizedMethod) {
+            case "column": {
+                // Extract column value and exact-match against identifiers
+                String colName = fileInfo.getTrantypeColName();
+                String parsingMethod = fileInfo.getParsingMethod();
+                if (ObjectUtils.isEmpty(parsingMethod)) return false;
+
+                String tranType = null;
+                if (parsingMethod.trim().equalsIgnoreCase("delimited") || parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
+                    if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                        tranType = extractValue(line, values, columnConfigs.get(colName));
+                    } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+                        tranType = extractValue(line, values, columnConfigs.get("tranType"));
+                    }
+                }
+                if (tranType == null || tranType.trim().isEmpty()) return false;
+                return matchesAnyIdentifier(tranType.trim(), identifiers);
+            }
+
+            case "contains": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                String upper = cellValue.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.contains(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "starts_with": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                String textToCheck = (cellValue != null && !cellValue.trim().isEmpty()) ? cellValue : line;
+                if (textToCheck == null || textToCheck.trim().isEmpty()) return false;
+                String upper = textToCheck.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.startsWith(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "ends_with": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                String upper = cellValue.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.endsWith(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "regex": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                try {
+                    for (String pattern : identifiers) {
+                        if (pattern != null && !pattern.isEmpty()) {
+                            if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(cellValue).find()) {
+                                return true;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.error("Invalid regex pattern for tranType matching", e);
+                }
+                return false;
+            }
 
             default:
-                log.warn("Unknown trantype identifier: {}. Falling back to legacy extraction.", trantypeIdentifier);
-                throw new RuntimeException("Unknown trantype identifier: " + trantypeIdentifier);
+                log.warn("Unknown identifier method '{}' in per-side matching", method);
+                return false;
         }
     }
 
@@ -665,6 +776,28 @@ public class GlobalFileTypeReaders {
     }
 
     /**
+     * Resolve the fallback transaction type for unmatched lines.
+     * Converts the unmatchedTranType config value to the canonical return value.
+     *
+     * @return "D" for debit fallback, "C" for credit fallback, "N/A" for unknown (default)
+     */
+    private String resolveUnmatchedTranType(ReconTypeFileInfo fileInfo) {
+        String unmatched = fileInfo.getUnmatchedTranType();
+        if (unmatched == null || unmatched.isEmpty()) {
+            return "N/A"; // default: unknown
+        }
+        switch (unmatched.toLowerCase()) {
+            case "debit":
+                return "D";
+            case "credit":
+                return "C";
+            case "unknown":
+            default:
+                return "N/A";
+        }
+    }
+
+    /**
      * Extract transaction type based on amount columns (debit/credit)
      * Determines type by which column has a non-zero absolute value.
      */
@@ -727,7 +860,8 @@ public class GlobalFileTypeReaders {
             return "C";
         }
 
-        return "N/A";
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     private String extractTranTypeFromStaticType(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
@@ -765,7 +899,8 @@ public class GlobalFileTypeReaders {
             }
         }
 
-        return "N/A";
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
@@ -795,7 +930,8 @@ public class GlobalFileTypeReaders {
             }
         }
 
-        return "N/A";
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
@@ -823,7 +959,8 @@ public class GlobalFileTypeReaders {
             }
         }
 
-        return "N/A";
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
@@ -859,7 +996,8 @@ public class GlobalFileTypeReaders {
             log.error("Invalid regex pattern for tranType matching", e);
         }
 
-        return "N/A";
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**

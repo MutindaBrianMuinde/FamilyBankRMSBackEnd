@@ -127,6 +127,12 @@ public class ConfigurationLoader {
                 ? trantypeFilter.getHasNegativeAmounts() : false);
         trantypeFilterConfig.setNegativeAmountHandling(trantypeFilter.getNegativeAmountHandling() != null
                 ? trantypeFilter.getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        trantypeFilterConfig.setUnmatchedTranType(trantypeFilter.getUnmatchedTranType() != null
+                ? trantypeFilter.getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        trantypeFilterConfig.setDebitIdentifierMethod(trantypeFilter.getDebitIdentifierMethod());
+        trantypeFilterConfig.setCreditIdentifierMethod(trantypeFilter.getCreditIdentifierMethod());
 
         fileTypeConfig.setLineFilter(lineFilterConfig);
         fileTypeConfig.setTrantypeFilter(trantypeFilterConfig);
@@ -255,6 +261,12 @@ public class ConfigurationLoader {
                 ? request.getTrantypeFilter().getHasNegativeAmounts() : false);
         trantypeFilter.setNegativeAmountHandling(request.getTrantypeFilter().getNegativeAmountHandling() != null
                 ? request.getTrantypeFilter().getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        trantypeFilter.setUnmatchedTranType(request.getTrantypeFilter().getUnmatchedTranType() != null
+                ? request.getTrantypeFilter().getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        trantypeFilter.setDebitIdentifierMethod(request.getTrantypeFilter().getDebitIdentifierMethod());
+        trantypeFilter.setCreditIdentifierMethod(request.getTrantypeFilter().getCreditIdentifierMethod());
 
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);

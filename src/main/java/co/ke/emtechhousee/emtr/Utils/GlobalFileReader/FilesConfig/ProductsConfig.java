@@ -109,6 +109,11 @@ public class ProductsConfig {
         // Negative amount handling
         private Boolean hasNegativeAmounts = false;
         private String negativeAmountHandling = "ignore"; // ignore, invert_type, negatives_as_debit, negatives_as_credit
+        // Unmatched transaction type fallback
+        private String unmatchedTranType = "unknown"; // unknown, debit, credit
+        // Per-side identification methods
+        private String debitIdentifierMethod;  // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
+        private String creditIdentifierMethod; // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
     }
 
     @Data

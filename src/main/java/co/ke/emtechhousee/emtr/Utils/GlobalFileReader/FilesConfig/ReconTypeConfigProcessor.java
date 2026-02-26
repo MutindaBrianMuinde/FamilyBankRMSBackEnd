@@ -118,6 +118,9 @@ public class ReconTypeConfigProcessor {
             java.util.List<String> creditIdentifiers = new java.util.ArrayList<>();
             Boolean hasNegativeAmounts = false;
             String negativeAmountHandling = "ignore";
+            String unmatchedTranType = "unknown";
+            String debitIdentifierMethod = null;
+            String creditIdentifierMethod = null;
 
             if (matchedFileTypeConfig.getTrantypeFilter() != null) {
                 ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
@@ -137,6 +140,12 @@ public class ReconTypeConfigProcessor {
                         ? trantypeFilter.getHasNegativeAmounts() : false;
                 negativeAmountHandling = trantypeFilter.getNegativeAmountHandling() != null
                         ? trantypeFilter.getNegativeAmountHandling() : "ignore";
+                // Unmatched transaction type fallback
+                unmatchedTranType = trantypeFilter.getUnmatchedTranType() != null
+                        ? trantypeFilter.getUnmatchedTranType() : "unknown";
+                // Per-side identification methods
+                debitIdentifierMethod = trantypeFilter.getDebitIdentifierMethod();
+                creditIdentifierMethod = trantypeFilter.getCreditIdentifierMethod();
             }
 
             Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
@@ -189,6 +198,9 @@ public class ReconTypeConfigProcessor {
                     .creditIdentifiers(creditIdentifiers)
                     .hasNegativeAmounts(hasNegativeAmounts)
                     .negativeAmountHandling(negativeAmountHandling)
+                    .unmatchedTranType(unmatchedTranType)
+                    .debitIdentifierMethod(debitIdentifierMethod)
+                    .creditIdentifierMethod(creditIdentifierMethod)
                     .build();
         } catch (ProductConfigNotFoundException e) {
             e.printStackTrace();
