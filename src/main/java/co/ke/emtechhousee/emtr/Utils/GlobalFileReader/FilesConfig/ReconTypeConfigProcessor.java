@@ -114,6 +114,10 @@ public class ReconTypeConfigProcessor {
             String trantypeColName = null;
             String debitIdentifier = null;
             String creditIdentifier = null;
+            java.util.List<String> debitIdentifiers = new java.util.ArrayList<>();
+            java.util.List<String> creditIdentifiers = new java.util.ArrayList<>();
+            Boolean hasNegativeAmounts = false;
+            String negativeAmountHandling = "ignore";
 
             if (matchedFileTypeConfig.getTrantypeFilter() != null) {
                 ProductsConfig.TrantypeFilter trantypeFilter = matchedFileTypeConfig.getTrantypeFilter();
@@ -123,6 +127,16 @@ public class ReconTypeConfigProcessor {
                 trantypeColName = trantypeFilter.getColName();
                 debitIdentifier = trantypeFilter.getDebitIdentifier();
                 creditIdentifier = trantypeFilter.getCreditIdentifier();
+                // Array-based identifiers
+                debitIdentifiers = trantypeFilter.getDebitIdentifiers() != null
+                        ? trantypeFilter.getDebitIdentifiers() : new java.util.ArrayList<>();
+                creditIdentifiers = trantypeFilter.getCreditIdentifiers() != null
+                        ? trantypeFilter.getCreditIdentifiers() : new java.util.ArrayList<>();
+                // Negative amount handling
+                hasNegativeAmounts = trantypeFilter.getHasNegativeAmounts() != null
+                        ? trantypeFilter.getHasNegativeAmounts() : false;
+                negativeAmountHandling = trantypeFilter.getNegativeAmountHandling() != null
+                        ? trantypeFilter.getNegativeAmountHandling() : "ignore";
             }
 
             Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
@@ -171,6 +185,10 @@ public class ReconTypeConfigProcessor {
                     .trantypeColName(trantypeColName)
                     .debitIdentifier(debitIdentifier)
                     .creditIdentifier(creditIdentifier)
+                    .debitIdentifiers(debitIdentifiers)
+                    .creditIdentifiers(creditIdentifiers)
+                    .hasNegativeAmounts(hasNegativeAmounts)
+                    .negativeAmountHandling(negativeAmountHandling)
                     .build();
         } catch (ProductConfigNotFoundException e) {
             e.printStackTrace();

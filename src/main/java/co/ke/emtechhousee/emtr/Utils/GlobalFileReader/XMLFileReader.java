@@ -279,7 +279,9 @@ public class XMLFileReader {
     }
 
     /**
-     * Extract a transaction record from an XML element using column configurations
+     * Extract a transaction record from an XML element using column configurations.
+     * Uses 3-step pattern: (1) extract raw amount, (2) extract base trantype, (3) apply negative handling.
+     * All amounts are stored as absolute values; trantype is adjusted by the negative handling strategy.
      */
     private TransactionRecord extractTransactionFromElement(ReconTypeFileInfo fileInfo, Element recordElement) {
         Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
@@ -293,9 +295,17 @@ public class XMLFileReader {
             log.debug("Extracting transaction from element: {}", recordElement.getNodeName());
         }
 
-        // Extract amount and tranType separately
-        BigDecimal amount = extractAmountFromXML(fileInfo, recordElement, columnConfigs);
-        String tranType = extractTranTypeFromXML(fileInfo, recordElement, columnConfigs);
+        // Step 1: Extract raw amount (may be negative)
+        BigDecimal rawAmount = extractRawAmountFromXML(fileInfo, recordElement, columnConfigs);
+
+        // Step 2: Extract base transaction type using configured identification strategy
+        String baseTranType = extractTranTypeFromXML(fileInfo, recordElement, columnConfigs);
+
+        // Step 3: Apply negative amount handling to determine final trantype
+        String tranType = applyNegativeAmountHandling(rawAmount, baseTranType, fileInfo);
+
+        // Final amount is always stored as absolute value
+        BigDecimal amount = (rawAmount != null) ? rawAmount.abs() : null;
 
         // Extract RRN using the reference pipeline
         String rrn = extractRRNFromXML(fileInfo, recordElement);
@@ -371,8 +381,49 @@ public class XMLFileReader {
     }
 
     /**
-     * Extract amount from XML based on amountFormat configuration
+     * Extract raw amount from XML without sign manipulation.
+     * For dual format: returns the non-zero column value as-is.
+     * For signed/default: returns the raw parsed value (may be negative).
      */
+    private BigDecimal extractRawAmountFromXML(ReconTypeFileInfo fileInfo, Element recordElement,
+                                               Map<String, ColumnConfig> columnConfigs) {
+        String amountFormat = fileInfo.getAmountFormat();
+
+        if ("dual".equalsIgnoreCase(amountFormat)) {
+            ColumnConfig debitConfig = columnConfigs.get("debitAmount");
+            ColumnConfig creditConfig = columnConfigs.get("creditAmount");
+
+            String debitValue = extractXMLValue(recordElement, debitConfig);
+            String creditValue = extractXMLValue(recordElement, creditConfig);
+
+            BigDecimal debit = toBigDecimal(debitValue);
+            BigDecimal credit = toBigDecimal(creditValue);
+
+            // Return whichever column has a non-zero absolute value
+            if (debit != null && debit.abs().compareTo(BigDecimal.ZERO) > 0) {
+                return debit;
+            } else if (credit != null && credit.abs().compareTo(BigDecimal.ZERO) > 0) {
+                return credit;
+            }
+            return BigDecimal.ZERO;
+
+        } else {
+            // signed or single_with_type — single amount column
+            ColumnConfig amountConfig = columnConfigs.get("tranAmount");
+            if (amountConfig == null) {
+                amountConfig = columnConfigs.get("amount");
+            }
+            String amountValue = extractXMLValue(recordElement, amountConfig);
+            BigDecimal parsed = toBigDecimal(amountValue);
+            return parsed != null ? parsed : BigDecimal.ZERO;
+        }
+    }
+
+    /**
+     * Extract amount from XML based on amountFormat configuration.
+     * @deprecated Use {@link #extractRawAmountFromXML} + abs() instead.
+     */
+    @Deprecated
     private BigDecimal extractAmountFromXML(ReconTypeFileInfo fileInfo, Element recordElement,
                                             Map<String, ColumnConfig> columnConfigs) {
         String amountFormat = fileInfo.getAmountFormat();
@@ -432,22 +483,24 @@ public class XMLFileReader {
     }
 
     /**
-     * Apply tranType filter rules to determine transaction type
+     * Apply tranType filter rules to determine transaction type.
+     * Now supports array-based debit/credit identifiers.
      * Supports: amount_columns, column, contains, starts_with, ends_with, regex
      */
     private String applyTranTypeFilter(ReconTypeFileInfo fileInfo, Element recordElement,
                                        Map<String, ColumnConfig> columnConfigs) {
         String identifier = fileInfo.getTrantypeIdentifier();
-        String debitId = fileInfo.getDebitIdentifier();
-        String creditId = fileInfo.getCreditIdentifier();
 
         if (identifier == null) {
             return null;
         }
 
+        java.util.List<String> debitIds = getEffectiveDebitIdentifiers(fileInfo);
+        java.util.List<String> creditIds = getEffectiveCreditIdentifiers(fileInfo);
+
         switch (identifier.toLowerCase()) {
             case "amount_columns":
-                // Determine from debit/credit amount columns
+                // Determine from debit/credit amount columns — use abs() for negative-aware detection
                 ColumnConfig debitConfig = columnConfigs.get("debitAmount");
                 ColumnConfig creditConfig = columnConfigs.get("creditAmount");
 
@@ -457,15 +510,15 @@ public class XMLFileReader {
                 BigDecimal debit = toBigDecimal(debitValue);
                 BigDecimal credit = toBigDecimal(creditValue);
 
-                if (debit != null && debit.compareTo(BigDecimal.ZERO) > 0) {
+                if (debit != null && debit.abs().compareTo(BigDecimal.ZERO) > 0) {
                     return "D";
-                } else if (credit != null && credit.compareTo(BigDecimal.ZERO) > 0) {
+                } else if (credit != null && credit.abs().compareTo(BigDecimal.ZERO) > 0) {
                     return "C";
                 }
                 return null;
 
             case "column":
-                // Extract from specified column and match against identifiers
+                // Extract from specified column and match against identifiers (array-aware)
                 String colName = fileInfo.getTrantypeColName();
                 if (colName == null || colName.isEmpty()) {
                     colName = "tranType"; // fallback
@@ -478,10 +531,10 @@ public class XMLFileReader {
                     return null;
                 }
 
-                // Match against debit/credit identifiers
-                if (debitId != null && tranTypeValue.toUpperCase().contains(debitId.toUpperCase())) {
+                // Match against array-based identifiers
+                if (matchesAnyIdentifier(tranTypeValue.trim(), debitIds)) {
                     return "D";
-                } else if (creditId != null && tranTypeValue.toUpperCase().contains(creditId.toUpperCase())) {
+                } else if (matchesAnyIdentifier(tranTypeValue.trim(), creditIds)) {
                     return "C";
                 }
                 return tranTypeValue; // Return as-is if no match
@@ -490,10 +543,17 @@ public class XMLFileReader {
             case "starts_with":
             case "ends_with":
             case "regex":
-                // These require access to the full XML element text content
-                // For XML, we'll get text from the entire record element
-                String elementText = getElementTextContent(recordElement);
-                return matchTranTypePattern(identifier, elementText, debitId, creditId);
+                // For XML, get text from the record element or from configured column
+                String elementText = null;
+                String trantypeColName = fileInfo.getTrantypeColName();
+                if (trantypeColName != null && !trantypeColName.isEmpty()) {
+                    ColumnConfig colConfig = columnConfigs.get(trantypeColName);
+                    elementText = extractXMLValue(recordElement, colConfig);
+                }
+                if (elementText == null || elementText.isEmpty()) {
+                    elementText = getElementTextContent(recordElement);
+                }
+                return matchTranTypePattern(identifier, elementText, debitIds, creditIds);
 
             default:
                 log.warn("Unknown tranType identifier: {}", identifier);
@@ -513,56 +573,148 @@ public class XMLFileReader {
     }
 
     /**
-     * Match transaction type based on pattern (contains, starts_with, ends_with, regex)
+     * Match transaction type based on pattern (contains, starts_with, ends_with, regex).
+     * Now supports array-based debit/credit identifiers.
      */
-    private String matchTranTypePattern(String matchType, String text, String debitId, String creditId) {
+    private String matchTranTypePattern(String matchType, String text,
+                                        java.util.List<String> debitIds, java.util.List<String> creditIds) {
         if (text == null || text.isEmpty()) {
             return null;
         }
 
         String upperText = text.toUpperCase();
-        String upperDebit = debitId != null ? debitId.toUpperCase() : "";
-        String upperCredit = creditId != null ? creditId.toUpperCase() : "";
 
         switch (matchType.toLowerCase()) {
             case "contains":
-                if (!upperDebit.isEmpty() && upperText.contains(upperDebit)) {
-                    return "D";
-                } else if (!upperCredit.isEmpty() && upperText.contains(upperCredit)) {
-                    return "C";
+                for (String id : debitIds) {
+                    if (id != null && !id.isEmpty() && upperText.contains(id.toUpperCase())) {
+                        return "D";
+                    }
+                }
+                for (String id : creditIds) {
+                    if (id != null && !id.isEmpty() && upperText.contains(id.toUpperCase())) {
+                        return "C";
+                    }
                 }
                 break;
 
             case "starts_with":
-                if (!upperDebit.isEmpty() && upperText.startsWith(upperDebit)) {
-                    return "D";
-                } else if (!upperCredit.isEmpty() && upperText.startsWith(upperCredit)) {
-                    return "C";
+                for (String id : debitIds) {
+                    if (id != null && !id.isEmpty() && upperText.startsWith(id.toUpperCase())) {
+                        return "D";
+                    }
+                }
+                for (String id : creditIds) {
+                    if (id != null && !id.isEmpty() && upperText.startsWith(id.toUpperCase())) {
+                        return "C";
+                    }
                 }
                 break;
 
             case "ends_with":
-                if (!upperDebit.isEmpty() && upperText.endsWith(upperDebit)) {
-                    return "D";
-                } else if (!upperCredit.isEmpty() && upperText.endsWith(upperCredit)) {
-                    return "C";
+                for (String id : debitIds) {
+                    if (id != null && !id.isEmpty() && upperText.endsWith(id.toUpperCase())) {
+                        return "D";
+                    }
+                }
+                for (String id : creditIds) {
+                    if (id != null && !id.isEmpty() && upperText.endsWith(id.toUpperCase())) {
+                        return "C";
+                    }
                 }
                 break;
 
             case "regex":
                 try {
-                    if (debitId != null && !debitId.isEmpty() && text.matches(debitId)) {
-                        return "D";
-                    } else if (creditId != null && !creditId.isEmpty() && text.matches(creditId)) {
-                        return "C";
+                    for (String pattern : debitIds) {
+                        if (pattern != null && !pattern.isEmpty() &&
+                            java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.CASE_INSENSITIVE)
+                                    .matcher(text).find()) {
+                            return "D";
+                        }
+                    }
+                    for (String pattern : creditIds) {
+                        if (pattern != null && !pattern.isEmpty() &&
+                            java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.CASE_INSENSITIVE)
+                                    .matcher(text).find()) {
+                            return "C";
+                        }
                     }
                 } catch (Exception e) {
-                    log.warn("Invalid regex pattern for tranType matching: {}", e.getMessage());
+                    log.warn("Invalid regex pattern for XML tranType matching: {}", e.getMessage());
                 }
                 break;
         }
 
         return null;
+    }
+
+    // ─── Array-based identifier helpers & negative amount handling ───────────────
+
+    /**
+     * Apply negative amount handling strategy.
+     * Identical logic to GlobalFileTypeReaders.applyNegativeAmountHandling.
+     */
+    private String applyNegativeAmountHandling(BigDecimal rawAmount, String baseTranType, ReconTypeFileInfo fileInfo) {
+        Boolean hasNeg = fileInfo.getHasNegativeAmounts();
+        String strategy = fileInfo.getNegativeAmountHandling();
+
+        if (!Boolean.TRUE.equals(hasNeg) || strategy == null || strategy.isEmpty()) {
+            return baseTranType; // No negative handling configured
+        }
+
+        boolean isNegative = rawAmount != null && rawAmount.compareTo(BigDecimal.ZERO) < 0;
+
+        switch (strategy.toLowerCase()) {
+            case "ignore":
+                return baseTranType;
+            case "invert_type":
+                if (isNegative) {
+                    if ("D".equalsIgnoreCase(baseTranType)) return "C";
+                    if ("C".equalsIgnoreCase(baseTranType)) return "D";
+                }
+                return baseTranType;
+            case "negatives_as_debit":
+                return isNegative ? "D" : baseTranType;
+            case "negatives_as_credit":
+                return isNegative ? "C" : baseTranType;
+            default:
+                log.warn("Unknown negativeAmountHandling strategy '{}', using baseTranType", strategy);
+                return baseTranType;
+        }
+    }
+
+    /**
+     * Get effective debit identifiers: prefer array, fall back to legacy single field.
+     */
+    private java.util.List<String> getEffectiveDebitIdentifiers(ReconTypeFileInfo fileInfo) {
+        if (fileInfo.getDebitIdentifiers() != null && !fileInfo.getDebitIdentifiers().isEmpty()) {
+            return fileInfo.getDebitIdentifiers();
+        }
+        String legacy = fileInfo.getDebitIdentifier();
+        return (legacy != null && !legacy.isEmpty()) ? java.util.List.of(legacy) : java.util.Collections.emptyList();
+    }
+
+    /**
+     * Get effective credit identifiers: prefer array, fall back to legacy single field.
+     */
+    private java.util.List<String> getEffectiveCreditIdentifiers(ReconTypeFileInfo fileInfo) {
+        if (fileInfo.getCreditIdentifiers() != null && !fileInfo.getCreditIdentifiers().isEmpty()) {
+            return fileInfo.getCreditIdentifiers();
+        }
+        String legacy = fileInfo.getCreditIdentifier();
+        return (legacy != null && !legacy.isEmpty()) ? java.util.List.of(legacy) : java.util.Collections.emptyList();
+    }
+
+    /**
+     * Case-insensitive check if value matches any identifier in the list.
+     */
+    private boolean matchesAnyIdentifier(String value, java.util.List<String> identifiers) {
+        if (value == null || identifiers == null) return false;
+        for (String id : identifiers) {
+            if (id != null && id.equalsIgnoreCase(value)) return true;
+        }
+        return false;
     }
 
     /**

@@ -101,8 +101,14 @@ public class ProductsConfig {
         private String tranTypeIdentifierValue;
         private String staticTranType;
         private String colName;
-        private String debitIdentifier;
-        private String creditIdentifier;
+        private String debitIdentifier;  // Legacy single identifier
+        private String creditIdentifier; // Legacy single identifier
+        // Array-based identifiers
+        private List<String> debitIdentifiers;
+        private List<String> creditIdentifiers;
+        // Negative amount handling
+        private Boolean hasNegativeAmounts = false;
+        private String negativeAmountHandling = "ignore"; // ignore, invert_type, negatives_as_debit, negatives_as_credit
     }
 
     @Data
