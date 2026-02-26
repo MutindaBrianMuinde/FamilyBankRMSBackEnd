@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
@@ -112,7 +113,7 @@ public class UserService extends BaseConfig {
                     updateUserStatus(email, "Locked");
                     response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
                             "retries have been reached. Your account has been locked. Contact your system admin").build());
-                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
+                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
                     return;
                 }
 
@@ -128,7 +129,7 @@ public class UserService extends BaseConfig {
                 ) {
                     response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
                             "login to have more than one session").build());
-                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
+                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
                     return;
                 }
 
@@ -160,28 +161,28 @@ public class UserService extends BaseConfig {
                                 }
                         );                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
                                 .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
-                        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
+                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
                     } catch (MailServiceException e) {
                         log.error("Login mail service error {}", e.getMessage());
-                        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process interrupted; mail service error while sending OTP to: " + email);
+                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process interrupted; mail service error while sending OTP to: " + email);
                         throw new MailServiceException("We couldn’t complete your login at this time. Please try again later. If the issue persists, contact your system administrator.");
                     }
                 } else {
                     log.info("Passwords do not match");
                     //to-do lock user if password is invalid 5 times
                     response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
-                    audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
+                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
                 }
             } else {
                 log.info("Account is inactive");
                 response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
                         "inactive. Please contact your system admin.").build());
-                audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
+                audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
             }
         }, () -> {
             log.info("Error login no user account found");
             response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
-            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
         });
 
         return response.get();
@@ -230,10 +231,10 @@ public class UserService extends BaseConfig {
                     usr.setUpdate_date(new Timestamp(new Date().getTime()));
 
                     userRoleRepository.save(usr);
-                    audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
                     res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
                 } catch (MailServiceException e) {
-                    audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
                 } catch (MessagingException e) {
                     throw new RuntimeException(e);
@@ -241,7 +242,7 @@ public class UserService extends BaseConfig {
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
                         "role is not active").build());
-                audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
+                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
             }
         }, () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
                 "role is not found").build())));
@@ -310,10 +311,10 @@ public class UserService extends BaseConfig {
                     "lastName", Map.of("from", oldLast, "to", lastName)
             );
 
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user details for user", user.get().getEmail());
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user details for user", user.get().getEmail());
             res.set(AuthEntityResponse.builder().message("User details updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for user with invalid id:", String.valueOf(id));
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for user with invalid id:", String.valueOf(id));
             throw new UserNotFoundException("User not found!");
         });
 
@@ -331,18 +332,18 @@ public class UserService extends BaseConfig {
 
             switch (status) {
                 case "Active" -> {
-                    audit.log("USER ACCOUNTS", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, null, "Activating user:", user.get().getEmail());
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, null, "Activating user:", user.get().getEmail());
                     otpService.resetAllRetries(email);
                 }
                 case "Locked" ->
-                        audit.log("USER ACCOUNTS", AuditEventType.LOCK, AuditEventStatus.SUCCESS, null, "Locking user:", user.get().getEmail());
+                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.LOCK, AuditEventStatus.SUCCESS, null, "Locking user:", user.get().getEmail());
                 case "Deleted" ->
-                        audit.log("USER ACCOUNTS", AuditEventType.DELETE, AuditEventStatus.SUCCESS, null, "Deleting user:", user.get().getEmail());
+                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.DELETE, AuditEventStatus.SUCCESS, null, "Deleting user:", user.get().getEmail());
             }
 
             response.set(AuthEntityResponse.builder().message("User status updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for invalid user:", email);
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for invalid user:", email);
             throw new UserNotFoundException("User not found!");
         });
 
@@ -384,7 +385,7 @@ public class UserService extends BaseConfig {
                     userRepository.save(userData);
 
                     response.set(AuthEntityResponse.builder().message("Password updated successfully !").statusCode(HttpStatus.OK.value()).build());
-                    audit.log("USERS ACCOUNT", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
                 } else {
                     response.set(AuthEntityResponse.builder().message("The previous  password you provided is " +
                             "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
@@ -398,7 +399,7 @@ public class UserService extends BaseConfig {
 
             }
         }, () -> {
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user password attempt failed for invalid user:", email);
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user password attempt failed for invalid user:", email);
             throw new UserNotFoundException(String.format("Account with the email %s not found ", email));
         });
 
@@ -421,7 +422,7 @@ public class UserService extends BaseConfig {
                 userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
 
                 if (userRole.getUser().getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
                     throw new RuntimeException("You cannot re-assign yourself a role");
                 }
 
@@ -433,7 +434,7 @@ public class UserService extends BaseConfig {
                             "role", Map.of("from", oldRole, "to", newRole)
                     );
 
-                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.getEmail());
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.getEmail());
                 } catch (Exception ignored) {
                 } finally {
                     response.setMessage("User role updated successfully");
@@ -448,7 +449,7 @@ public class UserService extends BaseConfig {
             response.setMessage("Role not found");
             response.setStatusCode(404);
 
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
             throw new UserNotFoundException("Role not found");
         });
 
@@ -497,7 +498,7 @@ public class UserService extends BaseConfig {
                         userData.setRoles(roles);
                     });
                 }
-                audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
+                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
                 usersResponse.add(userData);
             });
 
@@ -602,7 +603,7 @@ public class UserService extends BaseConfig {
 
                 usersResponse.add(userData);
             });
-            audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully (status: " + status + ")");
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully (status: " + status + ")");
             response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
         }
 
@@ -641,16 +642,16 @@ public class UserService extends BaseConfig {
                 try {
                     mailService.sendEmail(email ,NotificationType.PASSWORD_RESET,NotificationType.PASSWORD_RESET.getSubject() + password, true);
                 } catch (MailServiceException e) {
-                    audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                     throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
                 } catch (MessagingException e) {
                     throw new RuntimeException(e);
                 }
             userRepository.save(user);
-            audit.log("USERS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
             return true;
         } else {
-            audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset failed; invalid user account with email: " + email);
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset failed; invalid user account with email: " + email);
             return false;
         }
     }
@@ -670,7 +671,7 @@ public class UserService extends BaseConfig {
             //update last login
             User user = userRepository.findByEmail(otp.getEmail()).orElseThrow(() -> {
                 audit.log(
-                        "AUTHENTICATION",
+                        SYSTEM_MODULES.AUTHENTICATION,
                         AuditEventType.LOGIN,
                         AuditEventStatus.FAILED,
                         null,
@@ -709,7 +710,7 @@ public class UserService extends BaseConfig {
                     .roles(userData.getRoles())
                     .build();
             response.set(LoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").user(authResponse).build());
-            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
             if (httpServletRequest.getCookies() == null) {
                 setCookies(httpServletResponse, "deviceId", deviceId);
                 user.setDeviceId(deviceId);
@@ -720,7 +721,7 @@ public class UserService extends BaseConfig {
 
 
         } else {
-            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed for user: ", otpEmail, " invalid OTP");
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed for user: ", otpEmail, " invalid OTP");
             throw new ResourceValidationException("Invalid OTP please resend or try to login in again");
         }
         return response.get();
@@ -768,11 +769,11 @@ public class UserService extends BaseConfig {
                 otpService.invalidateAllOtps(email);
                 otpService.deletePreviousTokens(email);
                 userRepository.save(user);
-                audit.log("USER ACCOUNT", AuditEventType.LOGOUT, AuditEventStatus.FAILED, null, "Kicking user:", user.getEmail(), "out of the system");
+                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.LOGOUT, AuditEventStatus.FAILED, null, "Kicking user:", user.getEmail(), "out of the system");
             }
         } else {
             audit.log(
-                    "AUTHENTICATION",
+                    SYSTEM_MODULES.AUTHENTICATION,
                     AuditEventType.LOGIN,
                     AuditEventStatus.FAILED,
                     null,
@@ -793,12 +794,12 @@ public class UserService extends BaseConfig {
             try {
                 this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject() + otp,true);
             } catch (MailServiceException e) {
-                audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+                audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
                 throw new MailServiceException("Something went wrong. Please wait and try again");
             } catch (MessagingException e) {
                 throw new RuntimeException(e);
             }
-        audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
+        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
 
     }
@@ -816,7 +817,7 @@ public class UserService extends BaseConfig {
             userRepository.save(user);
         }
 
-        audit.log("AUTHENTICATION", AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
+        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
         this.otpService.deletePreviousTokens(email);
 
     }
@@ -828,10 +829,10 @@ public class UserService extends BaseConfig {
 
         if (user.isPresent()) {
             user.get().setHasAcceptedTerms(true);
-            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Accepting system terms user: ", email);
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Accepting system terms user: ", email);
             userRepository.save(user.get());
         } else {
-            audit.log("AUTHENTICATION", AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed attempt: accepting system terms user: ", email);
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed attempt: accepting system terms user: ", email);
             throw new UserNotFoundException("User could not be found");
         }
     }

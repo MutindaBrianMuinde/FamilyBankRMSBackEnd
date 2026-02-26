@@ -4,7 +4,10 @@ import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
+import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -16,9 +19,11 @@ import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
@@ -36,6 +41,7 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
@@ -52,6 +58,24 @@ public class ReconHelperMethods {
     private final ReconMgtRepo reconMgtRepo;
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlBalanceService glBalanceService;
+    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
+
+
+    private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
+        switch (col) {
+            case "tranamount"       -> txn.setTranAmount(op.apply(txn.getTranAmount(), value));
+            case "feeamount"        -> txn.setFeeAmount(op.apply(txn.getFeeAmount(), value));
+            case "commissionamount" -> txn.setCommissionAmount(op.apply(txn.getCommissionAmount(), value));
+            case "fxamount"         -> txn.setFxAmount(op.apply(txn.getFxAmount(), value));
+            case "totalamount"      -> txn.setTotalAmount(op.apply(txn.getTotalAmount(), value));
+            case "columna"          -> txn.setColumnA(op.apply(txn.getColumnA(), value));
+            case "columnb"          -> txn.setColumnB(op.apply(txn.getColumnB(), value));
+            case "columnc"          -> txn.setColumnC(op.apply(txn.getColumnC(), value));
+            case "columnd"          -> txn.setColumnD(op.apply(txn.getColumnD(), value));
+            case "columne"          -> txn.setColumnE(op.apply(txn.getColumnE(), value));
+        }
+    }
+    private final NostroFileReader nostroFileReader;
 
 
     public static long buildLockKey(Long moduleTypeId) {
@@ -138,6 +162,9 @@ public class ReconHelperMethods {
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords,  boolean isCoreCombined, boolean isThirdPartyCombined,  Boolean hasBridgeFile, ModuleType moduleType) throws Exception {
         Long moduleTypeId = moduleType.getId();
+        List<PreprocessingConfigurations> coreConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.SOURCE);
+        List<PreprocessingConfigurations> tpConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.DESTINATION);
+        List<PreprocessingConfigurations> bridgeConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.BRIDGE);
         List<Transactions> outStandingCoreItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.SOURCE);
         List<Transactions> outstandingThirdPartyItems = getOutstandingTransactions(moduleTypeId, processingDate, SourceType.DESTINATION);
 
@@ -156,8 +183,8 @@ public class ReconHelperMethods {
         }
 
         if (isCoreCombined) {
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr);
-            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null);
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, validatedGls.getFirst().getId(), reconDateStr, moduleType);
+            List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs);
             List<GLBalance> combinedCoreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.SOURCE, moduleType,validatedGls.getFirst());
 
             allGlBalances.addAll(combinedCoreGlBalances);
@@ -178,8 +205,8 @@ public class ReconHelperMethods {
             log.info("Combined Core files: {} new records (total with outstanding: {})", combinedCoreRecords.size(), allCoreRecords.size());
         } else {
             for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, gl.getId(), reconDateStr);
-                List<Transactions> coreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl);
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, gl.getId(), reconDateStr, moduleType);
+                List<Transactions> coreRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs);
                 List<GLBalance> coreGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl);
 
                 allGlBalances.addAll(coreGlBalances);
@@ -198,8 +225,8 @@ public class ReconHelperMethods {
         }
 
         if (isThirdPartyCombined) {
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr);
-            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null);
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, validatedGls.getFirst().getId(), reconDateStr, moduleType);
+            List<Transactions> combinedThirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs);
             List<GLBalance> combinedThirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst());
 
             allGlBalances.addAll(combinedThirdPartyGlBalances);
@@ -220,33 +247,70 @@ public class ReconHelperMethods {
 
 
             log.info("Combined ThirdParty files: {} new records (total with outstanding: {})", combinedThirdPartyRecords.size(), allThirdPartyRecords.size());
+
         } else {
-            for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr);
-                List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl);
-                List<GLBalance> thirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl);
 
-                allGlBalances.addAll(thirdPartyGlBalances);
+            if (!Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
+                for (GlMaintenance gl : validatedGls) {
+                    FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr, moduleType);
+                    List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs);
+                    List<GLBalance> thirdPartyGlBalances = balancesMapper(fileProcessingResult.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl);
 
-                List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
+                    allGlBalances.addAll(thirdPartyGlBalances);
 
-                if (!chargeIdentifiers.isEmpty()) {
-                    chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                    List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
+
+                    if (!chargeIdentifiers.isEmpty()) {
+                        chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
+                    }
+
+                    allThirdPartyRecords.addAll(thirdPartyRecords);
+
+                    log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
                 }
 
-                allThirdPartyRecords.addAll(thirdPartyRecords);
+            } else {
+                Map<Long, GlMaintenance> glMaintenanceMap = new HashMap<>();
+                for (GlMaintenance glMaintenance : validatedGls) {
+                    glMaintenanceMap.put(glMaintenance.getId(), glMaintenance);
+                }
+                Set<Long> glIds = glMaintenanceMap.keySet();
 
-                log.info("GL {}: {} thirdParty records", gl.getGlName(), thirdPartyRecords.size());
+                //Fetch Nostro stmt txs
+                NostroStmtReaderOutput nostroStmtReaderOutput = nostroFileReader.processNostroFiles(
+                        validatedGls, glIds, moduleType, reconDateStr, "Recon"
+                );
+
+                Map<Long, List<TransactionRecord>> destTransactionsByGl = nostroStmtReaderOutput.destTransactionsByGl();
+                Map<Long, Balances> balancesByGl = nostroStmtReaderOutput.balancesByGl();
+
+                for (Long glId : glIds) {
+                    GlMaintenance gl = glMaintenanceMap.get(glId);
+
+                    List<Transactions> thirdPartyRecords = transactionsMapper(
+                            Optional.of(destTransactionsByGl.get(glId)).orElse(Collections.emptyList()),
+                            processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs
+                    );
+                    List<GLBalance> thirdPartyGlBalances = balancesMapper(
+                            balancesByGl.get(glId), processingDate,
+                            SourceType.DESTINATION, moduleType, gl
+                    );
+
+                    allGlBalances.addAll(thirdPartyGlBalances);
+                    allThirdPartyRecords.addAll(thirdPartyRecords);
+                }
             }
+
         }
+
         if (hasBridgeFile) {
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fileProcessingResult = transactionFilePreview
-                        .processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr);
+                        .processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, moduleType);
 
                 List<Transactions> bridgeFileRecords = transactionsMapper(
                         Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()),
-                        processingDate, SourceType.BRIDGE, moduleType, gl);
+                        processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs);
 
                 for (Transactions t : bridgeFileRecords) {
                     t.setGlMaintenance(gl);
@@ -303,13 +367,13 @@ public class ReconHelperMethods {
             String normalizedTpRrn = stripTailingZeros(tp.getRrn());
 
             if (normalizedTpRrn == null) {
-                tp.setRrn(null);
                 continue;
             }
 
             String bridgeRrn = bridgeTranIdToRrnMap.get(normalizedTpRrn);
-
-            tp.setRrn(bridgeRrn);
+            if (bridgeRrn != null) {
+                tp.setRrn(bridgeRrn);
+            }
         }
     }
 
@@ -387,78 +451,96 @@ public class ReconHelperMethods {
     }
 
 
-    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl) {
+    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl, List<PreprocessingConfigurations> preprocessingConfigs) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
         }
+
+        Map<String, PreprocessingConfigurations> configByColumn = (preprocessingConfigs == null || preprocessingConfigs.isEmpty())
+                ? Collections.emptyMap()
+                : preprocessingConfigs.stream()
+                .filter(PreprocessingConfigurations::getActive)
+                .collect(Collectors.toMap(
+                        c -> c.getColumnName().toLowerCase(),
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+
         return transactionRecords.stream()
                 .filter(Objects::nonNull)
-                .map(txn -> Transactions.builder()
-                        .rrn(txn.getRrn())
-                        .solId(txn.getSolId())
-                        .customerAccount(txn.getCustomerAccount())
-                        .tranId(txn.getTranId())
-                        .branch(txn.getBranch())
-                        .tranDate(stringToDate(txn.getTranDate()))
-                        .valueDate(stringToDate(txn.getValueDate()))
-                        .commissionAmount(txn.getCommissionAmount())
-                        .fxAmount(txn.getFxAmount())
-                        .agentCode(txn.getAgentCode())
-                        .refNum(txn.getRefNum())
-                        .tranRemarks(txn.getTranRemarks())
-                        .tranParticular(txn.getTranParticular())
-                        .tranParticular2(txn.getTranParticular2())
-                        .tranType(txn.getTranType())
-                        .tranAmount(txn.getTranAmount())
-                        .totalAmount(txn.getTotalAmount())
-                        .feeAmount(txn.getFeeAmount())
-                        .refCurrency(txn.getRefCurrency())
-                        .accountCurrency(txn.getAccountCurrency())
-                        .rate(txn.getRate())
-                        .channel(txn.getChannel())
-                        .invoiceId(txn.getInvoiceId())
-                        .consumerId(txn.getConsumerId())
-                        .tranEventCode(txn.getTranEventCode())
-                        .paymentTrackingId(txn.getPaymentTrackingId())
-                        .tranStatus(txn.getTranStatus())
-                        .statementAccount(txn.getStatementAccount())
-                        .glAccount(txn.getGlAccount())
-                        .phoneNumber(txn.getPhoneNumber())
-                        .cardNumber(txn.getCardNumber())
-                        .columnA(txn.getColumnA())
-                        .columnB(txn.getColumnB())
-                        .columnC(txn.getColumnC())
-                        .columnD(txn.getColumnD())
-                        .columnE(txn.getColumnE())
-                        .columnF(txn.getColumnF())
-                        .columnG(txn.getColumnG())
-                        .columnH(txn.getColumnH())
-                        .columnI(txn.getColumnI())
-                        .columnJ(txn.getColumnJ())
-                        .columnK(txn.getColumnK())
-                        .columnL(txn.getColumnL())
-                        .columnM(txn.getColumnM())
-                        .columnN(txn.getColumnN())
-                        .columnO(txn.getColumnO())
-                        .columnP(txn.getColumnP())
-                        .columnQ(txn.getColumnQ())
-                        .columnR(txn.getColumnR())
-                        .columnS(txn.getColumnS())
-                        .columnT(txn.getColumnT())
-                        .columnU(txn.getColumnU())
-                        .columnV(txn.getColumnV())
-                        .columnW(txn.getColumnW())
-                        .columnX(txn.getColumnX())
-                        .columnY(txn.getColumnY())
-                        .columnZ(txn.getColumnZ())
-                        .reconDate(reconDate)
-                        .source(sourceType)
-                        .lastCheckedDate(reconDate)
-                        .moduleType(moduleType)
-                        .glMaintenance(gl)
-                        .uniqueRef(UUID.randomUUID().toString())
-                        .build())
+                .map(txn -> {
+                    Transactions transaction = Transactions.builder()
+                            .rrn(txn.getRrn())
+                            .solId(txn.getSolId())
+                            .customerAccount(txn.getCustomerAccount())
+                            .tranId(txn.getTranId())
+                            .branch(txn.getBranch())
+                            .tranDate(stringToDate(txn.getTranDate()))
+                            .valueDate(stringToDate(txn.getValueDate()))
+                            .commissionAmount(txn.getCommissionAmount())
+                            .fxAmount(txn.getFxAmount())
+                            .agentCode(txn.getAgentCode())
+                            .refNum(txn.getRefNum())
+                            .tranRemarks(txn.getTranRemarks())
+                            .tranParticular(txn.getTranParticular())
+                            .tranParticular2(txn.getTranParticular2())
+                            .tranType(txn.getTranType())
+                            .tranAmount(txn.getTranAmount())
+                            .totalAmount(txn.getTotalAmount())
+                            .feeAmount(txn.getFeeAmount())
+                            .refCurrency(txn.getRefCurrency())
+                            .accountCurrency(txn.getAccountCurrency())
+                            .rate(txn.getRate())
+                            .channel(txn.getChannel())
+                            .invoiceId(txn.getInvoiceId())
+                            .consumerId(txn.getConsumerId())
+                            .tranEventCode(txn.getTranEventCode())
+                            .paymentTrackingId(txn.getPaymentTrackingId())
+                            .tranStatus(txn.getTranStatus())
+                            .statementAccount(txn.getStatementAccount())
+                            .glAccount(txn.getGlAccount())
+                            .phoneNumber(txn.getPhoneNumber())
+                            .cardNumber(txn.getCardNumber())
+                            .columnA(txn.getColumnA())
+                            .columnB(txn.getColumnB())
+                            .columnC(txn.getColumnC())
+                            .columnD(txn.getColumnD())
+                            .columnE(txn.getColumnE())
+                            .columnF(txn.getColumnF())
+                            .columnG(txn.getColumnG())
+                            .columnH(txn.getColumnH())
+                            .columnI(txn.getColumnI())
+                            .columnJ(txn.getColumnJ())
+                            .columnK(txn.getColumnK())
+                            .columnL(txn.getColumnL())
+                            .columnM(txn.getColumnM())
+                            .columnN(txn.getColumnN())
+                            .columnO(txn.getColumnO())
+                            .columnP(txn.getColumnP())
+                            .columnQ(txn.getColumnQ())
+                            .columnR(txn.getColumnR())
+                            .columnS(txn.getColumnS())
+                            .columnT(txn.getColumnT())
+                            .columnU(txn.getColumnU())
+                            .columnV(txn.getColumnV())
+                            .columnW(txn.getColumnW())
+                            .columnX(txn.getColumnX())
+                            .columnY(txn.getColumnY())
+                            .columnZ(txn.getColumnZ())
+                            .reconDate(reconDate)
+                            .source(sourceType)
+                            .lastCheckedDate(reconDate)
+                            .moduleType(moduleType)
+                            .glMaintenance(gl)
+                            .uniqueRef(UUID.randomUUID().toString())
+                            .build();
+                    if (!configByColumn.isEmpty()) {
+                        configByColumn.forEach((col, config) ->
+                                applyToColumn(transaction, col, config.getOperation(), config.getOperationValue()));
+                    }
+                    return transaction;
+                })
                 .toList();
     }
 

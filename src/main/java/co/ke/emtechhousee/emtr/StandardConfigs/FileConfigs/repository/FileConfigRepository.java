@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -61,5 +63,25 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
                 ORDER BY fc.id ASC
             """)
     Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
+
+    @Query("""
+                SELECT fc
+                FROM FileConfig fc
+                WHERE fc.id IN (
+                    SELECT MIN(f.id)
+                    FROM FileConfig f
+                    WHERE f.glMaintenance.id IN :glMaintenanceIds
+                    AND f.fileType = :fileType
+                    AND f.sourceType = :sourceType
+                    AND f.deletedBy IS NULL
+                    GROUP BY f.fileName
+                )
+            """)
+    List<FileConfig> findDistinctByFileNameAmongMatching(
+            Set<Long> glMaintenanceIds,
+            FileType fileType,
+            SourceType sourceType
+    );
+
 
 }

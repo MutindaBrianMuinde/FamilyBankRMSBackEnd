@@ -5,14 +5,20 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
+import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.PreprocessingConfigs;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +43,8 @@ public class ReconEngineController {
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
     private final OnboardExceptionsService onboardingExceptionService;
+    private final PreprocessingConfigs preprocessingConfigs;
+    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
 
 
     @PostMapping("/init")
@@ -55,6 +63,55 @@ public class ReconEngineController {
             return ResponseEntity.badRequest().body(errorResponse);
         }
     }
+
+    @PostMapping("/create-pre-engine-configs")
+    public ResponseEntity<?> createPreprocessingconfigs(@RequestBody PreprocessingConfigurationDTO preprocessingConfigurationDTO) {
+        return ResponseEntity.status(201).body(preprocessingConfigs.create(preprocessingConfigurationDTO));
+    }
+
+    @PutMapping("/updatepreengineconfigs/{id}")
+    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody PreprocessingConfigurationDTO dto) {
+        return ResponseEntity.ok(preprocessingConfigs.update(id, dto));
+    }
+
+    @GetMapping("getpreengineconfigs/{id}")
+    public ResponseEntity<?> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(preprocessingConfigs.getById(id));
+    }
+
+    @GetMapping("/getConfigbyModuletype/{moduleTypeId}")
+    public ResponseEntity<?> getByModuleType(@PathVariable Long moduleTypeId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getByModuleType(moduleTypeId, pageable);
+        String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/toggle-config-active/{id}")
+    public ResponseEntity<?> toggleActive(@PathVariable Long id) {
+        return ResponseEntity.ok(preprocessingConfigs.toggleActive(id));
+    }
+
+    @GetMapping("/getAllPreengineConfigs")
+    public ResponseEntity<?> findAll(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String direction
+    ) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getAllPreprocessingConfigs(pageable);
+        String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/amount-columns")
+    public ResponseEntity<?> getAmountColumns() {
+        return ResponseEntity.ok(preprocessingConfigs.getConfigurableAmountColumns());
+    }
+
 
 
     @GetMapping("/check-exists")

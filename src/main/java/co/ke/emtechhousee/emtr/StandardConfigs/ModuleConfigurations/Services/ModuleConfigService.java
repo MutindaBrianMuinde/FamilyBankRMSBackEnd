@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 
+import java.util.List;
 import java.util.Map;
 
 public interface ModuleConfigService {
@@ -16,4 +17,5 @@ public interface ModuleConfigService {
     Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) throws ResourceNotFoundException;
     ModuleType findModuleTypeById(Long id) ;
     ModuleTypeResponseDTO mapToDto(ModuleType moduleType);
+    List<ModuleSessionResponseDTO> getSessionsByGlMaintenance(Long id);
 }

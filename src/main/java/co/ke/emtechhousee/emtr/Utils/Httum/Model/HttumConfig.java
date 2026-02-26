@@ -81,6 +81,10 @@ public class HttumConfig {
 
     @Column(name = "rejected_at")
     private LocalDateTime rejectedAt;
+    private String sourceCode;
+    private String uploadStat;
+    private String ccyCd;
+    private String txnCode;
 
     public enum AccountType {
         CORE,      // GL Account (solId)

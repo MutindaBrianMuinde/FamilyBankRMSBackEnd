@@ -41,6 +41,7 @@ public class TransactionHeader implements Serializable {
     private String bankId;
     private Integer retries=0;
     private  String account;
+   
     @OneToMany(targetEntity = TransactionParticular.class, cascade = CascadeType.ALL)
     @JoinColumn(name = "headerFK", referencedColumnName = "rrn")
     private List<TransactionParticular> particulars;

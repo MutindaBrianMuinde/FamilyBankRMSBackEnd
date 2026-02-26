@@ -247,8 +247,14 @@ public class HttumTransactionProcessor {
                     transaction.getValueDate().toString() : null);
             String headerKey = buildHeaderKey(transaction);
             particular.setHeaderFK(headerKey);
+            particular.setInstrumentNo(glEntry.getInstrumentNo());
+            particular.setSourceCode(config.getSourceCode());
+            particular.setUploadStat(config.getUploadStat());
+            particular.setCcyCd(config.getCcyCd());
+            particular.setTxnCode(config.getTxnCode());
 
             particulars.add(particular);
+
         }
 
         // Validate that debits equal credits

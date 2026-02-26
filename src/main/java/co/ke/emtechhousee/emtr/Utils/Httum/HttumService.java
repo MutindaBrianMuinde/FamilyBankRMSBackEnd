@@ -128,6 +128,9 @@ public class HttumService {
             response.setValueDate(convertToLocalDate(transaction.getValueDate()));
             response.setReference(transaction.getRefNum());
 
+
+
+
             // Get first debit and credit for backward compatibility
             List<TransactionParticular> particulars = savedHeader.getParticulars();
             if (particulars != null && !particulars.isEmpty()) {
@@ -419,68 +422,86 @@ public class HttumService {
         }
     }
 
-    public List<Object[]> getTransactionRowsForExcel(String reconType, String status, Date date) {
+    private String generateWeeklyBatchNumber() {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        Random rand = new Random(System.nanoTime());
+        int batchNum = 1000 + rand.nextInt(9000);
+        return String.format("%04d", batchNum);
+    }
+
+
+    public List<Object[]> getTransactionRowsForExcel(String reconType, String status, Date date, double rate) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String formattedDate = sdf.format(date);
 
+        // --- Compute shared values for this download ---
+        String batchNo = generateWeeklyBatchNumber();
+
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String finCycle = "FY" + today.getYear();  // e.g. FY2026
+        String periodCode = today.getMonth().getDisplayName(
+                java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH
+        ).toUpperCase();  // e.g. JAN, FEB
+
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MMM/yyyy");
+        String currentDate = dateFormat.format(new Date());
+
+        List<TransactionParticular> transactions;
         if (status.equalsIgnoreCase("pending") || status.equalsIgnoreCase("verified")) {
-            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactionsVerified(reconType, status, formattedDate);
-            System.out.println("Transactions for " + reconType + "   :" + transactions.size());
-            SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy");
-            String currentDate = dateFormat.format(new Date());
-
-            return transactions.stream().map(tran -> {
-                String accountNo = Objects.toString(tran.getForAcid(), "");
-                String branch = Objects.toString(tran.getSolId(), "");
-                String currency = Objects.toString(tran.getAccCurrency(), "");
-                String tranType = Objects.toString(tran.getTranType(), "");
-                BigDecimal amount = tran.getAmount();
-                String narration = Objects.toString(tran.getNarration(), "");
-                String valueDate = Objects.toString(currentDate, "");
-                String copyTextAreaFormula = "FORMULA";
-
-                return new Object[]{
-                        accountNo.isEmpty() ? "" : accountNo,
-                        branch.isEmpty() ? "" : branch,
-                        currency,
-                        tranType,
-                        amount,
-                        narration,
-                        valueDate,
-                        copyTextAreaFormula
-                };
-            }).collect(Collectors.toList());
-
+            transactions = transactionParticularRepo.findPendingTransactionsVerified(reconType, status, formattedDate);
         } else {
-            List<TransactionParticular> transactions = transactionParticularRepo.findPendingTransactions(reconType, status, formattedDate);
-            System.out.println("Transactions for " + reconType + "   :" + transactions.size());
-            SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy");
-            String currentDate = dateFormat.format(new Date());
-
-            return transactions.stream().map(tran -> {
-                String accountNo = Objects.toString(tran.getForAcid(), "");
-                String branch = Objects.toString(tran.getSolId(), "");
-                String currency = Objects.toString(tran.getAccCurrency(), "");
-                String tranType = Objects.toString(tran.getTranType(), "");
-                BigDecimal amount = tran.getAmount();
-                String narration = Objects.toString(tran.getNarration(), "");
-                String valueDate = Objects.toString(currentDate, "");
-                String copyTextAreaFormula = "FORMULA";
-
-                return new Object[]{
-                        accountNo.isEmpty() ? "" : accountNo,
-                        branch.isEmpty() ? "" : branch,
-                        currency,
-                        tranType,
-                        amount,
-                        narration,
-                        valueDate,
-                        copyTextAreaFormula
-                };
-            }).collect(Collectors.toList());
+            transactions = transactionParticularRepo.findPendingTransactions(reconType, status, formattedDate);
         }
-    }
 
+        System.out.println("Transactions for " + reconType + " : " + transactions.size());
+
+        final int[] counter = {1}; // CURR_NO counter
+
+        return transactions.stream().map(tran -> {
+            String accountNo = Objects.toString(tran.getForAcid(), "");
+            String branch    = Objects.toString(tran.getSolId(), "");
+            String currency  = Objects.toString(tran.getAccCurrency(), "");
+            String tranType  = Objects.toString(tran.getTranType(), "");
+            BigDecimal amount = tran.getAmount();
+            String narration = Objects.toString(tran.getNarration(), "");
+
+            String sourceCode = Objects.toString(tran.getSourceCode(), "");
+            System.out.println("Source code for transaction " + tran.getId() + " is: " + sourceCode);
+            String branchCode = ("000");
+            String uploadStat = Objects.toString(tran.getUploadStat(), "");
+            String instrumentNo = Objects.toString(tran.getInstrumentNo(), "");
+            String txnCode = Objects.toString(tran.getTxnCode(), "");
+            String ccyCd = Objects.toString(tran.getCcyCd(), "");
+
+
+
+
+            int currNo = counter[0]++;
+
+            return new Object[]{
+                    sourceCode,
+                    batchNo,
+                    branchCode,
+                    currNo,
+                    uploadStat,
+                    finCycle,
+                    periodCode,
+                    ccyCd,
+                    currentDate,
+                    amount,
+                    null,
+                    rate,
+                    accountNo,
+                    branch,
+                    txnCode,
+                    tranType,
+                    currentDate,
+                    narration,
+                    instrumentNo
+
+            };
+        }).collect(Collectors.toList());
+    }
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,String verifiedFlag, Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
