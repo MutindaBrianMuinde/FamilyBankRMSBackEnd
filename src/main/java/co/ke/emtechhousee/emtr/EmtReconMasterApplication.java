@@ -90,7 +90,7 @@ public class EmtReconMasterApplication {
         if (roleConfigRepository.findByName(ERole.ROLE_SUPERUSER.toString()).isEmpty()) {
             AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(new RoleConfig());
             roleConfig.get().setName(ERole.ROLE_SUPERUSER.toString());
-            roleConfig.get().setAccessRights(accessRights);
+//            roleConfig.get().setAccessRights(accessRights);
             roleConfig.get().setStatus(1);
             roleConfig.set(roleConfigRepository.save(roleConfig.get()));
         }

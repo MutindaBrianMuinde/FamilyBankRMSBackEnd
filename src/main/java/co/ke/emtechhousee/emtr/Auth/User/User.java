@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
 
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -88,6 +89,10 @@ public class User implements Serializable {
     @CollectionTable(name = "user_recons_assigned", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "recon_type")
     private Set<String> reconsAssigned;
+
+    @ManyToOne
+    private RoleConfig roleConfig;
+
 
 //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})
 //    @JoinTable(

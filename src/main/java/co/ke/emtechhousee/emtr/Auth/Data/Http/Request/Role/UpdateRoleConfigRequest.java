@@ -1,11 +1,10 @@
 package co.ke.emtechhousee.emtr.Auth.Data.Http.Request.Role;
 
-import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.io.Serializable;
-import java.util.List;
+import java.util.Set;
 
 @ToString
 @Getter
@@ -15,9 +14,11 @@ import java.util.List;
 public class UpdateRoleConfigRequest implements Serializable {
     private Long id;
 
-    @JsonProperty(value = "name")
-    private String name;
+    private String roleName;
 
-    @JsonProperty(value = "privileges")
-    private List<AccessRight> accessRights;
+    @NotNull(message = "policyIds cannot be null")
+   private Set<Long> policyIds;
+
+
+    private String description;
 }

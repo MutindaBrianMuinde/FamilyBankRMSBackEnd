@@ -28,9 +28,9 @@ public class RoleConfigHandler {
     }
 
     @PostMapping("/create-role")
-    public ResponseEntity<AuthEntityResponse> createRole(@RequestBody CreateRoleConfigRequest body){
+    public ResponseEntity<AuthEntityResponse> createRole(@RequestBody CreateRoleConfigRequest createRoleConfigRequest){
         try{
-            return ResponseEntity.ok().body(this.roleConfigService.createRole(body.getName(), body.getAccessRights()));
+            return ResponseEntity.ok().body(this.roleConfigService.createRole(createRoleConfigRequest.getRoleName(), createRoleConfigRequest.getPolicyIds(), createRoleConfigRequest.getRoleDescription()));
         }catch (Exception ex){
             return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).body(new AuthEntityResponse(406, ex.getMessage()));
         }
@@ -38,7 +38,7 @@ public class RoleConfigHandler {
 
     @PutMapping("/update-role")
     public ResponseEntity<AuthEntityResponse> updateRole(@RequestBody UpdateRoleConfigRequest body){
-        return ResponseEntity.ok().body(this.roleConfigService.updateRole(body.getId(), body.getName(), body.getAccessRights()));
+        return ResponseEntity.ok().body(this.roleConfigService.updateRole(body.getId(), body.getRoleName(), body.getPolicyIds(), body.getDescription()));
     }
 
     @PutMapping("/deactivate-role")

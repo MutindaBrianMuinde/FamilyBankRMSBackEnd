@@ -22,5 +22,6 @@ public interface PoliciesService {
 
     void updatePolicies(PoliciesRequestDTO policiesRequestDTO);
 
-    void updatePermissions(PermissionsResponseDTO permissionRequestDto);
+    void updatePermissions(PermissionRequestDto permissionRequestDto);
+    void deletePolicies(Long policyId);
 }

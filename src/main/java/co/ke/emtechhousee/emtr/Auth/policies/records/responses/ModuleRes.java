@@ -3,7 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.policies.records.responses;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 
 public record ModuleRes(
-        Long moduleId,
+        Long id,
         String moduleName
 ) {
     public static ModuleRes toMuleRes(ModuleType moduleType) {

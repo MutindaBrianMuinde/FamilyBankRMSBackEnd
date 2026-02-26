@@ -16,8 +16,10 @@ import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
 import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
@@ -75,6 +77,7 @@ public class UserService extends BaseConfig {
     private final AuditTrailProvider audit;
 
     private final MailService mailService;
+    private final RoleConfigService roleConfigService;
     @Value("${production}")
     private boolean production;
 
@@ -109,7 +112,7 @@ public class UserService extends BaseConfig {
             throw new ResourceNotFoundException("Incorrect username or password");
 
         }
-        log.warn(":::::: {}",userDets);
+        log.warn(":::::: {}", userDets);
 //                .orElseThrow(()-> new ResourceNotFoundException("Incorrect username or password"));
         userDets.ifPresentOrElse(user -> {
             if (Objects.equals(user.getStatus(), "Active")) {
@@ -137,10 +140,10 @@ public class UserService extends BaseConfig {
                     return;
                 }
                 var storedPass = user.getPasswords();
-                if (storedPass == null||storedPass.isEmpty()) {
+                if (storedPass == null || storedPass.isEmpty()) {
                     throw new RuntimeException("Please reset your password first");
                 }
-                log.warn(":::::::::: {}",storedPass.toString());
+                log.warn(":::::::::: {}", storedPass.toString());
                 var storedPassword = storedPass.getLast().getPassword();
 
                 if (passwordUtil.matches(password.trim(), storedPassword
@@ -215,6 +218,7 @@ public class UserService extends BaseConfig {
                 user.setStatus("Active");
                 user.setFirstLogin(1);
                 user.setHasAcceptedTerms(true);
+                user.setRoleConfig(roleConfig);
 
 
                 String password = passwordGenerator.generatePassword();
@@ -496,14 +500,14 @@ public class UserService extends BaseConfig {
                                 .name(userRole.getRole().getName())
                                 .build();
 
-                        List<RoleAccessRights> accessRights = new ArrayList<>();
-                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                            userRole.getRole().getAccessRights().forEach(accessRight -> {
-                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                            });
-                        }
+//                        List<RoleAccessRights> accessRights = new ArrayList<>();
+//                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
+//                            userRole.getRole().getAccessRights().forEach(accessRight -> {
+//                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
+//                            });
+//                        }
 
-                        userRoleData.setAccessRights(accessRights);
+//                        userRoleData.setPolicyConfiGRequestDTOS(accessRights);
 
                         roles.add(userRoleData);
                         userData.setRoles(roles);
@@ -546,14 +550,18 @@ public class UserService extends BaseConfig {
                             .name(userRole.getRole().getName())
                             .build();
 
-                    List<RoleAccessRights> accessRights = new ArrayList<>();
-                    if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                        userRole.getRole().getAccessRights().forEach(accessRight -> {
-                            accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                        });
+                    List<PolicyConfiGRequestDTO> policyConfiGRequestDTOS = new ArrayList<>();
+                    if (userRole.getRole().getStatus() != null) {
+
+//                        userRole.getRole().getAccessRights().forEach(accessRight -> {
+//                            accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
+//                        });
                     }
 
-                    userRoleData.setAccessRights(accessRights);
+                    policyConfiGRequestDTOS=     roleConfigService.getPolicyRoles(user.getRoleConfig());
+
+
+                    userRoleData.setPolicyConfiGRequestDTOS(policyConfiGRequestDTOS);
 
                     roles.add(userRoleData);
 
@@ -598,13 +606,13 @@ public class UserService extends BaseConfig {
                                 .build();
 
                         List<RoleAccessRights> accessRights = new ArrayList<>();
-                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                            userRole.getRole().getAccessRights().forEach(accessRight -> {
-                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                            });
-                        }
+//                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
+////                            userRole.getRole().getAccessRights().forEach(accessRight -> {
+////                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
+////                            });
+//                        }
 
-                        userRoleData.setAccessRights(accessRights);
+//                        userRoleData.setAccessRights(accessRights);
 
                         roles.add(userRoleData);
 
@@ -910,9 +918,11 @@ public class UserService extends BaseConfig {
     }
 
     private UserRoleData userRoleMapper(UserRole userRole) {
+
         return UserRoleData.builder()
                 .name(userRole.getRole().getName())
-                .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
+                .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(userRole.getRole()))
+//                .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
                 .build();
     }
 

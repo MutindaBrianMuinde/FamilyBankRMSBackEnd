@@ -17,6 +17,7 @@ public class PoliciesConfig {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, unique = true)
     private String policyName;
 
     private String policyDescription;
@@ -29,6 +30,12 @@ public class PoliciesConfig {
 
     @Enumerated(EnumType.STRING)
     private PoliciesStatus policiesStatus;
+
+    @PrePersist
+    public void prePersist() {
+        this.createdAt = LocalDateTime.now();
+        policiesStatus=PoliciesStatus.INACTIVE;
+    }
 
 
 }

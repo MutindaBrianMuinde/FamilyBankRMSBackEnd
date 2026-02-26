@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
 
 public record PermissionRequestDto(
+        Long id,
         String permissionName,
 
         String permissionDescription,

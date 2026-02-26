@@ -172,7 +172,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 List<GrantedAuthority> authorities = new ArrayList<>();
 
                 userData.getRoles().forEach(userRoleData -> {
-                    authorities.addAll(userRoleData.getAccessRights().stream().map(roleAccessRights -> new SimpleGrantedAuthority(roleAccessRights.getAccessRights().name())).collect(Collectors.toSet()));
+//                    authorities.addAll(
+//                            userRoleData.getAccessRights().stream().map(roleAccessRights -> new SimpleGrantedAuthority(roleAccessRights.getAccessRights().name())).collect(Collectors.toSet()));
                 });
                 return authorities;
             }

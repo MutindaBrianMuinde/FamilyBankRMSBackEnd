@@ -38,12 +38,12 @@ public class AuthenticationManager implements org.springframework.security.authe
             List<RoleConfig> roles = this.userService.validateUser(email);
             if (roles != null && !roles.isEmpty()) {
                  return new UsernamePasswordAuthenticationToken(authentication.getPrincipal(),
-                        authentication.getCredentials(),
-                        roles.stream().map(RoleConfig::getAccessRights)
-                                .toList().stream().flatMap(Collection::stream)
-                                .toList().stream().map(s -> new SimpleGrantedAuthority(s.name())).distinct()
-                                .collect(Collectors.toList()));
-            } else {
+                        authentication.getCredentials())
+//                        roles.stream().map(RoleConfig::getAccessRights)
+//                                .toList().stream().flatMap(Collection::stream)
+//                                .toList().stream().map(s -> new SimpleGrantedAuthority(s.name())).distinct()
+//                                .collect(Collectors.toList()));
+            ;} else {
                return authentication;
             }
         } else {

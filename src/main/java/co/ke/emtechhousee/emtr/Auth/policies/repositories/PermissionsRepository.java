@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Auth.policies;
+package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import org.springframework.data.domain.Page;
