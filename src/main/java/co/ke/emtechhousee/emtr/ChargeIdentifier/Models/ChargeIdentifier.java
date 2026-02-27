@@ -37,7 +37,7 @@ public class ChargeIdentifier {
     private ChargeIdentificationType identificationType;
     @Enumerated(EnumType.STRING)
     private SourceType sourceType;
-    @Column(columnDefinition = "LONGTEXT", nullable = false)
+    @Column(columnDefinition = "TEXT", nullable = false)
     private String conditions;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "matching_config_id", nullable = false)

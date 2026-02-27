@@ -49,7 +49,7 @@ public class AuditTrail {
     @Column(nullable = false)
     private AuditEventStatus status;
 
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String activity; // e.g initiate Recon
     @Convert(converter = MapToJsonConverter.class)
     @Column(columnDefinition = "TEXT")

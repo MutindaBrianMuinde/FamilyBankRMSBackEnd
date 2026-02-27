@@ -27,9 +27,9 @@ public class    ReconFileConfig {
     private String fileExtension;
     private String reconType;
     private String fileDateFormat;
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String remoteFilePath;
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String localFilePath;
 
     @Column(unique = true)
