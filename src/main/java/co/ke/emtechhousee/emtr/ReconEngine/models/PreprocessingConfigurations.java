@@ -45,4 +45,6 @@ public class PreprocessingConfigurations {
     private String description;
 
     private Boolean engageValueStreaming = false;
+
+    private Boolean engageMultiPairerResolution = false;
 }
