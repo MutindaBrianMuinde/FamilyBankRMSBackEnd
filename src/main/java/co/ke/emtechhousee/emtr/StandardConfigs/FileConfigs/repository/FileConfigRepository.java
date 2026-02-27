@@ -62,7 +62,7 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
                   AND TRIM(fc.fileName) <> ''
                 ORDER BY fc.id ASC
             """)
-    Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
+    Optional<Long> findFirstGlMaintenanceIdBySourceType(Set<Long> glMaintenanceIds, SourceType sourceType);
 
     @Query("""
                 SELECT fc

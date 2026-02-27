@@ -623,28 +623,28 @@ public class ReconHelperMethods {
         return cal.getTime();
     }
 
-    public ResponseEntity<EntityResponse<?>> validatePreconditions(Date reconDate, ModuleType moduleType) {
+    public <T> EntityResponse<T> validatePreconditions(Date reconDate, ModuleType moduleType) {
         if (checkReconAlreadyDone(reconDate, moduleType)) {
-            EntityResponse<?> response = EntityResponse.builder()
-                    .message("Reconciliation already exists for this date.")
-                    .statusCode(409)
-                    .reconStatus(false)
-                    .reconDate(reconDate)
-                    .build();
 
-            return ResponseEntity.status(409).body(response);
+            EntityResponse<T> entityResponse = new EntityResponse<>();
+            entityResponse.setMessage("Reconciliation already exists for this date.");
+            entityResponse.setStatusCode(409);
+            entityResponse.setReconDate(reconDate);
+            entityResponse.setReconStatus(false);
+
+            return entityResponse;
         }else {
             try {
                 checkPreviousReconExists(reconDate, moduleType);
             } catch (RuntimeException e) {
-                EntityResponse<?> response = EntityResponse.builder()
-                        .message(e.getMessage())
-                        .statusCode(400)
-                        .reconStatus(false)
-                        .reconDate(reconDate)
-                        .build();
 
-                return ResponseEntity.badRequest().body(response);
+                EntityResponse<T> entityResponse = new EntityResponse<>();
+                entityResponse.setMessage(e.getMessage());
+                entityResponse.setStatusCode(400);
+                entityResponse.setReconDate(reconDate);
+                entityResponse.setReconStatus(false);
+
+                return entityResponse;
             }
         }
 

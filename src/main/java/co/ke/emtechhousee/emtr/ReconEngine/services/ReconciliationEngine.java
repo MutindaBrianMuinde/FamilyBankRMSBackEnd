@@ -92,8 +92,8 @@ public class ReconciliationEngine {
         Date processingDate = null;
         boolean success = false;
         try (var lockHandle = lockRegistry.acquire(lockKey)){
-            ResponseEntity<EntityResponse<?>> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
-            if(preConditionCheck != null) return preConditionCheck;
+            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
+            if(preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
 
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
