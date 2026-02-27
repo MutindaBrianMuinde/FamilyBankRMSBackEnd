@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
-import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/policies")
@@ -31,7 +31,7 @@ public class PoliciesController {
 
     @Operation(summary = "Endpoint to create permissions")
     @PostMapping("/create-permissions")
-    public ResponseEntity<ApiResponse> createPermission(@RequestBody PermissionRequestDto permisionRequestDto) {
+    public ResponseEntity<ApiResponse> createPermission(@RequestBody List<PermissionRequestDto> permisionRequestDto) {
         policesService.createPermissions(permisionRequestDto);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
                 "Permission created successfully", LocalDateTime.now().toString()));
@@ -59,11 +59,12 @@ public class PoliciesController {
     @GetMapping("/search-policies")
     public ResponseEntity<ApiResponse> getPolicies(@RequestParam(required = false) String policyName, @RequestParam(required = false) Long moduleId,
                                                    @RequestParam(required = false) Long permissionId, @RequestParam(required = false) String permissionCategory,
+                                                   @RequestParam(required = false) Long roleId,
                                                    @RequestParam(defaultValue = "50") int pageSize,
                                                    @RequestParam(defaultValue = "0") int pageNumber
     ) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId,
-                permissionCategory, PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
+                permissionCategory, roleId,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
     }
 
     @Operation(summary = "Endpoint to search permissions")
@@ -95,6 +96,12 @@ public class PoliciesController {
         policesService.deletePolicies(id);
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, null, 201,
                 "Policy deleted successfully", LocalDateTime.now().toString()));
+    }
+
+    @GetMapping("/get-role-details")
+    public ResponseEntity<ApiResponse> getRoleDetails(@RequestParam Long roleId) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,policesService.getRoleDetailsByRoleId(roleId),200,
+                "Role details fetched successfully",LocalDateTime.now().toString()));
     }
 
 }

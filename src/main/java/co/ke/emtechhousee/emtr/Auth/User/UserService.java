@@ -52,7 +52,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
 import java.sql.Timestamp;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,28 +80,35 @@ public class UserService extends BaseConfig {
     @Value("${production}")
     private boolean production;
 
-    public List<RoleConfig> validateUser(@NonNull String email) {
-        List<RoleConfig> roles = new ArrayList<>();
+    //    public RoleConfig validateUser(@NonNull String email) {
+//        RoleConfig roles = null;
+//
+//        this.userRepository.findByEmail(email.trim()).ifPresent(user -> {
+//            if (Objects.equals(user.getStatus(), "Active")) {
+//              roles=  this.userRoles(user, true);
+//            }
+//        });
+//
+//    }
+    public RoleConfig validateUser(@NonNull String email) {
 
-        this.userRepository.findByEmail(email.trim()).ifPresent(user -> {
-            if (Objects.equals(user.getStatus(), "Active")) {
-                roles.addAll(this.userRoles(user, true));
-            }
-        });
-
-        return roles;
+        return this.userRepository.findByEmail(email.trim())
+                .filter(user -> Objects.equals(user.getStatus(), "Active"))
+                .map(user -> this.userRoles(user, true))
+                .orElse(null);
     }
 
     public Optional<User> getLoggedInUser(String email) {
         return this.userRepository.findByEmail(email);
     }
 
-    public List<RoleConfig> userRoles(@org.springframework.lang.NonNull User user, boolean activeOnly) {
-        if (activeOnly) {
-            return this.userRoleRepository.findAllByUser(user).stream().map(UserRole::getRole).collect(Collectors.toList());
-        } else {
-            return this.userRoleRepository.findAllByUserAndStatus(user, 1).stream().map(UserRole::getRole).collect(Collectors.toList());
-        }
+    public RoleConfig userRoles(@org.springframework.lang.NonNull User user, boolean activeOnly) {
+//        if (activeOnly) {
+//            return this.userRoleRepository.findAllByUser(user).stream().map(UserRole::getRole).collect(Collectors.toList());
+//        } else {
+//            return this.userRoleRepository.findAllByUserAndStatus(user, 1).stream().map(UserRole::getRole).collect(Collectors.toList());
+//        }
+        return userRepository.findByEmail(user.getEmail()).orElseThrow(() -> new ResourceNotFoundException("User not found")).getRoleConfig();
     }
 
     public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
@@ -150,6 +156,7 @@ public class UserService extends BaseConfig {
                 )) {
 
                     UserData userData = getUserDetails(user.getEmail()).getUser();
+//                    UserData userData = UserData(user);
 
                     if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
                         response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
@@ -308,7 +315,7 @@ public class UserService extends BaseConfig {
         return res.get();
     }
 
-    public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName) {
+    public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 
         userRepository.findById(id).ifPresentOrElse(myUser -> {
@@ -318,7 +325,10 @@ public class UserService extends BaseConfig {
             AtomicReference<User> user = new AtomicReference<>(myUser);
             user.get().setFirstName(firstName.trim());
             user.get().setLastName(lastName.trim());
-
+            if (roleId != null) {
+                var role = roleConfigRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Role  not found"));
+                user.get().setRoleConfig(role);
+            }
             user.set(this.userRepository.save(user.get()));
 
             Map<String, Object> changes = Map.of(
@@ -522,61 +532,106 @@ public class UserService extends BaseConfig {
 
         return response.get();
     }
+//
+//    public UserResponse getUserDetails(@NonNull String email) {
+//        AtomicReference<UserResponse> response = new AtomicReference<>();
+//
+//        this.userRepository.findByEmail(email).ifPresentOrElse(user -> {
+//            UserData data = UserData.builder()
+//                    .id(user.getId())
+//                    .firstName(user.getFirstName())
+//                    .lastName(user.getLastName())
+//                    .email(user.getEmail())
+//                    .status(user.getStatus())
+//                    .creationDate(user.getCreationDate())
+//                    .updateDate(user.getUpdateDate())
+//                    .isLoggedIn(user.getIsLoggedIn())
+//                    .hasAcceptedTerms(user.getHasAcceptedTerms())
+//                    .firstLogin(user.getFirstLogin())
+//                    .build();
+//
+//            List<UserRoleData> roles = new ArrayList<>();
+//
+//            List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
+//
+//            if (userRoles != null && !userRoles.isEmpty()) {
+//                userRoles.forEach(userRole -> {
+//                    UserRoleData userRoleData = UserRoleData.builder()
+//                            .name(userRole.getRole().getName())
+//                            .build();
+//
+//                    List<PolicyConfiGRequestDTO> policyConfiGRequestDTOS = new ArrayList<>();
+//                    if (userRole.getRole().getStatus() != null) {
+//
+////                        userRole.getRole().getAccessRights().forEach(accessRight -> {
+////                            accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
+////                        });
+//                    }
+//
+//                    policyConfiGRequestDTOS = roleConfigService.getPolicyRoles(user.getRoleConfig());
+//
+//
+//                    userRoleData.setPolicyConfiGRequestDTOS(policyConfiGRequestDTOS);
+//
+//                    roles.add(userRoleData);
+//
+//                });
+//                data.setRoles(roles);
+//            }
+//
+//            response.set(UserResponse.builder().status(HttpStatus.OK.value()).message("User Details Found").user(data).build());
+//        }, () -> {
+//
+//        });
+//
+//        return response.get();
+//    }
+public UserResponse getUserDetails(@NonNull String email) {
 
-    public UserResponse getUserDetails(@NonNull String email) {
-        AtomicReference<UserResponse> response = new AtomicReference<>();
+    var user = userRepository.findByEmail(email)
+            .orElseThrow(() ->
+                    new ResourceNotFoundException("User not found"));
 
-        this.userRepository.findByEmail(email).ifPresentOrElse(user -> {
-            UserData data = UserData.builder()
-                    .id(user.getId())
-                    .firstName(user.getFirstName())
-                    .lastName(user.getLastName())
-                    .email(user.getEmail())
-                    .status(user.getStatus())
-                    .creationDate(user.getCreationDate())
-                    .updateDate(user.getUpdateDate())
-                    .isLoggedIn(user.getIsLoggedIn())
-                    .hasAcceptedTerms(user.getHasAcceptedTerms())
-                    .firstLogin(user.getFirstLogin())
-                    .build();
+    UserData data = UserData.builder()
+            .id(user.getId())
+            .firstName(user.getFirstName())
+            .lastName(user.getLastName())
+            .email(user.getEmail())
+            .status(user.getStatus())
+            .creationDate(user.getCreationDate())
+            .updateDate(user.getUpdateDate())
+            .isLoggedIn(user.getIsLoggedIn())
+            .hasAcceptedTerms(user.getHasAcceptedTerms())
+            .firstLogin(user.getFirstLogin())
+            .build();
 
-            List<UserRoleData> roles = new ArrayList<>();
+    List<UserRoleData> roles = new ArrayList<>();
 
-            List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
+    List<UserRole> userRoles = userRoleRepository.findAllByUser(user);
 
-            if (userRoles != null && !userRoles.isEmpty()) {
-                userRoles.forEach(userRole -> {
-                    UserRoleData userRoleData = UserRoleData.builder()
-                            .name(userRole.getRole().getName())
-                            .build();
+    for (UserRole userRole : userRoles) {
 
-                    List<PolicyConfiGRequestDTO> policyConfiGRequestDTOS = new ArrayList<>();
-                    if (userRole.getRole().getStatus() != null) {
+        UserRoleData userRoleData = UserRoleData.builder()
+                .id(user.getRoleConfig().getId())
+                .name(userRole.getRole().getName())
+                .build();
 
-//                        userRole.getRole().getAccessRights().forEach(accessRight -> {
-//                            accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-//                        });
-                    }
+        List<PolicyConfiGRequestDTO> policies =
+                roleConfigService.getPolicyRoles(user.getRoleConfig());
 
-                    policyConfiGRequestDTOS=     roleConfigService.getPolicyRoles(user.getRoleConfig());
+        userRoleData.setPolicyConfiGRequestDTOS(policies);
 
-
-                    userRoleData.setPolicyConfiGRequestDTOS(policyConfiGRequestDTOS);
-
-                    roles.add(userRoleData);
-
-                });
-                data.setRoles(roles);
-            }
-
-            response.set(UserResponse.builder().status(HttpStatus.OK.value()).message("User Details Found").user(data).build());
-        }, () -> {
-
-        });
-
-        return response.get();
+        roles.add(userRoleData);
     }
 
+    data.setRoles(roles);
+
+    return UserResponse.builder()
+            .status(HttpStatus.OK.value())
+            .message("User Details Found")
+            .user(data)
+            .build();
+}
     public UsersResponse getUsersByStatus(@org.springframework.lang.NonNull String status) {
         AtomicReference<UsersResponse> response = new AtomicReference<>();
 

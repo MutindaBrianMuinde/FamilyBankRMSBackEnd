@@ -12,28 +12,31 @@ import org.springframework.stereotype.Repository;
 public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> {
     @Query(
             value = """
-        SELECT DISTINCT p
-        FROM PoliciesConfig p
-        LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
-        LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
-        WHERE (:policyName IS NULL OR p.policyName = :policyName)
-        AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
-        AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
-    """,
+                           SELECT DISTINCT p
+                           FROM PoliciesConfig p
+                           LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
+                           LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
+                           LEFT JOIN PolicyRole  pr ON pp.policiesConfig =p
+                           WHERE (:policyName IS NULL OR p.policyName = :policyName)
+                           AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+                           AND (:permissionId IS NULL OR pp.permission.id = :permissionId) AND
+                           (:roleId IS NULL OR pr.roleConfig =:roleId)
+                    """,
             countQuery = """
-        SELECT COUNT(DISTINCT p)
-        FROM PoliciesConfig p
-        LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
-        LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
-        WHERE (:policyName IS NULL OR p.policyName = :policyName)
-        AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
-        AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
-    """
+                        SELECT COUNT(DISTINCT p)
+                        FROM PoliciesConfig p
+                        LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
+                        LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
+                        WHERE (:policyName IS NULL OR p.policyName = :policyName)
+                        AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+                        AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
+                    """
     )
     Page<PoliciesConfig> searchPolicies(
             @Param("policyName") String policyName,
             @Param("moduleId") Long moduleId,
             @Param("permissionId") Long permissionId,
+            @Param("roleId") Long  roleId,
             Pageable pageable
     );
 }

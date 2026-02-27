@@ -276,9 +276,16 @@ public class RoleConfigService {
 
     public List<PolicyConfiGRequestDTO> getPolicyRoles(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
-        log.warning("policy {}  " + policyRole.toString() + " from role id {} " + role);
+//        log.warning("policy {}  " + policyRole.toString() + " from role id {} " + role);
         var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
         return policyConfig.stream().map(PolicyConfiGRequestDTO::fromEntityToResponse).toList();
+
+    }
+    public List<PoliciesConfig> getPolicyRolesEntity(RoleConfig role) {
+        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
+//        log.warning("policy {}  " + policyRole.toString() + " from role id {} " + role);
+        var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+        return policyConfig;
 
     }
 

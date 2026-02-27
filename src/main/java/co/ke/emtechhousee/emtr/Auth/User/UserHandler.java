@@ -49,7 +49,7 @@ public class UserHandler {
 
     @PutMapping("/update-user/{id}")
     public ResponseEntity<AuthEntityResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
-        AuthEntityResponse response = this.userService.updateUser(id, body.getFirstName(), body.getLastName());
+        AuthEntityResponse response = this.userService.updateUser(id, body.getFirstName(), body.getLastName(),body.getRoleId());
         return ResponseEntity.ok().body(response);
     }
 

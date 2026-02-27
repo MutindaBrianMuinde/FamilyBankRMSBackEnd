@@ -13,6 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @Builder
 public class UserRoleData implements Serializable {
+    private Long id;
     @Builder.Default
     private String name = null;
 

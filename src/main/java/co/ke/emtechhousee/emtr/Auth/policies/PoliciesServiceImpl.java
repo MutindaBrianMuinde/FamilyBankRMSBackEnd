@@ -1,10 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
-import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigHandler;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
-import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesRoles;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyPermission;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
@@ -20,6 +18,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.Mod
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -31,10 +30,10 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PoliciesServiceImpl implements PoliciesService {
     private final PermissionsRepository permissionsRepository;
     private final ModuleConfigService moduleConfigService;
-    private final RoleConfigHandler roleConfigService;
     private final PoliciesRepository policiesRepository;
 
     private final PolicyModuleRepository policyModuleRepository;
@@ -82,9 +81,10 @@ public class PoliciesServiceImpl implements PoliciesService {
     }
 
     @Override
-    public void createPermissions(PermissionRequestDto permisionRequestDto) {
-        var permissions = PermissionRequestDto.fromRequestToEntity(permisionRequestDto);
-        permissionsRepository.save(permissions);
+    public void createPermissions(List<PermissionRequestDto> permisionRequestDtos) {
+        var permissions =
+                permisionRequestDtos.stream().map(PermissionRequestDto::fromRequestToEntity).toList();
+        permissionsRepository.saveAll(permissions);
     }
 
     @Override
@@ -93,10 +93,11 @@ public class PoliciesServiceImpl implements PoliciesService {
             Long moduleId,
             Long permissionId,
             String permissionCategory,
+            Long roleId,
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId,roleId, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 
@@ -315,5 +316,94 @@ public class PoliciesServiceImpl implements PoliciesService {
 
             policyModuleRepository.saveAll(newModules);
         }
+    }
+    @Override
+    public List<Permissions> getPermissionsByPolicyId(Long  policyId) {
+        return policyPermissionRepository.findByPoliciesConfig_Id(policyId).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
+    }
+    @Override
+    public List<Permissions> getPermissionsByPoliciesIds(List<Long>  policiesIds) {
+        return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesIds).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
+    }
+
+    @Override
+    public Map<String, List<String>> getModulePermissionsMap(List<Long> policyIds, List<Permissions> permissions) {
+        // permissions already loaded — reuse them
+        // one query for modules
+        List<PolicyModule> policyModules = policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        // group permissions by policyId for quick lookup
+        Map<Long, List<String>> permsByPolicy = policyPermissionRepository
+                .findAllByPoliciesConfig_IdIn(policyIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        pp -> pp.getPoliciesConfig().getId(),
+                        Collectors.mapping(pp -> pp.getPermission().getPermissionName(), Collectors.toList())
+                ));
+
+        // build module -> permissions map in memory
+        Map<String, List<String>> result = new HashMap<>();
+        for (PolicyModule pm : policyModules) {
+            String moduleName = pm.getModuleType().getModuleName();
+            Long policyId = pm.getPoliciesConfig().getId();
+            List<String> perms = permsByPolicy.getOrDefault(policyId, List.of());
+            result.computeIfAbsent(moduleName, k -> new ArrayList<>()).addAll(perms);
+        }
+
+        // deduplicate
+        result.replaceAll((module, perms) -> perms.stream().distinct().toList());
+        return result;
+    }
+
+    @Override
+    public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
+        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(roleId);
+        List<PoliciesConfig> policies =policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+
+        List<Long> policyIds = policies.stream()
+                .map(PoliciesConfig::getId)
+                .toList();
+
+        List<PolicyModule> policyModules =
+                policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        List<PolicyPermission> policyPermissions =
+                policyPermissionRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        Map<Long, List<ModuleRes>> modulesByPolicy =
+                policyModules.stream()
+                        .collect(Collectors.groupingBy(
+                                pm -> pm.getPoliciesConfig().getId(),
+                                Collectors.mapping(
+                                        pm -> ModuleRes.toMuleRes(pm.getModuleType()),
+                                        Collectors.toList()
+                                )
+                        ));
+
+        Map<Long, List<PermissionsResponseDTO>> permissionsByPolicy =
+                policyPermissions.stream()
+                        .collect(Collectors.groupingBy(
+                                pp -> pp.getPoliciesConfig().getId(),
+                                Collectors.mapping(
+                                        pp -> PermissionsResponseDTO
+                                                .toPermissionsResponseDTO(pp.getPermission()),
+                                        Collectors.toList()
+                                )
+                        ));
+
+        List<PoliciesResponseDTO> listResp = policies.stream()
+                .map(policy -> {
+
+                    var policyDto =
+                            PolicyConfiGRequestDTO.fromEntityToResponse(policy);
+
+                    return PoliciesResponseDTO.toResponseDTO(
+                            policyDto,
+                            permissionsByPolicy.getOrDefault(policy.getId(), List.of()),
+                            modulesByPolicy.getOrDefault(policy.getId(), List.of())
+                    );
+                })
+                .toList();
+        return listResp;
     }
 }
