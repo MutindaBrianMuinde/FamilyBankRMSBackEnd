@@ -10,10 +10,11 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculation, Long> {
-    void deleteByReconDateAndGlMaintenance_IdIn(LocalDate reconDate, List<Long> glMaintenanceIds);
+    void deleteByReconDateAndGlMaintenance_IdIn(LocalDate reconDate, Set<Long> glMaintenanceIds);
     @Query("""
     SELECT new co.ke.emtechhousee.emtr.VarianceCheck.DTO.VarianceCalculationDTO(
         v.id,

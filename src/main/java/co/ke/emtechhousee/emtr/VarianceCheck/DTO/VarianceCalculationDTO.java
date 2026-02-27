@@ -54,5 +54,5 @@ public class VarianceCalculationDTO {
     private BigDecimal netComputedVariance;
 
     //For Nostros only
-    private boolean hasMTs = false;
+    private boolean hasMTs;
 }

@@ -16,8 +16,7 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
-@Table(name = "variance_calculations",
-        indexes = {
+@Table(name = "variance_calculations", indexes = {
         @Index(name = "idx_recon_date_gl_id", columnList = "recon_date, gl_maintenance_id")
 })
 @AllArgsConstructor
@@ -77,7 +76,7 @@ public class VarianceCalculation {
     private BigDecimal netComputedVariance;
 
     //For Nostros only
-    private boolean hasMTs = false;
+    private boolean hasMTs;
 
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
