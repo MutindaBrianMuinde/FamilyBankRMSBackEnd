@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
+import co.ke.emtechhousee.emtr.Auth.Config.Http.AuthenticationManager;
+import co.ke.emtechhousee.emtr.Auth.policies.config.HasPolicyAspect;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
@@ -83,7 +86,7 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPolicyById(policyId), 200,
                 "Policy fetched successfully", LocalDateTime.now().toString()));
     }
-
+@AuthenticationManager.HasPolicy(permission = "VIEW_PEZRMISSIONS", category = PermissionCategory.CONFIG)
     @Operation(summary = "Endpoint to get permissions by id")
     @GetMapping("get-permissions-by-id")
     public ResponseEntity<ApiResponse> getPermissionsById(@RequestParam Long permissionId) {

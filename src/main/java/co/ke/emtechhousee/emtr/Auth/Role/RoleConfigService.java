@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
+import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.java.Log;
@@ -65,6 +66,7 @@ public class RoleConfigService {
         return response;
     }
 
+    @Transactional
     public AuthEntityResponse updateRole(@NonNull Long id, @NonNull String name, @NonNull Set<Long> policyIds, @NonNull String description) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 

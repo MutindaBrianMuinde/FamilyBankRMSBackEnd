@@ -8,6 +8,8 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping(path = "/api/v1/roles")
 public class RoleConfigHandler {
+    private static final Logger log = LoggerFactory.getLogger(RoleConfigHandler.class);
     @Autowired
     private RoleConfigService roleConfigService;
 
@@ -38,7 +41,8 @@ public class RoleConfigHandler {
 
     @PutMapping("/update-role")
     public ResponseEntity<AuthEntityResponse> updateRole(@RequestBody UpdateRoleConfigRequest body){
-        return ResponseEntity.ok().body(this.roleConfigService.updateRole(body.getId(), body.getRoleName(), body.getPolicyIds(), body.getDescription()));
+        log.warn("Update Role Request {}", body);
+        return ResponseEntity.ok().body(this.roleConfigService.updateRole(body.getId(), body.getRoleName(), body.getPolicyIds(), body.getRoleDescription()));
     }
 
     @PutMapping("/deactivate-role")

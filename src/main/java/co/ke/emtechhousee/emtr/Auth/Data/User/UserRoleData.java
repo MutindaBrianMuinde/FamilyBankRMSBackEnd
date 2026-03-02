@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.Auth.Data.User;
 
-import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import lombok.*;
 

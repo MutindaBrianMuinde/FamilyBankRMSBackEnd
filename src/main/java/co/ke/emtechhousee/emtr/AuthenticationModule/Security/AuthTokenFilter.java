@@ -1,10 +1,19 @@
 package co.ke.emtechhousee.emtr.AuthenticationModule.Security;
 
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserData;
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
+import co.ke.emtechhousee.emtr.Auth.Utilities.CustomAuthenticationToken;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
+import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import co.ke.emtechhousee.emtr.AuthenticationModule.utils.HttpInterceptor.EntityRequestContext;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,6 +22,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.checkerframework.checker.units.qual.A;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +58,12 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     private UserRepository usersRepository;
     @Autowired
     private UserService userService;
+    @Autowired
+    private RoleConfigService roleConfigService;
+    @Autowired
+    private PoliciesService policiesService;
+    @Autowired
+    private PolicyRoleRepository policyRoleRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -100,10 +116,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                             UserData userData = userService.getUserDetails(email).getUser();
                             UserDetails userDetails = dataToUserDetails(userData);
-                            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                                    userDetails, null, userDetails.getAuthorities());
+                             setCustomAuthentication(user.orElse(null));
+//                                    new UsernamePasswordAuthenticationToken(
+//                                    userDetails, null, userDetails.getAuthorities());
 
-                            SecurityContextHolder.getContext().setAuthentication(authentication);
+//                            SecurityContextHolder.getContext().setAuthentication(authentication);
                         } else {
                             SecurityContextHolder.clearContext();
                         }
@@ -171,7 +188,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             public Collection<? extends GrantedAuthority> getAuthorities() {
                 List<GrantedAuthority> authorities = new ArrayList<>();
 
-                userData.getRoles().forEach(userRoleData -> {
+                userData.getRoles().getPolicyConfiGRequestDTOS().forEach(userRoleData -> {
 //                    authorities.addAll(
 //                            userRoleData.getAccessRights().stream().map(roleAccessRights -> new SimpleGrantedAuthority(roleAccessRights.getAccessRights().name())).collect(Collectors.toSet()));
                 });
@@ -281,5 +298,56 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
         return result.toString();
     }
+    private void setCustomAuthentication(User user) {
 
+//        UserDetails userDetails = dataToUserDetails(user);
+
+        RoleConfig role = user.getRoleConfig();
+
+        if (role == null) {
+            SecurityContextHolder.clearContext();
+            return;
+        }
+
+        // 1️⃣ Get all policies linked to role
+        List<PolicyRole> policyRoles =
+                policyRoleRepository.findAllByRoleConfig_Id(role.getId());
+
+        List<Long> policyIds = policyRoles.stream()
+                .map(pr -> pr.getPoliciesConfig().getId())
+                .toList();
+
+        if (policyIds.isEmpty()) {
+            SecurityContextHolder.clearContext();
+            return;
+        }
+
+        // 2️⃣ Get permissions once
+        List<Permissions> permissions =
+                policiesService.getPermissionsByPoliciesIds(policyIds);
+
+        // 3️⃣ Build authorities
+        List<SimpleGrantedAuthority> authorities = permissions.stream()
+                .map(p -> new SimpleGrantedAuthority(p.getPermissionName()))
+                .distinct()
+                .toList();
+
+        // 4️⃣ Build module → permissions map using your optimized method
+        Map<String, List<String>> modulePermissionsMap =
+                policiesService.getModulePermissionsMap(policyIds, permissions);
+log.warn("modulePermissionsMap: {}", modulePermissionsMap);
+        // 5️⃣ Create CustomAuthenticationToken
+        CustomAuthenticationToken authentication =
+                new CustomAuthenticationToken(
+                        user,
+                        null,
+                        authorities,
+                        policyIds,
+                        modulePermissionsMap
+                );
+
+//        authentication.setAuthenticated(true);
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+    }
 }

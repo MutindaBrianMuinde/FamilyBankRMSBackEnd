@@ -501,7 +501,7 @@ public class UserService extends BaseConfig {
                         .isLoggedIn(user.getIsLoggedIn())
                         .build();
 
-                List<UserRoleData> roles = new ArrayList<>();
+             UserRoleData roles = null;
 
                 List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
                 if (userRoles != null && !userRoles.isEmpty()) {
@@ -519,8 +519,8 @@ public class UserService extends BaseConfig {
 
 //                        userRoleData.setPolicyConfiGRequestDTOS(accessRights);
 
-                        roles.add(userRoleData);
-                        userData.setRoles(roles);
+//                        roles.add(userRoleData);
+                        userData.setRoles(userRoleData);
                     });
                 }
                 audit.log("USER ACCOUNTS", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
@@ -607,13 +607,13 @@ public UserResponse getUserDetails(@NonNull String email) {
 
     List<UserRoleData> roles = new ArrayList<>();
 
-    List<UserRole> userRoles = userRoleRepository.findAllByUser(user);
+//    List<UserRole> userRoles = userRoleRepository.findAllByUser(user);
 
-    for (UserRole userRole : userRoles) {
+//    for (UserRole userRole : userRoles) {
 
         UserRoleData userRoleData = UserRoleData.builder()
                 .id(user.getRoleConfig().getId())
-                .name(userRole.getRole().getName())
+                .name(user.getRoleConfig().getName())
                 .build();
 
         List<PolicyConfiGRequestDTO> policies =
@@ -622,9 +622,9 @@ public UserResponse getUserDetails(@NonNull String email) {
         userRoleData.setPolicyConfiGRequestDTOS(policies);
 
         roles.add(userRoleData);
-    }
+//    }
 
-    data.setRoles(roles);
+    data.setRoles(userRoleData);
 
     return UserResponse.builder()
             .status(HttpStatus.OK.value())
@@ -671,7 +671,7 @@ public UserResponse getUserDetails(@NonNull String email) {
 
                         roles.add(userRoleData);
 
-                        userData.setRoles(roles);
+                        userData.setRoles(userRoleData);
                     });
                 }
 
@@ -953,11 +953,11 @@ public UserResponse getUserDetails(@NonNull String email) {
 
     public UserData getUserById(Long id) {
         var user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
-        List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
-        return userResponseMapper(user, userRoles.stream().map(this::userRoleMapper).collect(Collectors.toList()));
+        var userRoles =user.getRoleConfig();
+        return userResponseMapper(user);
     }
 
-    private UserData userResponseMapper(User user, List<UserRoleData> userRoles) {
+    private UserData userResponseMapper(User user) {
         return UserData.builder()
 
                 .id(user.getId())
@@ -968,15 +968,15 @@ public UserResponse getUserDetails(@NonNull String email) {
                 .creationDate(user.getCreationDate())
                 .updateDate(user.getUpdateDate())
                 .isLoggedIn(user.getIsLoggedIn())
-                .roles(userRoles)
+                .roles(userRoleMapper(user.getRoleConfig()))
                 .build();
     }
 
-    private UserRoleData userRoleMapper(UserRole userRole) {
+    private UserRoleData userRoleMapper(RoleConfig roleConfig) {
 
         return UserRoleData.builder()
-                .name(userRole.getRole().getName())
-                .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(userRole.getRole()))
+                .name(roleConfig.getName())
+                .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(roleConfig))
 //                .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
                 .build();
     }

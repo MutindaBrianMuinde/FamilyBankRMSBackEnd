@@ -8,9 +8,7 @@ import co.ke.emtechhousee.emtr.Auth.Utilities.JWTUtil;
 import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
-import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.java.Log;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -18,11 +16,12 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
-import java.util.Collection;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Level;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -32,12 +31,14 @@ public class AuthenticationManager implements org.springframework.security.authe
     private final JWTUtil jwtUtil;
     private final RoleConfigService roleConfigService;
     public final PoliciesService policiesService;
+//    private final SecurityContextRepository securityContextRepository;
 
     public AuthenticationManager(UserService userService, JWTUtil jwtUtil, RoleConfigService roleConfigService, PoliciesService policiesService) {
         this.userService = userService;
         this.jwtUtil = jwtUtil;
         this.roleConfigService = roleConfigService;
         this.policiesService = policiesService;
+//        this.securityContextRepository = securityContextRepository;
     }
 
     @Override
@@ -97,13 +98,41 @@ public class AuthenticationManager implements org.springframework.security.authe
                 policyIds,
                 buildModulePermissionsMap(policyIds, permissions)
         );
-log.warn("Custom auth res {}",customToken);
+        log.warn("Custom auth res {}", customToken);
         return customToken;
     }
 
     private Map<String, List<String>> buildModulePermissionsMap(List<Long> policyIds, List<Permissions> permissions) {
 
         return policiesService.getModulePermissionsMap(policyIds, permissions);
+    }
+
+
+//    public Boolean hasPolicy(List<Long> moduleIds, List<Permissions> permissions, PermissionCategory permissionCategory) {
+//        switch (permissionCategory){
+//            case CONFIG -> {
+//                var authorities= securityContextRepository.loadContext().getAuthentication().getAuthorities();
+//                if(authorities==null || authorities.isEmpty()){
+//                    throw new IllegalArgumentException("Not allowed to access the resource");
+//                }else return permissions.equals(authorities);
+//
+//            }
+//            case MODULE -> {
+//                var authorities= securityContextRepository.loadContext().getAuthentication().getAuthorities();
+//                var modules =securityContextRepository.loadContext().getAuthentication().getCredentials();
+//                if(authorities==null || authorities.isEmpty()){
+//                    throw new IllegalArgumentException("Not allowed to access the resource");
+//                }else return modules.equals(authorities) && permissions.equals(authorities);
+//
+//            }
+//        }
+//    }
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface HasPolicy {
+        String permission();
+        PermissionCategory category();
+        String moduleField() default "moduleId"; // field name to scan from request body
     }
 
 }

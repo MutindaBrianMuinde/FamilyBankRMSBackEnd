@@ -344,7 +344,7 @@ public class PoliciesServiceImpl implements PoliciesService {
         // build module -> permissions map in memory
         Map<String, List<String>> result = new HashMap<>();
         for (PolicyModule pm : policyModules) {
-            String moduleName = pm.getModuleType().getModuleName();
+            var moduleName = pm.getModuleType().getId().toString();
             Long policyId = pm.getPoliciesConfig().getId();
             List<String> perms = permsByPolicy.getOrDefault(policyId, List.of());
             result.computeIfAbsent(moduleName, k -> new ArrayList<>()).addAll(perms);

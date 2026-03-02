@@ -46,7 +46,7 @@ public class JwtUtils {
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(exp))
                 .claim("type", "access_token")
-                .claim("ROLE",userData.getRoles().stream().map(UserRoleData::getName).toList())
+                .claim("ROLE",userData.getRoles().getName())
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
     }

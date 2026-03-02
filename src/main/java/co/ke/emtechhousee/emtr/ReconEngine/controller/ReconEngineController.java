@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
+import co.ke.emtechhousee.emtr.Auth.Config.Http.AuthenticationManager;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.ManualMatchRequestDTO;
@@ -48,6 +50,7 @@ public class ReconEngineController {
     private final OnboardExceptionsService onboardingExceptionService;
 
 
+    @AuthenticationManager.HasPolicy(permission = "Initialize Reconciliation", category = PermissionCategory.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {

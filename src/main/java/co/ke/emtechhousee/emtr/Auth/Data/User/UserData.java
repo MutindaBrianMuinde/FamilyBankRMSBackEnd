@@ -56,7 +56,7 @@ public class UserData implements Serializable {
     private Timestamp resetPasswordTokenExpire = null;
 
     @Builder.Default
-    private List<UserRoleData> roles = null;
+    private UserRoleData roles = null;
 
     public String getUsername() {
         return this.email;

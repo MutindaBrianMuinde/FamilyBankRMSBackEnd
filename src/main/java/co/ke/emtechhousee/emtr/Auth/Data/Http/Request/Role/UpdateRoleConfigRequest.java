@@ -19,6 +19,6 @@ public class UpdateRoleConfigRequest implements Serializable {
     @NotNull(message = "policyIds cannot be null")
    private Set<Long> policyIds;
 
-
-    private String description;
+@NotNull(message = "Role description should not be null")
+private String  roleDescription;
 }

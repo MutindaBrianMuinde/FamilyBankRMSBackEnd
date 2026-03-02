@@ -37,7 +37,7 @@ public class HttpConfigurer {
 
     private final AuthenticationManager authenticationManager;
 
-    private final SecurityContextRepository securityContextRepository;
+//    private final SecurityContextRepository securityContextRepository;
     private final CorsProperties corsProperties;
 
     @Bean
@@ -99,6 +99,8 @@ public class HttpConfigurer {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authenticationManager(authenticationManager)
                 .addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
+//                .securityContext(securityCont->
+//                        securityCont.securityContextRepository(securityContextRepository));
         return http.build();
     }
 
