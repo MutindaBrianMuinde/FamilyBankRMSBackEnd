@@ -95,7 +95,7 @@ public class Transactions {
     private SourceType source;
     private String status;
     private Boolean isVerified;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String description;
     private String exceptionReason;
@@ -104,31 +104,31 @@ public class Transactions {
     private BigDecimal columnC;
     private BigDecimal columnD;
     private BigDecimal columnE;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnF;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnG;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnH;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnI;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnJ;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnK;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnL;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnM;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
@@ -143,17 +143,13 @@ public class Transactions {
     private Boolean columnS;
     private Boolean columnT;
     private Long columnU;
-    private Integer columnV;
-    @Lob
+    private Integer columnV; 
     @Column(columnDefinition = "TEXT")
-    private String columnW;
-    @Lob
+    private String columnW; 
     @Column(columnDefinition = "TEXT")
-    private String columnX;
-    @Lob
+    private String columnX; 
     @Column(columnDefinition = "TEXT")
-    private String columnY;
-    @Lob
+    private String columnY; 
     @Column(columnDefinition = "TEXT")
     private String columnZ;
     @CreationTimestamp

@@ -19,7 +19,7 @@ public class TransactionPreference {
     Long moduleTypeId;
     String statusClassificationName;
 
-    @Lob
+    @Column(columnDefinition = "TEXT")
     String columnPreference;
 
 }
