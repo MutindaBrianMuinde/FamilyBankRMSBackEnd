@@ -8,7 +8,7 @@ import co.ke.emtechhousee.emtr.Auth.Utilities.JWTUtil;
 import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
-import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -108,7 +108,7 @@ public class AuthenticationManager implements org.springframework.security.authe
     }
 
 
-//    public Boolean hasPolicy(List<Long> moduleIds, List<Permissions> permissions, PermissionCategory permissionCategory) {
+//    public Boolean hasPolicy(List<Long> moduleIds, List<Permissions> permissions, PERMISSION_CATEGORY permissionCategory) {
 //        switch (permissionCategory){
 //            case CONFIG -> {
 //                var authorities= securityContextRepository.loadContext().getAuthentication().getAuthorities();
@@ -131,7 +131,7 @@ public class AuthenticationManager implements org.springframework.security.authe
     @Retention(RetentionPolicy.RUNTIME)
     public @interface HasPolicy {
         String permission();
-        PermissionCategory category();
+        PERMISSION_CATEGORY category();
         String moduleField() default "moduleId"; // field name to scan from request body
     }
 

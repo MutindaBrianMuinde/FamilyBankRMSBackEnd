@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.policies;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyPermission;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
@@ -92,12 +93,12 @@ public class PoliciesServiceImpl implements PoliciesService {
             String policyName,
             Long moduleId,
             Long permissionId,
-            String permissionCategory,
+            PERMISSION_CATEGORY permissionCategory,
             Long roleId,
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId,roleId, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId,roleId,permissionCategory, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 
@@ -150,7 +151,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     }
 
     @Override
-    public Page<PermissionsResponseDTO> searchPermissions(String permissionName, String permissionCategory, Pageable pageable) {
+    public Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory, Pageable pageable) {
         var perms = permissionsRepository.searchPermissions(permissionName, permissionCategory, pageable);
         return perms.map(PermissionsResponseDTO::toPermissionsResponseDTO);
     }

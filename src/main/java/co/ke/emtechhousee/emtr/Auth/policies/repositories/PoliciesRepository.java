@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,6 +21,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                            WHERE (:policyName IS NULL OR p.policyName = :policyName)
                            AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
                            AND (:permissionId IS NULL OR pp.permission.id = :permissionId) AND
+                           (:permissionCategory IS NULL OR pp.permission.permissionCategory=:permissionCategory) AND
                            (:roleId IS NULL OR pr.roleConfig =:roleId)
                     """,
             countQuery = """
@@ -37,6 +39,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
             @Param("moduleId") Long moduleId,
             @Param("permissionId") Long permissionId,
             @Param("roleId") Long  roleId,
+            @Param("permissionCategory") PERMISSION_CATEGORY permissionCategory,
             Pageable pageable
     );
 }

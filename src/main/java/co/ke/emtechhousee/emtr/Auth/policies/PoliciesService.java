@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
@@ -16,10 +17,12 @@ public interface PoliciesService {
 
     void createPermissions(List<PermissionRequestDto> permisionRequestDto);
 
-    Page<PoliciesResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId, String permissionCategory,             Long roleId,
+    Page<PoliciesResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
+                                          PERMISSION_CATEGORY permissionCategory,
+                                          Long roleId,
                                           Pageable  pageable);
 
-    Page<PermissionsResponseDTO> searchPermissions(String permissionName, String permissionCategory,Pageable pageable);
+    Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);
 
     PoliciesResponseDTO getPolicyById(Long policyId);
 

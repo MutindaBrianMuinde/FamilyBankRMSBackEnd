@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,11 +14,11 @@ public interface PermissionsRepository extends JpaRepository<Permissions, Long> 
 @Query("""
 SELECT p FROM Permissions p
  WHERE (:permissionName IS NULL OR p.permissionName = :permissionName )AND
-(:permissionCtegory IS NULL OR p.permissionCategory =:permissionCtegory)
+(:permissionCategory IS NULL OR p.permissionCategory =:permissionCategory)
 """)
 Page<Permissions> searchPermissions(
-            @Param("permissionName") String permissionName,
-            @Param("permissionCtegory") String permissionCategory,
+            @Param("permissionName") String  permissionName,
+            @Param("permissionCategory")PERMISSION_CATEGORY  permissionCategory,
             Pageable pageable
 );
 }

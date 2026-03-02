@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies.records.responses;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
-import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 
 public record PermissionsResponseDTO(
         Long id,
@@ -9,7 +9,7 @@ public record PermissionsResponseDTO(
 
         String permissionDescription,
 
-        PermissionCategory permissionCategory,
+        PERMISSION_CATEGORY permissionCategory,
 
         String createdBy
 

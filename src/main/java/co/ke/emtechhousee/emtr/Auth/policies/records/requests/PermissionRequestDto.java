@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies.records.requests;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
-import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 
 public record PermissionRequestDto(
         Long id,
@@ -9,7 +9,7 @@ public record PermissionRequestDto(
 
         String permissionDescription,
 
-        PermissionCategory permissionCategory
+        PERMISSION_CATEGORY permissionCategory
 ) {
     public static Permissions fromRequestToEntity(PermissionRequestDto permisionRequestDto) {
         return Permissions.builder()

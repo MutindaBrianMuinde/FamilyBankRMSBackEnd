@@ -79,11 +79,12 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     }
 
     @Override
-    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) {
+    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection,List<Long> policyIds) {
         Sort sort = Sort.by(Sort.Direction.fromString(sortDirection), sortField);
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+//        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+        Page<ModuleType> pagedData=moduleTypeRepo.searchModulesByPolicies(policyIds,pageable);
 
         if (pagedData.isEmpty()) {
             throw new ResourceNotFoundException("No modules found");

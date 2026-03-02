@@ -1,8 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.Config.Http.AuthenticationManager;
-import co.ke.emtechhousee.emtr.Auth.policies.config.HasPolicyAspect;
-import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
@@ -61,7 +60,7 @@ public class PoliciesController {
     @Operation(summary = "Endpoint to get policies")
     @GetMapping("/search-policies")
     public ResponseEntity<ApiResponse> getPolicies(@RequestParam(required = false) String policyName, @RequestParam(required = false) Long moduleId,
-                                                   @RequestParam(required = false) Long permissionId, @RequestParam(required = false) String permissionCategory,
+                                                   @RequestParam(required = false) Long permissionId, @RequestParam(required = false) PERMISSION_CATEGORY permissionCategory,
                                                    @RequestParam(required = false) Long roleId,
                                                    @RequestParam(defaultValue = "50") int pageSize,
                                                    @RequestParam(defaultValue = "0") int pageNumber
@@ -72,7 +71,7 @@ public class PoliciesController {
 
     @Operation(summary = "Endpoint to search permissions")
     @GetMapping("/search-permissions")
-    public ResponseEntity<ApiResponse> getPermissions(@RequestParam(required = false) String permissionName, @RequestParam(required = false) String permissionCategory,
+    public ResponseEntity<ApiResponse> getPermissions(@RequestParam(required = false) String permissionName, @RequestParam(required = false) PERMISSION_CATEGORY permissionCategory,
                                                       @RequestParam(defaultValue = "50") int pageSize,
                                                       @RequestParam(defaultValue = "0") int pageNumber) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.searchPermissions(permissionName,
@@ -86,7 +85,7 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPolicyById(policyId), 200,
                 "Policy fetched successfully", LocalDateTime.now().toString()));
     }
-@AuthenticationManager.HasPolicy(permission = "VIEW_PEZRMISSIONS", category = PermissionCategory.CONFIG)
+@AuthenticationManager.HasPolicy(permission = "UPDATE_SUBSIDIARY", category = PERMISSION_CATEGORY.CONFIG)
     @Operation(summary = "Endpoint to get permissions by id")
     @GetMapping("get-permissions-by-id")
     public ResponseEntity<ApiResponse> getPermissionsById(@RequestParam Long permissionId) {

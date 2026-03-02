@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.policies.config;
 
 import co.ke.emtechhousee.emtr.Auth.Config.Http.AuthenticationManager;
 import co.ke.emtechhousee.emtr.Auth.Utilities.CustomAuthenticationToken;
-import co.ke.emtechhousee.emtr.Auth.policies.enums.PermissionCategory;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -38,7 +38,7 @@ public class HasPolicyAspect {
         }
 
         String requiredPermission = hasPolicy.permission();
-        PermissionCategory category = hasPolicy.category();
+        PERMISSION_CATEGORY category = hasPolicy.category();
 
         switch (category) {
 
