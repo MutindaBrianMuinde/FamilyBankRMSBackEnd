@@ -136,7 +136,7 @@ AND t.reconDate < :nextDay
     FROM Transactions t
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
-      AND t.reconDate = :reconDate
+      AND t.reconDate <= :reconDate
       AND t.source = :sourceType
 """)
     Double sumTranAmountByStatusIgnoreCase(
