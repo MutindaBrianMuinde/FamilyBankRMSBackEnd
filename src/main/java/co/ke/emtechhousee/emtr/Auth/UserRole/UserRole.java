@@ -21,7 +21,7 @@ import java.sql.Timestamp;
 @DynamicUpdate
 @Entity
 @Table(name = "user_role_config", uniqueConstraints = {
-        @UniqueConstraint(name = "user_role_config", columnNames = {"id"})
+        @UniqueConstraint(name = "user_role_config_id_unique", columnNames = {"id"})
 })
 public class UserRole implements Serializable {
     @Id
@@ -30,7 +30,7 @@ public class UserRole implements Serializable {
     private Long id;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "user",
+    @JoinColumn(name = "user_id",
             referencedColumnName = "id",
             nullable = false,
             updatable = false,

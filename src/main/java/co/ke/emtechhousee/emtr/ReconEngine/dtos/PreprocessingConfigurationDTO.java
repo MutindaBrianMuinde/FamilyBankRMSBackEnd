@@ -14,7 +14,8 @@ public record PreprocessingConfigurationDTO(
         BigDecimal operationValue,
         Boolean active,
         String description,
-        Boolean engageValueStreaming
+        Boolean engageValueStreaming,
+        Boolean engageMultiPairerResolution
 ) {
     public static PreprocessingConfigurationDTO fromEntity(PreprocessingConfigurations entity) {
         return new PreprocessingConfigurationDTO(
@@ -25,7 +26,8 @@ public record PreprocessingConfigurationDTO(
                 entity.getOperationValue(),
                 entity.getActive(),
                 entity.getDescription(),
-                entity.getEngageValueStreaming()
+                entity.getEngageValueStreaming(),
+                entity.getEngageMultiPairerResolution()
         );
     }
 }

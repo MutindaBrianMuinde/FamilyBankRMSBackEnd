@@ -25,7 +25,11 @@ public class TransactionParticular implements Serializable {
     private BigDecimal amount;
     private String narration;
     private  String valueDate;
-
+    private String sourceCode;
+    private String uploadStat;
+    private String ccyCd;
+    private String txnCode;
+    private String instrumentNo;
     @Column(name = "headerFK")
     private String headerFK;
 }

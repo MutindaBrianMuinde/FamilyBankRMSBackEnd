@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
+project-dir: /home/brian-muinde/Downloads/FamilyBankProject/fam-recon-master-backend/
 
 production: false
 
@@ -38,7 +38,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    database-platform: org.hibernate.dialect.MySQLDialect
     show-sql: false
     properties:
       hibernate:
@@ -50,19 +49,19 @@ spring:
         order_updates: true
         generate_statistics: false
         format_sql: false
+        dialect: org.hibernate.dialect.PostgreSQLDialect
   sql:
     init:
       mode: always
       platform: all
 
   datasource:
-
-    url: jdbc:mysql://localhost:3308/fam_recon_db
+    url: jdbc:postgresql://localhost:5432/fam_recon_db1
     username: root
     password: admin
 
 
-    driverClassName: com.mysql.cj.jdbc.Driver
+    driverClassName: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
       connection-timeout: 60000
@@ -102,7 +101,7 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMinutes: 5
+  jwtExpirationMinutes: 50
   jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
   refreshTokenDays: 7
 
@@ -165,15 +164,31 @@ mm:
     port: 587
     password: Pass123$$
     subject: "YOUR LOGIN CREDENTIALS"
-    greetings: "<b>Dear User,</b><br/>"
-    signoff: "<br/><br/><b>Kindly change the credentials especially password after your first sign in.</b>"
-    body1: "Your login credentials are : <br/> <b>Username   :   <b>"
-    body2: "<br/><b>Password   :   </b>"
+    greetings: "<b>Dear User,</b>
+"
+    signoff: "
+
+<b>Kindly change the credentials especially password after your first sign in.</b>"
+    body1: "Your login credentials are : 
+ <b>Username   :   <b>"
+    body2: "
+<b>Password   :   </b>"
     body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
-    body4: "<br/><p><a href=\""
+    body4: "
+<p><a href=\""
     body5: "\">Reset Password"
-    body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
+    body6: "</a></p>
+<p>If you received this email in error, you can safely ignore this email.</p>"
     subject1: "PASSWORD RESET."
+  token:
+    url: "http://localhost:4200/reset-password"
+
+company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
+equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
+
+fin:
+  host: localhost
+  port: 8583
 
 mail:
   scopes: https://www.googleapis.com/auth/gmail.readonly

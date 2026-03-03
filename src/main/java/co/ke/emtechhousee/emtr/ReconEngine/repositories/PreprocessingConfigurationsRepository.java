@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -30,4 +29,6 @@ public interface PreprocessingConfigurationsRepository extends JpaRepository<Pre
 
 
     Page<PreprocessingConfigurations> findAll(Pageable pageable);
+
+    boolean existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(Long moduleType_id);
 }

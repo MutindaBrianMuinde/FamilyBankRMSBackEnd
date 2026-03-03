@@ -169,6 +169,22 @@ public class GFRService {
             trantypeFilter.setStaticTranType(req.getTrantypeFilter().getStaticTranType());
             trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
             trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
+            // Array-based identifiers
+            trantypeFilter.setDebitIdentifiers(req.getTrantypeFilter().getDebitIdentifiers() != null
+                    ? new java.util.ArrayList<>(req.getTrantypeFilter().getDebitIdentifiers()) : new java.util.ArrayList<>());
+            trantypeFilter.setCreditIdentifiers(req.getTrantypeFilter().getCreditIdentifiers() != null
+                    ? new java.util.ArrayList<>(req.getTrantypeFilter().getCreditIdentifiers()) : new java.util.ArrayList<>());
+            // Negative amount handling
+            trantypeFilter.setHasNegativeAmounts(req.getTrantypeFilter().getHasNegativeAmounts() != null
+                    ? req.getTrantypeFilter().getHasNegativeAmounts() : false);
+            trantypeFilter.setNegativeAmountHandling(req.getTrantypeFilter().getNegativeAmountHandling() != null
+                    ? req.getTrantypeFilter().getNegativeAmountHandling() : "ignore");
+            // Unmatched transaction type fallback
+            trantypeFilter.setUnmatchedTranType(req.getTrantypeFilter().getUnmatchedTranType() != null
+                    ? req.getTrantypeFilter().getUnmatchedTranType() : "unknown");
+            // Per-side identification methods
+            trantypeFilter.setDebitIdentifierMethod(req.getTrantypeFilter().getDebitIdentifierMethod());
+            trantypeFilter.setCreditIdentifierMethod(req.getTrantypeFilter().getCreditIdentifierMethod());
             trantypeFilter.setFiletypeConfig(filetypeConfig);
 
 
@@ -641,6 +657,22 @@ public class GFRService {
         tranTypeFilter.setStaticTranType(tranTypeFilterRequest.getStaticTranType());
         tranTypeFilter.setDebitIdentifier(tranTypeFilterRequest.getDebitIdentifier());
         tranTypeFilter.setCreditIdentifier(tranTypeFilterRequest.getCreditIdentifier());
+        // Array-based identifiers
+        tranTypeFilter.setDebitIdentifiers(tranTypeFilterRequest.getDebitIdentifiers() != null
+                ? new java.util.ArrayList<>(tranTypeFilterRequest.getDebitIdentifiers()) : new java.util.ArrayList<>());
+        tranTypeFilter.setCreditIdentifiers(tranTypeFilterRequest.getCreditIdentifiers() != null
+                ? new java.util.ArrayList<>(tranTypeFilterRequest.getCreditIdentifiers()) : new java.util.ArrayList<>());
+        // Negative amount handling
+        tranTypeFilter.setHasNegativeAmounts(tranTypeFilterRequest.getHasNegativeAmounts() != null
+                ? tranTypeFilterRequest.getHasNegativeAmounts() : false);
+        tranTypeFilter.setNegativeAmountHandling(tranTypeFilterRequest.getNegativeAmountHandling() != null
+                ? tranTypeFilterRequest.getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        tranTypeFilter.setUnmatchedTranType(tranTypeFilterRequest.getUnmatchedTranType() != null
+                ? tranTypeFilterRequest.getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        tranTypeFilter.setDebitIdentifierMethod(tranTypeFilterRequest.getDebitIdentifierMethod());
+        tranTypeFilter.setCreditIdentifierMethod(tranTypeFilterRequest.getCreditIdentifierMethod());
         tranTypeFilter.setFiletypeConfig(existingFiletype);
         tranTypeFilter.setColName(tranTypeFilterRequest.getColName());
 
