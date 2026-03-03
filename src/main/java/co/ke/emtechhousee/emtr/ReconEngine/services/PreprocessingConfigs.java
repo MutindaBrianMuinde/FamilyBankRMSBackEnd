@@ -106,15 +106,6 @@ public class PreprocessingConfigs {
         if (dto.sourceType() == null) {
             throw new ResourceValidationException("SourceType is required");
         }
-        if (dto.columnName() == null || dto.columnName().isBlank()) {
-            throw new ResourceValidationException("Column name is required");
-        }
-        if (dto.operation() == null) {
-            throw new ResourceValidationException("Operation is required");
-        }
-        if (dto.operationValue() == null) {
-            throw new ResourceValidationException("Operation value is required");
-        }
         if (dto.operation() == AmountOperation.DIVIDE
                 && dto.operationValue().compareTo(BigDecimal.ZERO) == 0) {
             throw new ResourceValidationException("Division by zero is not allowed. Please provide a non-zero operation value.");
