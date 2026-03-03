@@ -116,7 +116,10 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                             UserData userData = userService.getUserDetails(email).getUser();
                             UserDetails userDetails = dataToUserDetails(userData);
+
+
                              setCustomAuthentication(user.orElse(null));
+
 //                                    new UsernamePasswordAuthenticationToken(
 //                                    userDetails, null, userDetails.getAuthorities());
 
@@ -232,13 +235,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;
 
-        try {
-            currentUserDetails =
-                    ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
-        } catch (Exception e) {
-            e.printStackTrace();
-            log.info("[2]:: Error is: {}", e.getMessage());
-        }
+//        try {
+//            currentUserDetails =
+//                    ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//            log.info("[2]:: Error is: {}", e.getMessage());
+//        }
 
         if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
             currentUserDetails = "guest";
@@ -318,7 +321,28 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 .toList();
 
         if (policyIds.isEmpty()) {
+            log.error("User wont hit any authenticated resource without a policy");
+//            throw new IllegalArgumentException("Policy Id cannot be empty for authenticated resoures");
             SecurityContextHolder.clearContext();
+
+            //to be strictly removed used to do system config on bootup with swagger
+            List<SimpleGrantedAuthority> authorities = List.of(
+                    new SimpleGrantedAuthority("ROLE_GUEST")
+            );
+
+            Map<String, List<String>> modulePermissionsMap = Map.of(); // empty map
+
+            CustomAuthenticationToken authentication =
+                    new CustomAuthenticationToken(
+                            user,
+                            null,
+                            authorities,
+                            List.of(), // empty policyIds
+                            modulePermissionsMap
+                    );
+
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
             return;
         }
 
@@ -336,7 +360,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         Map<String, List<String>> modulePermissionsMap =
                 policiesService.getModulePermissionsMap(policyIds, permissions);
 log.warn("modulePermissionsMap: {}", modulePermissionsMap);
-        // 5️⃣ Create CustomAuthenticationToken
         CustomAuthenticationToken authentication =
                 new CustomAuthenticationToken(
                         user,
