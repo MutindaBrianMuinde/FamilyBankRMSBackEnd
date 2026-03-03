@@ -131,8 +131,16 @@ AND t.reconDate < :nextDay
             Pageable pageable
     );
 
+
     @Query("""
-    SELECT COALESCE(SUM(t.tranAmount), 0)
+    SELECT COALESCE(
+        SUM(
+            CASE
+                WHEN t.tranType = 'D' THEN -t.tranAmount
+                ELSE t.tranAmount
+            END
+        ), 0
+    )
     FROM Transactions t
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
@@ -144,6 +152,19 @@ AND t.reconDate < :nextDay
             @Param("glMaintenance") GlMaintenance glMaintenance,
             @Param("reconDate") Date reconDate,
             @Param("sourceType") SourceType sourceType
+    );
+
+        @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+    """)
+    Double sumTranAmountByStatus(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate
     );
 
     @Query("""

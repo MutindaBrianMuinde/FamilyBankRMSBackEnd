@@ -79,7 +79,8 @@ public class FileConfig {
         BRIDGE,
         SETTLEMENT,
         CHARGES,
-        COMMISSIONS
+        COMMISSIONS,
+        FLOAT
     }
     
 }

@@ -6,7 +6,8 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.stereotype.Repository;
+ import org.springframework.data.repository.query.Param;
+ import org.springframework.stereotype.Repository;
 
  import java.util.Date;
  import java.util.Optional;
@@ -23,4 +24,16 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     );
     @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
     Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
+
+    @Query("""
+       SELECT g FROM GLBalance g
+       WHERE g.glAccount = :glAccount
+       AND DATE(g.reconDate) = DATE(:reconDate)
+       AND LOWER(g.customSource) = LOWER(:customSource)
+       """)
+    Optional<GLBalance> findByGlAccountAndReconDateAndCustomSourceIgnoreCase(
+            @Param("glAccount") String glAccount,
+            @Param("reconDate") Date reconDate,
+            @Param("customSource") String customSource
+    );
 }
