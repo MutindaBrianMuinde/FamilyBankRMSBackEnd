@@ -14,9 +14,9 @@ public interface TransactionParticularRepo extends JpaRepository<TransactionPart
     @Query(value = """
     SELECT tp.*
     FROM transaction_particular tp
-    JOIN transaction_header th ON tp.headerFK = th.rrn
-    WHERE th.status REGEXP :status
-      AND DATE(th.recon_date) <= :reconDate
+    JOIN transaction_header th ON tp.headerfk = th.rrn
+    WHERE th.status ~* :status
+      AND CAST(th.recon_date AS DATE) <= CAST(:reconDate AS DATE)
       AND th.recon_type = :recon_type
     ORDER BY tp.tran_type DESC
 """, nativeQuery = true)
@@ -26,21 +26,18 @@ public interface TransactionParticularRepo extends JpaRepository<TransactionPart
             @Param("reconDate") String reconDate
     );
 
-
-
-    @Query(value = "SELECT * FROM transaction_particular tp " +
-            "JOIN transaction_header th ON tp.headerFK = th.rrn " +
-            "WHERE th.status REGEXP :status " +
-            "AND DATE(th.recon_date) = :reconDate AND recon_type = :recon_type " +
+    @Query(value = "SELECT tp.* FROM transaction_particular tp " +
+            "JOIN transaction_header th ON tp.headerfk = th.rrn " +
+            "WHERE th.status ~* :status " +
+            "AND CAST(th.recon_date AS DATE) = CAST(:reconDate AS DATE) AND th.recon_type = :recon_type " +
             "ORDER BY tp.tran_type DESC",
             nativeQuery = true)
     List<TransactionParticular> findPendingTransactions(@Param("recon_type") String recon_type, @Param("status") String status, @Param("reconDate") String reconDate);
 
-
-    @Query(value = "SELECT * FROM transaction_particular tp " +
-            "JOIN transaction_header th ON tp.headerFK = th.rrn " +
-            "WHERE th.status REGEXP :status " +
-            "AND DATE(th.recon_date) = :reconDate " +
+    @Query(value = "SELECT tp.* FROM transaction_particular tp " +
+            "JOIN transaction_header th ON tp.headerfk = th.rrn " +
+            "WHERE th.status ~* :status " +
+            "AND CAST(th.recon_date AS DATE) = CAST(:reconDate AS DATE) " +
             "AND th.recon_type = :recon_type " +
             "AND ((" +
             "(:recon_type = 'C2B' AND tp.tran_type = 'C') OR " +
@@ -55,10 +52,10 @@ public interface TransactionParticularRepo extends JpaRepository<TransactionPart
             @Param("status") String status,
             @Param("reconDate") String reconDate);
 
-    @Query(value = "SELECT * FROM transaction_particular tp " +
-            "JOIN transaction_header th ON tp.headerFK = th.rrn " +
-            "WHERE th.status REGEXP :status " +
-            "AND DATE(th.recon_date) <= :reconDate " +
+    @Query(value = "SELECT tp.* FROM transaction_particular tp " +
+            "JOIN transaction_header th ON tp.headerfk = th.rrn " +
+            "WHERE th.status ~* :status " +
+            "AND CAST(th.recon_date AS DATE) <= CAST(:reconDate AS DATE) " +
             "AND th.recon_type = :recon_type " +
             "AND ((" +
             "(:recon_type = 'C2B' AND tp.tran_type = 'C') OR " +

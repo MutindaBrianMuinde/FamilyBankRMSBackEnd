@@ -62,28 +62,8 @@ public class HttumService {
     @Autowired
     DynamicAnalyticsRepository dynamicAnalyticsRepository;
 
-    /**
-     * Updated prepareHttum method using new configuration system
-     * Defaults to MAIN category and auto-detects source type
-     */
-    public CreateTransactionParticularResponse prepareHttum(Transactions transaction) {
-        HttumConfig.SourceAccountType sourceType = httumTransactionProcessor.determineSourceType(transaction);
-        return prepareHttum(transaction, HttumConfig.TransactionCategory.MAIN, sourceType);
-    }
 
-    /**
-     * Updated prepareHttum method with transaction category support
-     * Auto-detects source type
-     * @param transaction The transaction to process
-     * @param category The transaction category (MAIN or CHARGE)
-     * @return CreateTransactionParticularResponse with success/failure info
-     */
-    public CreateTransactionParticularResponse prepareHttum(
-            Transactions transaction,
-            HttumConfig.TransactionCategory category) {
-        HttumConfig.SourceAccountType sourceType = httumTransactionProcessor.determineSourceType(transaction);
-        return prepareHttum(transaction, category, sourceType);
-    }
+
 
     /**
      * Full prepareHttum method with explicit category and source type
@@ -502,13 +482,15 @@ public class HttumService {
             };
         }).collect(Collectors.toList());
     }
-    public EntityResponse getTransactionsByStatus(Date date, Long moduleId,String verifiedFlag, Pageable pageable) {
+    public EntityResponse getTransactionsByStatus(Date date, Long moduleId, String verifiedFlag, Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
             String dateStr = sdf.format(date);
+            String normalizedFlag = verifiedFlag != null ? verifiedFlag.toUpperCase() : "N";
 
             List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
+            log.info("getTransactionsByStatus -> dateStr={}, moduleId={}, verifiedFlag={}, glMaintenanceIds={}", dateStr, moduleId, normalizedFlag, glMaintenanceIds);
 
             if (glMaintenanceIds.isEmpty()) {
                 response.setStatusCode(HttpStatus.NOT_FOUND.value());
@@ -516,8 +498,16 @@ public class HttumService {
                 return response;
             }
 
+            // Debug: check what statuses and verifiedForPosting values actually exist for these IDs
+            List<Object[]> debugRows = entityManager.createNativeQuery(
+                    "SELECT DISTINCT status, verified_for_posting, posted_flag FROM transactions WHERE gl_maintenance_id IN :ids"
+            ).setParameter("ids", glMaintenanceIds).getResultList();
+            log.info("Distinct status/verifiedForPosting/postedFlag values for glIds {}: {}", glMaintenanceIds,
+                    debugRows.stream().map(r -> "[status=" + r[0] + ", verifiedForPosting=" + r[1] + ", postedFlag=" + r[2] + "]").toList());
+
             Page<Transactions> transactions = dynamicAnalyticsRepository
-                    .findPendingExceptions(dateStr, glMaintenanceIds,verifiedFlag, pageable);
+                    .findPendingExceptions(dateStr, glMaintenanceIds, normalizedFlag, pageable);
+            log.info("findPendingExceptions returned {} total elements", transactions.getTotalElements());
 
             List<TransactionDTO> dtoList = transactions.getContent().stream()
                     .map(this::convertToDTO)
@@ -601,8 +591,7 @@ public class HttumService {
             SELECT DISTINCT t.gl_maintenance_id
             FROM transactions t
             INNER JOIN gl_maintenance gm ON t.gl_maintenance_id = gm.id
-            WHERE t.recon_date <= :reconDate
-            AND  t.posted_flag ="N"
+            WHERE CAST(t.recon_date AS DATE) <= CAST(:reconDate AS DATE)
             AND gm.module_type_id = :moduleId
             """;
 

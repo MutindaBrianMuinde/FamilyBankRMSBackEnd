@@ -23,7 +23,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+            WHERE CAST(t.reconDate AS date) = CAST(:reconDate AS date)
               AND t.glMaintenance.id IN :glMaintenanceIds
               AND t.status IS NOT NULL
               AND (
@@ -44,11 +44,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     FROM Transactions t
     JOIN FETCH t.glMaintenance gm
     JOIN FETCH gm.moduleType mt
-    WHERE CAST(t.reconDate AS DATE) <= CAST(:reconDate AS DATE)
+    WHERE CAST(t.reconDate AS date) <= CAST(:reconDate AS date)
       AND t.glMaintenance.id IN :glMaintenanceIds
-      AND t.status = "exception"   
-      AND t.postedFlag = "N" 
-      AND t.verifiedForPosting = :verifiedFlag 
+      AND LOWER(t.status) = 'exception'
+      AND LOWER(t.postedFlag) = 'n'
+      AND LOWER(t.verifiedForPosting) = LOWER(:verifiedFlag)
     ORDER BY t.tranDate DESC
 """)
         Page<Transactions> findPendingExceptions(
@@ -63,7 +63,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+            WHERE CAST(t.reconDate AS date) = CAST(:reconDate AS date)
               AND t.glMaintenance.id IN :glMaintenanceIds
               AND (
                     :status = 'ALL'
@@ -91,22 +91,19 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             FROM Transactions t
             JOIN FETCH t.glMaintenance gm
             JOIN FETCH gm.moduleType mt
-            WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+            WHERE CAST(t.reconDate AS date) = CAST(:reconDate AS date)
               AND t.glMaintenance.id IN :glMaintenanceIds
-        
               AND (
                     :status = 'ALL'
                     OR :status = '*'
                     OR t.status = :status
                   )
-        
               AND (
                     :source IS NULL
                     OR :source = 'ALL'
                     OR :source = '*'
                     OR t.source = :source
                   )
-        
               AND (
                     :search IS NULL
                     OR :search = ''
@@ -114,7 +111,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                     OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
                     OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
                   )
-        
             ORDER BY t.tranDate DESC
         """)
         Page<Transactions> searchByReconDateAndModuleIdAndStatusAndSource(
@@ -129,11 +125,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
 
 
         @Query("""
-        SELECT t 
+        SELECT t
         FROM Transactions t
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+        WHERE CAST(t.reconDate AS date) = CAST(:reconDate AS date)
           AND t.glMaintenance.id IN :glMaintenanceIds
           AND t.status = :status
         ORDER BY t.refNum DESC
@@ -145,11 +141,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         );
 
         @Query("""
-        SELECT t 
+        SELECT t
         FROM Transactions t
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+        WHERE CAST(t.reconDate AS date) = CAST(:reconDate AS date)
           AND t.glMaintenance.id IN :glMaintenanceIds
         ORDER BY t.refNum DESC
         """)
@@ -190,4 +186,3 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         GeneralAnalyticsByGl getAnalyticsByReconDateAndGlId(@Param("date") Date date, @Param("glMaintenanceId") Long glMaintenanceId);
 
 }
-

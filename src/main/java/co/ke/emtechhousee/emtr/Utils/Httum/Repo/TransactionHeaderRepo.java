@@ -16,41 +16,40 @@ import java.util.Optional;
 public interface TransactionHeaderRepo extends JpaRepository<TransactionHeader, String> {
     Optional<TransactionHeader> findByRrn(@NonNull String rrn);
 
-    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status=:status AND DATE(recon_date)=:reconDate AND recon_type=:reconType ORDER BY rrn ASC")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status=:status AND CAST(recon_date AS DATE)=CAST(:reconDate AS DATE) AND recon_type=:reconType ORDER BY rrn ASC")
     Page<TransactionHeader> getPerStatus(Pageable pageable, String status, String reconDate, String reconType);
 
     @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status=:status AND recon_type=:reconType ORDER BY rrn ASC")
     Page<TransactionHeader> getAllPerStatus(Pageable pageable, String status, String reconType);
 
-    @Query(nativeQuery = true, value = "SELECT * from transaction_header where status regexp :status AND DATE(recon_date)=:reconDate AND recon_type=:reconType ORDER by rrn ASC")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status ~* :status AND CAST(recon_date AS DATE) = CAST(:reconDate AS DATE) AND recon_type=:reconType ORDER BY rrn ASC")
     Page<TransactionHeader> getPerStatusAndEnteredDatePosted(Pageable pageable, String status, String reconDate, String reconType);
 
-    @Query(nativeQuery = true, value = "SELECT * from transaction_header where status regexp :status AND DATE(recon_date) <=:reconDate AND recon_type=:reconType ORDER by rrn ASC")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status ~* :status AND CAST(recon_date AS DATE) <= CAST(:reconDate AS DATE) AND recon_type=:reconType ORDER BY rrn ASC")
     Page<TransactionHeader> getPerStatusAndEnteredDate(Pageable pageable, String status, String reconDate, String reconType);
 
-    @Query(nativeQuery = true, value = "select * from transaction_header where DATE(recon_date) between :fromDate and :toDate")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE CAST(recon_date AS DATE) BETWEEN CAST(:fromDate AS DATE) AND CAST(:toDate AS DATE)")
     List<TransactionHeader> fetchTransactionsByDate(String fromDate, String toDate);
 
-    @Query(nativeQuery = true, value = "select * from transaction_header where status= :status and DATE(recon_date) between :fromDate and :toDate")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status = :status AND CAST(recon_date AS DATE) BETWEEN CAST(:fromDate AS DATE) AND CAST(:toDate AS DATE)")
     List<TransactionHeader> fetchTransactionsByStatus(String status, String fromDate, String toDate);
 
-    // TODO: 7/28/2023 search item
-    @Query(nativeQuery = true, value = "SELECT *\n" +
-            "FROM transaction_header\n" +
-            "WHERE `rrn` LIKE %:searchString%\n" +
-            "   OR `amount` LIKE %:searchString%\n" +
-            "   OR `entered_by` LIKE %:searchString%\n" +
-            "   OR `status` LIKE %:searchString%\n" +
-            "   OR `recon_date` LIKE %:searchString%\n" +
-            "   OR `entered_date` LIKE %:searchString% AND recon_type=:reconType AND status=:status")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header " +
+            "WHERE rrn LIKE CONCAT('%', :searchString, '%') " +
+            "   OR CAST(amount AS TEXT) LIKE CONCAT('%', :searchString, '%') " +
+            "   OR entered_by LIKE CONCAT('%', :searchString, '%') " +
+            "   OR status LIKE CONCAT('%', :searchString, '%') " +
+            "   OR CAST(recon_date AS TEXT) LIKE CONCAT('%', :searchString, '%') " +
+            "   OR CAST(entered_date AS TEXT) LIKE CONCAT('%', :searchString, '%') " +
+            "AND recon_type=:reconType AND status=:status")
     Page<TransactionHeader> searchByReconTypeAndStatus(Pageable pageable, String status, String reconType, String searchString);
 
 
-    @Query(nativeQuery = true, value = "SELECT * from transaction_header where status regexp :status AND DATE(recon_date)=:reconDate AND recon_type=:reconType ORDER by rrn ASC")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status ~* :status AND CAST(recon_date AS DATE) = CAST(:reconDate AS DATE) AND recon_type=:reconType ORDER BY rrn ASC")
     List<TransactionHeader> getPerStatusList(String status, String reconDate, String reconType);
 
 
-    @Query(nativeQuery = true, value = "SELECT * from transaction_header where status = 'verified' AND recon_type = :recon_type")
+    @Query(nativeQuery = true, value = "SELECT * FROM transaction_header WHERE status = 'verified' AND recon_type = :recon_type")
     List<TransactionHeader> getAllTrans(@Param("recon_type") String recon_type);
 
     @Query(nativeQuery = true,

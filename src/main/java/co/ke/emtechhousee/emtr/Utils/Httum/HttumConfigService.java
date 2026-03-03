@@ -345,6 +345,10 @@ public class HttumConfigService {
         dto.setUpdatedAt(config.getUpdatedAt());
         dto.setApprovedAt(config.getApprovedAt());
         dto.setRejectedAt(config.getRejectedAt());
+        dto.setSourceCode(config.getSourceCode());
+        dto.setUploadStat(config.getUploadStat());
+        dto.setCcyCd(config.getCcyCd());
+        dto.setTxnCode(config.getTxnCode());
 
         // Map GL entry configs
         if (config.getGlEntryConfigs() != null) {
@@ -366,6 +370,7 @@ public class HttumConfigService {
         dto.setPercentageValue(glEntry.getPercentageValue());
         dto.setFixedAmount(glEntry.getFixedAmount());
         dto.setAmountColumn(glEntry.getAmountColumn());
+        dto.setInstrumentNo(glEntry.getInstrumentNo());
 
         // Map narration config
         if (glEntry.getNarrationConfig() != null) {

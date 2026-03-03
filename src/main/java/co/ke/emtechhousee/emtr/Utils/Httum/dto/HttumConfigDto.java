@@ -71,6 +71,11 @@ public class HttumConfigDto {
 
     private HttumConfig.TransactionCategory transactionCategory;
 
+    private String sourceCode;
+    private String uploadStat;
+    private String ccyCd;
+    private String txnCode;
+
     // Inner class for GL Entry Config DTO
     @Data
     @AllArgsConstructor
@@ -103,6 +108,8 @@ public class HttumConfigDto {
 
         @JsonProperty("narrationConfig")
         private NarrationConfigDto narrationConfig;
+        private String instrumentNo;
+
     }
 
     // Inner class for Narration Config DTO

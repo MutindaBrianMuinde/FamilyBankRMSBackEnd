@@ -81,9 +81,16 @@ public class HttumConfig {
 
     @Column(name = "rejected_at")
     private LocalDateTime rejectedAt;
+    @Column(name = "source_code")
     private String sourceCode;
+
+    @Column(name = "upload_stat")
     private String uploadStat;
+
+    @Column(name = "ccy_cd")
     private String ccyCd;
+
+    @Column(name = "txn_code")
     private String txnCode;
 
     public enum AccountType {
