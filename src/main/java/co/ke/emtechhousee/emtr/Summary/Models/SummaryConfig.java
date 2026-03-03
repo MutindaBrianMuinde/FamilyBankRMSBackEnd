@@ -21,6 +21,8 @@ public class SummaryConfig {
     private ModuleType moduleType;
     @Column(name = "summary_computation_tree", columnDefinition = "TEXT", nullable = false)
     private String summaryComputationTree;
+    @Column(name = "custom_balances", columnDefinition = "LONGTEXT")
+    private String customBalances;
     private Boolean isActive;
     private String createdBy;
     private Date createdAt;

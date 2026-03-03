@@ -8,4 +8,5 @@ import java.util.Map;
 public class SummaryConfigCreateRequest {
     private Long moduleTypeId;
     private Map<String, Object> summaryComputationTree;
+    private Map<String, Object> customBalances;
 }

@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums;
 public enum SourceType {
     SOURCE,
     BRIDGE,
-    DESTINATION
+    DESTINATION,
+    OTHER
 }
 

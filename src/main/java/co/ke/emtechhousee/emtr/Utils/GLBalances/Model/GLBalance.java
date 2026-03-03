@@ -40,5 +40,6 @@ public class GLBalance implements Serializable {
     @Enumerated(EnumType.STRING)
     private SourceType sourceType;
     private Date reconDate;
+    private String customSource;
 
 }

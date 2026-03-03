@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,14 +23,20 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineManager;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.apache.http.client.utils.DateUtils.formatDate;
 
@@ -48,6 +55,7 @@ public class SummaryService {
         Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeId(moduleId);
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
+        String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
         if (activeGls.isEmpty()) {
             throw new IllegalStateException("No active reconciliation GLs found for this module");
         }
@@ -83,7 +91,7 @@ public class SummaryService {
                         objectMapper.readValue(computationTreeJson,
                                 new TypeReference<LinkedHashMap<String, Object>>() {});
 
-                rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles);
+                rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
 
                 List<String> statusKeys = extractStatusKeys(tree);
 
@@ -119,16 +127,16 @@ public class SummaryService {
         return out.toByteArray();
     }
 
-    private int renderComputationTree(Sheet sheet, int rowIdx, Map<String, Object> tree, GlMaintenance gl, Date reconDate, SummaryExcelStyles styles) {
+    private int renderComputationTree(Sheet sheet, int rowIdx, Map<String, Object> tree, GlMaintenance gl, Date reconDate, SummaryExcelStyles styles, String customBalances) {
         int step = 1;
         String firstKey = (String) tree.get("value_1");
-        double running = resolveValue(firstKey, gl, reconDate);
+        double running = resolveValue(firstKey, gl, reconDate, customBalances);
         rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(firstKey), running, styles.amount);
         while (true) {
             String operator = (String) tree.get("operator_" + step);
             if (operator == null) break;
             String nextKey = (String) tree.get("value_" + (step + 1));
-            double nextValue = resolveValue(nextKey, gl, reconDate);
+            double nextValue = resolveValue(nextKey, gl, reconDate, customBalances);
 
             rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(nextKey), nextValue, styles.amount);
 
@@ -183,12 +191,30 @@ public class SummaryService {
     private double resolveValue(
             String key,
             GlMaintenance gl,
-            Date reconDate
+            Date reconDate,
+            String customBalances
     ) {
         if (key == null) return 0.0;
 
         if (key.startsWith("balance_")) {
             SourceType sourceType = extractSourceType(key);
+            if (sourceType == SourceType.OTHER && customBalances != null) {
+                try {
+                    ObjectMapper mapper = new ObjectMapper();
+                    JsonNode root = mapper.readTree(customBalances);
+
+                    JsonNode matchingNode = root.get(key);
+
+                    if (matchingNode != null) {
+                        log.info("Isolated custom balance for key {} -> {}", key, matchingNode.toPrettyString());
+                    } else {
+                        log.warn("No custom balance found for key {}", key);
+                    }
+
+                } catch (Exception e) {
+                    log.error("Failed to parse custom balances JSON", e);
+                }
+            }
 
             return glBalanceRepository
                     .findByGlAccountAndReconDateAndSourceType(
@@ -211,12 +237,82 @@ public class SummaryService {
     }
 
 
+    private double evaluateCalculationTree(
+            String calculation,
+            GlMaintenance gl,
+            Date reconDate
+    ) {
+
+        log.info("Evaluating calculation tree: {}", calculation);
+
+        String resolvedExpression = calculation;
+
+        Pattern pattern = Pattern.compile("[a-zA-Z_]+");
+        Matcher matcher = pattern.matcher(calculation);
+
+        while (matcher.find()) {
+
+            String placeholder = matcher.group();
+
+            // Skip pure numbers accidentally matched
+            if (placeholder.matches("\\d+")) continue;
+
+            double value = resolvePlaceholder(placeholder, gl, reconDate);
+
+            log.info("Resolved placeholder {} -> {}", placeholder, value);
+
+            // Replace placeholder with numeric value
+            resolvedExpression = resolvedExpression.replace(placeholder, String.valueOf(value));
+        }
+
+        log.info("Final expression after replacement: {}", resolvedExpression);
+
+        return evaluateMathExpression(resolvedExpression);
+    }
+    private double evaluateMathExpression(String expression) {
+        try {
+            ScriptEngine engine = new ScriptEngineManager()
+                    .getEngineByName("JavaScript");
+
+            Object result = engine.eval(expression);
+
+            return Double.parseDouble(result.toString());
+
+        } catch (Exception e) {
+            log.error("Failed to evaluate expression {}", expression, e);
+            return 0.0;
+        }
+    }
+
+    private double resolvePlaceholder(String placeholder, GlMaintenance gl, Date reconDate) {
+
+        if (placeholder.contains("previous_day")) {
+
+            String[] parts = placeholder.split("_");
+            String sourceName = parts[parts.length - 1];
+
+            Date previousDate = Date.from(reconDate.toInstant().minus(1, ChronoUnit.DAYS));
+
+            return glBalanceRepository.findByGlAccountAndReconDateAndCustomSourceIgnoreCase(gl.getGlNumber(), previousDate, sourceName).map(GLBalance::getClosingBalance).orElse(0.0);
+        }
+
+        if ("float".equalsIgnoreCase(placeholder)) {
+
+            Double sum = transactionsRepository.sumTranAmountByStatus("float", gl, reconDate);
+
+            return sum != null ? sum : 0.0;
+        }
+        return 0.0;
+    }
+
     private SourceType extractSourceType(String key) {
         if (key.endsWith("_source")) {
             return SourceType.SOURCE;
-        }
-        if (key.endsWith("_destination")) {
+        }else if (key.endsWith("_destination")) {
             return SourceType.DESTINATION;
+        }else if(key.contains("custom")){
+            return SourceType.OTHER;
+
         }
         throw new IllegalArgumentException(
                 "Invalid source type in computation key: " + key
@@ -269,7 +365,7 @@ public class SummaryService {
         if (parts.length < 3) {
             throw new IllegalArgumentException("Invalid status key: " + key);
         }
-        return new StatusDescriptor(parts[1], SourceType.valueOf(parts[2].toUpperCase()));
+        return new StatusDescriptor(parts[1], SourceType.valueOf(parts[parts.length - 1].toUpperCase()));
     }
 
     record StatusDescriptor(String status, SourceType sourceType) {}
@@ -308,13 +404,16 @@ public class SummaryService {
 
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
+            double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
+            if ("D".equalsIgnoreCase(tx.getTranType())) {
+                amount = -amount;
+            }
             createCell(r, 0, safeFormatDate(tx.getTranDate()), null);
             createCell(r, 1, tx.getRrn(), null);
             createCell(r, 2, tx.getTranParticular(), null);
-            createAmount(r, 3, tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0, styles.amount);
-            createCell(r, 4,  tx.getAgeInDays(), null);
+            createAmount(r, 3, amount, styles.amount);
+            createCell(r, 4, tx.getAgeInDays(), null);
         }
-
         return rowIdx + 1;
     }
 
