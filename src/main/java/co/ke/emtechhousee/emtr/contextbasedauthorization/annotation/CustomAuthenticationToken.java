@@ -1,10 +1,8 @@
-package co.ke.emtechhousee.emtr.Auth.Utilities;
+package co.ke.emtechhousee.emtr.contextbasedauthorization.annotation;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 

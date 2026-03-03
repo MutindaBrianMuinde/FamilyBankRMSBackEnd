@@ -6,13 +6,11 @@ import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
-import co.ke.emtechhousee.emtr.Auth.Utilities.CustomAuthenticationToken;
+import co.ke.emtechhousee.emtr.contextbasedauthorization.annotation.CustomAuthenticationToken;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
-import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import co.ke.emtechhousee.emtr.AuthenticationModule.utils.HttpInterceptor.EntityRequestContext;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -22,13 +20,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.checkerframework.checker.units.qual.A;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -43,7 +39,6 @@ import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Slf4j
 public class AuthTokenFilter extends OncePerRequestFilter {

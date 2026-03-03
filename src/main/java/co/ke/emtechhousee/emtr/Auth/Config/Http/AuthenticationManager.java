@@ -3,7 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
-import co.ke.emtechhousee.emtr.Auth.Utilities.CustomAuthenticationToken;
+import co.ke.emtechhousee.emtr.contextbasedauthorization.annotation.CustomAuthenticationToken;
 import co.ke.emtechhousee.emtr.Auth.Utilities.JWTUtil;
 import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;

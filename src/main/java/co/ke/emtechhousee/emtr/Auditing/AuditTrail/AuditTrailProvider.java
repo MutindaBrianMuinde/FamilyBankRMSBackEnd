@@ -57,23 +57,26 @@ public class AuditTrailProvider {
     }
 
     public void log(String module, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String... activity) {
-        AuditTrail a = buildBase(module, null, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
+        CompletableFuture.runAsync(() -> {
+            AuditTrail a = buildBase(module, null, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
 
         auditTrailRepo.save(a);
 
 
-        CompletableFuture.runAsync(()->{ try {
-            BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
-                    auditFileGranularity,pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()),nullSafe( a.getEndpoint()),
-                    nullSafe(a.getModuleType()),nullSafe( a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
-                    nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
-            writer.write(logs);
-            writer.newLine();
-            writer.flush();
-        } catch (IOException e) {
-            throw new IllegalArgumentException(e);
-        }});
+
+            try {
+                BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
+                        auditFileGranularity, pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()), nullSafe(a.getEndpoint()),
+                        nullSafe(a.getModuleType()), nullSafe(a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
+                        nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
+                writer.write(logs);
+                writer.newLine();
+                writer.flush();
+            } catch (IOException e) {
+                throw new IllegalArgumentException(e);
+            }
+        });
     }
 
     private AuditTrail buildBase(String moduleType, String serviceType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String activity) {
@@ -149,9 +152,9 @@ public class AuditTrailProvider {
 
     private String maskEmail(String email) {
 //        log.warn("Email current logged in as {}", email);
-        Boolean realEmail=email.contains("@");
-        String firstPart = realEmail?email.split("@")[0]:"";
-        String secondPart =realEmail? email.split("@")[1]:"";
+        Boolean realEmail = email.contains("@");
+        String firstPart = realEmail ? email.split("@")[0] : "";
+        String secondPart = realEmail ? email.split("@")[1] : "";
         int firstPartLength = firstPart.length();
         if (firstPartLength > 2) {
             return firstPart.substring(0, 2) + "***" + secondPart;

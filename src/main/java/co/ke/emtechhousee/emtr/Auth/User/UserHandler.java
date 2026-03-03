@@ -25,7 +25,7 @@ import java.time.LocalDateTime;
 @Slf4j
 @CrossOrigin
 @RestController
-@RequestMapping("users")
+@RequestMapping("/users")
 public class UserHandler {
     @Autowired
     UserService userService;

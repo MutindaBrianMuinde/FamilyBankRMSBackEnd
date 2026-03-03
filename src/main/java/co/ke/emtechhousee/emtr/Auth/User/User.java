@@ -90,7 +90,7 @@ public class User implements Serializable {
     @Column(name = "recon_type")
     private Set<String> reconsAssigned;
 
-    @ManyToOne
+    @OneToOne
     private RoleConfig roleConfig;
 
 

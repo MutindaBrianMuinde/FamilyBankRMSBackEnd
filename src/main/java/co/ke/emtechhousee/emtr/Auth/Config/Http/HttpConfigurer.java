@@ -37,7 +37,7 @@ public class HttpConfigurer {
 
     private final AuthenticationManager authenticationManager;
 
-//    private final SecurityContextRepository securityContextRepository;
+
     private final CorsProperties corsProperties;
 
     @Bean

@@ -23,6 +23,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query(nativeQuery = true, value = "select status, count(status) as `count` from user_config group by status")
     List<Analytics> getAnalytics();
+
+    Optional<User> findByRoleConfig_Id(Long roleConfigId);
+
     interface Analytics {
         String getStatus();
         Integer getCount();

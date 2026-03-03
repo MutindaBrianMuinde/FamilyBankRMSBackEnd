@@ -1,7 +1,5 @@
-package co.ke.emtechhousee.emtr.Auth.policies.config;
+package co.ke.emtechhousee.emtr.contextbasedauthorization.annotation;
 
-import co.ke.emtechhousee.emtr.Auth.Config.Http.AuthenticationManager;
-import co.ke.emtechhousee.emtr.Auth.Utilities.CustomAuthenticationToken;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -21,7 +19,7 @@ import java.util.List;
 public class HasPolicyAspect {
 
     @Around("@annotation(hasPolicy)")
-    public Object enforce(ProceedingJoinPoint joinPoint, AuthenticationManager.HasPolicy hasPolicy) throws Throwable {
+    public Object enforce(ProceedingJoinPoint joinPoint, HasContextualPolicy hasPolicy) throws Throwable {
 
         // 1. Pull authentication from security context
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
