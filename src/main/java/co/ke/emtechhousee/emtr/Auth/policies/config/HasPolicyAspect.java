@@ -62,7 +62,7 @@ public class HasPolicyAspect {
                 // Extract moduleId from the request body argument via reflection
                 String moduleFieldName = hasPolicy.moduleField();
                 Object moduleIdValue = extractFieldFromArgs(joinPoint.getArgs(), moduleFieldName);
-log.warn("Module field name {}  ::::::::::::::: moduleIdvalue === {} ", moduleFieldName, moduleIdValue);
+                log.warn("Module field name {}  ::::::::::::::: moduleIdvalue === {} ", moduleFieldName, moduleIdValue);
                 if (moduleIdValue == null) {
                     log.warn("ACCESS DENIED — could not extract field '{}' from request body", moduleFieldName);
                     throw new AccessDeniedException(

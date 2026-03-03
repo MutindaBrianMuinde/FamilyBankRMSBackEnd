@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 public interface PermissionsRepository extends JpaRepository<Permissions, Long> {
 @Query("""
 SELECT p FROM Permissions p
- WHERE (:permissionName IS NULL OR p.permissionName = :permissionName )AND
+ WHERE (:permissionName IS NULL OR p.permissionName LIKE CONCAT( '%', :permissionName, '%' ))AND
 (:permissionCategory IS NULL OR p.permissionCategory =:permissionCategory)
 """)
 Page<Permissions> searchPermissions(

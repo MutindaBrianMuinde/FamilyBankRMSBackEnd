@@ -245,14 +245,14 @@ public class UserService extends BaseConfig {
 
                     user = userRepository.save(user);
 
-                    UserRole usr = new UserRole();
-                    usr.setRole(roleConfig);
-                    usr.setUser(user);
-                    usr.setCreation_date(new Timestamp(new Date().getTime()));
-                    usr.setStatus(1);
-                    usr.setUpdate_date(new Timestamp(new Date().getTime()));
+//                    UserRole usr = new UserRole();
+//                    usr.setRole(roleConfig);
+//                    usr.setUser(user);
+//                    usr.setCreation_date(new Timestamp(new Date().getTime()));
+//                    usr.setStatus(1);
+//                    usr.setUpdate_date(new Timestamp(new Date().getTime()));
 
-                    userRoleRepository.save(usr);
+//                   var use= userRoleRepository.save(usr);
                     audit.log("USER ACCOUNTS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
                     res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
                 } catch (MailServiceException e) {
