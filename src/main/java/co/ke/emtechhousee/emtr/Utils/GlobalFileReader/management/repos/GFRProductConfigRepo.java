@@ -25,7 +25,7 @@ public interface GFRProductConfigRepo extends JpaRepository<GFRProductConfig, Lo
                    gfc.sheet_index                          as sheetIndex,
                    gfc.total_columns                        as totalColumns,
                    gfc.amount_format                        as amountFormat,
-                   CONCAT(gm.gl_name, " (", gl_number, ")") as glConfig
+                   CONCAT(gm.gl_name, ' (', gm.gl_number, ')') as glConfig
             from gfr_products_config gpc
                      left join gfr_recontypes_config grc on gpc.id = grc.products_config_id
                      left join gfr_filetypes_config gfc on grc.id = gfc.recontype_id

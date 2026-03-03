@@ -65,8 +65,7 @@ public class HttumConfig {
     @Column(name = "rejected_by")
     private String rejectedBy;
 
-    @Column(name = "rejection_reason")
-    @Lob
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
     private String rejectionReason;
 
     @CreationTimestamp
