@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestD
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -17,10 +18,10 @@ public interface PoliciesService {
 
     void createPermissions(List<PermissionRequestDto> permisionRequestDto);
 
-    Page<PoliciesResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
-                                          PERMISSION_CATEGORY permissionCategory,
-                                          Long roleId,
-                                          Pageable  pageable);
+    Page<PoliciesSearchResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
+                                                            PERMISSION_CATEGORY permissionCategory,
+                                                            Long roleId,
+                                                            Pageable  pageable);
 
     Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);
 

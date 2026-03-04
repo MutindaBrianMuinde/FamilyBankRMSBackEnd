@@ -41,7 +41,7 @@ public class ReconEngineController {
     private final OnboardExceptionsService onboardingExceptionService;
 
 
-    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
+//    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {

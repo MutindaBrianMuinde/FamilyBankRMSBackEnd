@@ -8,13 +8,13 @@ public record PolicyConfiGRequestDTO(
         Long id,
         @NotNull(message = "Policy name cannot be null")
         String policyName,
-        @NotNull(message = "Please provide a policy description")
+        @NotNull(message = "Please provide a configPolicy description")
         String policyDescription,
         PoliciesStatus policyStatus
 ) {
     public static PoliciesConfig fromPoliciesReqToEntity(PolicyConfiGRequestDTO policyConfiGRequestDTO) {
         return PoliciesConfig.builder()
-                .policyName(policyConfiGRequestDTO.policyName)
+                .policyName(policyConfiGRequestDTO.policyName.toUpperCase())
                 .policyDescription(policyConfiGRequestDTO.policyDescription)
                 .build();
     }

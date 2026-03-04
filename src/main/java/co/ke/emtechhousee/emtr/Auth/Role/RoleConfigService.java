@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
@@ -265,6 +266,9 @@ public class RoleConfigService {
 
     private void createPolicyRoles(Set<Long> policyIds, RoleConfig role) {
         var policies = policiesRepository.findAllById(policyIds);
+        policies.forEach(policy ->
+                policy.setPoliciesStatus(PoliciesStatus.ACTIVE)
+        );
         var policyRoles = new ArrayList<PolicyRole>();
         for (PoliciesConfig policy : policies) {
             var polRole = PolicyRole.builder()
@@ -274,18 +278,19 @@ public class RoleConfigService {
         }
 
         policyRoleRepository.saveAll(policyRoles);
+        policiesRepository.saveAll(policies);
     }
 
     public List<PolicyConfiGRequestDTO> getPolicyRoles(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
-//        log.warning("policy {}  " + policyRole.toString() + " from role id {} " + role);
+//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
         var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
         return policyConfig.stream().map(PolicyConfiGRequestDTO::fromEntityToResponse).toList();
 
     }
     public List<PoliciesConfig> getPolicyRolesEntity(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
-//        log.warning("policy {}  " + policyRole.toString() + " from role id {} " + role);
+//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
         var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
         return policyConfig;
 

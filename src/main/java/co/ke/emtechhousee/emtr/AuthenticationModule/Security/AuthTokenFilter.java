@@ -230,13 +230,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;
 
-//        try {
-//            currentUserDetails =
-//                    ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
-//        } catch (Exception e) {
-//            e.printStackTrace();
-//            log.info("[2]:: Error is: {}", e.getMessage());
-//        }
+        try {
+            currentUserDetails =
+                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+        } catch (Exception e) {
+            e.printStackTrace();
+            log.info("[2]:: Error is: {}", e.getMessage());
+        }
 
         if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
             currentUserDetails = "guest";
@@ -316,7 +316,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 .toList();
 
         if (policyIds.isEmpty()) {
-            log.error("User wont hit any authenticated resource without a policy");
+            log.error("User wont hit any authenticated resource without a configPolicy");
 //            throw new IllegalArgumentException("Policy Id cannot be empty for authenticated resoures");
             SecurityContextHolder.clearContext();
 
@@ -363,7 +363,7 @@ log.warn("modulePermissionsMap: {}", modulePermissionsMap);
                         policyIds,
                         modulePermissionsMap
                 );
-
+log.warn("authentication map {}", authentication);
 //        authentication.setAuthenticated(true);
 
         SecurityContextHolder.getContext().setAuthentication(authentication);

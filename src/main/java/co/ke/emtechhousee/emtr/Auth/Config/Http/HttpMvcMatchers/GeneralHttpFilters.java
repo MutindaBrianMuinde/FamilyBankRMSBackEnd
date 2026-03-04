@@ -1,13 +1,20 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
+import co.ke.emtechhousee.emtr.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
+    private final PolicyMatchers p;
+
+    public GeneralHttpFilters(PolicyMatchers p) {
+        this.p = p;
+    }
+
     @Override
     public void init(HttpSecurity http) throws Exception {
-//        http
-//                .authorizeHttpRequests(auth -> auth
+        http
+                .authorizeHttpRequests(auth -> auth
 //                        .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
 //                        .requestMatchers("/api/v1/sftp-files/**").permitAll()
 //                        .requestMatchers("/api/v1/file-configs/**").permitAll()
@@ -23,8 +30,31 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/source-locations/**").permitAll()
 //                        .requestMatchers("/api/v1/columns/**").permitAll()
 //                        .requestMatchers("/api/v1/matching-simulation/**").permitAll()
-//                        .requestMatchers("api/v1/recon/**").permitAll()
-//                        .requestMatchers("/api/v1/rollbacks/**").permitAll()
+
+
+
+                                .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION", "moduleTypeId"))
+//                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("DOWNLOAD_SUMMARY", "moduleTypeId"))
+//                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
+//                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
+//                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
+
+                                .requestMatchers("/api/v1/subsidiary-config/create").access(p.configPolicy("CREATE_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/subsidiary-config/search").access(p.configPolicy("VIEW_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
+//                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
+
+
+
+
+//
+//
+
+
+
+                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/recon-status-config/**").permitAll()
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
 //                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()
@@ -41,7 +71,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
 //                        .requestMatchers("/api/v1/robot/**").permitAll()
 //                                .requestMatchers("/api/v1/authentication/**").permitAll()
+                                .anyRequest().authenticated()
 
-//                );
+                );
     }
 }

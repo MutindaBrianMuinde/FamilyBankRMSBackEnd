@@ -23,7 +23,7 @@ public class CreateRoleConfigRequest implements Serializable {
 
     private String  roleDescription;
 
-    @NotNull(message = "policy Id cannot be null")
+    @NotNull(message = "configPolicy Id cannot be null")
     @NotEmpty(message = "Policy Id cannot be empty")
     private Set<Long> policyIds;
 

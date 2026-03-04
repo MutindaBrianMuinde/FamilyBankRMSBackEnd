@@ -23,7 +23,7 @@ import java.util.List;
 public class PoliciesController {
     private final PoliciesService policesService;
 
-    @Operation(summary = "Endpoint to create a policy")
+    @Operation(summary = "Endpoint to create a configPolicy")
     @PostMapping("/create-policy")
     public ResponseEntity<ApiResponse> createPolicy(@RequestBody PoliciesRequestDTO policiesRequestDTO) {
         policesService.createPolicy(policiesRequestDTO);
@@ -92,7 +92,7 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPermissionsById(permissionId), 200,
                 "Permission fetched successfully", LocalDateTime.now().toString()));
     }
-    @Operation(summary = "Delete policies by policy id and all the join tables associated")
+    @Operation(summary = "Delete policies by configPolicy id and all the join tables associated")
     @DeleteMapping("/delete-by-policyId")
     public ResponseEntity<ApiResponse> deletePoliciesByPolicyId(@RequestParam Long id) {
         policesService.deletePolicies(id);

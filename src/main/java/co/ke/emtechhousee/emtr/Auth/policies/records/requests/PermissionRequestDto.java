@@ -13,7 +13,7 @@ public record PermissionRequestDto(
 ) {
     public static Permissions fromRequestToEntity(PermissionRequestDto permisionRequestDto) {
         return Permissions.builder()
-                .permissionName(permisionRequestDto.permissionName)
+                .permissionName(permisionRequestDto.permissionName.toUpperCase())
                 .permissionDescription(permisionRequestDto.permissionDescription)
                 .permissionCategory(permisionRequestDto.permissionCategory)
                 .build();
