@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -32,6 +33,10 @@ public class ReconMgt {
     @Builder.Default
     private String initiatedBy = initUser();
     private Date reconDate;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = true,
+            foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))
+    private ModuleSession session;
     @Enumerated(EnumType.STRING)
     private ReconMgtStatus status;
     @ManyToOne
