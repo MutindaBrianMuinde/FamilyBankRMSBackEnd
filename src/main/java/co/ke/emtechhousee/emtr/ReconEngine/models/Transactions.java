@@ -185,6 +185,7 @@ public class Transactions {
     private LocalDateTime manualMatchReviewedAt;
     private String uniqueRef;
     private String correspondingRef;
+    private Boolean bridgeUsedFlag;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(
