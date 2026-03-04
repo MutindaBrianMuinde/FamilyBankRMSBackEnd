@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -535,6 +536,10 @@ public class ReconHelperMethods {
                             .glMaintenance(gl)
                             .uniqueRef(UUID.randomUUID().toString())
                             .build();
+
+                    if (FileConfig.FileType.FLOAT.name().equalsIgnoreCase(txn.getFileType())) {
+                        transaction.setStatus(CONSTANTS.FLOAT);
+                    }
                     if (!configByColumn.isEmpty()) {
                         configByColumn.forEach((col, config) ->
                                 applyToColumn(transaction, col, config.getOperation(), config.getOperationValue()));
