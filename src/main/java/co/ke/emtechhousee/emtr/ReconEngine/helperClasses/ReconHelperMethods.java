@@ -318,9 +318,9 @@ public class ReconHelperMethods {
 
             for (GlMaintenance gl : validatedGls) {
 
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, moduleType);
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType);
 
-                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs);
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
 
                 for (Transactions t : bridgeFileRecords) {
                     t.setGlMaintenance(gl);
