@@ -58,7 +58,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/fam_recon_db
     username: recon_user
-    password: StrongPassword123
+    password: admin
 
 
     driverClassName: org.postgresql.Driver
