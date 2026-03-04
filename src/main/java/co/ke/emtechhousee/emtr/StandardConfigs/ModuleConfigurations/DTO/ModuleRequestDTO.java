@@ -35,7 +35,7 @@ public class ModuleRequestDTO {
 
     private Boolean hasSessions = false;
 
-    private List<String> sessions;
+    private List<ModuleSessionRequestDTO> sessions;
 
 
     @NotNull(message = "Process Type is required")

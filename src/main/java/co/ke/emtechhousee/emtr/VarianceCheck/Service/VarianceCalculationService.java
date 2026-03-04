@@ -75,7 +75,7 @@ public class VarianceCalculationService {
         //Perform date checks
         Date parsedReconDate = reconHelperMethods.parseReconDate(date);
         EntityResponse<List<VarianceCalculationDTO>> validationResponse = reconHelperMethods
-                .validatePreconditions(parsedReconDate, moduleType);
+                .validatePreconditions(parsedReconDate, moduleType, null);
         if (validationResponse != null) return validationResponse;
 
         LocalDate reconDate = parseDate(date);
@@ -300,7 +300,7 @@ public class VarianceCalculationService {
             }
 
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
-                    SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDateString, moduleType
+                    SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDateString, null, moduleType
             );
 
             //Transactions
@@ -316,7 +316,7 @@ public class VarianceCalculationService {
 
             for (Long glId : glIds) {
                 FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
-                        SourceType.SOURCE, glId, reconDateString, moduleType
+                        SourceType.SOURCE, glId, reconDateString, null, moduleType
                 );
 
                 //Transactions
@@ -361,7 +361,7 @@ public class VarianceCalculationService {
             }
 
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
-                    SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDateString, moduleType
+                    SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDateString, null, moduleType
             );
 
             //Transactions
@@ -379,7 +379,7 @@ public class VarianceCalculationService {
 
                 for (Long glId : glIds) {
                     FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
-                            SourceType.DESTINATION, glId, reconDateString, moduleType
+                            SourceType.DESTINATION, glId, reconDateString, null, moduleType
                     );
 
                     //Transactions

@@ -25,13 +25,9 @@ public class ModuleTypeResponseDTO {
     private Boolean postingFile;
     private ProcessType processType;
     private ReconType reconType;
-
-    // flatten subsidiary
     private Long subsidiaryId;
     private String subsidiaryName;
-
     private List<ModuleResponse> glMaintenances = new ArrayList<>();
     private Boolean hasSessions;
-    private List<String> sessions = new ArrayList<>();
-
+    private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
 }
