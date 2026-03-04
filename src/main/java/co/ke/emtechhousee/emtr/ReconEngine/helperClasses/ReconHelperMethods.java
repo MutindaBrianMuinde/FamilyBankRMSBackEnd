@@ -305,29 +305,36 @@ public class ReconHelperMethods {
         }
 
         if (hasBridgeFile) {
-            for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview
-                        .processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, moduleType);
+            LocalDate current = processingDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            LocalDate previous = current.minusDays(1);
+            Date previousDate = Date.from(previous.atStartOfDay(ZoneId.systemDefault()).toInstant());
 
-                List<Transactions> bridgeFileRecords = transactionsMapper(
-                        Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()),
-                        processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs);
+            List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByDateAndGls(glIds, previousDate, SourceType.BRIDGE);
+            Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
+
+            for (GlMaintenance gl : validatedGls) {
+
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, moduleType);
+
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fileProcessingResult.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs);
 
                 for (Transactions t : bridgeFileRecords) {
                     t.setGlMaintenance(gl);
                     bridgeRecords.add(t);
                 }
 
-                log.info("GL {}: {} bridge file records", gl.getGlName(), bridgeFileRecords.size());
+                List<Transactions> unusedPreviousDayBridgeRecords = unusedBridgeByGl.getOrDefault(gl.getId(), Collections.emptyList());
+
+                bridgeRecords.addAll(unusedPreviousDayBridgeRecords);
+
             }
 
             if (!bridgeRecords.isEmpty()) {
-                Map<String, String> bridgeTranIdToRrnMap = buildBridgeTranIdToRrnMap(bridgeRecords);
-                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRrnMap);
+                Map<String, Transactions> bridgeTranIdToRecordMap = buildBridgeTranIdToRrnMap(bridgeRecords);
+                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap);
 
-                bridgeRecords.stream()
-                        .limit(5)
-                        .forEach(record -> log.info("Bridge record: {}", record));
+                bridgeRecords.stream().limit(5).forEach(record -> log.info("Bridge record: {}", record));
 
                 log.info("Normalized TP RRN using Bridge tranId → rrn mapping");
             }
@@ -335,20 +342,17 @@ public class ReconHelperMethods {
 
         if (!allGlBalances.isEmpty()) {
             glBalanceService.saveGlBalances(allGlBalances);
-            log.info("Saved {} GL balances for reconciliation date: {}",
-                    allGlBalances.size(), processingDate);
+            log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
         }
     }
 
-    private Map<String, String> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
+    private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
 
-        return bridgeRecords.stream()
-                .map(tx -> {
-                    String tranId = stripTailingZeros(tx.getTranId());
-                    String rrn = stripTailingZeros(tx.getRrn());
-                    return new AbstractMap.SimpleEntry<>(tranId, rrn);
+        return bridgeRecords.stream().map(tx -> {
+            String tranId = stripTailingZeros(tx.getTranId());
+                    return new AbstractMap.SimpleEntry<>(tranId, tx);
                 })
-                .filter(e -> e.getKey() != null && e.getValue() != null)
+                .filter(e -> e.getKey() != null)
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         Map.Entry::getValue,
@@ -360,7 +364,7 @@ public class ReconHelperMethods {
 
     private void normalizeThirdPartyRrnWithBridge(
             List<Transactions> thirdPartyRecords,
-            Map<String, String> bridgeTranIdToRrnMap
+            Map<String, Transactions> bridgeTranIdToRecordMap
     ) {
 
         for (Transactions tp : thirdPartyRecords) {
@@ -371,9 +375,16 @@ public class ReconHelperMethods {
                 continue;
             }
 
-            String bridgeRrn = bridgeTranIdToRrnMap.get(normalizedTpRrn);
-            if (bridgeRrn != null) {
+            Transactions bridgeRecord = bridgeTranIdToRecordMap.get(normalizedTpRrn);
+
+            if (bridgeRecord != null) {
+
+                String bridgeRrn = stripTailingZeros(bridgeRecord.getRrn());
+
                 tp.setRrn(bridgeRrn);
+
+                // mark bridge as used
+                bridgeRecord.setBridgeUsedFlag(true);
             }
         }
     }
