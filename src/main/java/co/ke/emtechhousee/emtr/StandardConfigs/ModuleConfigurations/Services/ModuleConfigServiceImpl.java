@@ -13,7 +13,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.S
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -24,6 +23,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -37,13 +37,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final GlMaintenanceRepository glMaintenanceRepository;
 
     public void create(ModuleRequestDTO moduleRequestDTO) {
-
         log.info("Creating module type: {}", moduleRequestDTO.getModuleName());
 
         if (moduleTypeRepo.findByModuleName(moduleRequestDTO.getModuleName()).isPresent()) {
             throw new DuplicateKeyException(
-                    "Module name '" + moduleRequestDTO.getModuleName() + "' already exists"
-            );
+                    "Module name '" + moduleRequestDTO.getModuleName() + "' already exists");
         }
 
         ModuleType moduleType = new ModuleType();
@@ -51,61 +49,43 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         moduleType.setHasSessions(moduleRequestDTO.getHasSessions());
 
         if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
+            validateSessions(moduleRequestDTO.getSessions());
 
-            if (moduleRequestDTO.getSessions() == null || moduleRequestDTO.getSessions().size() < 2) {
-                throw new ResourceValidationException("If module has sessions, at least 2 sessions are required");
-            }
-
-            if(moduleRequestDTO.getSessions().size() > 3) {
-                throw new ResourceValidationException("Maximum of 3 sessions allowed per module");
-            }
-
-
-
-            moduleRequestDTO.getSessions().forEach(name -> {
+            moduleRequestDTO.getSessions().forEach(s -> {
                 ModuleSession session = new ModuleSession();
-                session.setSessionName(name);
+                session.setSessionName(s.getSessionName());
+                session.setSessionOrder(s.getSessionOrder());
                 moduleType.addSession(session);
             });
-
         } else {
             moduleType.setSessions(new ArrayList<>());
         }
 
-
         Subsidiary subsidiary = new Subsidiary();
         subsidiary.setId(moduleRequestDTO.getSubsidiaryId());
         moduleType.setSubsidiary(subsidiary);
-
         moduleType.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
-
         moduleTypeRepo.save(moduleType);
 
         log.info("Module type '{}' created successfully", moduleRequestDTO.getModuleName());
     }
 
     @Override
-    public Map<String, String> update(Long id, ModuleRequestDTO moduleRequestDTO) throws ResourceNotFoundException {
-        ModuleType m = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+    public Map<String, String> update(Long id, ModuleRequestDTO moduleRequestDTO) {
+        ModuleType m = moduleTypeRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
         BeanUtils.copyProperties(moduleRequestDTO, m, "id", "createdBy", "createdAt", "updatedAt");
+
         if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
-
-            if (moduleRequestDTO.getSessions() == null || moduleRequestDTO.getSessions().size() < 2) {
-                throw new ResourceValidationException("If hasSessions is true, at least 2 sessions are required");
-            }
-
-            if (moduleRequestDTO.getSessions().size() > 3) {
-                throw new ResourceValidationException("Maximum of 3 sessions allowed per module");
-            }
+            validateSessions(moduleRequestDTO.getSessions());
 
             m.getSessions().clear();
-
-            moduleRequestDTO.getSessions().forEach(name -> {
+            moduleRequestDTO.getSessions().forEach(s -> {
                 ModuleSession session = new ModuleSession();
-                session.setSessionName(name);
+                session.setSessionName(s.getSessionName());
+                session.setSessionOrder(s.getSessionOrder());
                 m.addSession(session);
             });
-
         } else {
             m.getSessions().clear();
         }
@@ -113,6 +93,48 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         m.setUpdatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         moduleTypeRepo.save(m);
         return Map.of("message", "Module type updated successfully");
+    }
+
+    private void validateSessions(List<ModuleSessionRequestDTO> sessions) {
+        if (sessions == null || sessions.size() < 2) {
+            throw new ResourceValidationException(
+                    "If module has sessions, at least 2 sessions are required");
+        }
+        if (sessions.size() > 3) {
+            throw new ResourceValidationException(
+                    "Maximum of 3 sessions allowed per module");
+        }
+
+        long distinctOrders = sessions.stream()
+                .map(ModuleSessionRequestDTO::getSessionOrder)
+                .distinct()
+                .count();
+        if (distinctOrders != sessions.size()) {
+            throw new ResourceValidationException(
+                    "Each session must have a unique session order");
+        }
+
+        long distinctNames = sessions.stream()
+                .map(ModuleSessionRequestDTO::getSessionName)
+                .map(String::toLowerCase)
+                .distinct()
+                .count();
+        if (distinctNames != sessions.size()) {
+            throw new ResourceValidationException(
+                    "Each session must have a unique name");
+        }
+
+        List<Integer> orders = sessions.stream()
+                .map(ModuleSessionRequestDTO::getSessionOrder)
+                .sorted()
+                .toList();
+        for (int i = 0; i < orders.size(); i++) {
+            if (orders.get(i) != i + 1) {
+                throw new ResourceValidationException(
+                        "Session orders must be sequential starting from 1. " +
+                                "Expected: 1, 2, ... but got: " + orders);
+            }
+        }
     }
 
     @Override
@@ -176,7 +198,8 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
             dto.setSessions(
                     moduleType.getSessions()
                             .stream()
-                            .map(ModuleSession::getSessionName)
+                            .sorted(Comparator.comparingInt(ModuleSession::getSessionOrder))
+                            .map(s -> new ModuleSessionResponseDTO(s.getId(), s.getSessionName(), s.getSessionOrder()))
                             .toList()
             );
         }
@@ -221,12 +244,9 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
 
         return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
                 .stream()
-                .map(s -> new ModuleSessionResponseDTO(
-                        s.getId(),
-                        s.getSessionName()
-                ))
+                .map(s -> new ModuleSessionResponseDTO(s.getId(), s.getSessionName(), s.getSessionOrder()))
                 .toList();
-    }
 
+    }
 
 }

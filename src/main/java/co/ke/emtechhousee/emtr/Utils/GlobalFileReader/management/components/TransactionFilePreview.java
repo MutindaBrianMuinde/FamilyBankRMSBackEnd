@@ -114,7 +114,7 @@ public class TransactionFilePreview {
      * @return FileProcessingResult containing transactions and extracted balances
      */
     public FileProcessingResult processReconciliationFileWithBalances(
-            SourceType sourceType, Long glMaintenanceId, String reconDate, ModuleType moduleType)
+            SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
             throws FilerException, FileNotFoundException {
 
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(

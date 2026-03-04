@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import lombok.NonNull;
@@ -66,6 +67,21 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
 
-    ReconMgt findTopByModuleTypeIdAndReconDateOrderByCreatedAtDesc(Long moduleTypeId, Date reconDate);
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate, ModuleSession session);
 
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate);
+
+    Optional<ReconMgt> findByModuleTypeAndStatusAndReconDateAndSession(ModuleType moduleType, ReconMgtStatus reconMgtStatus, Date reconDate, ModuleSession session);
+
+    boolean existsByModuleTypeAndSession(ModuleType moduleType, ModuleSession session);
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(Long id, ReconMgtStatus reconMgtStatus, Long id1);
+
+    boolean existsByReconDateAndModuleType_IdAndSession_Id(Date reconDate, Long moduleTypeId, Long sessionId);
+
+    boolean existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
+
+    boolean existsByReconDateAndModuleTypeAndStatus(Date previousDate, ModuleType moduleType, ReconMgtStatus reconMgtStatus);
 }

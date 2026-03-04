@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
@@ -47,24 +48,32 @@ public class ReconMgtService {
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
        return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
-    public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls, Date reconDate, Instant startTime, Instant endTime, ReconMgtStatus status) {
-        ReconMgt reconMgt = reconMgtRepo.findTopByModuleTypeIdAndReconDateOrderByCreatedAtDesc(moduleType.getId(), reconDate);
+    public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
+                                    Date reconDate, Instant startTime, Instant endTime,
+                                    ReconMgtStatus status, ModuleSession session) {
+
+        ReconMgt reconMgt = session != null
+                ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
+                moduleType.getId(), reconDate, session)
+                : reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(
+                moduleType.getId(), reconDate);
 
         long retryCount = 0L;
-
         if (reconMgt != null) {
             retryCount = reconMgt.getRetryCount() == null ? 1L : reconMgt.getRetryCount() + 1;
         }
+
         String initiatedBy = userService.getFullNameOrEmail();
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
 
         List<ReconMgt> reconMgtList = new ArrayList<>(validatedGls.size());
 
         for (GlMaintenance glMaintenance : validatedGls) {
-            GeneralAnalyticsByGl analytics =
-                    dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
-                            reconDate, glMaintenance.getId()
-                    );
+            GeneralAnalyticsByGl analytics = session != null
+                    ? dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlIdAndSession(
+                    reconDate, glMaintenance.getId(), session.getId())
+                    : dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
+                    reconDate, glMaintenance.getId());
 
             reconMgtList.add(
                     ReconMgt.builder()
@@ -72,7 +81,7 @@ public class ReconMgtService {
                             .glMaintenance(glMaintenance)
                             .totalRecords(analytics != null ? analytics.getTotalRecords() : 0L)
                             .totalMatches(analytics != null ? analytics.getTotalMatches() : 0L)
-                            .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() :  0L)
+                            .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() : 0L)
                             .moduleType(moduleType)
                             .reconDate(reconDate)
                             .startTime(startTime)
@@ -80,11 +89,15 @@ public class ReconMgtService {
                             .status(status)
                             .retryCount(retryCount)
                             .processingTimeSeconds(processingTimeSeconds)
+                            .session(session) // ← stamped here, null for non-session modules
                             .build()
             );
         }
-        reconMgtRepo.saveAll(reconMgtList);
 
+        reconMgtRepo.saveAll(reconMgtList);
+        log.info("Saved {} ReconMgt records for module={}, date={}, session={}",
+                reconMgtList.size(), moduleType.getModuleName(), reconDate,
+                session != null ? session.getSessionName() : "N/A");
     }
 
     public ReconMgtRecords getAllReconMgtRecordsByModuleTypeId(@NonNull Long moduleTypeId) {

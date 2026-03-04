@@ -8,4 +8,5 @@ import lombok.Getter;
 public class ModuleSessionResponseDTO {
     private Long id;
     private String sessionName;
+    private Integer sessionOrder;
 }
