@@ -25,5 +25,8 @@ public class ModuleSession {
     @JoinColumn(name = "module_type_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_session_module_type"))
     private ModuleType moduleType;
+
+    @Column(name = "session_order", nullable = false)
+    private Integer sessionOrder;
 }
 

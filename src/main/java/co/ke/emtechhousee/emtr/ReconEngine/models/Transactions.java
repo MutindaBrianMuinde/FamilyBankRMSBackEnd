@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import jakarta.persistence.*;
@@ -77,6 +78,11 @@ public class Transactions {
     private String glAccount;
     private String phoneNumber;
     private String cardNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = true,
+            foreignKey = @ForeignKey(name = "fk_transaction_session"))
+    private ModuleSession session;
     private Date reconDate;
     private Date matchDate;
     private Date lastCheckedDate;

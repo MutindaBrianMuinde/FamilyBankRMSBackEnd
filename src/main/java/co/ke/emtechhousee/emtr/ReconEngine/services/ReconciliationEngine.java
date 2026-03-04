@@ -20,7 +20,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Duplic
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
@@ -78,21 +80,24 @@ public class ReconciliationEngine {
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final ReconStatusRepo reconStatusRepo;
+    private final ModuleSessionRepository moduleSessionRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr) throws Exception {
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
+
+        ModuleSession session = helperMethods.resolveAndValidateSession(moduleType, sessionId, moduleSessionRepository);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         boolean hasBridgeFile = moduleType.getHasBridgeFile();
         List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
         try (var lockHandle = lockRegistry.acquire(lockKey)){
-            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType);
+            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType, session);
             if(preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
 
 
@@ -138,7 +143,7 @@ public class ReconciliationEngine {
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session);
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
@@ -330,19 +335,19 @@ public class ReconciliationEngine {
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
-                String successMessage = "Reconciliation completed successfully for date: " + reconDate;
-                EntityResponse<Object> successResponse = EntityResponse.builder()
-                        .message(successMessage)
-                        .statusCode(200)
-                        .reconStatus(true)
-                        .build();
-                success = true;
-                return ResponseEntity.ok(successResponse);
+            String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
+            String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
+            EntityResponse<Object> successResponse = EntityResponse.builder()
+                    .message(successMessage)
+                    .statusCode(200)
+                    .reconStatus(true)
+                    .build();
+            success = true;
+            return ResponseEntity.ok(successResponse);
 
         } finally {
             // save mgt with appropriate status
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(),
-                        success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
     }

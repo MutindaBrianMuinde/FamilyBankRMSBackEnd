@@ -35,14 +35,44 @@ AND t.reconDate < :nextDay
                                                Date nextDay);
 
 
+
     @Query("""
-        SELECT t FROM Transactions t
-        WHERE t.moduleTypeId = :moduleTypeId
-        AND t.reconDate < :processingDate
-        AND t.source = :sourceType
-        AND t.status IN :statuses
-        AND t.matchDate IS NULL
-        """)
+    SELECT t FROM Transactions t
+    WHERE t.moduleTypeId = :moduleTypeId
+    AND t.source = :sourceType
+    AND t.status IN :statuses
+    AND t.matchDate IS NULL
+    AND (
+        t.reconDate < :processingDate
+        OR (
+            t.reconDate = :processingDate
+            AND t.session.sessionOrder < :currentSessionOrder
+        )
+    )
+    """)
+    @QueryHints({
+            @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
+            @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
+            @QueryHint(name = "org.hibernate.cacheable", value = "false")
+    })
+    List<Transactions> findOutstandingItemsByModuleAndStatusesAndSession(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("statuses") List<String> statuses,
+            @Param("processingDate") Date processingDate,
+            @Param("currentSessionOrder") Integer currentSessionOrder
+    );
+
+
+    @Query("""
+    SELECT t FROM Transactions t
+    WHERE t.moduleTypeId = :moduleTypeId
+    AND t.reconDate < :processingDate
+    AND t.source = :sourceType
+    AND t.status IN :statuses
+    AND t.matchDate IS NULL
+    AND t.session IS NULL
+    """)
     @QueryHints({
             @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
             @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),

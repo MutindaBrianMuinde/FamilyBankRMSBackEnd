@@ -50,7 +50,7 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate());
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
@@ -117,9 +117,10 @@ public class ReconEngineController {
     @GetMapping("/check-exists")
     public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(
             @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam("sessionId") Long sessionId,
             @RequestParam("moduleTypeId") Long moduleTypeId
     ) {
-        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId);
+        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId, sessionId);
 
         return ResponseEntity.ok(
                 EntityResponse.builder()
