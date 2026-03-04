@@ -28,6 +28,7 @@ public class GFRProductConfigRequest {
     private Long fileConfigId;
     private Long glMaintenanceId;
     private String glMaintenanceName;
+    private String sessionName;  // For session-based files, e.g., "0830", "1430"
 
     private int skipLines;
     private String delimiter;
