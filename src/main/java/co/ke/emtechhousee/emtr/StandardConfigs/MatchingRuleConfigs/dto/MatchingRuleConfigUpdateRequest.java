@@ -21,4 +21,5 @@ public class MatchingRuleConfigUpdateRequest {
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;
+    private List<MatchingConditionRequestDto> matchConditions;
 }

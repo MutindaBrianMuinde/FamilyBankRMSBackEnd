@@ -20,6 +20,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Duplic
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.services.ConditionEvaluator;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
@@ -81,6 +82,7 @@ public class ReconciliationEngine {
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final ReconStatusRepo reconStatusRepo;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final ConditionEvaluator conditionEvaluator;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -599,6 +601,13 @@ public class ReconciliationEngine {
                 }
             }
 
+            String conditionFailure = conditionChecker(coreTxn, candidate, rules);
+            if (conditionFailure != null) {
+                failureReason = conditionFailure;
+                failureDescription = conditionFailure;
+                continue;
+            }
+
             matchedPairer = candidate;
             break; //unblock
         }
@@ -642,6 +651,13 @@ public class ReconciliationEngine {
                     return;
                 }
             }
+            String conditionFailure = conditionChecker(coreTxn, thirdPartyTxn, rules);
+            if (conditionFailure != null) {
+                availableThirdParty.put(thirdKey, thirdPartyTxn);
+                markAsPending(coreTxn, conditionFailure, conditionFailure);
+                return;
+            }
+
 
             applyMatchOutcome(coreTxn, coreKey, thirdPartyTxn, null, null,
                     availableThirdParty, tpis, tpKeyFn, processingDate, result);
@@ -915,6 +931,14 @@ public class ReconciliationEngine {
 
 
         for (TransactionPairIdentifier tpi : tpis) {
+
+            if (expectsValue(tpi.getOperator())) {
+                Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
+                if (isNullOrBlank(coreFieldValue)) {
+                    throw new ResourceValidationException(
+                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                }
+            }
             String idxId = tpiId(tpi);
             Map<String, List<Transactions>> idx = perTpiIndex.get(idxId);
 
@@ -990,6 +1014,13 @@ public class ReconciliationEngine {
             if (candidates == null && isStreamEnabled) {
                 Optional<Transactions> match = availableThirdParty.values().stream()
                         .filter(third -> {
+                            if (expectsValue(op)) {
+                                Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
+                                if (isNullOrBlank(tpFieldValue)) {
+                                    throw new ResourceValidationException(
+                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                }
+                            }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                             Object tv = getFieldValue(third, tpi.getDestinationColumn());
                             return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
@@ -999,10 +1030,20 @@ public class ReconciliationEngine {
                 continue;
             }
 
+
             if (!Objects.isNull(candidates) && !candidates.isEmpty()) {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
                     if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
+
+                    if (expectsValue(op)) {
+                        Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
+                        if (isNullOrBlank(tpFieldValue)) {
+                            throw new ResourceValidationException(
+                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                        }
+                    }
+
                     Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                     Object tv = getFieldValue(third, tpi.getDestinationColumn());
                     if (applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup())) {
@@ -1020,6 +1061,13 @@ public class ReconciliationEngine {
         List<Transactions> results = new ArrayList<>();
 
         for (TransactionPairIdentifier tpi : tpis) {
+            if (expectsValue(tpi.getOperator())) {
+                Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
+                if (isNullOrBlank(coreFieldValue)) {
+                    throw new ResourceValidationException(
+                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                }
+            }
             String idxId = tpiId(tpi);
             Map<String, List<Transactions>> idx = perTpiIndex.get(idxId);
 
@@ -1095,6 +1143,13 @@ public class ReconciliationEngine {
             if (candidates == null && isStreamEnabled) {
                 availableThirdParty.values().stream()
                         .filter(third -> {
+                            if (expectsValue(op)) {
+                                Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
+                                if (isNullOrBlank(tpFieldValue)) {
+                                    throw new ResourceValidationException(
+                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                }
+                            }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                             Object tv = getFieldValue(third, tpi.getDestinationColumn());
                             return applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup());
@@ -1107,6 +1162,14 @@ public class ReconciliationEngine {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
                     if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
+                    if (expectsValue(op)) {
+                        Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
+                        if (isNullOrBlank(tpFieldValue)) {
+                            throw new ResourceValidationException(
+                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                        }
+                    }
+
                     Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
                     Object tv = getFieldValue(third, tpi.getDestinationColumn());
                     if (applyOperator(op, cv, tv, tpi.getValue(), tpi.getPairGroup())) {
@@ -1115,7 +1178,6 @@ public class ReconciliationEngine {
                 }
             }
         }
-
         return results;
     }
 
@@ -1697,4 +1759,54 @@ public class ReconciliationEngine {
         final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
         final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
     }
+
+    private String conditionChecker(Transactions core, Transactions thirdParty, List<MatchingRuleConfig> rules) {
+        for (MatchingRuleConfig mrc: rules) {
+            if (mrc.getMatchConditions() == null || mrc.getMatchConditions().isEmpty()) continue;
+            String failureReason = conditionEvaluator.evaluate(core, thirdParty, mrc);
+            if (failureReason != null) {
+                return failureReason;
+            }
+        } return null;
+    }
+
+    private boolean expectsValue(Operator op) {
+        return switch (op) {
+            case EQUALS,
+                 NOT_EQUALS,
+                 CONTAINS,
+                 NOT_CONTAINS,
+                 MATCH_REGEX,
+                 NOT_MATCH_REGEX -> true;
+            case EMPTY,
+                 NOT_EMPTY -> false;
+            default -> false;
+        };
+    }
+
+    private boolean isNullOrBlank(Object value) {
+        if (value == null) return true;
+        return value.toString().trim().isEmpty();
+    }
+
+    private String buildEmptyFieldMessage(String side, String fieldName, Transactions txn) {
+        String rrn = txn.getRrn() != null ? txn.getRrn() : "unknown";
+        String tranId = txn.getTranId() != null ? txn.getTranId() : "unknown";
+        String amount = txn.getTranAmount() != null ? txn.getTranAmount().toString() : "unknown";
+        String tranDate = txn.getTranDate() != null ? txn.getTranDate().toString() : "unknown";
+
+        return String.format(
+                "Pairing aborted — empty field detected on %s side. " +
+                        "Field [%s] is required by the pair identifier but was null or blank. " +
+                        "Transaction details: RRN=%s | TranId=%s | Amount=%s | TranDate=%s. " +
+                        "Recommended actions: " +
+                        "(1) Check the source file for this transaction and verify the [%s] column is populated. " +
+                        "(2) If this field is intentionally blank for some records, consider providing a fall back value or field when mapping. " +
+                        "or enrich the file before upload.",
+                side, fieldName,
+                rrn, tranId, amount, tranDate,
+                fieldName, fieldName
+        );
+    }
+
 }

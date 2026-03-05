@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -20,4 +21,6 @@ public class MatchingRuleConfigRequestDto {
     private Integer group;
     private BigDecimal tolerance;
     private Integer priority;
+    @Valid
+    List<MatchingConditionRequestDto> matchConditions;
 }

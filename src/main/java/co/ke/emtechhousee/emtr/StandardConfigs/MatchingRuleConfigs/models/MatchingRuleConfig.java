@@ -12,6 +12,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 
 @Entity
@@ -37,6 +39,10 @@ public class MatchingRuleConfig {
 
     @Enumerated(EnumType.STRING)
     private Operator operator;
+
+    @OneToMany(mappedBy = "matchingRuleConfig", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OrderBy("priority ASC")
+    private List<MatchCondition> matchConditions = new ArrayList<>();
 
     private String value;
 
