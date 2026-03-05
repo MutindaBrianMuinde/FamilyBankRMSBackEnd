@@ -199,6 +199,15 @@ public class ChargeIdentifierService {
 
         String groupBy = columnNode.asText();
 
+        JsonNode statusNode = root.get("status");
+        if (statusNode == null || statusNode.isNull() || statusNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing 'status'"
+            );
+        }
+
+        String status = statusNode.asText();
+
         Map<String, List<Transactions>> grouped =
                 transactions.stream()
                         .collect(Collectors.groupingBy(tx -> {
@@ -225,7 +234,7 @@ public class ChargeIdentifierService {
 
             for (Transactions tx : group) {
                 if (!tx.equals(main)) {
-                    tx.setStatus(CONSTANTS.CHARGE);
+                    tx.setStatus(status);
                 }
             }
         }
