@@ -4,10 +4,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
-import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Controller.SubsidiaryConfigController;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -98,9 +96,9 @@ public class ModuleTypeController {
         return ResponseEntity.status(HttpStatus.OK).body(moduleConfigService.findById(id));
     }
 
-    @GetMapping("/getSessionsPergl/{glMaintenanceId}")
-    public ResponseEntity<List<ModuleSessionResponseDTO>> getSessionsByGl(@PathVariable Long glMaintenanceId) {
-        return ResponseEntity.ok(moduleConfigService.getSessionsByGlMaintenance(glMaintenanceId));
+    @GetMapping("/getSessionsPergl/{moduleTypeId}")
+    public ResponseEntity<List<ModuleSessionResponseDTO>> getSessionsByGl(@PathVariable Long moduleTypeId) {
+        return ResponseEntity.ok(moduleConfigService.getSessionsByModuleType(moduleTypeId));
     }
 
     public record resp(String message, Integer statusCode) {

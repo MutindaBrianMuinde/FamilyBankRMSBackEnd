@@ -233,20 +233,19 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     }
 
     @Override
-    public List<ModuleSessionResponseDTO> getSessionsByGlMaintenance(Long glMaintenanceId) {
-        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
-                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found"));
-        ModuleType moduleType = gl.getModuleType();
+    public List<ModuleSessionResponseDTO> getSessionsByModuleType(Long moduleTypeId) {
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
 
         if (!Boolean.TRUE.equals(moduleType.getHasSessions())) {
-            throw new ResourceValidationException("The module linked to this GL Maintenance does not support sessions");
+            throw new ResourceValidationException(
+                    "Module '" + moduleType.getModuleName() + "' does not support sessions");
         }
 
-        return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
+        return moduleSessionRepository.findByModuleType_IdOrderBySessionOrderAsc(moduleTypeId)
                 .stream()
                 .map(s -> new ModuleSessionResponseDTO(s.getId(), s.getSessionName(), s.getSessionOrder()))
                 .toList();
-
     }
 
 }

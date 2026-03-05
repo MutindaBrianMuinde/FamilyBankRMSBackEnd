@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import com.opencsv.bean.CsvToBean;
+import org.springframework.beans.PropertyValues;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -13,4 +14,6 @@ public interface ModuleSessionRepository extends JpaRepository<ModuleSession, Lo
 
     boolean existsByIdAndModuleType_Id(Long sessionId, Long moduleTypeId);
     List<ModuleSession> findByModuleType_Id(Long moduleTypeId);
+
+    List<ModuleSession> findByModuleType_IdOrderBySessionOrderAsc(Long moduleTypeId);
 }
