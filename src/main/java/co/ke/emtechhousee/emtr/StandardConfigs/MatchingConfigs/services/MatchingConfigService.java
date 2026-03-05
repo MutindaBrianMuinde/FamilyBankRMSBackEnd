@@ -9,9 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.dto.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto.*;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.DuplicateKeysIdentifier;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
-import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
+import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.models.MatchingConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.MatchingConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -90,6 +88,28 @@ public class MatchingConfigService {
                 rule.setTolerance(ruleDto.getTolerance());
                 rule.setPriority(ruleDto.getPriority());
                 rule.setCreatedBy(getFullNameOrEmail());
+                // attach conditions if provided
+                if (ruleDto.getMatchConditions() != null && !ruleDto.getMatchConditions().isEmpty()) {
+                    validateConditions(ruleDto.getMatchConditions());
+                    ruleDto.getMatchConditions().stream()
+                            .sorted(Comparator.comparingInt(MatchingConditionRequestDto::getSequenceOrder))
+                            .forEach(condDto -> {
+                                MatchCondition condition = new MatchCondition();
+                                condition.setMatchingRuleConfig(rule);
+                                condition.setAppliedTo(condDto.getAppliedTo());
+                                condition.setApplyToSpecificColumn(condDto.getApplyToSpecificColumn());
+                                condition.setColumnName(
+                                        Boolean.TRUE.equals(condDto.getApplyToSpecificColumn())
+                                                ? condDto.getColumnName() : null);
+                                condition.setOperator(condDto.getOperator());
+                                condition.setConditionValue(condDto.getConditionValue());
+                                condition.setLogicalOperator(condDto.getLogicalOperator());
+                                condition.setSequenceOrder(condDto.getSequenceOrder());
+                                condition.setStatus(condDto.getStatus() != null ? condDto.getStatus() : true);
+                                condition.setCreatedBy(getFullNameOrEmail());
+                                rule.getMatchConditions().add(condition);
+                            });
+                }
 
                 matchingConfig.getMatchingRuleConfigs().add(rule);
             });
@@ -378,6 +398,122 @@ public class MatchingConfigService {
         rule.setPairGroup(dto.getGroup());
         rule.setPriority(dto.getPriority());
         rule.setStatus(dto.getStatus());
+        if (dto.getMatchConditions() != null) {
+            validateConditions(dto.getMatchConditions());
+            syncConditions(rule, dto.getMatchConditions());
+        }
+    }
+
+    private void syncConditions(MatchingRuleConfig rule, List<MatchingConditionRequestDto> incoming) {
+        String actor = getFullNameOrEmail();
+
+        Map<Long, MatchCondition> existingById = rule.getMatchConditions().stream()
+                .filter(c -> c.getId() != null)
+                .collect(Collectors.toMap(MatchCondition::getId, c -> c));
+
+        Set<Long> incomingIds = incoming.stream()
+                .map(MatchingConditionRequestDto::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        rule.getMatchConditions().removeIf(c -> c.getId() != null && !incomingIds.contains(c.getId()));
+
+        for (MatchingConditionRequestDto dto : incoming) {
+            if (dto.getId() != null && existingById.containsKey(dto.getId())) {
+                MatchCondition existing = existingById.get(dto.getId());
+                if (dto.getAppliedTo() != null) existing.setAppliedTo(dto.getAppliedTo());
+                if (dto.getApplyToSpecificColumn() != null) {
+                    existing.setApplyToSpecificColumn(dto.getApplyToSpecificColumn());
+                    existing.setColumnName(
+                            Boolean.TRUE.equals(dto.getApplyToSpecificColumn())
+                                    ? dto.getColumnName() : null);
+                }
+                if (dto.getOperator() != null) existing.setOperator(dto.getOperator());
+                if (dto.getConditionValue() != null) existing.setConditionValue(dto.getConditionValue());
+                if (dto.getLogicalOperator() != null) existing.setLogicalOperator(dto.getLogicalOperator());
+                if (dto.getSequenceOrder() != null) existing.setSequenceOrder(dto.getSequenceOrder());
+                if (dto.getStatus() != null) existing.setStatus(dto.getStatus());
+                existing.setUpdatedBy(actor);
+                existing.setUpdatedAt(LocalDateTime.now());
+            } else {
+                MatchCondition condition = new MatchCondition();
+                condition.setMatchingRuleConfig(rule);
+                condition.setAppliedTo(dto.getAppliedTo());
+                condition.setApplyToSpecificColumn(dto.getApplyToSpecificColumn());
+                condition.setColumnName(
+                        Boolean.TRUE.equals(dto.getApplyToSpecificColumn())
+                                ? dto.getColumnName() : null);
+                condition.setOperator(dto.getOperator());
+                condition.setConditionValue(dto.getConditionValue());
+                condition.setLogicalOperator(dto.getLogicalOperator());
+                condition.setSequenceOrder(dto.getSequenceOrder());
+                condition.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
+                condition.setCreatedBy(actor);
+                rule.getMatchConditions().add(condition);
+            }
+        }
+    }
+
+    private void validateConditions(List<MatchingConditionRequestDto> conditions) {
+        if (conditions == null || conditions.isEmpty()) return;
+
+        List<MatchingConditionRequestDto> sorted = conditions.stream()
+                .sorted(Comparator.comparingInt(MatchingConditionRequestDto::getSequenceOrder))
+                .toList();
+
+        Set<Integer> seen = new HashSet<>();
+        for (MatchingConditionRequestDto c : sorted) {
+            if (!seen.add(c.getSequenceOrder())) {
+                throw new ResourceValidationException(
+                        "Duplicate sequence order: " + c.getSequenceOrder()
+                                + ". Each condition must have a unique sequence order");
+            }
+        }
+
+        if (sorted.get(0).getLogicalOperator() != null) {
+            throw new ResourceValidationException(
+                    "The first condition (lowest sequence order) must not have a logical operator " +
+                            "— it is the anchor condition");
+        }
+
+        for (int i = 1; i < sorted.size(); i++) {
+            MatchingConditionRequestDto c = sorted.get(i);
+            if (c.getLogicalOperator() == null) {
+                throw new ResourceValidationException(
+                        "Condition at sequence " + c.getSequenceOrder()
+                                + " must specify a logical operator: AND or OR");
+            }
+            validateConditionValue(c);
+        }
+
+        validateConditionValue(sorted.get(0));
+    }
+
+    private void validateConditionValue(MatchingConditionRequestDto dto) {
+        if (Boolean.TRUE.equals(dto.getApplyToSpecificColumn())
+                && (dto.getColumnName() == null || dto.getColumnName().isBlank())) {
+            throw new ResourceValidationException(
+                    "Column name is required when applyToSpecificColumn is true " +
+                            "(sequence: " + dto.getSequenceOrder() + ")");
+        }
+        if (dto.getOperator() != MatchConditionOperator.IS_EMPTY
+                && (dto.getConditionValue() == null || dto.getConditionValue().isBlank())) {
+            throw new ResourceValidationException(
+                    "Condition value is required for operator: " + dto.getOperator()
+                            + " (sequence: " + dto.getSequenceOrder() + ")");
+        }
+        if (dto.getOperator() == MatchConditionOperator.LENGTH_GREATER_THAN
+                || dto.getOperator() == MatchConditionOperator.LENGTH_LESS_THAN
+                || dto.getOperator() == MatchConditionOperator.LENGTH_EQUALS) {
+            try {
+                Integer.parseInt(dto.getConditionValue());
+            } catch (NumberFormatException e) {
+                throw new ResourceValidationException(
+                        "Condition value must be a valid integer for operator: "
+                                + dto.getOperator() + ". Got: " + dto.getConditionValue()
+                                + " (sequence: " + dto.getSequenceOrder() + ")");
+            }
+        }
     }
 
     private void applyPairUpdates(TransactionPairIdentifier pair, TransactionPairIdentifierUpdateRequest dto) {
@@ -424,6 +560,30 @@ public class MatchingConfigService {
                     r.setTolerance(rule.getTolerance());
                     r.setPriority(rule.getPriority());
                     r.setStatus(rule.getStatus());
+                    r.setMatchConditions(
+                            rule.getMatchConditions() == null
+                                    ? List.of()
+                                    : rule.getMatchConditions().stream()
+                                    .sorted(Comparator.comparingInt(MatchCondition::getSequenceOrder))
+                                    .map(c -> {
+                                        MatchConditionResponseDto cd = new MatchConditionResponseDto();
+                                        cd.setId(c.getId());
+                                        cd.setAppliedTo(c.getAppliedTo());
+                                        cd.setApplyToSpecificColumn(c.getApplyToSpecificColumn());
+                                        cd.setColumnName(c.getColumnName());
+                                        cd.setOperator(c.getOperator());
+                                        cd.setConditionValue(c.getConditionValue());
+                                        cd.setLogicalOperator(c.getLogicalOperator());
+                                        cd.setSequenceOrder(c.getSequenceOrder());
+                                        cd.setStatus(c.getStatus());
+                                        cd.setCreatedAt(c.getCreatedAt());
+                                        cd.setCreatedBy(c.getCreatedBy());
+                                        cd.setUpdatedAt(c.getUpdatedAt());
+                                        cd.setUpdatedBy(c.getUpdatedBy());
+                                        return cd;
+                                    })
+                                    .collect(Collectors.toList())
+                    );
                     return r;
                 }).toList()
         );
