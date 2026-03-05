@@ -41,7 +41,6 @@ public class MatchingRuleConfig {
     private Operator operator;
 
     @OneToMany(mappedBy = "matchingRuleConfig", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    @OrderBy("priority ASC")
     private List<MatchCondition> matchConditions = new ArrayList<>();
 
     private String value;

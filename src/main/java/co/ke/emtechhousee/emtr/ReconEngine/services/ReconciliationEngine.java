@@ -1803,9 +1803,7 @@ public class ReconciliationEngine {
                         "(1) Check the source file for this transaction and verify the [%s] column is populated. " +
                         "(2) If this field is intentionally blank for some records, consider providing a fall back value or field when mapping. " +
                         "or enrich the file before upload.",
-                side, fieldName,
-                rrn, tranId, amount, tranDate,
-                fieldName, fieldName
+                side, fieldName, rrn, tranId, amount, tranDate, fieldName
         );
     }
 
