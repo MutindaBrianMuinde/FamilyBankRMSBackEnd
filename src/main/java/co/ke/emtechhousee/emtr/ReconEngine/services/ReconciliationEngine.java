@@ -1796,13 +1796,19 @@ public class ReconciliationEngine {
         String tranDate = txn.getTranDate() != null ? txn.getTranDate().toString() : "unknown";
 
         return String.format(
-                "Pairing aborted — empty field detected on %s side. " +
-                        "Field [%s] is required by the pair identifier but was null or blank. " +
-                        "Transaction details: RRN=%s | TranId=%s | Amount=%s | TranDate=%s. " +
-                        "Recommended actions: " +
-                        "(1) Check the source file for this transaction and verify the [%s] column is populated. " +
-                        "(2) If this field is intentionally blank for some records, consider providing a fall back value or field when mapping. " +
-                        "or enrich the file before upload.",
+                "Pairing aborted — empty field detected on %s side.%n" +
+                        "Field [%s] is required by the pair identifier but was null or blank.%n%n" +
+
+                        "Transaction Details:%n" +
+                        "  RRN      : %s%n" +
+                        "  TranId   : %s%n" +
+                        "  Amount   : %s%n" +
+                        "  TranDate : %s%n%n" +
+
+                        "Recommended Actions:%n" +
+                        "  1. Check the source file for this transaction and verify the [%s] column is populated.%n" +
+                        "  2. If this field is intentionally blank for some records, consider providing a fallback value during mapping.%n" +
+                        "  3. Alternatively, enrich the file before upload.",
                 side, fieldName, rrn, tranId, amount, tranDate, fieldName
         );
     }
