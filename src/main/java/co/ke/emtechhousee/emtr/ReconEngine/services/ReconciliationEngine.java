@@ -333,10 +333,10 @@ public class ReconciliationEngine {
             if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
-                reconcile(moduleType, gls,
-                        uniqueCore, uniqueThirdParty,
-                        coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
+            reconcile(moduleType, gls,
+                    uniqueCore, uniqueThirdParty,
+                    coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
+                    coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
             EntityResponse<Object> successResponse = EntityResponse.builder()

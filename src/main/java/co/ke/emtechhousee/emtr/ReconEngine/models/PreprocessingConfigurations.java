@@ -27,17 +27,14 @@ public class PreprocessingConfigurations {
     private ModuleType moduleType;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private SourceType sourceType;
 
-    @Column(nullable = false)
     private String columnName;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private AmountOperation operation;
 
-    @Column(nullable = false, precision = 30, scale = 10)
+    @Column(precision = 30, scale = 10)
     private BigDecimal operationValue;
 
     private Boolean active = true;
