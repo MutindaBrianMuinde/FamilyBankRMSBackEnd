@@ -96,6 +96,7 @@ public class TransactionFilePreview {
                     "Process",
                     GFRProductConfigRequest.builder().fileConfigId(reconFileConfig.getId()).sourceType(sourceType).build());
 
+            transactions.getSecond().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             transactionRecords.addAll(transactions.getSecond());
         }
 
@@ -181,6 +182,7 @@ public class TransactionFilePreview {
                             .sourceType(sourceType)
                             .build());
 
+            result.getTransactions().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             // Add transactions to combined result
             combinedResult.getTransactions().addAll(result.getTransactions());
 

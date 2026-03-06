@@ -156,9 +156,10 @@ public class ReconciliationEngine {
 
             allCoreRecords = allCoreRecords.stream()
                     .filter(txn -> {
-                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
-                        if (isCharge) chargesCore.add(txn);
-                        return !isCharge;
+                        boolean hasStatus = txn.getStatus() != null;
+
+                        if (hasStatus) chargesCore.add(txn);
+                        return !hasStatus;
                     })
                     .collect(Collectors.toList());
 
@@ -166,9 +167,10 @@ public class ReconciliationEngine {
             allThirdPartyRecords = allThirdPartyRecords.stream()
                     .filter(txn -> {
 
-                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
-                        if (isCharge) chargesThirdParty.add(txn);
-                        return !isCharge;
+                        boolean hasStatus = txn.getStatus() != null;
+
+                        if (hasStatus) chargesThirdParty.add(txn);
+                        return !hasStatus;
                     })
                     .collect(Collectors.toList());
 

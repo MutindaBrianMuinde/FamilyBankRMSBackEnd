@@ -66,14 +66,6 @@ public class SchedulerConfig {
         EMAIL
     }
 
-    public enum FileType {
-        API, 
-        SFTP,
-        LOCAL, 
-        DATABASE, 
-        EMAIL
-    }
-
     public enum Frequency {
         DAILY, 
         WEEKLY, 

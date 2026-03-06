@@ -208,7 +208,19 @@ AND t.reconDate < :nextDay
     """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
 
-
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE t.source = :sourceType
+        AND t.reconDate = :reconDate
+        AND t.bridgeUsedFlag = false
+        AND t.glMaintenance.id IN :glIds
+        """)
+            List<Transactions> findUnusedBridgeRecordsByDateAndGls(
+                    @Param("glIds") List<Long> glIds,
+                    @Param("reconDate") Date reconDate,
+                    @Param("sourceType") SourceType sourceType
+    );
 
 
 

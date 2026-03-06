@@ -32,6 +32,7 @@ public class ReconMgt {
     private Long aging;
     @Builder.Default
     private String initiatedBy = initUser();
+    @Temporal(TemporalType.DATE)
     private Date reconDate;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,
@@ -64,6 +65,7 @@ public class ReconMgt {
     @Temporal(TemporalType.DATE)
     private Date endDate;
     @Builder.Default
+    @Temporal(TemporalType.DATE)
     private Date createdAt = new Date();
 
 
