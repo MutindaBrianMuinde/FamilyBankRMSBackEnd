@@ -305,13 +305,13 @@ public class TransactionFilePreview {
             return Collections.emptyList();
         }
 
-        String dateStr = formatFileDate(reconDate, config.getFileDateFormat());  // e.g., "20250513"
+        String dateStr = formatFileDate(reconDate, config.getFileDateFormat());
         log.info("Recon date: {}", reconDate);
         log.info("Parsed Recon date: {}", dateStr);
         log.info("Session name: {}", sessionName);
         
-        String fileNameBase = config.getFileName();   // e.g., "0543000104350_54_" or "0543000104350_54_{SESSION}_"
-        String extension = config.getFileExtension(); // e.g., ".txt"
+        String fileNameBase = config.getFileName();
+        String extension = config.getFileExtension();
         
         // Resolve filename if it contains placeholders like {SESSION}
         String resolvedFileName = resolveFileName(fileNameBase, reconDate, sessionName);
@@ -324,9 +324,10 @@ public class TransactionFilePreview {
             return Collections.emptyList();
         }
 
-        // Log available files for debugging
-        log.info("Found {} files in directory. Looking for: base='{}', date='{}', extension='{}'", 
-                files.length, resolvedFileName, dateStr, extension);
+        boolean fileHasDate = config.getFileHasDate() != null ? config.getFileHasDate() : true;
+
+        log.info("Found {} files in directory. Looking for: base='{}', date='{}' (check: {}), extension='{}'", 
+                files.length, resolvedFileName, dateStr, fileHasDate, extension);
         if (files.length > 0 && files.length <= 20) {
             for (File f : files) {
                 if (f.isFile()) {
@@ -335,7 +336,6 @@ public class TransactionFilePreview {
             }
         }
 
-        // Only extension is case-insensitive; filename and date are case-sensitive
         String extensionLower = extension.toLowerCase();
 
         return Arrays.stream(files)
@@ -344,18 +344,17 @@ public class TransactionFilePreview {
                     String fileName = file.getName();
                     String fileNameLower = fileName.toLowerCase();
                     
-                    // Check: contains filename base (case-sensitive), contains date (case-INsensitive for month names), 
-                    // and ends with correct extension (case-insensitive)
+                    // Check: contains filename base (case-sensitive), and ends with correct extension (case-insensitive)
                     boolean matchesBase = fileName.contains(resolvedFileName);
-                    boolean matchesDate = fileNameLower.contains(dateStr.toLowerCase());
                     boolean matchesExtension = fileNameLower.endsWith(extensionLower);
+
+                    boolean matchesDate = !fileHasDate || fileNameLower.contains(dateStr.toLowerCase());
                     
                     boolean matches = matchesBase && matchesDate && matchesExtension;
-                    
-                    // Log why file doesn't match (only for first few files to avoid spam)
+
                     if (!matches && log.isDebugEnabled()) {
-                        log.debug("  File '{}' rejected: base={}, date={}, ext={}", 
-                                fileName, matchesBase, matchesDate, matchesExtension);
+                        log.debug("  File '{}' rejected: base={}, date={} (required: {}), ext={}", 
+                                fileName, matchesBase, matchesDate, fileHasDate, matchesExtension);
                     }
                     
                     return matches;
@@ -366,11 +365,14 @@ public class TransactionFilePreview {
     private String formatFileDate(String dateStr, String dateFormat) {
         try {
             SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
-            SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat);
+            SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat, Locale.ENGLISH);
 
             Date date = inputFormat.parse(dateStr);
+            String formattedDate = outputFormat.format(date);
 
-            return outputFormat.format(date);
+            formattedDate = applyCasingFromPattern(formattedDate, dateFormat);
+
+            return formattedDate;
 
         } catch (ParseException e) {
             throw new FileDateFormatException("Error parsing date: " + dateStr + " with format yyyy-MM-dd" + e.getMessage());
@@ -378,8 +380,8 @@ public class TransactionFilePreview {
     }
 
     /**
-     * Resolves filename placeholders like {SESSION}.
-     * Example: "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
+     * Resolves filename placeholders like {SESSION}
+     * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
      */
     private String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
@@ -387,12 +389,10 @@ public class TransactionFilePreview {
         }
         
         String resolved = fileNamePattern;
-        
-        // Replace {SESSION} placeholder
+
         if (sessionName != null && !sessionName.isEmpty()) {
             resolved = resolved.replace("{SESSION}", sessionName);
         } else {
-            // If no session provided, remove {SESSION} placeholder
             resolved = resolved.replace("{SESSION}", "");
         }
         
@@ -401,7 +401,7 @@ public class TransactionFilePreview {
 
     /**
      * Resolves path placeholders like {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, {date:yyyyMMdd:SESSION}, {SESSION}.
-     * Examples:
+     * eg:
      * - "/path/{year:yyyy}/{month:MMM}/" with date="2025-03-02" → "/path/2025/MAR/"
      * - "/path/{date:yyyyMMdd:_SESSION}/" with date="2025-03-02", session="0830" → "/path/20250302_0830/"
      * - "/path/{SESSION}/" with session="0830" → "/path/0830/"
@@ -412,8 +412,7 @@ public class TransactionFilePreview {
         }
         
         String resolved = path;
-        
-        // Parse reconDate
+
         Date date;
         try {
             SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
@@ -421,8 +420,7 @@ public class TransactionFilePreview {
         } catch (ParseException e) {
             throw new FileDateFormatException("Error parsing date: " + reconDate);
         }
-        
-        // Find and replace all placeholders using regex
+
         Pattern placeholderPattern = Pattern.compile("\\{([^}]+)\\}");
         Matcher matcher = placeholderPattern.matcher(path);
         StringBuffer sb = new StringBuffer();
@@ -442,7 +440,9 @@ public class TransactionFilePreview {
      * Format: {SESSION} or {type:format} or {type:format:sessionPrefix}
      * - {SESSION} → sessionName
      * - {year:yyyy} → "2025"
-     * - {month:MMM} → "MAR"
+     * - {month:MMM} → "MAY" (uppercase)
+     * - {month:Mmm} → "May" (capitalized)
+     * - {month:mmm} → "may" (lowercase)
      * - {date:yyyyMMdd} → "20250302"
      * - {date:yyyyMMdd:SESSION} → "20250302" + sessionName
      * - {date:yyyyMMdd:_SESSION} → "20250302_" + sessionName
@@ -452,24 +452,111 @@ public class TransactionFilePreview {
             return sessionName != null ? sessionName : "";
         }
         
-        String[] parts = content.split(":", 3); // Split into max 3 parts
-        String type = parts[0]; // year, month, date
+        String[] parts = content.split(":", 3);
+        String type = parts[0];
         
         if (parts.length < 2) {
             throw new IllegalArgumentException("Invalid placeholder format: {" + content + "}");
         }
         
         String format = parts[1];
-        SimpleDateFormat formatter = new SimpleDateFormat(format);
+        SimpleDateFormat formatter = new SimpleDateFormat(format, Locale.ENGLISH);
         String formattedDate = formatter.format(date);
-        
-        // Check for third part (session suffix/prefix)
+
+        formattedDate = applyCasingFromPattern(formattedDate, format);
+
         if (parts.length > 2 && sessionName != null && !sessionName.isEmpty()) {
             String sessionPart = parts[2].replace("SESSION", sessionName);
             formattedDate += sessionPart;
         }
         
         return formattedDate;
+    }
+
+    /**
+     * Applies casing transformation to match the pattern's casing for month names.
+     * Examples:
+     * - Pattern "MMM" (all uppercase) → output "MAY"
+     * - Pattern "Mmm" (capitalized) → output "May"
+     * - Pattern "mmm" (all lowercase) → output "may"
+     * - Pattern "MMMM" → output "MARCH"
+     * - Pattern "Mmmm" → output "March"
+     */
+    private String applyCasingFromPattern(String formattedDate, String pattern) {
+        // Check if pattern contains month names (MMM or MMMM)
+        boolean hasShortMonth = pattern.contains("MMM") && !pattern.contains("MMMM");
+        boolean hasLongMonth = pattern.contains("MMMM");
+        
+        if (!hasShortMonth && !hasLongMonth) {
+            return formattedDate;
+        }
+
+        String monthPattern = hasLongMonth ? extractPattern(pattern, 'M', 'M') : extractPattern(pattern, 'M', 'M');
+        
+        if (monthPattern == null || monthPattern.isEmpty()) {
+            return formattedDate;
+        }
+
+        CasingStyle casing = determineCasing(monthPattern);
+
+        return applyMonthCasing(formattedDate, casing);
+    }
+
+    /**
+     * Extracts a pattern segment (e.g., "MMM" or "MMMM" from "dd-MMM-yyyy")
+     */
+    private String extractPattern(String pattern, char... patternChars) {
+        for (char pc : patternChars) {
+            int start = pattern.indexOf(pc);
+            if (start >= 0) {
+                int end = start;
+                while (end < pattern.length() && (pattern.charAt(end) == pc || pattern.charAt(end) == Character.toLowerCase(pc))) {
+                    end++;
+                }
+                return pattern.substring(start, end);
+            }
+        }
+        return null;
+    }
+
+    private CasingStyle determineCasing(String patternPart) {
+        if (patternPart == null || patternPart.isEmpty()) {
+            return CasingStyle.ORIGINAL;
+        }
+        
+        boolean allUpper = patternPart.equals(patternPart.toUpperCase());
+        boolean allLower = patternPart.equals(patternPart.toLowerCase());
+        boolean capitalized = Character.isUpperCase(patternPart.charAt(0)) && 
+                             patternPart.substring(1).equals(patternPart.substring(1).toLowerCase());
+        
+        if (allUpper) return CasingStyle.UPPERCASE;
+        if (allLower) return CasingStyle.LOWERCASE;
+        if (capitalized) return CasingStyle.CAPITALIZE;
+        
+        return CasingStyle.ORIGINAL;
+    }
+
+    private String applyMonthCasing(String formattedDate, CasingStyle casing) {
+        return switch (casing) {
+            case UPPERCASE -> formattedDate.toUpperCase();
+            case LOWERCASE -> formattedDate.toLowerCase();
+            case CAPITALIZE -> capitalizeWords(formattedDate);
+            default -> formattedDate;
+        };
+    }
+
+    private String capitalizeWords(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+         return text.substring(0, 1).toUpperCase() + text.substring(1).toLowerCase();
+    }
+
+    private enum CasingStyle {
+        UPPERCASE,
+        LOWERCASE,
+        CAPITALIZE,
+        ORIGINAL
     }
 
 }
