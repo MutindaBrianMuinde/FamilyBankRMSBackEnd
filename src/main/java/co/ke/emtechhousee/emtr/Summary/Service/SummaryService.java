@@ -37,6 +37,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.objecthunter.exp4j.Expression;
+import net.objecthunter.exp4j.ExpressionBuilder;
 
 import static org.apache.http.client.utils.DateUtils.formatDate;
 
@@ -197,7 +199,9 @@ public class SummaryService {
         if (key == null) return 0.0;
 
         if (key.startsWith("balance_")) {
+
             SourceType sourceType = extractSourceType(key);
+
             if (sourceType == SourceType.OTHER && customBalances != null) {
                 try {
                     ObjectMapper mapper = new ObjectMapper();
@@ -206,7 +210,23 @@ public class SummaryService {
                     JsonNode matchingNode = root.get(key);
 
                     if (matchingNode != null) {
-                        log.info("Isolated custom balance for key {} -> {}", key, matchingNode.toPrettyString());
+
+                        String from = matchingNode.path("from").asText();
+
+                        log.info("Custom balance found for key {} -> {}", key, matchingNode.toPrettyString());
+
+                        if ("CALCULATION".equalsIgnoreCase(from)) {
+
+                            String calculation = matchingNode.path("calculation").asText();
+
+                            return evaluateCalculationTree(
+                                    calculation,
+                                    gl,
+                                    reconDate,
+                                    customBalances
+                            );
+                        }
+
                     } else {
                         log.warn("No custom balance found for key {}", key);
                     }
@@ -227,20 +247,22 @@ public class SummaryService {
         }
 
         if (key.startsWith("status_")) {
+
             SourceType sourceType = extractSourceType(key);
             String status = extractStatus(key);
 
-            return transactionsRepository.sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+            return transactionsRepository
+                    .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
         }
 
         return 0.0;
     }
 
-
     private double evaluateCalculationTree(
             String calculation,
             GlMaintenance gl,
-            Date reconDate
+            Date reconDate,
+            String customBalances
     ) {
 
         log.info("Evaluating calculation tree: {}", calculation);
@@ -254,15 +276,19 @@ public class SummaryService {
 
             String placeholder = matcher.group();
 
-            // Skip pure numbers accidentally matched
-            if (placeholder.matches("\\d+")) continue;
-
-            double value = resolvePlaceholder(placeholder, gl, reconDate);
+            double value = resolvePlaceholder(
+                    placeholder,
+                    gl,
+                    reconDate,
+                    customBalances
+            );
 
             log.info("Resolved placeholder {} -> {}", placeholder, value);
 
-            // Replace placeholder with numeric value
-            resolvedExpression = resolvedExpression.replace(placeholder, String.valueOf(value));
+            resolvedExpression = resolvedExpression.replace(
+                    placeholder,
+                    String.valueOf(value)
+            );
         }
 
         log.info("Final expression after replacement: {}", resolvedExpression);
@@ -270,21 +296,27 @@ public class SummaryService {
         return evaluateMathExpression(resolvedExpression);
     }
     private double evaluateMathExpression(String expression) {
+
         try {
-            ScriptEngine engine = new ScriptEngineManager()
-                    .getEngineByName("JavaScript");
 
-            Object result = engine.eval(expression);
+            Expression exp = new ExpressionBuilder(expression).build();
 
-            return Double.parseDouble(result.toString());
+            return exp.evaluate();
 
         } catch (Exception e) {
+
             log.error("Failed to evaluate expression {}", expression, e);
+
             return 0.0;
         }
     }
 
-    private double resolvePlaceholder(String placeholder, GlMaintenance gl, Date reconDate) {
+    private double resolvePlaceholder(
+            String placeholder,
+            GlMaintenance gl,
+            Date reconDate,
+            String customBalances
+    ) {
 
         if (placeholder.contains("previous_day")) {
 
@@ -302,6 +334,7 @@ public class SummaryService {
 
             return sum != null ? sum : 0.0;
         }
+
         return 0.0;
     }
 

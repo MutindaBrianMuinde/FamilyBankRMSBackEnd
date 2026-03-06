@@ -55,6 +55,7 @@ public class TransactionRecord {
     private String paymentTrackingId;
 
     private String tranStatus;
+    private String fileType;
 
     private BigDecimal columnA; //TODO add this to the mapping config and ReconfileInfo Mapping
     private BigDecimal columnB;//TODO add this to the mapping config and ReconfileInfo Mapping
