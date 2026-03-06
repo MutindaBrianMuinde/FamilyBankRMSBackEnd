@@ -12,7 +12,6 @@ import lombok.Setter;
 @Setter
 public class MatchingConditionRequestDto {
 
-        // null on create, present on update to identify existing condition
         private Long id;
 
         @NotNull(message = "Applied to (SOURCE or DESTINATION) is required")
@@ -21,13 +20,11 @@ public class MatchingConditionRequestDto {
         @NotNull(message = "applyToSpecificColumn must be specified")
         private Boolean applyToSpecificColumn;
 
-        // required only when applyToSpecificColumn = true
         private String columnName;
 
         @NotNull(message = "Operator is required")
         private MatchConditionOperator operator;
 
-        // required for all operators except IS_EMPTY
         private String conditionValue;
 
         private LogicalOperator logicalOperator;
