@@ -175,6 +175,7 @@ public class ChargeIdentifierService {
 
             if (evaluateRule(actualValue, operator, expectedValue)) {
                 tx.setStatus(status);
+                tx.setIsExcludedInRecon(true);
             }
         }
     }
@@ -235,6 +236,7 @@ public class ChargeIdentifierService {
             for (Transactions tx : group) {
                 if (!tx.equals(main)) {
                     tx.setStatus(status);
+                    tx.setIsExcludedInRecon(true);
                 }
             }
         }

@@ -186,6 +186,7 @@ public class Transactions {
     private String uniqueRef;
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
+    private Boolean isExcludedInRecon;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(
