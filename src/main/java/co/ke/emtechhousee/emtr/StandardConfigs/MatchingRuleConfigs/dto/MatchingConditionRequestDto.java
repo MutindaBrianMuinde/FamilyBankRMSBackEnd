@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.dto;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.LogicalOperator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchConditionOperator;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
@@ -29,11 +30,19 @@ public class MatchingConditionRequestDto {
         // required for all operators except IS_EMPTY
         private String conditionValue;
 
-        // null for anchor condition (sequenceOrder=1), AND/OR for all subsequent
         private LogicalOperator logicalOperator;
 
         @NotNull(message = "Sequence order is required")
         private Integer sequenceOrder;
 
         private Boolean status;
+
+        @JsonSetter("logicalOperator")
+        public void setLogicalOperator(String value) {
+                if (value == null || value.isBlank()) {
+                        this.logicalOperator = null;
+                } else {
+                        this.logicalOperator = LogicalOperator.valueOf(value.trim().toUpperCase());
+                }
+        }
 }

@@ -56,7 +56,7 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/fam_recon_db1
+    url: jdbc:postgresql://localhost:5432/fam_recon_db2
     username: root
     password: admin
 

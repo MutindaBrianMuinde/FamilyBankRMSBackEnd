@@ -40,8 +40,7 @@ public class MatchCondition{
     private Boolean status = true;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private LogicalOperator logicalOperator = LogicalOperator.AND;
+    private LogicalOperator logicalOperator;
 
     @Column(nullable = false)
     private Integer sequenceOrder;
