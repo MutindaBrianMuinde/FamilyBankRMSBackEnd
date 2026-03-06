@@ -156,7 +156,7 @@ public class ReconciliationEngine {
 
             allCoreRecords = allCoreRecords.stream()
                     .filter(txn -> {
-                        boolean excludeFromRecon = !txn.getIsExcludedInRecon();
+                        boolean excludeFromRecon = txn.getIsExcludedInRecon();
 
                         if (excludeFromRecon) chargesCore.add(txn);
                         return !excludeFromRecon;
@@ -167,7 +167,7 @@ public class ReconciliationEngine {
             allThirdPartyRecords = allThirdPartyRecords.stream()
                     .filter(txn -> {
 
-                        boolean excludeFromRecon = !txn.getIsExcludedInRecon();
+                        boolean excludeFromRecon = txn.getIsExcludedInRecon();
 
                         if (excludeFromRecon) chargesThirdParty.add(txn);
                         return !excludeFromRecon;
