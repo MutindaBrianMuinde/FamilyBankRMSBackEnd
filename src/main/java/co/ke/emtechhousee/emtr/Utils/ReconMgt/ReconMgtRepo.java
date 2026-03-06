@@ -3,7 +3,6 @@ package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,10 +22,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
             Date reconDate
     );
 
-
-
     List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
-
 
     @Query("""
     SELECT r
@@ -41,9 +37,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         );
 
 
-
-    @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")
-    List<GFRFileReconType> getFileTypeAndReconTypes();
 
     Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
