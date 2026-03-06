@@ -813,7 +813,7 @@ public class GFRService {
 
     public List<String> getGFRFileTypes() {
         try {
-            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconType> reconTypeList = reconTypeConfigRepo.getFileTypeAndReconTypes();
             List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
             for (GFRFileReconType reconType : reconTypeList) {
                 GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
@@ -834,7 +834,7 @@ public class GFRService {
 
     public List<String> getGFRReconTypes() {
         try {
-            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconType> reconTypeList = reconTypeConfigRepo.getFileTypeAndReconTypes();
             List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
             for (GFRFileReconType reconType : reconTypeList) {
                 GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
