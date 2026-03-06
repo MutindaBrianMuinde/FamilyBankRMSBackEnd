@@ -3,7 +3,9 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
@@ -41,7 +43,7 @@ public class TransactionFilePreview {
     private final GlobalFileReaderUtilities fileReaderUtilities;
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
-
+    private final ModuleSessionRepository moduleSessionRepository;
     /**
      * Process reconciliation file and extract transactions.
      * This method loads configurations from the database and processes files.
@@ -52,7 +54,16 @@ public class TransactionFilePreview {
      * @return List of transaction records (without balance extraction)
      */
     public List<TransactionRecord> processReconciliationFile(
-            SourceType sourceType, Long glMaintenanceId, String reconDate, String sessionName) throws FilerException, FileNotFoundException {
+            SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId) throws FilerException, FileNotFoundException {
+
+        // Fetch session name if sessionId is provided
+        String sessionName = null;
+        if (sessionId != null) {
+            ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
+            sessionName = moduleSession.getSessionName();
+            log.info("Using session: {} (ID: {})", sessionName, sessionId);
+        }
 
         List<TransactionRecord> transactionRecords = new ArrayList<>();
 
@@ -67,7 +78,15 @@ public class TransactionFilePreview {
                     .orElseThrow(() -> new RuntimeException(
                             sourceType + " file configuration not found"));
 
-            File fileDir = new File(sourceLocation.getLocalPath());
+            String localPath = sourceLocation.getLocalPath();
+            
+            // Resolve path with placeholders if they exist
+            if (localPath.contains("{")) {
+                localPath = resolvePath(localPath, reconDate, sessionName);
+                log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
+            }
+
+            File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
             }
@@ -83,10 +102,12 @@ public class TransactionFilePreview {
             }
 
             if (reconFiles.isEmpty()) {
-                log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
-                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+                log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
+                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
                 throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s",
-                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
             }
 
             // Load configuration from database and process with action "Process"
@@ -117,6 +138,15 @@ public class TransactionFilePreview {
             SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
             throws FilerException, FileNotFoundException {
 
+        // Fetch session name if sessionId is provided
+        String sessionName = null;
+        if (sessionId != null) {
+            ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
+            sessionName = moduleSession.getSessionName();
+            log.info("Using session: {} (ID: {})", sessionName, sessionId);
+        }
+
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
                 glMaintenanceId, sourceType);
 
@@ -141,10 +171,13 @@ public class TransactionFilePreview {
 
             String localPath = sourceLocation.getLocalPath();
             
-            // Resolve path with placeholders (session, date, year, month)
-            localPath = resolvePath(localPath, reconDate, null);
+            // Resolve path with placeholders if they exist
+            if (localPath.contains("{")) {
+                localPath = resolvePath(localPath, reconDate, sessionName);
+                log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
+            }
             
-            // Legacy NOSTROS path handling (backward compatibility)
+            // Legacy NOSTROS path handling (backward compatibility) - only if no placeholders were used
             if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 localPath += dateStr;
@@ -161,18 +194,20 @@ public class TransactionFilePreview {
 
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
                 case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
-                    reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, null);
+                    reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
                 }
                 default -> throw new FilerException(
                         "Unsupported file extension: " + reconFileConfig.getFileExtension());
             }
 
             if (reconFiles.isEmpty()) {
-                log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'",
-                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
+                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+                log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
+                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
                 throw new FileNotFoundException(String.format(
                         "No reconciliation file found for prefix %s, date %s, and extension %s",
-                        reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
             }
 
             // Load configuration from database and process with balance extraction
@@ -203,7 +238,17 @@ public class TransactionFilePreview {
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
             String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
 
-        FileConfig reconFileConfig = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
+        // Fetch session name if sessionId is provided
+        String sessionName = null;
+        if (previewRequest.getSessionId() != null) {
+            ModuleSession moduleSession = moduleSessionRepository.findById(previewRequest.getSessionId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
+            sessionName = moduleSession.getSessionName();
+            log.info("Using session: {} (ID: {})", sessionName, previewRequest.getSessionId());
+        }
+
+        FileConfig reconFileConfig = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(
+                previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
                 .orElseThrow(() -> new RuntimeException(
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
@@ -213,11 +258,13 @@ public class TransactionFilePreview {
 
         String localPath = sourceLocation.getLocalPath();
         
-        // Resolve path with placeholders using sessionName from request
-        String sessionName = previewRequest.getSessionName();
-        localPath = resolvePath(localPath, reconDate, sessionName);
+        // Resolve path with placeholders if they exist (handles null sessionName gracefully)
+        if (localPath.contains("{")) {
+            localPath = resolvePath(localPath, reconDate, sessionName);
+            log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
+        }
         
-        File fileDir = new File(localPath);
+        File fileDir = new File(localPath + "/");
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
@@ -234,8 +281,13 @@ public class TransactionFilePreview {
         }
 
         if (reconFiles.isEmpty()) {
-            log.warn("No reconciliation file found for prefix '{}', date '{}', and extension '{}'", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension());
-            throw new FileNotFoundException(String.format("No reconciliation file found for filename: %s, date: %s, and extension: %s", reconFileConfig.getFileName(), reconDate, reconFileConfig.getFileExtension()));
+            // Resolve filename for better error message
+            String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+            String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+            log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'", 
+                    reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
+            throw new FileNotFoundException(String.format("No reconciliation file found for filename: %s, date: %s, and extension: %s", 
+                    resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
         }
 
         var transactions = globalFileReader.readTransactionsFile(
@@ -272,6 +324,17 @@ public class TransactionFilePreview {
             return Collections.emptyList();
         }
 
+        // Log available files for debugging
+        log.info("Found {} files in directory. Looking for: base='{}', date='{}', extension='{}'", 
+                files.length, resolvedFileName, dateStr, extension);
+        if (files.length > 0 && files.length <= 20) {
+            for (File f : files) {
+                if (f.isFile()) {
+                    log.debug("  Available file: {}", f.getName());
+                }
+            }
+        }
+
         // Only extension is case-insensitive; filename and date are case-sensitive
         String extensionLower = extension.toLowerCase();
 
@@ -279,14 +342,23 @@ public class TransactionFilePreview {
                 .filter(File::isFile)
                 .filter(file -> {
                     String fileName = file.getName();
+                    String fileNameLower = fileName.toLowerCase();
                     
-                    // Check: contains filename base (case-sensitive), contains date (case-sensitive), 
+                    // Check: contains filename base (case-sensitive), contains date (case-INsensitive for month names), 
                     // and ends with correct extension (case-insensitive)
                     boolean matchesBase = fileName.contains(resolvedFileName);
-                    boolean matchesDate = fileName.contains(dateStr);
-                    boolean matchesExtension = fileName.toLowerCase().endsWith(extensionLower);
+                    boolean matchesDate = fileNameLower.contains(dateStr.toLowerCase());
+                    boolean matchesExtension = fileNameLower.endsWith(extensionLower);
                     
-                    return matchesBase && matchesDate && matchesExtension;
+                    boolean matches = matchesBase && matchesDate && matchesExtension;
+                    
+                    // Log why file doesn't match (only for first few files to avoid spam)
+                    if (!matches && log.isDebugEnabled()) {
+                        log.debug("  File '{}' rejected: base={}, date={}, ext={}", 
+                                fileName, matchesBase, matchesDate, matchesExtension);
+                    }
+                    
+                    return matches;
                 })
                 .collect(Collectors.toList());
     }
