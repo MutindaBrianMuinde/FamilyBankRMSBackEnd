@@ -212,6 +212,8 @@ public class GFRService {
             GFRProductConfig productConfig = new GFRProductConfig();
             productConfig.setGlMaintenanceId(req.getGlMaintenanceId());
             productConfig.setFileConfigId(req.getFileConfigId());
+            productConfig.setSessionId(req.getSessionId());
+            productConfig.setModuleTypeId(req.getModuleTypeId());
             productConfig.setConfigName(req.getConfigName());
             productConfig.setCreatedAt(new Date());
             productConfig.setCreatedBy(getCurrentUser());
@@ -475,6 +477,8 @@ public class GFRService {
         // Update product config
         existingProductConfig.setGlMaintenanceId(req.getGlMaintenanceId());
         existingProductConfig.setFileConfigId(req.getFileConfigId());
+        existingProductConfig.setSessionId(req.getSessionId());
+        existingProductConfig.setModuleTypeId(req.getModuleTypeId());
         existingProductConfig.setConfigName(req.getConfigName());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
