@@ -231,13 +231,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;
 
-//        try {
-//            currentUserDetails =
-//                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
-//        } catch (Exception e) {
-//            e.printStackTrace();
-//            log.info("[2]:: Error is: {}", e.getMessage());
-//        }
+        try {
+            currentUserDetails =
+                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+        } catch (Exception e) {
+            e.printStackTrace();
+            log.info("[2]:: Error is: {}", e.getMessage());
+        }
 
         if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
             currentUserDetails = "guest";

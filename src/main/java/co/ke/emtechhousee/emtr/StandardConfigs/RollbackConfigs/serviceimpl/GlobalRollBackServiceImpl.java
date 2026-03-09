@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.serviceimpl;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -234,15 +235,19 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 continue;
             }
 
-            outstandingTrackerStatus =
-                    transaction.getOutstandingTracker().stream()
-                            .filter(ot -> previousDate.equals(ot.reconDate())).findFirst()
-                            .orElse(null).status();
-            if (outstandingTrackerStatus != null) {
-
-                transaction.setStatus(outstandingTrackerStatus);
-            }
-
+//            outstandingTrackerStatus =
+//                    transaction.getOutstandingTracker().stream()
+//                            .filter(ot -> previousDate.equals(ot.reconDate())).findFirst()
+//                            .orElse(null).status();
+//            if (outstandingTrackerStatus != null) {
+//
+//                transaction.setStatus(outstandingTrackerStatus);
+//            }
+            transaction.getOutstandingTracker().stream()
+                    .filter(ot -> previousDate.equals(ot.reconDate()))
+                    .findFirst()
+                    .map(OutstandingTracker::status)
+                    .ifPresent(transaction::setStatus);
         }
         transactionsRepository.saveAll(transactions);
 
