@@ -67,7 +67,6 @@ public class SummaryService {
 
         for (GlMaintenance gl : activeGls) {
             Sheet sheet = workbook.createSheet(gl.getGlNumber());
-
             int rowIdx = 0;
             Row dateRow = sheet.createRow(rowIdx++);
             dateRow.setHeightInPoints(26);
@@ -89,9 +88,7 @@ public class SummaryService {
 
 
             if (computationTreeJson != null) {
-                Map<String, Object> tree =
-                        objectMapper.readValue(computationTreeJson,
-                                new TypeReference<LinkedHashMap<String, Object>>() {});
+                Map<String, Object> tree = objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {});
 
                 rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
 
@@ -248,11 +245,20 @@ public class SummaryService {
 
         if (key.startsWith("status_")) {
 
-            SourceType sourceType = extractSourceType(key);
-            String status = extractStatus(key);
+            log.info("Key for status {}", key);
 
-            return transactionsRepository
-                    .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+            SourceType sourceType = extractSourceType(key);
+            String extractStatus = extractStatus(key);
+            if(extractStatus.contains("_plus_")){
+                // status becomes the first part before _plus_
+                String status = extractStatus.split("_plus_")[0];
+                if (extractStatus.contains("pending")){
+                    return transactionsRepository
+                            .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+                }
+            }
+
+            return transactionsRepository.sumTranAmountByStatusAndSource(extractStatus, gl, reconDate, sourceType);
         }
 
         return 0.0;

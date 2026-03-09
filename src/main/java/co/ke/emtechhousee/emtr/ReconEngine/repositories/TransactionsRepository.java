@@ -185,7 +185,23 @@ AND t.reconDate < :nextDay
             @Param("sourceType") SourceType sourceType
     );
 
-        @Query("""
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+          AND t.source = :sourceType
+    """)
+    Double sumTranAmountByStatusAndSource(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+
+    @Query("""
         SELECT COALESCE(SUM(t.tranAmount), 0)
         FROM Transactions t
         WHERE LOWER(t.status) = LOWER(:status)

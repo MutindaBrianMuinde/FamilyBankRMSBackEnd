@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +43,7 @@ public class SummaryConfigService {
                     .moduleType(moduleType)
                     .summaryComputationTree(toJson(request.getSummaryComputationTree()))
                     .customBalances(toJson(request.getCustomBalances()))
+                    .statuses(toJson(request.getStatuses()))
                     .isActive(true)
                     .createdBy(userService.getFullNameOrEmail())
                     .createdAt(new Date())
@@ -122,6 +124,8 @@ public class SummaryConfigService {
             dto.setSummaryComputationTree(
                     objectMapper.readValue(config.getSummaryComputationTree(), Object.class)
             );
+            dto.setCustomBalances(readJsonSafely(config.getCustomBalances()));
+            dto.setStatuses(readJsonSafely(config.getStatuses()));
         } catch (Exception e) {
             throw new RuntimeException("Invalid computation tree JSON", e);
         }
@@ -145,6 +149,9 @@ public class SummaryConfigService {
             if (request.getCustomBalances() != null){
                 config.setCustomBalances(toJson(request.getCustomBalances()));
             }
+            if (request.getStatuses() != null) {
+                config.setStatuses(toJson(request.getStatuses()));
+            }
 
             if (request.getIsActive() != null) {
                 config.setIsActive(request.getIsActive());
@@ -155,9 +162,10 @@ public class SummaryConfigService {
 
             SummaryConfig updated = summaryConfigRepo.save(config);
 
-            EntityResponse<SummaryConfig> response = EntityResponse.<SummaryConfig>builder()
+            EntityResponse<SummaryConfigResponseDTO> response = EntityResponse.<SummaryConfigResponseDTO>builder()
                     .statusCode(HttpStatus.OK.value())
                     .message("Summary configuration updated successfully")
+                    .entity(toResponse(updated))
                     .build();
 
             return ResponseEntity.ok(response);
@@ -198,7 +206,7 @@ public class SummaryConfigService {
         }
     }
 
-    private Object transformComputationTree(String json, Long moduleTypeId) {
+     private Object transformComputationTree(String json, Long moduleTypeId, String statusesJson) {
         try {
             var tree = objectMapper.readValue(json, java.util.Map.class);
 
@@ -306,7 +314,12 @@ public class SummaryConfigService {
 
             java.util.Map<String, Object> result = new java.util.HashMap<>();
             result.put("balances", balances);
-            result.put("statuses", statuses);
+            Object storedStatuses = readJsonSafely(statusesJson);
+            if (storedStatuses instanceof List<?> storedStatusList && !storedStatusList.isEmpty()) {
+                result.put("statuses", storedStatuses);
+            } else {
+                result.put("statuses", statuses);
+            }
             result.put("calculations", calculations);
 
             return result;
@@ -329,7 +342,13 @@ public class SummaryConfigService {
 
              // transform the computation tree into a structured representation for getById
              try {
-                 dto.setSummaryComputationTree(transformComputationTree(config.getSummaryComputationTree(), config.getModuleType().getId()));
+                 dto.setSummaryComputationTree(
+                         transformComputationTree(
+                                 config.getSummaryComputationTree(),
+                                 config.getModuleType().getId(),
+                                 config.getStatuses()
+                         )
+                 );
              } catch (Exception ignore) {
                  // keep original if transform fails
              }
@@ -351,4 +370,16 @@ public class SummaryConfigService {
              return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
          }
      }
+
+    private Object readJsonSafely(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, Object.class);
+        } catch (Exception e) {
+            log.warn("Failed to deserialize JSON field, returning raw value");
+            return json;
+        }
+    }
 }
