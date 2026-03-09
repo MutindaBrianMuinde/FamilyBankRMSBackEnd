@@ -158,17 +158,20 @@ public class ReconciliationEngine {
 
             allCoreRecords = allCoreRecords.stream()
                     .filter(txn -> {
-                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
-                        if (isCharge) chargesCore.add(txn);
-                        return !isCharge;
+                        boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
+
+                        if (excludeFromRecon) chargesCore.add(txn);
+                        return !excludeFromRecon;
                     })
                     .collect(Collectors.toList());
 
             allThirdPartyRecords = allThirdPartyRecords.stream()
                     .filter(txn -> {
-                        boolean isCharge = CONSTANTS.CHARGE.equalsIgnoreCase(txn.getStatus());
-                        if (isCharge) chargesThirdParty.add(txn);
-                        return !isCharge;
+                      boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
+
+                        if (excludeFromRecon) chargesThirdParty.add(txn);
+                        return !excludeFromRecon;
+
                     })
                     .collect(Collectors.toList());
 
@@ -320,11 +323,10 @@ public class ReconciliationEngine {
             if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
-
-            reconcile(moduleType, gls,
-                    uniqueCore, uniqueThirdParty,
-                    coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                    coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
+                reconcile(moduleType, gls,
+                        uniqueCore, uniqueThirdParty,
+                        coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
