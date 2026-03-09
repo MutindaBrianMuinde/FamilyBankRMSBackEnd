@@ -20,9 +20,9 @@ public class Otp {
     private String otpValue;
     private String email;
     private Timestamp timestamp = new Timestamp(System.currentTimeMillis());
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String jwt = null;
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String refreshToken = null;
     private Boolean isValid;
     private Integer retries = 0;

@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 public class ModuleRequestDTO {
@@ -30,6 +32,11 @@ public class ModuleRequestDTO {
     private Boolean autoPosting = false;
     private Boolean postingFile = false;
     private Boolean hasBridgeFile = false;
+
+    private Boolean hasSessions = false;
+
+    private List<ModuleSessionRequestDTO> sessions;
+
 
     @NotNull(message = "Process Type is required")
     private ProcessType processType;

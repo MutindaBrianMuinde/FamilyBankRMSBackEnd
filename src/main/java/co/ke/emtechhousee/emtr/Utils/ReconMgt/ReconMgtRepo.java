@@ -1,8 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.interfaces.GFRFileReconType;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,32 +17,26 @@ import java.util.Optional;
 
 @Repository
 public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
-    @Query(nativeQuery = true, value = "SELECT * FROM recon_mgt WHERE module_type_id = :moduleTypeId AND recon_date = :reconDate ORDER BY id DESC")
-    Optional<ReconMgt> findByModuleTypeIdAndReconDate(@Param("moduleTypeId") Long moduleTypeId, @Param("reconDate") Date reconDate);
+    List<ReconMgt> findTopByModuleType_IdAndReconDateOrderByIdDesc(
+            Long moduleTypeId,
+            Date reconDate
+    );
 
-    @Query(nativeQuery = true, value = """
-          SELECT *
-          FROM recon_mgt
-          WHERE module_type_id = :moduleTypeId
-          ORDER BY recon_date DESC
-          """
-    )
-    List<ReconMgt> findAllByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
+    List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
 
     @Query("""
     SELECT r
     FROM ReconMgt r
     WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
+      AND (:reconDate IS NULL OR r.reconDate = :reconDate)
     """)
-    Page<ReconMgt> findByModuleTypeIdNullable(
-            @Param("moduleTypeId") Long moduleTypeId,
-            Pageable pageable
-    );
+        Page<ReconMgt> findByModuleTypeIdAndReconDateNullable(
+                @Param("moduleTypeId") Long moduleTypeId,
+                @Param("reconDate") Date reconDate,
+                Pageable pageable
+        );
 
 
-
-    @Query(nativeQuery = true, value = "select file_type as fileType, recon_type as reconType from recon_file_config")
-    List<GFRFileReconType> getFileTypeAndReconTypes();
 
     Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
@@ -54,20 +48,33 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Boolean existsByReconDateAndModuleType(Date reconDate, ModuleType moduleType);
     Boolean existsByModuleType(ModuleType moduleType);
 
-    @Query(nativeQuery = true, value = """
-          SELECT *
-          FROM recon_mgt
-          WHERE module_type_id = :moduleTypeId
-            AND status = 'COMPLETED'
-          ORDER BY recon_date DESC
-          LIMIT 1
-          """
-    )
-    Optional<ReconMgt> getLastReconRecord(@Param("moduleTypeId") Long moduleTypeId);
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+            Long moduleTypeId,
+            ReconMgtStatus status
+    );
+
 
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
     ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
 
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate, ModuleSession session);
+
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate);
+
+    Optional<ReconMgt> findByModuleTypeAndStatusAndReconDateAndSession(ModuleType moduleType, ReconMgtStatus reconMgtStatus, Date reconDate, ModuleSession session);
+
+    boolean existsByModuleTypeAndSession(ModuleType moduleType, ModuleSession session);
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(Long id, ReconMgtStatus reconMgtStatus, Long id1);
+
+    boolean existsByReconDateAndModuleType_IdAndSession_Id(Date reconDate, Long moduleTypeId, Long sessionId);
+
+    boolean existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
+
+    boolean existsByReconDateAndModuleTypeAndStatus(Date previousDate, ModuleType moduleType, ReconMgtStatus reconMgtStatus);
 }

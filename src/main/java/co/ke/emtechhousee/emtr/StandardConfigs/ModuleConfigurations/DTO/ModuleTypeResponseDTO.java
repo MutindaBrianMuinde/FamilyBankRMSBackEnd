@@ -21,14 +21,14 @@ public class ModuleTypeResponseDTO {
     private Boolean varianceCheck;
     private Boolean hasSourceBalance;
     private Boolean hasDestBalance;
+    private Boolean hasBridgeFile;
     private Boolean autoPosting;
     private Boolean postingFile;
     private ProcessType processType;
     private ReconType reconType;
-
-    // flatten subsidiary
     private Long subsidiaryId;
     private String subsidiaryName;
-
     private List<ModuleResponse> glMaintenances = new ArrayList<>();
+    private Boolean hasSessions;
+    private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
 }

@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.ReconMgt;
 
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -30,7 +32,12 @@ public class ReconMgt {
     private Long aging;
     @Builder.Default
     private String initiatedBy = initUser();
+    @Temporal(TemporalType.DATE)
     private Date reconDate;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = true,
+            foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))
+    private ModuleSession session;
     @Enumerated(EnumType.STRING)
     private ReconMgtStatus status;
     @ManyToOne
@@ -38,14 +45,17 @@ public class ReconMgt {
     @JsonIgnore
 
     private ModuleType moduleType;
+    @ManyToOne
+    @JoinColumn(name = "gl_maintenance_id")
+    private GlMaintenance glMaintenance;
     private Instant startTime;
     private Instant endTime;
     @Column(name = "processing_time_seconds")
     private Long processingTimeSeconds;
-    private Integer totalRecords;
-    private Integer manualMatched;
-    private Integer totalMatches;
-    private Integer totalNonMatched;
+    private Long totalRecords;
+    private Long manualMatched;
+    private Long totalMatches;
+    private Long totalNonMatched;
     private String summaryMessage;
     @Builder.Default
     private Long retryCount = 0L;
@@ -54,6 +64,9 @@ public class ReconMgt {
     private Date startDate;
     @Temporal(TemporalType.DATE)
     private Date endDate;
+    @Builder.Default
+    @Temporal(TemporalType.DATE)
+    private Date createdAt = new Date();
 
 
     private static String initUser() {

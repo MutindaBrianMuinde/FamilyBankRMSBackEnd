@@ -35,9 +35,6 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
     @Override
     public String getFullNameOrEmail() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) {
-            return "Anonymous";
-        }
         String email = auth.getName();
         return userRepo.findByEmail(email)
                 .map(user -> user.getFirstName() + " " + user.getLastName())

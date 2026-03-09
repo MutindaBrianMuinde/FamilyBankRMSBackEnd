@@ -84,6 +84,17 @@ public class ReconTypeFileInfo {
     private String trantypeColName;
     private String debitIdentifier;
     private String creditIdentifier;
+    // Array-based identifiers for multiple debit/credit identifier values
+    private List<String> debitIdentifiers;
+    private List<String> creditIdentifiers;
+    // Negative amount handling
+    private Boolean hasNegativeAmounts;
+    private String negativeAmountHandling;
+    // Unmatched transaction type fallback
+    private String unmatchedTranType;
+    // Per-side identification methods
+    private String debitIdentifierMethod;
+    private String creditIdentifierMethod;
     
     /**
      * Reference pipeline for RRN extraction.

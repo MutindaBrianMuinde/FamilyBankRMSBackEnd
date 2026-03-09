@@ -9,24 +9,26 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
-    
+
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.deletedBy IS NULL")
     List<FileConfig> findByGlMaintenanceId(@Param("glMaintenanceId") Long glMaintenanceId);
-    
+
     @Query("SELECT f FROM FileConfig f WHERE f.fileType = :fileType AND f.deletedBy IS NULL")
     List<FileConfig> findByFileType(@Param("fileType") FileType fileType);
-    
+
     @Query("SELECT f FROM FileConfig f WHERE f.status = :status AND f.deletedBy IS NULL")
     List<FileConfig> findByStatus(@Param("status") Boolean status);
-    
+
     @Query("SELECT f FROM FileConfig f LEFT JOIN FETCH f.glMaintenance WHERE f.deletedBy IS NULL")
     List<FileConfig> findAllActive();
-    
+
     @Query("SELECT f FROM FileConfig f LEFT JOIN FETCH f.glMaintenance WHERE f.id = :id AND f.deletedBy IS NULL")
     Optional<FileConfig> findByIdAndNotDeleted(@Param("id") Long id);
 
@@ -60,6 +62,26 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
                   AND TRIM(fc.fileName) <> ''
                 ORDER BY fc.id ASC
             """)
-    Optional<Long> findFirstGlMaintenanceIdBySourceType(List<Long> glMaintenanceIds, SourceType sourceType);
+    Optional<Long> findFirstGlMaintenanceIdBySourceType(Set<Long> glMaintenanceIds, SourceType sourceType);
+
+    @Query("""
+                SELECT fc
+                FROM FileConfig fc
+                WHERE fc.id IN (
+                    SELECT MIN(f.id)
+                    FROM FileConfig f
+                    WHERE f.glMaintenance.id IN :glMaintenanceIds
+                    AND f.fileType = :fileType
+                    AND f.sourceType = :sourceType
+                    AND f.deletedBy IS NULL
+                    GROUP BY f.fileName
+                )
+            """)
+    List<FileConfig> findDistinctByFileNameAmongMatching(
+            Set<Long> glMaintenanceIds,
+            FileType fileType,
+            SourceType sourceType
+    );
+
 
 }

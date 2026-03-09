@@ -7,5 +7,6 @@ import java.util.Map;
 public class SummaryConfigUpdateRequest {
     private Long moduleTypeId;
     private Map<String, Object> summaryComputationTree;
+    private String customBalances;
     private Boolean isActive;
 }

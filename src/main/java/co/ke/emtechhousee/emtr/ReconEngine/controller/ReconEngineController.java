@@ -4,12 +4,17 @@ import co.ke.emtechhousee.emtr.contextbasedauthorization.annotation.HasContextua
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
+import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.PreprocessingConfigs;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -39,13 +44,15 @@ public class ReconEngineController {
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
     private final OnboardExceptionsService onboardingExceptionService;
+    private final PreprocessingConfigs preprocessingConfigs;
+    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
 
 
 //    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate());
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
@@ -59,13 +66,63 @@ public class ReconEngineController {
         }
     }
 
+    @PostMapping("/create-pre-engine-configs")
+    public ResponseEntity<?> createPreprocessingconfigs(@RequestBody PreprocessingConfigurationDTO preprocessingConfigurationDTO) {
+        return ResponseEntity.status(201).body(preprocessingConfigs.create(preprocessingConfigurationDTO));
+    }
+
+    @PutMapping("/updatepreengineconfigs/{id}")
+    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody PreprocessingConfigurationDTO dto) {
+        return ResponseEntity.ok(preprocessingConfigs.update(id, dto));
+    }
+
+    @GetMapping("getpreengineconfigs/{id}")
+    public ResponseEntity<?> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(preprocessingConfigs.getById(id));
+    }
+
+    @GetMapping("/getConfigbyModuletype/{moduleTypeId}")
+    public ResponseEntity<?> getByModuleType(@PathVariable Long moduleTypeId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getByModuleType(moduleTypeId, pageable);
+        String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/toggle-config-active/{id}")
+    public ResponseEntity<?> toggleActive(@PathVariable Long id) {
+        return ResponseEntity.ok(preprocessingConfigs.toggleActive(id));
+    }
+
+    @GetMapping("/getAllPreengineConfigs")
+    public ResponseEntity<?> findAll(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String direction
+    ) {
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<PreprocessingConfigsResponseDTO> data = preprocessingConfigs.getAllPreprocessingConfigs(pageable);
+        String feedback = data.getContent().isEmpty() ? "No configs found." : "Configs fetched successfully.";
+        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), feedback);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/amount-columns")
+    public ResponseEntity<?> getAmountColumns() {
+        return ResponseEntity.ok(preprocessingConfigs.getConfigurableAmountColumns());
+    }
+
+
 
     @GetMapping("/check-exists")
     public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(
             @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
             @RequestParam("moduleTypeId") Long moduleTypeId
     ) {
-        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId);
+        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId, sessionId);
 
         return ResponseEntity.ok(
                 EntityResponse.builder()

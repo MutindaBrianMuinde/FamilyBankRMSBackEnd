@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import jakarta.persistence.*;
@@ -77,6 +78,11 @@ public class Transactions {
     private String glAccount;
     private String phoneNumber;
     private String cardNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = true,
+            foreignKey = @ForeignKey(name = "fk_transaction_session"))
+    private ModuleSession session;
     private Date reconDate;
     private Date matchDate;
     private Date lastCheckedDate;
@@ -95,7 +101,7 @@ public class Transactions {
     private SourceType source;
     private String status;
     private Boolean isVerified;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String description;
     private String exceptionReason;
@@ -104,31 +110,31 @@ public class Transactions {
     private BigDecimal columnC;
     private BigDecimal columnD;
     private BigDecimal columnE;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnF;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnG;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnH;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnI;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnJ;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnK;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnL;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnM;
-    @Lob
+    
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
@@ -143,17 +149,13 @@ public class Transactions {
     private Boolean columnS;
     private Boolean columnT;
     private Long columnU;
-    private Integer columnV;
-    @Lob
+    private Integer columnV; 
     @Column(columnDefinition = "TEXT")
-    private String columnW;
-    @Lob
+    private String columnW; 
     @Column(columnDefinition = "TEXT")
-    private String columnX;
-    @Lob
+    private String columnX; 
     @Column(columnDefinition = "TEXT")
-    private String columnY;
-    @Lob
+    private String columnY; 
     @Column(columnDefinition = "TEXT")
     private String columnZ;
     @CreationTimestamp
@@ -183,6 +185,8 @@ public class Transactions {
     private LocalDateTime manualMatchReviewedAt;
     private String uniqueRef;
     private String correspondingRef;
+    private Boolean bridgeUsedFlag;
+    private Boolean isExcludedInRecon;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(

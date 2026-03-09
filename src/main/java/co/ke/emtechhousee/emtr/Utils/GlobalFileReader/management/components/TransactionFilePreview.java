@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
@@ -95,6 +96,7 @@ public class TransactionFilePreview {
                     "Process",
                     GFRProductConfigRequest.builder().fileConfigId(reconFileConfig.getId()).sourceType(sourceType).build());
 
+            transactions.getSecond().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             transactionRecords.addAll(transactions.getSecond());
         }
 
@@ -112,7 +114,7 @@ public class TransactionFilePreview {
      * @return FileProcessingResult containing transactions and extracted balances
      */
     public FileProcessingResult processReconciliationFileWithBalances(
-            SourceType sourceType, Long glMaintenanceId, String reconDate) 
+            SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
             throws FilerException, FileNotFoundException {
 
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
@@ -137,10 +139,18 @@ public class TransactionFilePreview {
                     .orElseThrow(() -> new RuntimeException(
                             sourceType + " file configuration not found"));
 
-            File fileDir = new File(sourceLocation.getLocalPath());
+            String localPath = sourceLocation.getLocalPath();
+            if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
+                String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+                localPath += dateStr;
+            }
+
+            File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
             }
+
+            log.info("Processing recon files in local path: {}", localPath);
 
             List<File> reconFiles;
 
@@ -172,6 +182,7 @@ public class TransactionFilePreview {
                             .sourceType(sourceType)
                             .build());
 
+            result.getTransactions().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             // Add transactions to combined result
             combinedResult.getTransactions().addAll(result.getTransactions());
 

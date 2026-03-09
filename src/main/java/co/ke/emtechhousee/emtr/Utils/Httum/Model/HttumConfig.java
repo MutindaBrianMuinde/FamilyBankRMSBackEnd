@@ -65,8 +65,7 @@ public class HttumConfig {
     @Column(name = "rejected_by")
     private String rejectedBy;
 
-    @Column(name = "rejection_reason")
-    @Lob
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
     private String rejectionReason;
 
     @CreationTimestamp
@@ -82,6 +81,10 @@ public class HttumConfig {
 
     @Column(name = "rejected_at")
     private LocalDateTime rejectedAt;
+    private String sourceCode;
+    private String uploadStat;
+    private String ccyCd;
+    private String txnCode;
 
     public enum AccountType {
         CORE,      // GL Account (solId)

@@ -41,6 +41,7 @@ public class SummaryConfigService {
             SummaryConfig config = SummaryConfig.builder()
                     .moduleType(moduleType)
                     .summaryComputationTree(toJson(request.getSummaryComputationTree()))
+                    .customBalances(toJson(request.getCustomBalances()))
                     .isActive(true)
                     .createdBy(userService.getFullNameOrEmail())
                     .createdAt(new Date())
@@ -142,6 +143,9 @@ public class SummaryConfigService {
 
             if (request.getSummaryComputationTree() != null) {
                 config.setSummaryComputationTree(toJson(request.getSummaryComputationTree()));
+            }
+            if (request.getCustomBalances() != null){
+                config.setCustomBalances(toJson(request.getCustomBalances()));
             }
 
             if (request.getIsActive() != null) {

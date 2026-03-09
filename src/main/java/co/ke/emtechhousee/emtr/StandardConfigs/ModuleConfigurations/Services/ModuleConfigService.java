@@ -19,6 +19,7 @@ public interface ModuleConfigService {
     Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection,List<Long> policyId) throws ResourceNotFoundException;
     ModuleType findModuleTypeById(Long id) ;
     ModuleTypeResponseDTO mapToDto(ModuleType moduleType);
+    List<ModuleSessionResponseDTO> getSessionsByModuleType(Long id);
 
     List<ModuleType> findAllByIds(@NotNull(message = "Module Id cannot be null") Set<Long> longs);
 }

@@ -44,7 +44,7 @@ public class DynamicAnalyticsService {
             SELECT DISTINCT t.gl_maintenance_id
             FROM transactions t
             INNER JOIN gl_maintenance gm ON t.gl_maintenance_id = gm.id
-            WHERE t.recon_date = :reconDate
+            WHERE CAST(t.recon_date AS DATE) = CAST(:reconDate AS DATE)
             AND gm.module_type_id = :moduleId
             """;
 
@@ -111,7 +111,7 @@ public class DynamicAnalyticsService {
                 COUNT(*) as count,
                 COALESCE(SUM(tran_amount), 0) as tran_amount
             FROM transactions
-            WHERE recon_date = :reconDate
+            WHERE CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
             AND gl_maintenance_id = :glMaintenanceId
             AND status IS NOT NULL
             GROUP BY status

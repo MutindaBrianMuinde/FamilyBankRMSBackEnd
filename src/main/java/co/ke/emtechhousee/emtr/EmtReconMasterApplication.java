@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.retry.annotation.EnableRetry;
@@ -38,6 +39,7 @@ import java.util.logging.Level;
 @Log
 @EnableEncryptableProperties
 @EnableConfigurationProperties(CorsProperties.class)
+@EntityScan(basePackages = "co.ke.emtechhousee.emtr.**")
 public class EmtReconMasterApplication {
     @Value("${organisation.superUserEmail}")
     private String superUserEmail;

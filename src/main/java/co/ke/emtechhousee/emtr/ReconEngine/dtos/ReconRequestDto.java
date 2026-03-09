@@ -6,5 +6,6 @@ import lombok.Data;
 public class ReconRequestDto {
     private Long moduleTypeId;
     private String reconDate;
+    private Long sessionId;
 }
 
