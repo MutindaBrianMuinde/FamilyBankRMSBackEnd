@@ -78,6 +78,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             // Bypass authentication for specific endpoints
             if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password)")
                     || request.getRequestURI().matches("/auth/(signin|signup)")
+                    || request.getRequestURI().matches("/api/*")
+
                     || request.getRequestURI().matches("/swagger-ui/.*")) {
                 if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
                     UserRequestContext.setCurrentUser("Guest");
@@ -141,7 +143,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             } catch (Exception ignored) {
             }
         }
-
         filterChain.doFilter(request, response);
     }
 
@@ -230,13 +231,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;
 
-        try {
-            currentUserDetails =
-                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
-        } catch (Exception e) {
-            e.printStackTrace();
-            log.info("[2]:: Error is: {}", e.getMessage());
-        }
+//        try {
+//            currentUserDetails =
+//                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//            log.info("[2]:: Error is: {}", e.getMessage());
+//        }
 
         if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
             currentUserDetails = "guest";

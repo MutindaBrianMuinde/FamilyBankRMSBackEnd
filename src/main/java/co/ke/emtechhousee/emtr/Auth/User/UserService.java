@@ -466,7 +466,7 @@ public class UserService extends BaseConfig {
                     userEnt.setRoleConfig(roleConfig);
                     userRepository.save(userEnt);
 
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.getEmail());
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.get().getEmail());
                 } catch (Exception ignored) {
                 } finally {
                     response.setMessage("User role updated successfully");

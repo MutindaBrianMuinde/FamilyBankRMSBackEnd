@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
 @Repository
 public interface PermissionsRepository extends JpaRepository<Permissions, Long> {
 @Query("""
@@ -21,4 +23,6 @@ Page<Permissions> searchPermissions(
             @Param("permissionCategory")PERMISSION_CATEGORY  permissionCategory,
             Pageable pageable
 );
+
+    List<Permissions> findByPermissionCategory(PERMISSION_CATEGORY permissionCategory);
 }

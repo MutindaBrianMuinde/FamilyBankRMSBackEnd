@@ -45,4 +45,6 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
             @Param("permissionSub")  String permissionSub,
             Pageable pageable
     );
+
+    boolean existsByPolicyName(String policyName);
 }

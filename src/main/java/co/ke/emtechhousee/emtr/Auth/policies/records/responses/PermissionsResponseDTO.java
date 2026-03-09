@@ -9,9 +9,9 @@ public record PermissionsResponseDTO(
 
         String permissionDescription,
 
-        PERMISSION_CATEGORY permissionCategory,
+        PERMISSION_CATEGORY permissionCategory
 
-        String createdBy
+//        String createdBy
 
 ) {
     public static PermissionsResponseDTO toPermissionsResponseDTO(Permissions permissions) {
@@ -19,8 +19,8 @@ public record PermissionsResponseDTO(
                 permissions.getId(),
                 permissions.getPermissionName(),
                 permissions.getPermissionDescription(),
-                permissions.getPermissionCategory(),
-                permissions.getCreatedBy());
+                permissions.getPermissionCategory());
+//                permissions.getCreatedBy());
 
     }
 }

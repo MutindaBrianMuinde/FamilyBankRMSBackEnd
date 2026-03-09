@@ -204,7 +204,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     public void updatePermissions(PermissionRequestDto permissionRequestDto) {
         var permission = permissionsRepository.findById(permissionRequestDto.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
-        permission.setUpdatedAt(LocalDateTime.now());
+//        permission.setUpdatedAt(LocalDateTime.now());
         permission.setPermissionCategory(permissionRequestDto.permissionCategory());
         permission.setPermissionName(permissionRequestDto.permissionName());
         permissionsRepository.save(permission);
