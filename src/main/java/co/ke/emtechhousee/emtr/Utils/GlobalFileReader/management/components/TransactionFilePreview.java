@@ -197,7 +197,8 @@ public class TransactionFilePreview {
     }
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
-            String reconDate, GFRProductConfigRequest previewRequest) throws FilerException, FileNotFoundException {
+            String reconDate, GFRProductConfigRequest previewRequest, Optional<ModuleType.ReconType> optionalReconType)
+            throws FilerException, FileNotFoundException {
 
         FileConfig reconFileConfig = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
                 .orElseThrow(() -> new RuntimeException(
@@ -207,7 +208,13 @@ public class TransactionFilePreview {
                 .orElseThrow(() -> new RuntimeException(
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
-        File fileDir = new File(sourceLocation.getLocalPath());
+        String localPath = sourceLocation.getLocalPath();
+        if (optionalReconType.isPresent() && Objects.equals(optionalReconType.get(), ModuleType.ReconType.NOSTROS)) {
+            String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+            localPath += dateStr;
+        }
+
+        File fileDir = new File(localPath);
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
