@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalytics;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalyticsByGl;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,8 @@ public class ReconMgtService {
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
        return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
+
+    @Transactional
     public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
                                     Date reconDate, Instant startTime, Instant endTime,
                                     ReconMgtStatus status, ModuleSession session) {
