@@ -31,28 +31,20 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/columns/**").permitAll()
 //                        .requestMatchers("/api/v1/matching-simulation/**").permitAll()
 
-
-
+                                //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("DOWNLOAD_SUMMARY", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
 
+                                // Subsidiary
                                 .requestMatchers("/api/v1/subsidiary-config/create").access(p.configPolicy("CREATE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/search").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
-
-
-
-
-//
-//
-
-
 
                                 .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/recon-status-config/**").permitAll()

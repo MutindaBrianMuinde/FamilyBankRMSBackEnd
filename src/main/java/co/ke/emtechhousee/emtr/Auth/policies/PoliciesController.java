@@ -63,10 +63,11 @@ public class PoliciesController {
                                                    @RequestParam(required = false) Long permissionId, @RequestParam(required = false) PERMISSION_CATEGORY permissionCategory,
                                                    @RequestParam(required = false) Long roleId,
                                                    @RequestParam(defaultValue = "50") int pageSize,
-                                                   @RequestParam(defaultValue = "0") int pageNumber
+                                                   @RequestParam(defaultValue = "0") int pageNumber,
+                                                   @RequestParam(required = false) String permissionSubCategory
     ) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId,
-                permissionCategory, roleId,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
+                permissionCategory, roleId,permissionSubCategory,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
     }
 
     @Operation(summary = "Endpoint to search permissions")
@@ -104,6 +105,12 @@ public class PoliciesController {
     public ResponseEntity<ApiResponse> getRoleDetails(@RequestParam Long roleId) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,policesService.getRoleDetailsByRoleId(roleId),200,
                 "Role details fetched successfully",LocalDateTime.now().toString()));
+    }
+    @Operation(summary = "Endpoint to get all modules associated by a particular policy Id")
+    @GetMapping("/search-modules-by-policyId")
+    public ResponseEntity<ApiResponse> getModulesByPolicyId(@RequestParam Long policyId) {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,policesService.getModulesByPolicyId(policyId),
+                200,"Modules fetched successfully",LocalDateTime.now().toString()));
     }
 
 }

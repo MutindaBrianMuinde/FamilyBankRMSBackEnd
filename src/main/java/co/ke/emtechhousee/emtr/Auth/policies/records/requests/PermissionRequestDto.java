@@ -9,13 +9,15 @@ public record PermissionRequestDto(
 
         String permissionDescription,
 
-        PERMISSION_CATEGORY permissionCategory
+        PERMISSION_CATEGORY permissionCategory,
+        String permissionSubCategory
 ) {
     public static Permissions fromRequestToEntity(PermissionRequestDto permisionRequestDto) {
         return Permissions.builder()
                 .permissionName(permisionRequestDto.permissionName.toUpperCase())
                 .permissionDescription(permisionRequestDto.permissionDescription)
                 .permissionCategory(permisionRequestDto.permissionCategory)
+                .permissionSubCategory(permisionRequestDto.permissionSubCategory)
                 .build();
     }
 }

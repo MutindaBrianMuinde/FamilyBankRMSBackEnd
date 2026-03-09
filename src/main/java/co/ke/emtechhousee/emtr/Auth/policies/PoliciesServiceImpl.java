@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsRespon
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -95,11 +96,11 @@ public class PoliciesServiceImpl implements PoliciesService {
             Long moduleId,
             Long permissionId,
             PERMISSION_CATEGORY permissionCategory,
-            Long roleId,
+            Long roleId, String permissionSubcategory,
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId,roleId,permissionCategory, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 
@@ -201,7 +202,7 @@ public class PoliciesServiceImpl implements PoliciesService {
 
     @Override
     public void updatePermissions(PermissionRequestDto permissionRequestDto) {
-        var permission=permissionsRepository.findById(permissionRequestDto.id())
+        var permission = permissionsRepository.findById(permissionRequestDto.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
         permission.setUpdatedAt(LocalDateTime.now());
         permission.setPermissionCategory(permissionRequestDto.permissionCategory());
@@ -219,7 +220,6 @@ public class PoliciesServiceImpl implements PoliciesService {
     private List<Permissions> findPermissionAllByIds(Set<Long> permissionId) {
         return permissionsRepository.findAllById(permissionId);
     }
-
 
 
     private void updatePolicyPermissions(PoliciesConfig policy, Set<Long> incomingPermissionIds) {
@@ -317,12 +317,14 @@ public class PoliciesServiceImpl implements PoliciesService {
             policyModuleRepository.saveAll(newModules);
         }
     }
+
     @Override
-    public List<Permissions> getPermissionsByPolicyId(Long  policyId) {
+    public List<Permissions> getPermissionsByPolicyId(Long policyId) {
         return policyPermissionRepository.findByPoliciesConfig_Id(policyId).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
     }
+
     @Override
-    public List<Permissions> getPermissionsByPoliciesIds(List<Long>  policiesIds) {
+    public List<Permissions> getPermissionsByPoliciesIds(List<Long> policiesIds) {
         return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesIds).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
     }
 
@@ -358,7 +360,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     @Override
     public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(roleId);
-        List<PoliciesConfig> policies =policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+        List<PoliciesConfig> policies = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
 
         List<Long> policyIds = policies.stream()
                 .map(PoliciesConfig::getId)
@@ -405,5 +407,22 @@ public class PoliciesServiceImpl implements PoliciesService {
                 })
                 .toList();
         return listResp;
+    }
+
+    @Override
+    public List<ModuleTypeResponseDTO> getModulesByPolicyId(Long policyId) {
+        var policyModules = policyModuleRepository.findAllByPoliciesConfig_Id(policyId);
+        var pmodules = policyModules.stream().map(PolicyModule::getModuleType).toList();
+
+       List<ModuleTypeResponseDTO> moduleResList = new ArrayList<>();
+       for (PolicyModule pm : policyModules) {
+           ModuleTypeResponseDTO moduleRes= new ModuleTypeResponseDTO();
+           moduleRes.setId(pm.getModuleType().getId());
+           moduleRes.setModuleName(pm.getModuleType().getModuleName());
+           moduleRes.setReconType(pm.getModuleType().getReconType());
+           moduleResList.add(moduleRes);
+       }
+
+        return moduleResList;
     }
 }

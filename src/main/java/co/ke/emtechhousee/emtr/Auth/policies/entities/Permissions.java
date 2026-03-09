@@ -24,6 +24,7 @@ public class Permissions {
 
     @Enumerated(EnumType.STRING)
     private PERMISSION_CATEGORY permissionCategory;
+    private String permissionSubCategory;
     private String createdBy;
     private LocalDateTime createdAt;
     private String updatedBy;

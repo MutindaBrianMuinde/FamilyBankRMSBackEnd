@@ -7,6 +7,8 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -20,7 +22,7 @@ public interface PoliciesService {
 
     Page<PoliciesSearchResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
                                                             PERMISSION_CATEGORY permissionCategory,
-                                                            Long roleId,
+                                                            Long roleId,String permissionSubCategory,
                                                             Pageable  pageable);
 
     Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);
@@ -40,4 +42,6 @@ public interface PoliciesService {
     Map<String, List<String>> getModulePermissionsMap(List<Long> policyIds, List<Permissions> permissions);
 
     List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId);
+
+    List<ModuleTypeResponseDTO>  getModulesByPolicyId(Long policyId);
 }

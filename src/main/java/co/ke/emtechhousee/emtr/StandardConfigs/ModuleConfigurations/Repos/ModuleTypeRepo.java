@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
-        Optional<ModuleType> findByModuleName(String moduleName);
+    Optional<ModuleType> findByModuleName(String moduleName);
 
     @Query("SELECT s FROM ModuleType s WHERE " +
             "LOWER(s.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
@@ -30,17 +30,17 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     @NonNull
     @Override
     Page<ModuleType> findAll(@NonNull Pageable pageable);
-@Query("""
-SELECT m FROM ModuleType m
-LEFT JOIN PolicyModule pm on pm.moduleType= m
-WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
 
-""")
+    @Query("""
+            SELECT m FROM ModuleType m
+            LEFT JOIN PolicyModule pm on pm.moduleType= m
+            WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
+            
+            """)
     Page<ModuleType> searchModulesByPolicies(
             @Param("policyId") List<Long> policyId,
             Pageable pageable
-);
-
+    );
 
 
 }
