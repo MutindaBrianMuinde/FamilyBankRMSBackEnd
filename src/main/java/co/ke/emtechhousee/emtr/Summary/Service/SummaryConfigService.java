@@ -132,12 +132,10 @@ public class SummaryConfigService {
     @Transactional
     public ResponseEntity<EntityResponse<?>> updateConfig(Long id, SummaryConfigUpdateRequest request) {
         try {
-            SummaryConfig config = summaryConfigRepo.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
+            SummaryConfig config = summaryConfigRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Summary config not found"));
 
             if (request.getModuleTypeId() != null) {
-                ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+                ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId()).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
                 config.setModuleType(moduleType);
             }
 
