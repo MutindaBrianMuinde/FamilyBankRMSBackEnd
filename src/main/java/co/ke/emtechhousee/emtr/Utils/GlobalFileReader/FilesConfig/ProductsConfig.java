@@ -238,6 +238,12 @@ public class ProductsConfig {
         private SearchDirection searchDirection;
         private ConditionLogic conditionLogic;
         private List<BalanceCondition> conditions;
+
+        // NEW: Multi-source balance extraction (DATABASE_QUERY, CALCULATED)
+        private String sourceType; // FILE_EXTRACTION, DATABASE_QUERY, CALCULATED
+        private String queryType; // For DATABASE_QUERY
+        private String databaseQuery; // SQL query for DATABASE_QUERY
+        private java.util.Map<String, String> queryParameters; // Dynamic query parameters
     }
 
     @Data

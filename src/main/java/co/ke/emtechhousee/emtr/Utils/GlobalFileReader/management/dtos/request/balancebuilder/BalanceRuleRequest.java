@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.b
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
@@ -13,7 +14,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,9 +35,44 @@ public class BalanceRuleRequest {
     @JsonProperty("enabled")
     private Boolean enabled;
 
-    @NotNull(message = "Extraction method is required")
+    // ========== NEW FIELDS FOR MULTI-SOURCE BALANCE EXTRACTION ==========
+
+    /**
+     * Source type for balance extraction (NEW)
+     * Default: FILE_EXTRACTION for backward compatibility
+     */
+    @JsonProperty("sourceType")
+    private BalanceSourceType sourceType = BalanceSourceType.FILE_EXTRACTION;
+
+    /**
+     * Query type identifier for DATABASE_QUERY source (NEW)
+     */
+    @JsonProperty("queryType")
+    private String queryType;
+
+    /**
+     * SQL query for DATABASE_QUERY source (NEW)
+     */
+    @JsonProperty("databaseQuery")
+    private String databaseQuery;
+
+    /**
+     * Named parameters for database query (NEW)
+     */
+    @JsonProperty("queryParameters")
+    private Map<String, String> queryParameters = new HashMap<>();
+
+    /**
+     * Calculation configuration for CALCULATED source (NEW)
+     */
+    @Valid
+    @JsonProperty("calculationConfig")
+    private CalculationConfigRequest calculationConfig;
+
+    // ========== EXISTING FILE_EXTRACTION FIELDS ==========
+
     @JsonProperty("extractionMethod")
-    private BalanceExtractionMethod extractionMethod; // "RUNNING_BALANCE", "STATIC_VALUE", etc.
+    private BalanceExtractionMethod extractionMethod;
 
     // RUNNING_BALANCE
     @JsonProperty("balanceColumnIndex")

@@ -365,7 +365,13 @@ public class ConfigurationLoader {
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
         balanceRule.setBalanceType(ProductsConfig.BalanceType.valueOf(request.getBalanceType().name()));
         balanceRule.setEnabled(request.getEnabled());
-        balanceRule.setExtractionMethod(ProductsConfig.BalanceExtractionMethod.valueOf(request.getExtractionMethod().name()));
+        
+        // Only set extractionMethod if it's not null (for FILE_EXTRACTION source type)
+        // For DATABASE_QUERY and CALCULATED sources, extractionMethod will be null
+        if (request.getExtractionMethod() != null) {
+            balanceRule.setExtractionMethod(ProductsConfig.BalanceExtractionMethod.valueOf(request.getExtractionMethod().name()));
+        }
+        
         //Running Balance
         balanceRule.setBalanceColumnIndex(request.getBalanceColumnIndex());
         //Static value fields
@@ -410,6 +416,14 @@ public class ConfigurationLoader {
         }
         //common fields
         balanceRule.setFallbackValue(request.getFallbackValue());
+
+        // NEW: Multi-source balance extraction fields
+        if (request.getSourceType() != null) {
+            balanceRule.setSourceType(request.getSourceType().name());
+        }
+        balanceRule.setQueryType(request.getQueryType());
+        balanceRule.setDatabaseQuery(request.getDatabaseQuery());
+        balanceRule.setQueryParameters(request.getQueryParameters());
 
         return balanceRule;
     }
