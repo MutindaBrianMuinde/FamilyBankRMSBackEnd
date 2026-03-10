@@ -4,9 +4,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.InvalidEnumValu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConditionRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.CalculationConfigRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.TransactionFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.QueryConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
@@ -14,11 +19,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 
 @Component
@@ -55,17 +63,23 @@ public class BalanceConfigMapper {
                 .id(request.getId())
                 .balanceType(parseBalanceType(String.valueOf(request.getBalanceType())))
                 .enabled(request.getEnabled())
-                .extractionMethod(parseExtractionMethod(String.valueOf(request.getExtractionMethod())))
+                // NEW: Balance Source Type (defaults to FILE_EXTRACTION)
+                .sourceType(request.getSourceType() != null ? request.getSourceType() : BalanceSourceType.FILE_EXTRACTION)
+                // Extraction method (only for FILE_EXTRACTION source type; null for DATABASE_QUERY/CALCULATED)
+                .extractionMethod(request.getExtractionMethod() != null ? 
+                        parseExtractionMethod(request.getExtractionMethod().name()) : null)
                 // RUNNING_BALANCE
                 .balanceColumnIndex(request.getBalanceColumnIndex())
                 // STATIC_VALUE
                 .staticColumnIndex(request.getStaticColumnIndex())
-                .staticRowPosition(parseStaticRowPosition(String.valueOf(request.getStaticRowPosition())))
+                .staticRowPosition(request.getStaticRowPosition() != null ? 
+                        parseStaticRowPosition(request.getStaticRowPosition().name()) : null)
                 .staticRowNumber(request.getStaticRowNumber())
                 // ROW_IDENTIFIER
                 .identifierColumnIndex(request.getIdentifierColumnIndex())
                 .identifierValue(request.getIdentifierValue())
-                .identifierMatchType(parseIdentifierMatchType(String.valueOf(request.getIdentifierMatchType())))
+                .identifierMatchType(request.getIdentifierMatchType() != null ? 
+                        parseIdentifierMatchType(request.getIdentifierMatchType().name()) : null)
                 .valueColumnIndex(request.getValueColumnIndex())
                 // CALCULATION
                 .calculationExpression(request.getCalculationExpression())
@@ -84,6 +98,10 @@ public class BalanceConfigMapper {
                 .useConditionalFiltering(request.getUseConditionalFiltering() != null ? request.getUseConditionalFiltering() : false)
                 .searchDirection(request.getSearchDirection())
                 .conditionLogic(request.getConditionLogic())
+                // NEW: DATABASE_QUERY source fields
+                .queryType(request.getQueryType())
+                .databaseQuery(request.getDatabaseQuery())
+                .queryParameters(request.getQueryParameters())
                 // Common
                 .fallbackValue(request.getFallbackValue())
                 .description(request.getDescription())
@@ -97,7 +115,77 @@ public class BalanceConfigMapper {
             rule.setConditions(conditions);
         }
 
+        // NEW: Map calculation config (for CALCULATED source type)
+        if (request.getCalculationConfig() != null) {
+            rule.setCalculationConfig(toCalculationConfigEntity(request.getCalculationConfig()));
+        }
+
+        // NEW: Map transaction filters (for CALCULATED source type)
+        if (request.getCalculationConfig() != null && 
+                request.getCalculationConfig().getTransactionFilters() != null && 
+                !request.getCalculationConfig().getTransactionFilters().isEmpty()) {
+            List<TransactionFilter> transactionFilters = request.getCalculationConfig().getTransactionFilters().stream()
+                    .map(filterReq -> toTransactionFilterEntity(filterReq, rule))
+                    .collect(Collectors.toList());
+            rule.setTransactionFilters(transactionFilters);
+        }
+
         return rule;
+    }
+
+    /**
+     * Convert CalculationConfigRequest DTO to CalculationConfig entity
+     */
+    private CalculationConfig toCalculationConfigEntity(CalculationConfigRequest request) {
+        if (request == null) {
+            return null;
+        }
+
+        CalculationConfig.CalculationConfigBuilder builder = CalculationConfig.builder()
+                .useOpeningBalance(request.getUseOpeningBalance())
+                .openingBalanceSource(request.getOpeningBalanceSource())
+                .staticOpeningValue(request.getStaticOpeningValue())
+                .tranTypeSource(request.getTranTypeSource() != null ? request.getTranTypeSource() : "use_step2_config")
+                .customTranTypeConfig(request.getCustomTranTypeConfig())
+                .applyTransactionFiltering(request.getApplyTransactionFiltering())
+                .filterLogic(request.getFilterLogic())
+                .debitOperation(request.getDebitOperation())
+                .creditOperation(request.getCreditOperation())
+                .includeAllTransactions(request.getIncludeAllTransactions());
+
+        // Handle opening balance query
+        if (request.getOpeningBalanceQuery() != null) {
+            builder.openingBalanceQuery(request.getOpeningBalanceQuery().getQuery());
+            builder.openingBalanceQueryParameters(request.getOpeningBalanceQuery().getParameters());
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Convert TransactionFilterRequest DTO to TransactionFilter entity
+     */
+    private TransactionFilter toTransactionFilterEntity(TransactionFilterRequest request, BalanceRule rule) {
+        if (request == null) {
+            return null;
+        }
+
+        return TransactionFilter.builder()
+                .id(request.getId())
+                .type(request.getType())
+                .value(request.getValue())
+                .applyTo(request.getApplyTo() != null ? request.getApplyTo() : "entire_line")
+                .columnIndex(request.getColumnIndex())
+                .action(request.getAction() != null ? request.getAction() : "INCLUDE")
+                .regexFlags(request.getRegexFlags())
+                .captureGroup(request.getCaptureGroup())
+                .negate(request.getNegate())
+                .priority(request.getPriority())
+                .logicOperator(request.getLogicOperator())
+                .caseSensitive(request.getCaseSensitive())
+                .enabled(request.getEnabled())
+                .balanceRule(rule)
+                .build();
     }
 
     private BalanceCondition toBalanceConditionEntity(BalanceConditionRequest request, BalanceRule rule) {

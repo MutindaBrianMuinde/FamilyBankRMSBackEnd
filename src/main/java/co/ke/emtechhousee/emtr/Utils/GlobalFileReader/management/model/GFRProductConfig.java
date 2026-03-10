@@ -21,6 +21,12 @@ public class GFRProductConfig {
     @Column(nullable = false)
     private Long fileConfigId;
 
+    @Column(columnDefinition = "BIGINT DEFAULT NULL")
+    private Long sessionId;
+
+    @Column(columnDefinition = "BIGINT DEFAULT NULL")
+    private Long moduleTypeId;
+
     @Column(nullable = false)
     private String configName;
 

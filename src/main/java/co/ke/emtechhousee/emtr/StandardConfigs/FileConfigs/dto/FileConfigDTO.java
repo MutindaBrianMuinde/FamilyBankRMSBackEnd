@@ -31,6 +31,8 @@ public class FileConfigDTO {
     private String fileExtension;
     
     private String fileDateFormat;
+
+    private Boolean fileHasDate;
     
     private Boolean status;
     

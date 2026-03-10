@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
@@ -15,6 +16,9 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.SearchDirection;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.OpeningBalanceSource;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceOperation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,8 +31,10 @@ import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,6 +57,8 @@ import java.util.regex.Pattern;
 public class BalanceBuilderService {
 
     private final GFRLineFiltersHelper lineFiltersHelper;
+    private final DatabaseQueryService databaseQueryService;
+    private final TransactionFilterService transactionFilterService;
 
     /**
      * Extract balances (opening and closing) from transaction data.
@@ -126,13 +134,14 @@ public class BalanceBuilderService {
             }
         }
 
-        // Extract closing balance
+        // Extract closing balance (pass opening balance for CALCULATED source type)
         if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
             Double extracted = extractSingleBalance(
                     balanceConfig.getClosingBalanceRule(), 
                     transactions, 
                     filteredLines,
-                    delimiter);
+                    delimiter,
+                    openingBalance);
             
             if (extracted != null) {
                 closingBalance = extracted;
@@ -369,35 +378,43 @@ public class BalanceBuilderService {
                                        List<TransactionRecord> transactions,
                                        List<String> rawFileLines,
                                        String delimiter) {
+        return extractSingleBalance(rule, transactions, rawFileLines, delimiter, 0.0);
+    }
+
+    /**
+     * Extract a single balance value with optional already-extracted opening balance.
+     * The extractedOpeningBalance is used by CALCULATED closing balance when
+     * openingBalanceSource = OPENING_RULE.
+     */
+    private Double extractSingleBalance(BalanceRule rule, 
+                                       List<TransactionRecord> transactions,
+                                       List<String> rawFileLines,
+                                       String delimiter,
+                                       double extractedOpeningBalance) {
         if (rule == null || !rule.getEnabled()) {
             return null;
         }
 
         try {
-            switch (rule.getExtractionMethod()) {
-                case RUNNING_BALANCE:
-                    // For running balance, extract from raw file lines at first/last position
-                    return extractRunningBalanceFromRawLines(rule, rawFileLines, delimiter);
+            // Check sourceType first (defaults to FILE_EXTRACTION for backward compatibility)
+            BalanceSourceType sourceType = rule.getSourceType() != null ? 
+                    rule.getSourceType() : BalanceSourceType.FILE_EXTRACTION;
 
-                case STATIC_VALUE:
-                    // For other methods, use raw file lines
-                    return extractStaticValue(rule, rawFileLines, delimiter);
+            switch (sourceType) {
+                case FILE_EXTRACTION:
+                    // Use existing extraction methods
+                    return extractBalanceFromFile(rule, transactions, rawFileLines, delimiter);
 
-                case ROW_IDENTIFIER:
-                    return extractByRowIdentifier(rule, rawFileLines, delimiter);
+                case DATABASE_QUERY:
+                    // Execute database query to get balance
+                    return extractBalanceFromDatabaseQuery(rule, transactions, rawFileLines, delimiter);
 
-                case CALCULATION:
-                    return extractByCalculation(rule, rawFileLines, delimiter);
-
-                case REGEX_EXTRACTION:
-                    return extractByRegex(rule, rawFileLines, delimiter);
-                    
-                case XML_EXTRACTION:
-                    log.warn("XML_EXTRACTION method requires XML elements - use extractBalancesFromXML instead");
-                    return rule.getFallbackValue();
+                case CALCULATED:
+                    // Calculate balance from filtered transactions
+                    return extractBalanceFromCalculation(rule, transactions, rawFileLines, delimiter, extractedOpeningBalance);
 
                 default:
-                    log.warn("Unknown extraction method: {}", rule.getExtractionMethod());
+                    log.warn("Unknown source type: {}", sourceType);
                     return rule.getFallbackValue();
             }
         } catch (Exception e) {
@@ -405,6 +422,387 @@ public class BalanceBuilderService {
                     rule.getBalanceType(), e.getMessage(), e);
             return rule.getFallbackValue();
         }
+    }
+
+    /**
+     * Extract balance from file using existing extraction methods.
+     * This is the legacy/default behavior.
+     */
+    private Double extractBalanceFromFile(BalanceRule rule, 
+                                          List<TransactionRecord> transactions,
+                                          List<String> rawFileLines,
+                                          String delimiter) {
+        // Require extractionMethod for FILE_EXTRACTION
+        if (rule.getExtractionMethod() == null) {
+            log.warn("Extraction method required for FILE_EXTRACTION source type");
+            return rule.getFallbackValue();
+        }
+
+        switch (rule.getExtractionMethod()) {
+            case RUNNING_BALANCE:
+                // For running balance, extract from raw file lines at first/last position
+                return extractRunningBalanceFromRawLines(rule, rawFileLines, delimiter);
+
+            case STATIC_VALUE:
+                // For other methods, use raw file lines
+                return extractStaticValue(rule, rawFileLines, delimiter);
+
+            case ROW_IDENTIFIER:
+                return extractByRowIdentifier(rule, rawFileLines, delimiter);
+
+            case CALCULATION:
+                return extractByCalculation(rule, rawFileLines, delimiter);
+
+            case REGEX_EXTRACTION:
+                return extractByRegex(rule, rawFileLines, delimiter);
+                
+            case XML_EXTRACTION:
+                log.warn("XML_EXTRACTION method requires XML elements - use extractBalancesFromXML instead");
+                return rule.getFallbackValue();
+
+            default:
+                log.warn("Unknown extraction method: {}", rule.getExtractionMethod());
+                return rule.getFallbackValue();
+        }
+    }
+
+    /**
+     * Extract balance by executing database query.
+     */
+    private Double extractBalanceFromDatabaseQuery(BalanceRule rule, 
+                                                   List<TransactionRecord> transactions,
+                                                   List<String> rawFileLines,
+                                                   String delimiter) {
+        if (!StringUtils.hasText(rule.getDatabaseQuery())) {
+            log.warn("Database query required for DATABASE_QUERY source type");
+            return rule.getFallbackValue();
+        }
+
+        try {
+            // Build processing context from first transaction (for column mappings)
+            TransactionRecord contextTransaction = null;
+            if (transactions != null && !transactions.isEmpty()) {
+                contextTransaction = transactions.get(0);
+            }
+
+            // Execute query
+            BigDecimal result = databaseQueryService.executeBalanceQuery(
+                    rule.getDatabaseQuery(),
+                    rule.getQueryParameters(),
+                    contextTransaction
+            );
+
+            if (result != null) {
+                log.info("Successfully extracted {} balance from database query: {}",
+                        rule.getBalanceType(), result);
+                return result.doubleValue();
+            } else {
+                log.warn("Database query returned null for {} balance", rule.getBalanceType());
+                return rule.getFallbackValue();
+            }
+        } catch (Exception e) {
+            log.error("Error executing database query for balance extraction: {}", e.getMessage(), e);
+            return rule.getFallbackValue();
+        }
+    }
+
+    /**
+     * Calculate balance from filtered transactions.
+     */
+    private Double extractBalanceFromCalculation(BalanceRule rule, 
+                                                 List<TransactionRecord> transactions,
+                                                 List<String> rawFileLines,
+                                                 String delimiter,
+                                                 double extractedOpeningBalance) {
+        CalculationConfig config = rule.getCalculationConfig();
+        if (config == null) {
+            log.warn("Calculation config required for CALCULATED source type");
+            return rule.getFallbackValue();
+        }
+
+        try {
+            // STEP 1: Get opening balance
+            BigDecimal openingBalance = BigDecimal.ZERO;
+            if (config.getUseOpeningBalance() != null && config.getUseOpeningBalance()) {
+                openingBalance = getOpeningBalanceForCalculation(rule, transactions, rawFileLines, delimiter, config, extractedOpeningBalance);
+            }
+
+            // STEP 2: Filter transactions if configured
+            List<TransactionRecord> transactionsToProcess = transactions;
+            if (config.getApplyTransactionFiltering() != null && config.getApplyTransactionFiltering() 
+                    && rule.getTransactionFilters() != null && !rule.getTransactionFilters().isEmpty()) {
+                
+                String filterLogic = config.getFilterLogic() != null ? config.getFilterLogic() : "AND";
+                transactionsToProcess = transactionFilterService.filterTransactions(
+                        transactions,
+                        rawFileLines,
+                        delimiter,
+                        rule.getTransactionFilters(),
+                        filterLogic
+                );
+                log.info("Filtered transactions for calculation: {} of {} transactions remain",
+                        transactionsToProcess.size(), transactions.size());
+            }
+
+            // STEP 3: Calculate balance by applying transaction operations
+            BigDecimal calculatedBalance = openingBalance;
+            for (TransactionRecord transaction : transactionsToProcess) {
+                if (transaction.getTranAmount() == null) {
+                    continue;
+                }
+
+                BigDecimal amount = transaction.getTranAmount();
+                
+                // Determine whether this is debit or credit using tranTypeSource config
+                boolean isDebit = isDebitTransaction(transaction, config);
+                
+                BalanceOperation operation = isDebit ? config.getDebitOperation() : config.getCreditOperation();
+                if (operation == null) {
+                    operation = BalanceOperation.ADD; // Default
+                }
+
+                if (operation == BalanceOperation.ADD) {
+                    calculatedBalance = calculatedBalance.add(amount);
+                } else {
+                    calculatedBalance = calculatedBalance.subtract(amount);
+                }
+            }
+
+            log.info("Calculated {} balance: Opening={}, Transactions={}, Final={}",
+                    rule.getBalanceType(), openingBalance, transactionsToProcess.size(), calculatedBalance);
+
+            return calculatedBalance.doubleValue();
+
+        } catch (Exception e) {
+            log.error("Error calculating balance: {}", e.getMessage(), e);
+            return rule.getFallbackValue();
+        }
+    }
+
+    /**
+     * Get opening balance for CALCULATED source type.
+     */
+    private BigDecimal getOpeningBalanceForCalculation(BalanceRule rule,
+                                                       List<TransactionRecord> transactions,
+                                                       List<String> rawFileLines,
+                                                       String delimiter,
+                                                       CalculationConfig config,
+                                                       double extractedOpeningBalance) {
+        OpeningBalanceSource source = config.getOpeningBalanceSource();
+        if (source == null) {
+            source = OpeningBalanceSource.OPENING_RULE; // Default
+        }
+
+        switch (source) {
+            case STATIC_VALUE:
+                BigDecimal staticValue = config.getStaticOpeningValue();
+                if (staticValue != null) {
+                    log.debug("Using static opening balance: {}", staticValue);
+                    return staticValue;
+                } else {
+                    log.warn("Static opening value not configured, using 0");
+                    return BigDecimal.ZERO;
+                }
+
+            case QUERY:
+                // Execute separate query for opening balance
+                if (!StringUtils.hasText(config.getOpeningBalanceQuery())) {
+                    log.warn("Opening balance query not configured");
+                    return BigDecimal.ZERO;
+                }
+                
+                try {
+                    TransactionRecord contextTransaction = transactions != null && !transactions.isEmpty() ? 
+                            transactions.get(0) : null;
+                    
+                    BigDecimal result = databaseQueryService.executeBalanceQuery(
+                            config.getOpeningBalanceQuery(),
+                            config.getOpeningBalanceQueryParameters(),
+                            contextTransaction
+                    );
+                    
+                    if (result != null) {
+                        log.debug("Opening balance from query: {}", result);
+                        return result;
+                    } else {
+                        log.warn("Opening balance query returned null");
+                        return BigDecimal.ZERO;
+                    }
+                } catch (Exception e) {
+                    log.error("Error executing opening balance query: {}", e.getMessage());
+                    return BigDecimal.ZERO;
+                }
+
+            case OPENING_RULE:
+            default:
+                // Use the already-extracted opening balance from the parent extractBalances() flow
+                log.info("Using extracted opening balance for calculation: {}", extractedOpeningBalance);
+                return BigDecimal.valueOf(extractedOpeningBalance);
+        }
+    }
+
+    /**
+     * Determine if a transaction is a debit based on the tranTypeSource configuration.
+     * 
+     * When tranTypeSource = "use_step2_config" (default):
+     *   Uses the already-resolved tranType on the TransactionRecord (set during Step 2 processing).
+     * 
+     * When tranTypeSource = "custom":
+     *   Uses the customTranTypeConfig to re-evaluate with its own debit/credit identifiers.
+     */
+    private boolean isDebitTransaction(TransactionRecord transaction, CalculationConfig config) {
+        String tranTypeSource = config != null ? config.getTranTypeSource() : null;
+
+        // Handle "custom" tran type source
+        if ("custom".equalsIgnoreCase(tranTypeSource) && config.getCustomTranTypeConfig() != null) {
+            return isDebitFromCustomConfig(transaction, config.getCustomTranTypeConfig());
+        }
+
+        // Default: "use_step2_config" — use the already-resolved tranType on TransactionRecord
+        return isDebitFromTranType(transaction);
+    }
+
+    /**
+     * Determine debit/credit using the already-resolved tranType on TransactionRecord.
+     * The tranType is set during Step 2 processing using the global trantypeFilter config.
+     */
+    private boolean isDebitFromTranType(TransactionRecord transaction) {
+        String tranType = transaction.getTranType();
+        if (tranType != null && !tranType.isEmpty()) {
+            String type = tranType.trim().toUpperCase();
+            
+            // Single-character indicators (most common from trantypeFilter)
+            if (type.equals("D")) return true;
+            if (type.equals("C")) return false;
+            
+            // Full word indicators
+            if (type.contains("DEBIT") || type.contains("DR") || type.contains("WITHDRAWAL")) {
+                return true;
+            }
+            if (type.contains("CREDIT") || type.contains("CR") || type.contains("DEPOSIT")) {
+                return false;
+            }
+        }
+
+        // Fall back to amount sign (negative = debit, positive = credit)
+        BigDecimal amount = transaction.getTranAmount();
+        if (amount != null) {
+            return amount.compareTo(BigDecimal.ZERO) < 0;
+        }
+
+        // Default to credit
+        return false;
+    }
+
+    /**
+     * Determine debit/credit using a custom tranTypeConfig (same structure as trantypeFilter).
+     * Handles: static_type, column, contains, starts_with, ends_with, regex, amount_columns.
+     */
+    @SuppressWarnings("unchecked")
+    private boolean isDebitFromCustomConfig(TransactionRecord transaction, Map<String, Object> customConfig) {
+        String identifier = (String) customConfig.getOrDefault("tranTypeIdentifier", "");
+        
+        switch (identifier.toLowerCase()) {
+            case "static_type": {
+                String staticType = (String) customConfig.getOrDefault("staticTranType", "CREDIT");
+                return "DEBIT".equalsIgnoreCase(staticType) || "D".equalsIgnoreCase(staticType);
+            }
+
+            case "amount_columns": {
+                // Debit and credit from separate amount columns — check amount sign
+                BigDecimal amount = transaction.getTranAmount();
+                if (amount != null) {
+                    return amount.compareTo(BigDecimal.ZERO) < 0;
+                }
+                return false;
+            }
+
+            case "column":
+            case "contains":
+            case "starts_with":
+            case "ends_with":
+            case "regex": {
+                // Get the tran type value from the transaction (already resolved by Step 2)
+                String tranType = transaction.getTranType();
+                if (tranType == null || tranType.isEmpty()) {
+                    return false;
+                }
+
+                // Check against debit/credit identifiers
+                List<String> debitIdentifiers = getStringList(customConfig, "debitIdentifiers");
+                List<String> creditIdentifiers = getStringList(customConfig, "creditIdentifiers");
+                String debitMethod = (String) customConfig.getOrDefault("debitIdentifierMethod", "EXACT");
+                String creditMethod = (String) customConfig.getOrDefault("creditIdentifierMethod", "EXACT");
+
+                if (matchesIdentifiers(tranType, debitIdentifiers, debitMethod)) {
+                    return true;
+                }
+                if (matchesIdentifiers(tranType, creditIdentifiers, creditMethod)) {
+                    return false;
+                }
+
+                // Fall back to amount sign
+                BigDecimal amount = transaction.getTranAmount();
+                if (amount != null) {
+                    return amount.compareTo(BigDecimal.ZERO) < 0;
+                }
+                return false;
+            }
+
+            default:
+                log.warn("Unknown tranTypeIdentifier in custom config: {}", identifier);
+                return isDebitFromTranType(transaction);
+        }
+    }
+
+    /**
+     * Extract a list of strings from a Map value (handles both List<String> and String).
+     */
+    @SuppressWarnings("unchecked")
+    private List<String> getStringList(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value instanceof List) {
+            return (List<String>) value;
+        }
+        if (value instanceof String) {
+            return List.of(((String) value).split(","));
+        }
+        return Collections.emptyList();
+    }
+
+    /**
+     * Check if a value matches any of the identifiers using the specified method.
+     */
+    private boolean matchesIdentifiers(String value, List<String> identifiers, String method) {
+        if (identifiers == null || identifiers.isEmpty()) return false;
+        String upperValue = value.trim().toUpperCase();
+        
+        for (String identifier : identifiers) {
+            String upperIdentifier = identifier.trim().toUpperCase();
+            boolean matches;
+            
+            switch (method.toUpperCase()) {
+                case "CONTAINS":
+                    matches = upperValue.contains(upperIdentifier);
+                    break;
+                case "STARTS_WITH":
+                    matches = upperValue.startsWith(upperIdentifier);
+                    break;
+                case "ENDS_WITH":
+                    matches = upperValue.endsWith(upperIdentifier);
+                    break;
+                case "REGEX":
+                    matches = upperValue.matches(identifier);
+                    break;
+                case "EXACT":
+                default:
+                    matches = upperValue.equals(upperIdentifier);
+                    break;
+            }
+            
+            if (matches) return true;
+        }
+        return false;
     }
 
     /**
@@ -1051,6 +1449,29 @@ public class BalanceBuilderService {
     public String getBalanceSource(BalanceRule rule) {
         if (rule == null) {
             return "Not configured";
+        }
+
+        // Check sourceType first for new multi-source balance extraction
+        BalanceSourceType sourceType = rule.getSourceType();
+        if (sourceType != null) {
+            switch (sourceType) {
+                case DATABASE_QUERY:
+                    return String.format("Database query: %s",
+                            rule.getDatabaseQuery() != null ? 
+                                    (rule.getDatabaseQuery().length() > 60 ? 
+                                            rule.getDatabaseQuery().substring(0, 60) + "..." : rule.getDatabaseQuery()) 
+                                    : "N/A");
+                case CALCULATED:
+                    return "Calculated from filtered transactions";
+                case FILE_EXTRACTION:
+                    // Fall through to extraction method handling below
+                    break;
+            }
+        }
+
+        // FILE_EXTRACTION source: use extractionMethod
+        if (rule.getExtractionMethod() == null) {
+            return "Unknown method (no extraction method set)";
         }
 
         switch (rule.getExtractionMethod()) {
