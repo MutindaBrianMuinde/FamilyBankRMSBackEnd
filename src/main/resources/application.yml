@@ -56,7 +56,7 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://197.155.71.138:5434/famrecon
+    url: jdbc:postgresql://172.16.0.40:5432/famrecon
 #    username: recon_user
 #    password: recon@2026
 

@@ -1,10 +1,12 @@
 package co.ke.emtechhousee.emtr.contextbasedauthorization.annotation;
 
+import co.ke.emtechhousee.emtr.Auth.User.User;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.List;
 import java.util.Map;
+
 
 public class CustomAuthenticationToken extends UsernamePasswordAuthenticationToken {
 //private final List<Long> policyIds;
@@ -22,7 +24,7 @@ public class CustomAuthenticationToken extends UsernamePasswordAuthenticationTok
 //    public Map<String , List<String >> getModulePermissionIdsMap() {
 //        return modulePermissionIdsMap;
 //    }
-
+//private final String  email;
 
         private final List<Long> policyIds;
         private final Map<String, List<String>> modulePermissionsMap;
@@ -42,5 +44,25 @@ public class CustomAuthenticationToken extends UsernamePasswordAuthenticationTok
         public List<Long> getPolicyIds() { return policyIds; }
         public Map<String, List<String>> getModulePermissionsMap() {
             return modulePermissionsMap; }
+
+//    @Override
+//    public Object getCredentials() {
+//        return c;
+//    }
+
+
+    // ✅ ADD IT HERE
+    @Override
+    public String getName() {
+            if(getPrincipal() instanceof User user){
+                return user.getEmail();
+            }else {
+                return getPrincipal().toString();
+            }
+
+    }
+
+
+
 
 }

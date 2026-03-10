@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
+import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.contextbasedauthorization.annotation.CustomAuthenticationToken;
 import co.ke.emtechhousee.emtr.Auth.Utilities.JWTUtil;
@@ -47,8 +48,8 @@ public class AuthenticationManager implements org.springframework.security.authe
 //            String authToken = authentication.getPrincipal().toString();
 //
 //            String email = jwtUtil.getEmailFromToken(authToken);
-//
-//            RoleConfig role = this.userService.validateUser(email);
+////
+////            RoleConfig role = this.userService.validateUser(email);
 //            if (role != null) {
 //                var policies = roleConfigService.getPolicyRoles(role);
 //                var permissions = policiesService.getPermissionsByPoliciesIds(policies.stream().map(PolicyConfiGRequestDTO::id).collect(Collectors.toList()));
@@ -135,6 +136,10 @@ public class AuthenticationManager implements org.springframework.security.authe
         String moduleField() default "moduleId"; // field name to scan from request body
     }
 
-}
+
+    }
+
+
+
 
 

@@ -112,7 +112,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                             EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
 
                             UserData userData = userService.getUserDetails(email).getUser();
-                            UserDetails userDetails = dataToUserDetails(userData);
+//                            UserDetails userDetails = dataToUserDetails(userData);
 
 
                              setCustomAuthentication(user.orElse(null));
@@ -178,55 +178,57 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         .build()
         ));
     }
+//
+//    private User dataToUserDetails(User userData) {
+//        var usd = new User() {
+//            String otp;
+//
+//            @Override
+//            public Collection<? extends GrantedAuthority> getAuthorities() {
+//                List<GrantedAuthority> authorities = new ArrayList<>();
+//
+//                userData.getRoleConfig().getPolicyConfiGRequestDTOS().forEach(userRoleData -> {
+////                    authorities.addAll(
+////                            userRoleData.getAccessRights().stream().map(roleAccessRights -> new SimpleGrantedAuthority(roleAccessRights.getAccessRights().name())).collect(Collectors.toSet()));
+//                });
+//                return authorities;
+//            }
+//
+////            @Override
+////            public String getPassword() {
+////                return userData.getPassword();
+////            }
+//
+//            @Override
+//            public String getUsername() {
+//                return userData.getEmail();
+//            }
+//
+//            @Override
+//            public boolean isAccountNonExpired() {
+//                return false;
+//            }
+//
+//            @Override
+//            public boolean isAccountNonLocked() {
+//                return false;
+//            }
+//
+//            @Override
+//            public boolean isCredentialsNonExpired() {
+//                return false;
+//            }
+//
+//            @Override
+//            public boolean isEnabled() {
+//                return false;
+//            }
+//        };
+//
+//        return usd;
+//    }
 
-    private UserDetails dataToUserDetails(UserData userData) {
-        UserDetails usd = new UserDetails() {
-            String otp;
 
-            @Override
-            public Collection<? extends GrantedAuthority> getAuthorities() {
-                List<GrantedAuthority> authorities = new ArrayList<>();
-
-                userData.getRoles().getPolicyConfiGRequestDTOS().forEach(userRoleData -> {
-//                    authorities.addAll(
-//                            userRoleData.getAccessRights().stream().map(roleAccessRights -> new SimpleGrantedAuthority(roleAccessRights.getAccessRights().name())).collect(Collectors.toSet()));
-                });
-                return authorities;
-            }
-
-            @Override
-            public String getPassword() {
-                return userData.getPassword();
-            }
-
-            @Override
-            public String getUsername() {
-                return userData.getEmail();
-            }
-
-            @Override
-            public boolean isAccountNonExpired() {
-                return false;
-            }
-
-            @Override
-            public boolean isAccountNonLocked() {
-                return false;
-            }
-
-            @Override
-            public boolean isCredentialsNonExpired() {
-                return false;
-            }
-
-            @Override
-            public boolean isEnabled() {
-                return false;
-            }
-        };
-
-        return usd;
-    }
 
     public void getLogs(HttpServletRequest request) {
         String currentUserDetails = null;

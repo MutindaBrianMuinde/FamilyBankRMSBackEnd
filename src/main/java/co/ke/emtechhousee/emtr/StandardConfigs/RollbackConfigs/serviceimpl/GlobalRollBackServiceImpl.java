@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.Processing
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.VerificationAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestSpecification;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
@@ -28,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,38 +109,86 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr,null);
 
     }
-
-    @Override
-    public Page<GlobalRollbackResponseDTO> getAllRequests(RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo, LocalDate reconDate, String requestedBy, String verifiedBy, LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable) {
 //
-//        Page<GlobalRollbackRequest> page =
-//                globalRollbackRequestRepository.findAll(pageable);
+//    @Override
+//    public Page<GlobalRollbackResponseDTO> getAllRequests(RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo, LocalDate reconDate, String requestedBy, String verifiedBy, LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable) {
+////
+////        Page<GlobalRollbackRequest> page =
+////                globalRollbackRequestRepository.findAll(pageable);
+//
+//        Page<GlobalRollbackRequest> page = globalRollbackRequestRepository.search(requestStatus, dateFrom == null ? null : dateFrom.atStartOfDay(), dateTo == null ? null : dateTo.atTime(23, 59, 59), reconDate == null ? null : reconDate.atStartOfDay(), reconDate == null ? null : reconDate.atTime(23, 59, 59),
+//                requestedBy, verifiedBy, verifiedFrom == null ? null : verifiedFrom.atStartOfDay(), (verifiedTo == null) ? null : verifiedTo.atTime(23, 59, 59), pageable);
+//        return page.map(gr -> {
+//
+//            List<String> glNames = glMaintenanceRepository
+//                    .findAllById(gr.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toList()))
+//                    .stream()
+//                    .map(GlMaintenance::getGlName)
+//                    .toList();
+//
+//            return GlobalRollbackResponseDTO
+//                    .fromGlobalRollbackRequest(gr, glNames);
+//        });
+//    }
+@Override
+public Page<GlobalRollbackResponseDTO> getAllRequests(
+        RequestStatus requestStatus,
+        LocalDate dateFrom,
+        LocalDate dateTo,
+        LocalDate reconDate,
+        String requestedBy,
+        String verifiedBy,
+        LocalDate verifiedFrom,
+        LocalDate verifiedTo,
+        Pageable pageable) {
 
-        Page<GlobalRollbackRequest> page = globalRollbackRequestRepository.search(requestStatus, dateFrom == null ? null : dateFrom.atStartOfDay(), dateTo == null ? null : dateTo.atTime(23, 59, 59), reconDate == null ? null : reconDate.atStartOfDay(), reconDate == null ? null : reconDate.atTime(23, 59, 59),
-                requestedBy, verifiedBy, verifiedFrom == null ? null : verifiedFrom.atStartOfDay(), (verifiedTo == null) ? null : verifiedTo.atTime(23, 59, 59), pageable);
-        return page.map(gr -> {
+    Specification<GlobalRollbackRequest> spec =
+            GlobalRollbackRequestSpecification.filter(
+                    requestStatus,
+                    dateFrom == null ? null : dateFrom.atStartOfDay(),
+                    dateTo == null ? null : dateTo.atTime(23,59,59),
+                    reconDate == null ? null : reconDate.atStartOfDay(),
+                    reconDate == null ? null : reconDate.atTime(23,59,59),
+                    requestedBy,
+                    verifiedBy,
+                    verifiedFrom == null ? null : verifiedFrom.atStartOfDay(),
+                    verifiedTo == null ? null : verifiedTo.atTime(23,59,59)
+            );
 
-            List<String> glNames = glMaintenanceRepository
-                    .findAllById(gr.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toList()))
-                    .stream()
-                    .map(GlMaintenance::getGlName)
-                    .toList();
+    Page<GlobalRollbackRequest> page =
+            globalRollbackRequestRepository.findAll(spec, pageable);
 
-            return GlobalRollbackResponseDTO
-                    .fromGlobalRollbackRequest(gr, glNames);
-        });
-    }
+    return page.map(gr -> {
+
+        List<String> glNames = glMaintenanceRepository
+                .findAllById(
+                        gr.getModuleType().getGlMaintenances()
+                                .stream()
+                                .map(GlMaintenance::getId)
+                                .toList()
+                )
+                .stream()
+                .map(GlMaintenance::getGlName)
+                .toList();
+
+        return GlobalRollbackResponseDTO
+                .fromGlobalRollbackRequest(gr, glNames);
+    });
+}
 
     @Override
-    public GlobalRollbackRequest getRequestById(Long id) {
-        return globalRollbackRequestRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Global Rollback Request with ID " + id + " not found."));
+    public GlobalRollbackResponseDTO getRequestById(Long id) {
+        var request= globalRollbackRequestRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Roll back not found"));
+      var glNames=  request.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getGlName).toList();
+       return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(request,glNames);
     }
 
     @Transactional
     @Override
     public GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
-        GlobalRollbackRequest request = getRequestById(verifyRollbackRequestDto.getEntityId());
+        GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(()->
+                new ResourceNotFoundException("Roll back not found"));
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be verified if it is in PENDING_APPROVAL status.");
@@ -161,7 +211,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     @Transactional
     @Override
     public GlobalRollbackRequest processRequest(Long id, LocalDate lastRollBackDate) {
-        GlobalRollbackRequest request = getRequestById(id);
+        GlobalRollbackRequest request = globalRollbackRequestRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Global Rollback Request"));
 
 
         if (request.getProcessingStatus() != ProcessingStatus.PENDING) {
@@ -207,7 +257,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     // 6. Update a pending request
     @Override
     public GlobalRollbackRequest updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto) {
-        GlobalRollbackRequest request = getRequestById(glMaintanceId);
+        GlobalRollbackRequest request =  globalRollbackRequestRepository.findById(glMaintanceId).orElseThrow(()->new ResourceNotFoundException("Roll back not found"));
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be updated if it is in PENDING_APPROVAL status.");
