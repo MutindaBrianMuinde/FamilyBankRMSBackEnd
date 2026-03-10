@@ -39,7 +39,6 @@ AND t.reconDate < :nextDay
     @Query("""
     SELECT t FROM Transactions t
     WHERE t.moduleTypeId = :moduleTypeId
-    AND t.source = :sourceType
     AND t.status IN :statuses
     AND t.matchDate IS NULL
     AND (
@@ -57,18 +56,15 @@ AND t.reconDate < :nextDay
     })
     List<Transactions> findOutstandingItemsByModuleAndStatusesAndSession(
             @Param("moduleTypeId") Long moduleTypeId,
-            @Param("sourceType") SourceType sourceType,
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate,
             @Param("currentSessionOrder") Integer currentSessionOrder
     );
 
-
     @Query("""
     SELECT t FROM Transactions t
     WHERE t.moduleTypeId = :moduleTypeId
     AND t.reconDate < :processingDate
-    AND t.source = :sourceType
     AND t.status IN :statuses
     AND t.matchDate IS NULL
     AND t.session IS NULL
@@ -80,11 +76,9 @@ AND t.reconDate < :nextDay
     })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(
             @Param("moduleTypeId") Long moduleTypeId,
-            @Param("sourceType") SourceType sourceType,
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate
     );
-
     @Query("SELECT t FROM Transactions t WHERE t.id IN :ids")
     @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
     List<Transactions> findAllById(@Param("ids") List<Long> ids);

@@ -37,7 +37,7 @@ public class PreprocessingConfigs {
         PreprocessingConfigurations config = PreprocessingConfigurations.builder()
                 .moduleType(moduleType)
                 .sourceType(dto.sourceType())
-                .columnName(dto.columnName().toLowerCase().trim())
+                .columnName(dto.columnName() == null ? null : dto.columnName().toLowerCase().trim())
                 .operation(dto.operation())
                 .operationValue(dto.operationValue())
                 .active(dto.active() != null ? dto.active() : true)
@@ -107,16 +107,9 @@ public class PreprocessingConfigs {
             throw new ResourceValidationException("Operation value must be greater than or equal to zero");
         }
 
-        boolean duplicateExists = existingId == null
-                ? repository.existsByModuleType_IdAndSourceTypeAndColumnName(
-                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim())
-                : repository.existsByModuleType_IdAndSourceTypeAndColumnNameAndIdNot(
-                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim(), existingId);
-
+        boolean duplicateExists = repository.existsDuplicate(dto.moduleTypeId(), dto.sourceType(), dto.columnName() == null ? null : dto.columnName().toLowerCase().trim(), existingId);
         if (duplicateExists) {
-            throw new ResourceValidationException(
-                    String.format("A configuration for column '%s' on %s already exists for this module.",
-                            dto.columnName(), dto.sourceType()));
+            throw new ResourceValidationException("A configuration for already exists for this module.");
         }
     }
 
