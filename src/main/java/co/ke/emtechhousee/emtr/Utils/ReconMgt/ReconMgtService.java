@@ -144,9 +144,9 @@ public class ReconMgtService {
     }
 
 
-    public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, Date reconDate, int page, int size) {
+    public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, Long sessionId, Date reconDate, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
-        Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdAndReconDateNullable(moduleTypeId, reconDate, pageable);
+        Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdAndReconDateNullable(moduleTypeId, sessionId, reconDate, pageable);
 
         List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
                 ReconMgtData.builder()
@@ -165,6 +165,7 @@ public class ReconMgtService {
                         .processType(reconMgt.getModuleType().getProcessType().toString())
                         .reconType(reconMgt.getModuleType().getReconType().toString())
                         .moduleTypeId(reconMgt.getModuleType().getId())
+                        .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
                         .build()
         ).toList();
 
@@ -184,6 +185,7 @@ public class ReconMgtService {
 
     public ResponseEntity<Map<String, Object>> fetchAllReconMgtRecords(
             @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) Long sessionId,
             @RequestParam(required = false) Date reconDate,
             @RequestParam int page,
             @RequestParam int size) {
@@ -196,7 +198,7 @@ public class ReconMgtService {
         }
 
         try {
-            ReconMgtRecords reconMgtRecords = getReconMgtRecordsPageable(moduleTypeId, reconDate, page, size);
+            ReconMgtRecords reconMgtRecords = getReconMgtRecordsPageable(moduleTypeId, sessionId, reconDate, page, size);
             Map<String, Object> responseMap = new HashMap<>();
             responseMap.put("payload", reconMgtRecords.getData());
             responseMap.put("currentPage", reconMgtRecords.getCurrentPage());
