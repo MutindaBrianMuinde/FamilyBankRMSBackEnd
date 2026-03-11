@@ -27,6 +27,7 @@ import org.springframework.util.CollectionUtils;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,7 +73,7 @@ public class GlobalFileReader {
      */
     public FileProcessingResult readTransactionsFileWithBalances(
             @NonNull Long glMaintenanceId, @NonNull String mgtType, @NonNull List<File> files,
-            @NonNull String action, GFRProductConfigRequest request) {
+            @NonNull String action, GFRProductConfigRequest request, String reconDate) {
 
         ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                 glMaintenanceId, request.getSourceType(), mgtType, action, request);
@@ -84,7 +85,24 @@ public class GlobalFileReader {
                         "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("Gl maintenance not found"));
-        result.getBalances().setAccount(glMaintenance.getGlNumber());
+
+        // Resolve typed params for DATABASE_QUERY balance rules
+        LocalDate parsedReconDate = null;
+        try {
+            if (reconDate != null) parsedReconDate = LocalDate.parse(reconDate);
+        } catch (Exception ignored) {}
+        String glAccount = glMaintenance.getGlNumber();
+
+        // Re-run balance extraction with resolved params so DATABASE_QUERY rules can bind :glAccount / :reconDate
+        // fileInfo.getRawFileLines() / getXmlElements() were populated by processTransactionsFilesWithBalances above
+        List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
+        List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
+        Balances balancesWithParams = extractBalancesIfConfigured(
+                fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
+        if (balancesWithParams != null) {
+            balancesWithParams.setAccount(glAccount);
+            result.setBalances(balancesWithParams);
+        }
 
         return result;
     }
@@ -180,7 +198,7 @@ public class GlobalFileReader {
         }
 
         // Extract balances if balance config is present and enabled
-        Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements);
+        Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, null, null);
 
         return FileProcessingResult.builder()
                 .transactions(transactionRecordList)
@@ -201,7 +219,9 @@ public class GlobalFileReader {
             ReconTypeFileInfo fileInfo,
             List<TransactionRecord> transactions,
             List<String> rawFileLines,
-            List<org.w3c.dom.Element> xmlElements) {
+            List<org.w3c.dom.Element> xmlElements,
+            LocalDate reconDate,
+            String glAccount) {
 
         // Check if balance config exists and is enabled
         if (fileInfo.getBalanceConfig() == null) {
@@ -261,7 +281,9 @@ public class GlobalFileReader {
                         rawFileLines,
                         account,
                         delimiter,
-                        lineFilters);
+                        lineFilters,
+                        reconDate,
+                        glAccount);
             } else {
                 log.warn("No raw data available for balance extraction, attempting running balance only");
                 return balanceBuilderService.extractBalances(
@@ -270,7 +292,9 @@ public class GlobalFileReader {
                         new ArrayList<>(),
                         account,
                         delimiter,
-                        lineFilters);
+                        lineFilters,
+                        reconDate,
+                        glAccount);
             }
         } catch (Exception e) {
             log.error("Error extracting balances: {}", e.getMessage(), e);
