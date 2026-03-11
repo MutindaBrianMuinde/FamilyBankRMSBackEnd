@@ -35,6 +35,8 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilde
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
@@ -57,6 +59,7 @@ import org.springframework.util.StringUtils;
 import javax.annotation.processing.FilerException;
 import java.io.FileNotFoundException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -79,6 +82,7 @@ public class GFRService {
     private final PreviewCacheService previewCacheService;
     private final BalanceBuilderService balanceBuilderService;
     private final co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlFileReader;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
@@ -1286,6 +1290,22 @@ public class GFRService {
             }
         }
 
+        // Resolve glAccount and reconDate for DATABASE_QUERY source type parameter binding
+        LocalDate parsedReconDate = null;
+        String glAccountForQuery = null;
+        if (configRequest.getGlMaintenanceId() != null) {
+            try {
+                parsedReconDate = LocalDate.parse(reconDate);
+                GlMaintenance glMaintenance = glMaintenanceRepository.findById(configRequest.getGlMaintenanceId())
+                        .orElse(null);
+                if (glMaintenance != null) {
+                    glAccountForQuery = glMaintenance.getGlNumber();
+                }
+            } catch (Exception e) {
+                log.warn("Could not resolve glAccount/reconDate for query binding: {}", e.getMessage());
+            }
+        }
+
         // Choose extraction method based on file type
         Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
@@ -1295,7 +1315,8 @@ public class GFRService {
         } else {
             // Standard text-based balance extraction with line filters
             extractedBalances = balanceBuilderService.extractBalances(
-                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters);
+                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters,
+                    parsedReconDate, glAccountForQuery);
         }
 
         // Step 6: Build result

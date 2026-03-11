@@ -220,7 +220,8 @@ public class TransactionFilePreview {
                     GFRProductConfigRequest.builder()
                             .fileConfigId(reconFileConfig.getId())
                             .sourceType(sourceType)
-                            .build());
+                            .build(),
+                    reconDate);
 
             // Add transactions to combined result
             combinedResult.getTransactions().addAll(result.getTransactions());

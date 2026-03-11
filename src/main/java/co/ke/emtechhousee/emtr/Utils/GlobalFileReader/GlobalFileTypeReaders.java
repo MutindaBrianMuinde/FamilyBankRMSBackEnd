@@ -302,7 +302,7 @@ public class GlobalFileTypeReaders {
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
 
         // Store the raw source line so transaction filters can access correct columns
-        record.setRawLine(line);
+//        record.setRawLine(line);
 
         return record;
     }
@@ -355,7 +355,7 @@ public class GlobalFileTypeReaders {
                 .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
                 .branch(extractValue(line, values, columnConfigs.get("branchCode")))
                 .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
-                .rawLine(line)
+//                .rawLine(line)
                 .build();
     }
 
@@ -400,7 +400,7 @@ public class GlobalFileTypeReaders {
                 .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
                 .branch(getStringValue(values, fileInfo.getBranchIdx()))
                 .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
-                .rawLine(line)
+//                .rawLine(line)
                 .build();
     }
 
