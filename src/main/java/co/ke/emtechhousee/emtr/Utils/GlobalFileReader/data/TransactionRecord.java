@@ -84,5 +84,12 @@ public class TransactionRecord {
     private String columnY; //TODO add this to the mapping config and ReconfileInfo Mapping
     private String columnZ; //TODO add this to the mapping config and ReconfileInfo Mapping
 
+    /**
+     * The original raw line from the source file that produced this transaction.
+     * Set during file parsing so transaction filters can access the correct raw columns
+     * using zero-based columnIndex without misalignment caused by line-filter skipping.
+     * Not persisted — used only at runtime for CALCULATED balance transaction filtering.
+     */
+    private String rawLine;
 
 }

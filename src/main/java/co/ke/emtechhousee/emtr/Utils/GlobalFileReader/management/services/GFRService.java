@@ -215,6 +215,8 @@ public class GFRService {
             GFRProductConfig productConfig = new GFRProductConfig();
             productConfig.setGlMaintenanceId(req.getGlMaintenanceId());
             productConfig.setFileConfigId(req.getFileConfigId());
+            productConfig.setSessionId(req.getSessionId());
+            productConfig.setModuleTypeId(req.getModuleTypeId());
             productConfig.setConfigName(req.getConfigName());
             productConfig.setCreatedAt(new Date());
             productConfig.setCreatedBy(getCurrentUser());
@@ -416,14 +418,20 @@ public class GFRService {
         BalanceRule rule = BalanceRule.builder()
                 .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
-                .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
+                // NEW: Balance source type (defaults to FILE_EXTRACTION)
+                .sourceType(ruleReq.getSourceType() != null ? ruleReq.getSourceType() : co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType.FILE_EXTRACTION)
+                // Extraction method (for FILE_EXTRACTION source type)
+                .extractionMethod(ruleReq.getExtractionMethod() != null ? 
+                        BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())) : null)
                 .balanceColumnIndex(ruleReq.getBalanceColumnIndex())
                 .staticColumnIndex(ruleReq.getStaticColumnIndex())
-                .staticRowPosition(StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())))
+                .staticRowPosition(ruleReq.getStaticRowPosition() != null ? 
+                        StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())) : null)
                 .staticRowNumber(ruleReq.getStaticRowNumber())
                 .identifierColumnIndex(ruleReq.getIdentifierColumnIndex())
                 .identifierValue(ruleReq.getIdentifierValue())
-                .identifierMatchType(IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())))
+                .identifierMatchType(ruleReq.getIdentifierMatchType() != null ? 
+                        IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())) : null)
                 .valueColumnIndex(ruleReq.getValueColumnIndex())
                 .calculationExpression(ruleReq.getCalculationExpression())
                 .calculationColumns(ruleReq.getCalculationColumns() != null ?
@@ -441,6 +449,10 @@ public class GFRService {
                 .useConditionalFiltering(ruleReq.getUseConditionalFiltering() != null ? ruleReq.getUseConditionalFiltering() : false)
                 .searchDirection(ruleReq.getSearchDirection())
                 .conditionLogic(ruleReq.getConditionLogic())
+                // NEW: DATABASE_QUERY source type fields
+                .queryType(ruleReq.getQueryType())
+                .databaseQuery(ruleReq.getDatabaseQuery())
+                .queryParameters(ruleReq.getQueryParameters())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
                 .build();
@@ -454,7 +466,71 @@ public class GFRService {
             rule.setConditions(conditions);
         }
 
+        // NEW: Map calculation config (for CALCULATED source type)
+        if (ruleReq.getCalculationConfig() != null) {
+            rule.setCalculationConfig(createCalculationConfig(ruleReq.getCalculationConfig()));
+        }
+
+        // NEW: Map transaction filters (for CALCULATED source type)
+        if (ruleReq.getCalculationConfig() != null && 
+                ruleReq.getCalculationConfig().getTransactionFilters() != null && 
+                !ruleReq.getCalculationConfig().getTransactionFilters().isEmpty()) {
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter> transactionFilters = 
+                    ruleReq.getCalculationConfig().getTransactionFilters().stream()
+                            .map(filterReq -> createTransactionFilter(filterReq, rule))
+                            .collect(java.util.stream.Collectors.toList());
+            rule.setTransactionFilters(transactionFilters);
+        }
+
         return rule;
+    }
+
+    /**
+     * Create CalculationConfig entity from DTO
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig 
+            createCalculationConfig(co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.CalculationConfigRequest configReq) {
+        var builder = co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig.builder()
+                .useOpeningBalance(configReq.getUseOpeningBalance())
+                .openingBalanceSource(configReq.getOpeningBalanceSource())
+                .staticOpeningValue(configReq.getStaticOpeningValue())
+                .tranTypeSource(configReq.getTranTypeSource() != null ? configReq.getTranTypeSource() : "use_step2_config")
+                .customTranTypeConfig(configReq.getCustomTranTypeConfig())
+                .applyTransactionFiltering(configReq.getApplyTransactionFiltering())
+                .filterLogic(configReq.getFilterLogic())
+                .debitOperation(configReq.getDebitOperation())
+                .creditOperation(configReq.getCreditOperation())
+                .includeAllTransactions(configReq.getIncludeAllTransactions());
+
+        // Handle opening balance query
+        if (configReq.getOpeningBalanceQuery() != null) {
+            builder.openingBalanceQuery(configReq.getOpeningBalanceQuery().getQuery());
+            builder.openingBalanceQueryParameters(configReq.getOpeningBalanceQuery().getParameters());
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Create TransactionFilter entity from DTO
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter 
+            createTransactionFilter(co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.TransactionFilterRequest filterReq, BalanceRule rule) {
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter.builder()
+                .type(filterReq.getType())
+                .value(filterReq.getValue())
+                .applyTo(filterReq.getApplyTo() != null ? filterReq.getApplyTo() : "entire_line")
+                .columnIndex(filterReq.getColumnIndex())
+                .action(filterReq.getAction() != null ? filterReq.getAction() : "INCLUDE")
+                .regexFlags(filterReq.getRegexFlags())
+                .captureGroup(filterReq.getCaptureGroup())
+                .negate(filterReq.getNegate())
+                .priority(filterReq.getPriority())
+                .logicOperator(filterReq.getLogicOperator())
+                .caseSensitive(filterReq.getCaseSensitive())
+                .enabled(filterReq.getEnabled())
+                .balanceRule(rule)
+                .build();
     }
 
     private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition 
@@ -478,6 +554,8 @@ public class GFRService {
         // Update product config
         existingProductConfig.setGlMaintenanceId(req.getGlMaintenanceId());
         existingProductConfig.setFileConfigId(req.getFileConfigId());
+        existingProductConfig.setSessionId(req.getSessionId());
+        existingProductConfig.setModuleTypeId(req.getModuleTypeId());
         existingProductConfig.setConfigName(req.getConfigName());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
@@ -1178,7 +1256,6 @@ public class GFRService {
         // Step 4: Map balance configuration
         BalanceConfigMapper balanceConfigMapper = new BalanceConfigMapper();
         BalanceConfig balanceConfig = balanceConfigMapper.toEntity(balanceConfigRequest);
-        log.info("Balance config {}", balanceConfig.getOpeningBalanceRule().getRegexPattern());
 
         // Step 5: Get raw file data from fileInfo (captured during file reading for Preview action)
         List<String> rawFileLines = fileInfo.getRawFileLines();

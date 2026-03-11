@@ -301,6 +301,9 @@ public class GlobalFileTypeReaders {
         String rrn = extractRRN(fileInfo, values, line);
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
 
+        // Store the raw source line so transaction filters can access correct columns
+//        record.setRawLine(line);
+
         return record;
     }
 
@@ -352,6 +355,7 @@ public class GlobalFileTypeReaders {
                 .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
                 .branch(extractValue(line, values, columnConfigs.get("branchCode")))
                 .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
+//                .rawLine(line)
                 .build();
     }
 
@@ -396,6 +400,7 @@ public class GlobalFileTypeReaders {
                 .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
                 .branch(getStringValue(values, fileInfo.getBranchIdx()))
                 .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
+//                .rawLine(line)
                 .build();
     }
 
@@ -482,14 +487,27 @@ public class GlobalFileTypeReaders {
                                                      Map<String, ColumnConfig> columnConfigs) {
         if (fileInfo.isColumnBasedParsing()) {
             switch (fileInfo.getAmountFormat()) {
-                case "split_columns":
-                    BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
-                    BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+                case "split_columns": {
+                    ColumnConfig debitConfig = columnConfigs != null ? columnConfigs.get("debitAmount") : null;
+                    ColumnConfig creditConfig = columnConfigs != null ? columnConfigs.get("creditAmount") : null;
+                    BigDecimal debit = extractBigDecimalValue(line, values, debitConfig);
+                    BigDecimal credit = extractBigDecimalValue(line, values, creditConfig);
 
                     if (!ObjectUtils.isEmpty(debit) && debit.abs().compareTo(BigDecimal.ZERO) > 0) return debit;
                     if (!ObjectUtils.isEmpty(credit) && credit.abs().compareTo(BigDecimal.ZERO) > 0) return credit;
 
+                    // Fallback: if neither debitAmount nor creditAmount has a mapped column index,
+                    // treat as single-column mode using tranAmount column.
+                    boolean debitMapped = debitConfig != null && debitConfig.getIndex() != null && debitConfig.getIndex() >= 0;
+                    boolean creditMapped = creditConfig != null && creditConfig.getIndex() != null && creditConfig.getIndex() >= 0;
+                    if (!debitMapped && !creditMapped && columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                        log.debug("split_columns: debitAmount/creditAmount colIndex both null — falling back to tranAmount column");
+                        BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                        return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    }
+
                     return BigDecimal.ZERO;
+                }
 
                 case "single_column":
                     if (columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
@@ -504,11 +522,22 @@ public class GlobalFileTypeReaders {
             }
         } else if (fileInfo.isPositionBasedParsing()) {
             if ("split_columns".equals(fileInfo.getAmountFormat())) {
-                BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
-                BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+                ColumnConfig debitConfig = columnConfigs != null ? columnConfigs.get("debitAmount") : null;
+                ColumnConfig creditConfig = columnConfigs != null ? columnConfigs.get("creditAmount") : null;
+                BigDecimal debit = extractBigDecimalValue(line, values, debitConfig);
+                BigDecimal credit = extractBigDecimalValue(line, values, creditConfig);
 
                 if (!ObjectUtils.isEmpty(debit) && debit.abs().compareTo(BigDecimal.ZERO) > 0) return debit;
                 if (!ObjectUtils.isEmpty(credit) && credit.abs().compareTo(BigDecimal.ZERO) > 0) return credit;
+
+                // Fallback: if neither split column is mapped, fall back to tranAmount column.
+                boolean debitMapped = debitConfig != null && debitConfig.getIndex() != null && debitConfig.getIndex() >= 0;
+                boolean creditMapped = creditConfig != null && creditConfig.getIndex() != null && creditConfig.getIndex() >= 0;
+                if (!debitMapped && !creditMapped && columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                    log.debug("split_columns (position-based): debitAmount/creditAmount colIndex both null — falling back to tranAmount column");
+                    BigDecimal tranAmount = fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                }
 
                 return BigDecimal.ZERO;
             } else {
@@ -1084,7 +1113,7 @@ public class GlobalFileTypeReaders {
             throw new FileReaderException("Invalid amount index: " + index + ". Out of bounds. Please ensure you give an index that's within the columns size");
         }
         String value = values[index];
-        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        if (value == null || value.isBlank()) return null;
 
         try {
             return new BigDecimal(value.trim());
@@ -1154,11 +1183,11 @@ public class GlobalFileTypeReaders {
     }
 
     private BigDecimal toBigDecimal(String value) {
-        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        if (value == null || value.isBlank() || value.isBlank()) return null;
         try {
             return new BigDecimal(value.trim());
         } catch (NumberFormatException e) {
-            return BigDecimal.ZERO;
+            return null;
         }
     }
 
