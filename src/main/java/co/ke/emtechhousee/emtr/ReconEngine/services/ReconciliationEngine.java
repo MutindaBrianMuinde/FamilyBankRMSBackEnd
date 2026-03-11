@@ -445,18 +445,12 @@ public class ReconciliationEngine {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
             Set<String> toBeKept = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleType.getId()).stream()
                     .map(String::toUpperCase).collect(Collectors.toSet());
-            unmatchedCore.forEach(txn -> {
-                String status = txn.getStatus();
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())) {
-                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
-                }
-            });
-            unmatchedThirdParty.forEach(txn -> {
-                String status = txn.getStatus();
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())) {
-                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
-                }
-            });
+            Stream.concat(unmatchedCore.parallelStream(), unmatchedThirdParty.parallelStream())
+                    .filter(txn -> {
+                        String status = txn.getStatus();
+                        return status != null && !CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase());
+                    })
+                    .forEach(txn -> helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate));
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);

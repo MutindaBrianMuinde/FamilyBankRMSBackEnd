@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,11 +20,20 @@ public interface PreprocessingConfigurationsRepository extends JpaRepository<Pre
     @Query("SELECT pc FROM PreprocessingConfigurations pc WHERE pc.moduleType.id = :moduleTypeId")
     Page<PreprocessingConfigurations> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
-    boolean existsByModuleType_IdAndSourceTypeAndColumnNameAndIdNot(
-            Long moduleTypeId, SourceType sourceType, String columnName, Long id);
-
-    boolean existsByModuleType_IdAndSourceTypeAndColumnName(
-            Long moduleTypeId, SourceType sourceType, String columnName);
+    @Query("""
+       SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
+       FROM PreprocessingConfigurations e
+       WHERE e.moduleType.id = :moduleTypeId
+       AND (:sourceType IS NULL OR e.sourceType = :sourceType)
+       AND (:columnName IS NULL OR LOWER(TRIM(e.columnName)) = :columnName)
+       AND (:id IS NULL OR e.id <> :id)
+       """)
+    boolean existsDuplicate(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("columnName") String columnName,
+            @Param("id") Long id
+    );
 
     boolean existsByModuleType_IdAndActiveTrueAndEngageValueStreamingTrue(Long moduleTypeId);
 

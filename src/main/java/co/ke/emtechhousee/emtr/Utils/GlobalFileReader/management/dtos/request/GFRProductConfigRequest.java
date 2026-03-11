@@ -28,6 +28,8 @@ public class GFRProductConfigRequest {
     private Long fileConfigId;
     private Long glMaintenanceId;
     private String glMaintenanceName;
+    private Long sessionId;
+    private Long moduleTypeId;
 
     private int skipLines;
     private String delimiter;
