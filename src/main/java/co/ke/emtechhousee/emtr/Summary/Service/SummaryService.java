@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Summary.Service;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
@@ -18,40 +20,32 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.time.temporal.ChronoUnit;
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.objecthunter.exp4j.Expression;
 import net.objecthunter.exp4j.ExpressionBuilder;
 
-import static org.apache.http.client.utils.DateUtils.formatDate;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SummaryService {
+    private static final int SUMMARY_AMOUNT_COLUMN = 3;
 
     private final GlMaintenanceRepository glMaintenanceRepo;
     private final SummaryConfigRepository summaryConfigRepository;
     private final ObjectMapper objectMapper;
     private final GLBalanceRepository glBalanceRepository;
     private final TransactionsRepository transactionsRepository;
+    private final ChargeIdentifierRepository chargeIdentifierRepository;
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName) throws Exception {
         Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeId(moduleId);
@@ -62,12 +56,13 @@ public class SummaryService {
             throw new IllegalStateException("No active reconciliation GLs found for this module");
         }
 
+
         Workbook workbook = new XSSFWorkbook();
+        workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
 
         for (GlMaintenance gl : activeGls) {
             Sheet sheet = workbook.createSheet(gl.getGlNumber());
-
             int rowIdx = 0;
             Row dateRow = sheet.createRow(rowIdx++);
             dateRow.setHeightInPoints(26);
@@ -89,11 +84,13 @@ public class SummaryService {
 
 
             if (computationTreeJson != null) {
-                Map<String, Object> tree =
-                        objectMapper.readValue(computationTreeJson,
-                                new TypeReference<LinkedHashMap<String, Object>>() {});
+                Map<String, Object> tree = objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {});
 
-                rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
+                if (isNestedCalculationTree(tree)) {
+                    rowIdx = renderCalculationSteps(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
+                } else {
+                    rowIdx = renderComputationTree(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
+                }
 
                 List<String> statusKeys = extractStatusKeys(tree);
 
@@ -130,34 +127,220 @@ public class SummaryService {
     }
 
     private int renderComputationTree(Sheet sheet, int rowIdx, Map<String, Object> tree, GlMaintenance gl, Date reconDate, SummaryExcelStyles styles, String customBalances) {
-        int step = 1;
-        String firstKey = (String) tree.get("value_1");
-        double running = resolveValue(firstKey, gl, reconDate, customBalances);
-        rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(firstKey), running, styles.amount);
-        while (true) {
-            String operator = (String) tree.get("operator_" + step);
-            if (operator == null) break;
-            String nextKey = (String) tree.get("value_" + (step + 1));
-            double nextValue = resolveValue(nextKey, gl, reconDate, customBalances);
+        Double running = null;
+        String pendingOperator = null;
+        String formulaExpression = null;
 
-            rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(nextKey), nextValue, styles.amount);
-
-            if ("minus".equalsIgnoreCase(operator)) {
-                running -= nextValue;
-            } else if ("plus".equalsIgnoreCase(operator)) {
-                running += nextValue;
+        for (Map.Entry<String, Object> entry : tree.entrySet()) {
+            if (!(entry.getValue() instanceof String value)) {
+                continue;
             }
 
-            String computedName = (String) tree.get("computed_value_name_" + step);
+            String key = entry.getKey();
 
-            if (computedName != null) {
-                rowIdx = createSummaryLine(sheet, rowIdx, computedName, running, styles.variance);
+            if (isOperatorKey(key)) {
+                pendingOperator = value;
+                continue;
             }
 
-            step++;
+            if (isValueKey(key)) {
+                double resolvedValue = resolveValue(value, gl, reconDate, customBalances);
+                String cellReference = amountCellReference(rowIdx + 1);
+
+                if (running == null) {
+                    running = resolvedValue;
+                    formulaExpression = cellReference;
+                } else if ("minus".equalsIgnoreCase(pendingOperator)) {
+                    running -= resolvedValue;
+                    formulaExpression = appendToFormula(formulaExpression, "-", cellReference);
+                } else if ("plus".equalsIgnoreCase(pendingOperator)) {
+                    running += resolvedValue;
+                    formulaExpression = appendToFormula(formulaExpression, "+", cellReference);
+                }
+
+                rowIdx = createSummaryLine(sheet, rowIdx, resolveLabel(value), resolvedValue, styles.amount);
+                continue;
+            }
+
+            if (isComputedValueKey(key) && running != null && formulaExpression != null) {
+                rowIdx = createFormulaSummaryLine(sheet, rowIdx, value, formulaExpression, running, styles.variance);
+            }
         }
 
         return rowIdx;
+    }
+
+    private boolean isNestedCalculationTree(Map<String, Object> tree) {
+        return tree != null && tree.get("calculations") instanceof List<?>;
+    }
+
+    @SuppressWarnings("unchecked")
+    private int renderCalculationSteps(
+            Sheet sheet,
+            int rowIdx,
+            Map<String, Object> tree,
+            GlMaintenance gl,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            String customBalances
+    ) {
+        Map<String, String> computedReferences = new LinkedHashMap<>();
+        Map<String, Double> computedValues = new HashMap<>();
+        List<?> calculations = (List<?>) tree.getOrDefault("calculations", Collections.emptyList());
+
+        for (Object calculationObj : calculations) {
+            if (!(calculationObj instanceof Map<?, ?> rawCalculation)) {
+                continue;
+            }
+
+            Map<String, Object> calculation = (Map<String, Object>) rawCalculation;
+            Object expressionObj = calculation.get("expression");
+            if (!(expressionObj instanceof Map<?, ?> rawExpression)) {
+                continue;
+            }
+
+            RenderedExpression renderedExpression = renderExpressionGroup(
+                    sheet,
+                    rowIdx,
+                    (Map<String, Object>) rawExpression,
+                    gl,
+                    reconDate,
+                    styles,
+                    customBalances,
+                    computedReferences,
+                    computedValues
+            );
+
+            rowIdx = renderedExpression.nextRow();
+
+            String computedName = Objects.toString(calculation.get("computed_name"), "").trim();
+            if (computedName.isBlank() || renderedExpression.formula() == null || renderedExpression.formula().isBlank()) {
+                continue;
+            }
+
+            int formulaRow = rowIdx;
+            rowIdx = createFormulaSummaryLine(sheet, rowIdx, computedName, renderedExpression.formula(), renderedExpression.value(), styles.variance);
+
+            computedReferences.put(computedName, amountCellReference(formulaRow + 1));
+            computedValues.put(computedName, renderedExpression.value());
+        }
+
+        return rowIdx;
+    }
+
+    @SuppressWarnings("unchecked")
+    private RenderedExpression renderExpressionGroup(
+            Sheet sheet,
+            int rowIdx,
+            Map<String, Object> group,
+            GlMaintenance gl,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            String customBalances,
+            Map<String, String> computedReferences,
+            Map<String, Double> computedValues
+    ) {
+        List<?> items = group.get("items") instanceof List<?> list ? list : Collections.emptyList();
+        String formula = null;
+        Double value = null;
+        String pendingOperator = null;
+        int currentRow = rowIdx;
+
+        for (Object itemObj : items) {
+            if (!(itemObj instanceof Map<?, ?> rawItem)) {
+                continue;
+            }
+
+            Map<String, Object> item = (Map<String, Object>) rawItem;
+            String type = Objects.toString(item.get("type"), "");
+
+            if ("operator".equalsIgnoreCase(type)) {
+                pendingOperator = toExcelOperator(Objects.toString(item.get("operator"), ""));
+                continue;
+            }
+
+            RenderedExpression renderedChild;
+            if ("group".equalsIgnoreCase(type)) {
+                renderedChild = renderExpressionGroup(
+                        sheet,
+                        currentRow,
+                        item,
+                        gl,
+                        reconDate,
+                        styles,
+                        customBalances,
+                        computedReferences,
+                        computedValues
+                );
+            } else if ("source".equalsIgnoreCase(type)) {
+                renderedChild = renderSourceNode(
+                        sheet,
+                        currentRow,
+                        Objects.toString(item.get("source"), ""),
+                        gl,
+                        reconDate,
+                        styles,
+                        customBalances,
+                        computedReferences,
+                        computedValues
+                );
+            } else {
+                continue;
+            }
+
+            currentRow = renderedChild.nextRow();
+
+            if (formula == null) {
+                formula = renderedChild.formula();
+                value = renderedChild.value();
+                continue;
+            }
+
+            if (pendingOperator == null || renderedChild.formula() == null) {
+                continue;
+            }
+
+            formula = "(" + formula + ")" + pendingOperator + "(" + renderedChild.formula() + ")";
+            value = applyOperator(value == null ? 0.0 : value, renderedChild.value(), pendingOperator);
+        }
+
+        return new RenderedExpression(currentRow, formula, value == null ? 0.0 : value);
+    }
+
+    private RenderedExpression renderSourceNode(
+            Sheet sheet,
+            int rowIdx,
+            String source,
+            GlMaintenance gl,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            String customBalances,
+            Map<String, String> computedReferences,
+            Map<String, Double> computedValues
+    ) {
+        if (computedReferences.containsKey(source)) {
+            return new RenderedExpression(
+                    rowIdx,
+                    computedReferences.get(source),
+                    computedValues.getOrDefault(source, 0.0)
+            );
+        }
+
+        double resolvedValue = resolveValue(source, gl, reconDate, customBalances);
+        int nextRow = createSummaryLine(sheet, rowIdx, resolveLabel(source), resolvedValue, styles.amount);
+        return new RenderedExpression(nextRow, amountCellReference(rowIdx + 1), resolvedValue);
+    }
+
+    private boolean isValueKey(String key) {
+        return key != null && key.startsWith("value_");
+    }
+
+    private boolean isOperatorKey(String key) {
+        return key != null && key.startsWith("operator_");
+    }
+
+    private boolean isComputedValueKey(String key) {
+        return key != null && key.startsWith("computed_value_name_");
     }
     private String resolveLabel(String key) {
 
@@ -173,6 +356,12 @@ public class SummaryService {
             label = key.substring("balance_".length());
         } else {
             label = key.substring("status_".length());
+        }
+
+        if (label.contains("_plus")) {
+            String firstPart = label.substring(0, label.indexOf("_plus"));
+            String lastPart = label.substring(label.lastIndexOf("_") + 1);
+            label = firstPart + "_" + lastPart;
         }
 
         label = label.replace("_", " ");
@@ -248,11 +437,48 @@ public class SummaryService {
 
         if (key.startsWith("status_")) {
 
-            SourceType sourceType = extractSourceType(key);
-            String status = extractStatus(key);
+            log.info("Key for status {}", key);
 
-            return transactionsRepository
-                    .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+            SourceType sourceType = extractSourceType(key);
+            String extractStatus = extractStatus(key);
+            if (extractStatus.contains("_plus_")) {
+
+                // status becomes the first part before _plus_
+                String status = extractStatus.split("_plus_")[0];
+
+                double baseAmount = 0.0;
+                double chargesTotal = 0.0;
+
+                if (extractStatus.contains("pending")) {
+                    baseAmount = transactionsRepository
+                            .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+                } else {
+                    baseAmount = transactionsRepository
+                            .sumTranAmountByStatusAndSource(status, gl, reconDate, sourceType);
+                }
+
+                if (extractStatus.contains("charge")) {
+                    List<String> transactionRrns =
+                            transactionsRepository.findRrnsByStatusAndSourceAndReconDateAndGl(
+                                    status, sourceType, reconDate, gl.getId());
+
+                    List<Transactions> charges = findRelatedChargesByRrns(
+                            gl,
+                            sourceType,
+                            reconDate,
+                            transactionRrns
+                    );
+
+                     chargesTotal = charges.stream()
+                            .map(Transactions::getTranAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
+                }
+
+                return baseAmount + chargesTotal;
+            }
+
+            return transactionsRepository.sumTranAmountByStatusAndSource(extractStatus, gl, reconDate, sourceType);
         }
 
         return 0.0;
@@ -366,9 +592,64 @@ public class SummaryService {
         row.setHeightInPoints(24);
 
         createCell(row, 0, label, null);
-        createAmount(row, 3, value, style);
+        createAmount(row, SUMMARY_AMOUNT_COLUMN, value, style);
 
         return rowIdx;
+    }
+
+    private int createFormulaSummaryLine(
+            Sheet sheet,
+            int rowIdx,
+            String label,
+            String formula,
+            double cachedValue,
+            CellStyle style
+    ) {
+
+        Row row = sheet.createRow(rowIdx++);
+        row.setHeightInPoints(24);
+
+        createCell(row, 0, label, null);
+
+        Cell cell = row.createCell(SUMMARY_AMOUNT_COLUMN);
+        cell.setCellFormula(formula);
+        cell.setCellValue(cachedValue);
+        if (style != null) {
+            cell.setCellStyle(style);
+        }
+
+        return rowIdx;
+    }
+
+    private String amountCellReference(int rowNumber) {
+        return CellReference.convertNumToColString(SUMMARY_AMOUNT_COLUMN) + rowNumber;
+    }
+
+    private String appendToFormula(String currentFormula, String operator, String cellReference) {
+        if (currentFormula == null || currentFormula.isBlank()) {
+            return cellReference;
+        }
+        return currentFormula + operator + cellReference;
+    }
+
+    private String toExcelOperator(String operator) {
+        return switch (operator == null ? "" : operator.toLowerCase()) {
+            case "plus" -> "+";
+            case "minus" -> "-";
+            case "multiple" -> "*";
+            case "divide" -> "/";
+            default -> null;
+        };
+    }
+
+    private double applyOperator(double left, double right, String operator) {
+        return switch (operator) {
+            case "+" -> left + right;
+            case "-" -> left - right;
+            case "*" -> left * right;
+            case "/" -> right == 0.0 ? 0.0 : left / right;
+            default -> right;
+        };
     }
 
 
@@ -385,6 +666,12 @@ public class SummaryService {
     }
 
     private List<String> extractStatusKeys(Map<String, Object> tree) {
+        if (isNestedCalculationTree(tree)) {
+            LinkedHashSet<String> statusKeys = new LinkedHashSet<>();
+            collectStatusKeys(tree.get("calculations"), statusKeys);
+            return new ArrayList<>(statusKeys);
+        }
+
         return tree.values().stream()
                 .filter(v -> v instanceof String)
                 .map(String.class::cast)
@@ -392,16 +679,53 @@ public class SummaryService {
                 .distinct()
                 .toList();
     }
-    private StatusDescriptor parseStatusKey(String key) {
 
-        String[] parts = key.split("_");
-        if (parts.length < 3) {
+    @SuppressWarnings("unchecked")
+    private void collectStatusKeys(Object node, LinkedHashSet<String> statusKeys) {
+        if (node instanceof List<?> list) {
+            for (Object item : list) {
+                collectStatusKeys(item, statusKeys);
+            }
+            return;
+        }
+
+        if (!(node instanceof Map<?, ?> rawMap)) {
+            return;
+        }
+
+        Map<String, Object> map = (Map<String, Object>) rawMap;
+        String type = Objects.toString(map.get("type"), "");
+
+        if ("source".equalsIgnoreCase(type)) {
+            String source = Objects.toString(map.get("source"), "");
+            if (source.startsWith("status_")) {
+                statusKeys.add(source);
+            }
+        }
+
+        collectStatusKeys(map.get("expression"), statusKeys);
+        collectStatusKeys(map.get("items"), statusKeys);
+    }
+    private StatusDescriptor parseStatusKey(String key) {
+        if (key == null || !key.startsWith("status_")) {
             throw new IllegalArgumentException("Invalid status key: " + key);
         }
-        return new StatusDescriptor(parts[1], SourceType.valueOf(parts[parts.length - 1].toUpperCase()));
+
+        return new StatusDescriptor(extractStatus(key), extractSourceType(key));
     }
 
-    record StatusDescriptor(String status, SourceType sourceType) {}
+    record StatusDescriptor(String status, SourceType sourceType) {
+        boolean includesCharges() {
+            return status != null && status.contains("_plus_charge");
+        }
+
+        String baseStatus() {
+            if (!includesCharges()) {
+                return status;
+            }
+            return status.split("_plus_")[0];
+        }
+    }
 
     private int renderStatusSection(
             Sheet sheet,
@@ -414,16 +738,11 @@ public class SummaryService {
 
         StatusDescriptor descriptor = parseStatusKey(statusKey);
 
-        String title = descriptor.status().toUpperCase() + " " +
-                descriptor.sourceType().name();
+        String title = resolveLabel(statusKey).toUpperCase();
 
         Row titleRow = sheet.createRow(rowIdx++);
         createCell(titleRow, 0, title, styles.sectionHeader);
-        sheet.addMergedRegion(new CellRangeAddress(
-                titleRow.getRowNum(),
-                titleRow.getRowNum(),
-                0, 4
-        ));
+        sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, 4));
 
         // ===== TABLE HEADER =====
         Row header = sheet.createRow(rowIdx++);
@@ -433,21 +752,114 @@ public class SummaryService {
         createCell(header, 3, "Amount", styles.tableHeader);
         createCell(header, 4, "Aging", styles.tableHeader);
 
-        List<Transactions> txs = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(descriptor.status(), gl, reconDate, descriptor.sourceType());
+        List<Transactions> txs = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(
+                descriptor.baseStatus(),
+                gl,
+                reconDate,
+                descriptor.sourceType()
+        );
+        List<Transactions> charges = descriptor.includesCharges() ? findRelatedChargesByRrns(gl, descriptor.sourceType(), reconDate, txs.stream().map(Transactions::getRrn).filter(Objects::nonNull).distinct().toList()) : Collections.emptyList();
 
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
-            double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
-            if ("D".equalsIgnoreCase(tx.getTranType())) {
-                amount = -amount;
-            }
+            double amount = toSignedAmount(tx);
             createCell(r, 0, safeFormatDate(tx.getTranDate()), null);
             createCell(r, 1, tx.getRrn(), null);
             createCell(r, 2, tx.getTranParticular(), null);
             createAmount(r, 3, amount, styles.amount);
             createCell(r, 4, tx.getAgeInDays(), null);
         }
+
+        if (!charges.isEmpty()) {
+            Row chargesTitleRow = sheet.createRow(rowIdx++);
+            createCell(chargesTitleRow, 0, "CHARGES", styles.sectionHeader);
+            sheet.addMergedRegion(new CellRangeAddress(
+                    chargesTitleRow.getRowNum(),
+                    chargesTitleRow.getRowNum(),
+                    0, 4
+            ));
+
+            Row chargesHeader = sheet.createRow(rowIdx++);
+            createCell(chargesHeader, 0, "Date", styles.tableHeader);
+            createCell(chargesHeader, 1, "Ref No", styles.tableHeader);
+            createCell(chargesHeader, 2, "Narration", styles.tableHeader);
+            createCell(chargesHeader, 3, "Amount", styles.tableHeader);
+            createCell(chargesHeader, 4, "Aging", styles.tableHeader);
+
+            for (Transactions charge : charges) {
+                Row chargeRow = sheet.createRow(rowIdx++);
+                createCell(chargeRow, 0, safeFormatDate(charge.getTranDate()), null);
+                createCell(chargeRow, 1, charge.getRrn(), null);
+                createCell(chargeRow, 2, buildChargeNarration(charge), null);
+                createAmount(chargeRow, 3, toSignedAmount(charge), styles.amount);
+                createCell(chargeRow, 4, charge.getAgeInDays(), null);
+            }
+        }
         return rowIdx + 1;
+    }
+
+    private double toSignedAmount(Transactions tx) {
+        double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
+        if ("D".equalsIgnoreCase(tx.getTranType())) {
+            return -amount;
+        }
+        return amount;
+    }
+
+    private String buildChargeNarration(Transactions charge) {
+        String statusLabel = charge.getStatus() == null ? "Charge" : capitalize(charge.getStatus().replace("_", " "));
+        String particulars = charge.getTranParticular();
+        if (particulars == null || particulars.isBlank()) {
+            return statusLabel;
+        }
+        return statusLabel + ": " + particulars;
+    }
+
+    private List<Transactions> findRelatedChargesByRrns(
+            GlMaintenance gl,
+            SourceType sourceType,
+            Date reconDate,
+            List<String> rrns
+    ) {
+        if (rrns == null || rrns.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<String> chargeStatuses = getChargeStatuses(gl.getId(), sourceType);
+        if (chargeStatuses.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return transactionsRepository.findTransactionsByStatusRrnReconDateAndGl(
+                chargeStatuses,
+                rrns,
+                reconDate,
+                gl.getId(),
+                sourceType
+        );
+    }
+
+    private List<String> getChargeStatuses(Long glId, SourceType sourceType) {
+        return chargeIdentifierRepository.findByGlMaintenance_IdAndSourceType(glId, sourceType).stream()
+                .map(ChargeIdentifier::getConditions)
+                .map(this::extractChargeStatus)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    private String extractChargeStatus(String conditions) {
+        try {
+            JsonNode node = objectMapper.readTree(conditions);
+            JsonNode statusNode = node.get("status");
+            if (statusNode == null || statusNode.asText().isBlank()) {
+                return null;
+            }
+            return statusNode.asText();
+        } catch (Exception e) {
+            log.error("Error parsing charge identifier", e);
+            return null;
+        }
     }
 
     private void createCell(Row row, int col, long value, CellStyle style) {
@@ -473,5 +885,6 @@ public class SummaryService {
         return date == null ? "" : new SimpleDateFormat("dd/MM/yyyy").format(date);
     }
 
+    private record RenderedExpression(int nextRow, String formula, double value) {}
 
 }
