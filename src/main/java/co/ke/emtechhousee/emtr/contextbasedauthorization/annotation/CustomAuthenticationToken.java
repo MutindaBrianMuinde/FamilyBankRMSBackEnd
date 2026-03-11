@@ -45,13 +45,6 @@ public class CustomAuthenticationToken extends UsernamePasswordAuthenticationTok
         public Map<String, List<String>> getModulePermissionsMap() {
             return modulePermissionsMap; }
 
-//    @Override
-//    public Object getCredentials() {
-//        return c;
-//    }
-
-
-    // ✅ ADD IT HERE
     @Override
     public String getName() {
             if(getPrincipal() instanceof User user){
@@ -59,7 +52,6 @@ public class CustomAuthenticationToken extends UsernamePasswordAuthenticationTok
             }else {
                 return getPrincipal().toString();
             }
-
     }
 
 
