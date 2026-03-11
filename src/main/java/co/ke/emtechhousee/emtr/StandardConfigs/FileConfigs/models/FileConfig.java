@@ -35,6 +35,9 @@ public class FileConfig {
     
     @Column(name = "file_name", nullable = false)
     private String fileName;
+
+    @Column(name = "file_has_date", nullable = false, columnDefinition = "boolean default true")
+    private Boolean fileHasDate;
     
     @Column(name = "file_date_format", length = 100)
     private String fileDateFormat;

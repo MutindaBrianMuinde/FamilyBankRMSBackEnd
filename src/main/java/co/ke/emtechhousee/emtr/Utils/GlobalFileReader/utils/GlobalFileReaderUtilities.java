@@ -147,7 +147,7 @@ public class GlobalFileReaderUtilities {
         
         // Convert to BigDecimal
         if (strValue == null || strValue.isBlank()) {
-            return BigDecimal.ZERO;
+            return null;
         }
         
         try {
