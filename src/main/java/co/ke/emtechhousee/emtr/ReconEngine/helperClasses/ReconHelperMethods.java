@@ -322,7 +322,6 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                         }
                         allThirdPartyRecords.addAll(thirdPartyRecords);
-                        log.info("Cache MISS — TP GL {}: {} records", gl.getGlName(), thirdPartyRecords.size());
                     }
                 }
 

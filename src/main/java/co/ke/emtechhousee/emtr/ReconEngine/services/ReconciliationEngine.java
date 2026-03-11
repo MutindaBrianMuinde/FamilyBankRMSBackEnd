@@ -47,8 +47,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -78,7 +76,6 @@ public class ReconciliationEngine {
     private final ReconMgtService reconMgtService;
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
-    private final TransactionsRepository transactionsRepository;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final ReconStatusRepo reconStatusRepo;
