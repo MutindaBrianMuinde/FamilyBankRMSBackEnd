@@ -43,6 +43,7 @@ public class SummaryConfigService {
                     .moduleType(moduleType)
                     .summaryComputationTree(toJson(request.getSummaryComputationTree()))
                     .customBalances(toJson(request.getCustomBalances()))
+                    .balances(toJson(request.getBalances()))
                     .statuses(toJson(request.getStatuses()))
                     .isActive(true)
                     .createdBy(userService.getFullNameOrEmail())
@@ -125,6 +126,7 @@ public class SummaryConfigService {
                     objectMapper.readValue(config.getSummaryComputationTree(), Object.class)
             );
             dto.setCustomBalances(readJsonSafely(config.getCustomBalances()));
+            dto.setBalances(readJsonSafely(config.getBalances()));
             dto.setStatuses(readJsonSafely(config.getStatuses()));
         } catch (Exception e) {
             throw new RuntimeException("Invalid computation tree JSON", e);
@@ -148,6 +150,9 @@ public class SummaryConfigService {
             }
             if (request.getCustomBalances() != null){
                 config.setCustomBalances(toJson(request.getCustomBalances()));
+            }
+            if (request.getBalances() != null) {
+                config.setBalances(toJson(request.getBalances()));
             }
             if (request.getStatuses() != null) {
                 config.setStatuses(toJson(request.getStatuses()));
@@ -206,9 +211,21 @@ public class SummaryConfigService {
         }
     }
 
-     private Object transformComputationTree(String json, Long moduleTypeId, String statusesJson) {
+     private Object transformComputationTree(String json, Long moduleTypeId, String balancesJson, String statusesJson) {
         try {
             var tree = objectMapper.readValue(json, java.util.Map.class);
+
+            if (tree.containsKey("calculations")) {
+                Object storedBalances = readJsonSafely(balancesJson);
+                Object storedStatuses = readJsonSafely(statusesJson);
+                if (!tree.containsKey("balances") && storedBalances != null) {
+                    tree.put("balances", storedBalances);
+                }
+                if (!tree.containsKey("statuses") && storedStatuses != null) {
+                    tree.put("statuses", storedStatuses);
+                }
+                return tree;
+            }
 
             java.util.List<java.util.Map<String, String>> balances = new java.util.ArrayList<>();
             java.util.List<java.util.Map<String, String>> statuses = new java.util.ArrayList<>();
@@ -346,6 +363,7 @@ public class SummaryConfigService {
                          transformComputationTree(
                                  config.getSummaryComputationTree(),
                                  config.getModuleType().getId(),
+                                 config.getBalances(),
                                  config.getStatuses()
                          )
                  );

@@ -1,4 +1,4 @@
-project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
+project-dir: /home/manu/code/RECON_BACKEND/recon-master-backend/
 
 production: false
 
@@ -58,7 +58,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/fam_recon_db
     username: recon_user
-    password: admin
+    password: StrongPassword123
 
 
     driverClassName: org.postgresql.Driver

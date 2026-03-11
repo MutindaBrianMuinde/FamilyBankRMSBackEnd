@@ -10,6 +10,7 @@ public class SummaryConfigResponseDTO {
     private Long moduleTypeId;
     private Object summaryComputationTree;
     private Object customBalances;
+    private Object balances;
     private Object statuses;
     private Boolean isActive;
     private String createdBy;
