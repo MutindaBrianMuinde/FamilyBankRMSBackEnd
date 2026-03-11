@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Summary.Service;
 
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
+import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
@@ -18,29 +20,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.time.temporal.ChronoUnit;
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.objecthunter.exp4j.Expression;
 import net.objecthunter.exp4j.ExpressionBuilder;
-
-import static org.apache.http.client.utils.DateUtils.formatDate;
 
 @Service
 @RequiredArgsConstructor
@@ -52,6 +43,7 @@ public class SummaryService {
     private final ObjectMapper objectMapper;
     private final GLBalanceRepository glBalanceRepository;
     private final TransactionsRepository transactionsRepository;
+    private final ChargeIdentifierRepository chargeIdentifierRepository;
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName) throws Exception {
         Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeId(moduleId);
@@ -61,6 +53,7 @@ public class SummaryService {
         if (activeGls.isEmpty()) {
             throw new IllegalStateException("No active reconciliation GLs found for this module");
         }
+
 
         Workbook workbook = new XSSFWorkbook();
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
@@ -172,6 +165,12 @@ public class SummaryService {
             label = key.substring("status_".length());
         }
 
+        if (label.contains("_plus")) {
+            String firstPart = label.substring(0, label.indexOf("_plus"));
+            String lastPart = label.substring(label.lastIndexOf("_") + 1);
+            label = firstPart + "_" + lastPart;
+        }
+
         label = label.replace("_", " ");
         return capitalize(label);
     }
@@ -249,13 +248,41 @@ public class SummaryService {
 
             SourceType sourceType = extractSourceType(key);
             String extractStatus = extractStatus(key);
-            if(extractStatus.contains("_plus_")){
+            if (extractStatus.contains("_plus_")) {
+
                 // status becomes the first part before _plus_
                 String status = extractStatus.split("_plus_")[0];
-                if (extractStatus.contains("pending")){
-                    return transactionsRepository
+
+                double baseAmount = 0.0;
+                double chargesTotal = 0.0;
+
+                if (extractStatus.contains("pending")) {
+                    baseAmount = transactionsRepository
                             .sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+                } else {
+                    baseAmount = transactionsRepository
+                            .sumTranAmountByStatusAndSource(status, gl, reconDate, sourceType);
                 }
+
+                if (extractStatus.contains("charge")) {
+                    List<String> transactionRrns =
+                            transactionsRepository.findRrnsByStatusAndSourceAndReconDateAndGl(
+                                    status, sourceType, reconDate, gl.getId());
+
+                    List<Transactions> charges = findRelatedChargesByRrns(
+                            gl,
+                            sourceType,
+                            reconDate,
+                            transactionRrns
+                    );
+
+                     chargesTotal = charges.stream()
+                            .map(Transactions::getTranAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
+                }
+
+                return baseAmount + chargesTotal;
             }
 
             return transactionsRepository.sumTranAmountByStatusAndSource(extractStatus, gl, reconDate, sourceType);
@@ -399,15 +426,25 @@ public class SummaryService {
                 .toList();
     }
     private StatusDescriptor parseStatusKey(String key) {
-
-        String[] parts = key.split("_");
-        if (parts.length < 3) {
+        if (key == null || !key.startsWith("status_")) {
             throw new IllegalArgumentException("Invalid status key: " + key);
         }
-        return new StatusDescriptor(parts[1], SourceType.valueOf(parts[parts.length - 1].toUpperCase()));
+
+        return new StatusDescriptor(extractStatus(key), extractSourceType(key));
     }
 
-    record StatusDescriptor(String status, SourceType sourceType) {}
+    record StatusDescriptor(String status, SourceType sourceType) {
+        boolean includesCharges() {
+            return status != null && status.contains("_plus_charge");
+        }
+
+        String baseStatus() {
+            if (!includesCharges()) {
+                return status;
+            }
+            return status.split("_plus_")[0];
+        }
+    }
 
     private int renderStatusSection(
             Sheet sheet,
@@ -420,8 +457,10 @@ public class SummaryService {
 
         StatusDescriptor descriptor = parseStatusKey(statusKey);
 
-        String title = descriptor.status().toUpperCase() + " " +
+        String title = resolveLabel(statusKey).toUpperCase() + " " +
                 descriptor.sourceType().name();
+        log.info("Title {}", title);
+        log.info("Status Key {}", statusKey);
 
         Row titleRow = sheet.createRow(rowIdx++);
         createCell(titleRow, 0, title, styles.sectionHeader);
@@ -439,21 +478,125 @@ public class SummaryService {
         createCell(header, 3, "Amount", styles.tableHeader);
         createCell(header, 4, "Aging", styles.tableHeader);
 
-        List<Transactions> txs = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(descriptor.status(), gl, reconDate, descriptor.sourceType());
+        List<Transactions> txs = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(
+                descriptor.baseStatus(),
+                gl,
+                reconDate,
+                descriptor.sourceType()
+        );
+        List<Transactions> charges = descriptor.includesCharges()
+                ? findRelatedChargesByRrns(
+                        gl,
+                        descriptor.sourceType(),
+                        reconDate,
+                        txs.stream()
+                                .map(Transactions::getRrn)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList()
+                )
+                : Collections.emptyList();
 
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
-            double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
-            if ("D".equalsIgnoreCase(tx.getTranType())) {
-                amount = -amount;
-            }
+            double amount = toSignedAmount(tx);
             createCell(r, 0, safeFormatDate(tx.getTranDate()), null);
             createCell(r, 1, tx.getRrn(), null);
             createCell(r, 2, tx.getTranParticular(), null);
             createAmount(r, 3, amount, styles.amount);
             createCell(r, 4, tx.getAgeInDays(), null);
         }
+
+        if (!charges.isEmpty()) {
+            Row chargesTitleRow = sheet.createRow(rowIdx++);
+            createCell(chargesTitleRow, 0, "CHARGES", styles.sectionHeader);
+            sheet.addMergedRegion(new CellRangeAddress(
+                    chargesTitleRow.getRowNum(),
+                    chargesTitleRow.getRowNum(),
+                    0, 4
+            ));
+
+            Row chargesHeader = sheet.createRow(rowIdx++);
+            createCell(chargesHeader, 0, "Date", styles.tableHeader);
+            createCell(chargesHeader, 1, "Ref No", styles.tableHeader);
+            createCell(chargesHeader, 2, "Narration", styles.tableHeader);
+            createCell(chargesHeader, 3, "Amount", styles.tableHeader);
+            createCell(chargesHeader, 4, "Aging", styles.tableHeader);
+
+            for (Transactions charge : charges) {
+                Row chargeRow = sheet.createRow(rowIdx++);
+                createCell(chargeRow, 0, safeFormatDate(charge.getTranDate()), null);
+                createCell(chargeRow, 1, charge.getRrn(), null);
+                createCell(chargeRow, 2, buildChargeNarration(charge), null);
+                createAmount(chargeRow, 3, toSignedAmount(charge), styles.amount);
+                createCell(chargeRow, 4, charge.getAgeInDays(), null);
+            }
+        }
         return rowIdx + 1;
+    }
+
+    private double toSignedAmount(Transactions tx) {
+        double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
+        if ("D".equalsIgnoreCase(tx.getTranType())) {
+            return -amount;
+        }
+        return amount;
+    }
+
+    private String buildChargeNarration(Transactions charge) {
+        String statusLabel = charge.getStatus() == null ? "Charge" : capitalize(charge.getStatus().replace("_", " "));
+        String particulars = charge.getTranParticular();
+        if (particulars == null || particulars.isBlank()) {
+            return statusLabel;
+        }
+        return statusLabel + ": " + particulars;
+    }
+
+    private List<Transactions> findRelatedChargesByRrns(
+            GlMaintenance gl,
+            SourceType sourceType,
+            Date reconDate,
+            List<String> rrns
+    ) {
+        if (rrns == null || rrns.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<String> chargeStatuses = getChargeStatuses(gl.getId(), sourceType);
+        if (chargeStatuses.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return transactionsRepository.findTransactionsByStatusRrnReconDateAndGl(
+                chargeStatuses,
+                rrns,
+                reconDate,
+                gl.getId(),
+                sourceType
+        );
+    }
+
+    private List<String> getChargeStatuses(Long glId, SourceType sourceType) {
+        return chargeIdentifierRepository.findByGlMaintenance_IdAndSourceType(glId, sourceType).stream()
+                .map(ChargeIdentifier::getConditions)
+                .map(this::extractChargeStatus)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    private String extractChargeStatus(String conditions) {
+        try {
+            JsonNode node = objectMapper.readTree(conditions);
+            JsonNode statusNode = node.get("status");
+            if (statusNode == null || statusNode.asText().isBlank()) {
+                return null;
+            }
+            return statusNode.asText();
+        } catch (Exception e) {
+            log.error("Error parsing charge identifier", e);
+            return null;
+        }
     }
 
     private void createCell(Row row, int col, long value, CellStyle style) {

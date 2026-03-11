@@ -238,6 +238,37 @@ AND t.reconDate < :nextDay
                     @Param("sourceType") SourceType sourceType
     );
 
+    @Query("""
+        SELECT t.rrn
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.source = :sourceType
+          AND t.reconDate = :reconDate
+          AND t.glMaintenance.id = :glId
+    """)
+        List<String> findRrnsByStatusAndSourceAndReconDateAndGl(
+                @Param("status") String status,
+                @Param("sourceType") SourceType sourceType,
+                @Param("reconDate") Date reconDate,
+                @Param("glId") Long glId
+        );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.status IN :statuses
+    AND t.rrn IN :rrns
+    AND t.reconDate = :reconDate
+    AND t.glMaintenance.id = :glId
+    AND t.source = :sourceType
+    """)
+    List<Transactions> findTransactionsByStatusRrnReconDateAndGl(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType
+    );
 
 
 }
