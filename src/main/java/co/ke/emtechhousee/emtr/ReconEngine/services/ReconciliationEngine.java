@@ -10,7 +10,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -47,8 +46,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -78,7 +75,6 @@ public class ReconciliationEngine {
     private final ReconMgtService reconMgtService;
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
-    private final TransactionsRepository transactionsRepository;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final ReconStatusRepo reconStatusRepo;

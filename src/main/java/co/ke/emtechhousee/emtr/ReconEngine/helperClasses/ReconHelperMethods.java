@@ -33,7 +33,6 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ReconData;
 import co.ke.emtechhousee.emtr.VarianceCheck.Service.TransactionsCacheService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -286,7 +285,6 @@ public class ReconHelperMethods {
                 if (!allTpChargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(combinedTpRecords, allTpChargeIdentifiers);
                 }
-                log.info("Cache MISS — combined TP file read: {} records", combinedTpRecords.size());
             }
 
         } else {
@@ -297,8 +295,6 @@ public class ReconHelperMethods {
                     if (cachedGl != null && cachedGl.getTransactionData() != null
                             && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
 
-                        log.info("Cache HIT — TP GL {}: {} records",
-                                gl.getGlName(), cachedGl.getTransactionData().getDestTransactions().size());
 
                         List<Transactions> cachedTpTxns = transactionsMapper(
                                 cachedGl.getTransactionData().getDestTransactions(),
@@ -322,7 +318,6 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                         }
                         allThirdPartyRecords.addAll(thirdPartyRecords);
-                        log.info("Cache MISS — TP GL {}: {} records", gl.getGlName(), thirdPartyRecords.size());
                     }
                 }
 
