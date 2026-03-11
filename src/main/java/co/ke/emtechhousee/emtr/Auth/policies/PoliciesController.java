@@ -86,7 +86,7 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true, policesService.getPolicyById(policyId), 200,
                 "Policy fetched successfully", LocalDateTime.now().toString()));
     }
-@HasContextualPolicy(permission = "UPDATE_SUBSIDIARY", category = PERMISSION_CATEGORY.CONFIG)
+//@HasContextualPolicy(permission = "UPDATE_SUBSIDIARY", category = PERMISSION_CATEGORY.CONFIG)
     @Operation(summary = "Endpoint to get permissions by id")
     @GetMapping("get-permissions-by-id")
     public ResponseEntity<ApiResponse> getPermissionsById(@RequestParam Long permissionId) {

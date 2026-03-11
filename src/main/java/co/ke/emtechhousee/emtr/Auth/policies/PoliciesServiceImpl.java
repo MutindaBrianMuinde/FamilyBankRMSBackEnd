@@ -152,9 +152,13 @@ public class PoliciesServiceImpl implements PoliciesService {
 
     @Override
     public Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory, Pageable pageable) {
-        var perms = permissionsRepository.searchPermissions(permissionName, permissionCategory, pageable);
+        var perms = permissionsRepository.findAll(
+                PermissionSpecificationQueries.search(permissionName, permissionCategory),
+                pageable
+        );
         return perms.map(PermissionsResponseDTO::toPermissionsResponseDTO);
     }
+
 
     @Override
     public PoliciesResponseDTO getPolicyById(Long policyId) {
@@ -414,14 +418,14 @@ public class PoliciesServiceImpl implements PoliciesService {
         var policyModules = policyModuleRepository.findAllByPoliciesConfig_Id(policyId);
         var pmodules = policyModules.stream().map(PolicyModule::getModuleType).toList();
 
-       List<ModuleTypeResponseDTO> moduleResList = new ArrayList<>();
-       for (PolicyModule pm : policyModules) {
-           ModuleTypeResponseDTO moduleRes= new ModuleTypeResponseDTO();
-           moduleRes.setId(pm.getModuleType().getId());
-           moduleRes.setModuleName(pm.getModuleType().getModuleName());
-           moduleRes.setReconType(pm.getModuleType().getReconType());
-           moduleResList.add(moduleRes);
-       }
+        List<ModuleTypeResponseDTO> moduleResList = new ArrayList<>();
+        for (PolicyModule pm : policyModules) {
+            ModuleTypeResponseDTO moduleRes = new ModuleTypeResponseDTO();
+            moduleRes.setId(pm.getModuleType().getId());
+            moduleRes.setModuleName(pm.getModuleType().getModuleName());
+            moduleRes.setReconType(pm.getModuleType().getReconType());
+            moduleResList.add(moduleRes);
+        }
 
         return moduleResList;
     }
