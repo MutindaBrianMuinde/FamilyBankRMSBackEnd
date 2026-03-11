@@ -92,7 +92,7 @@ public class ReconMgtService {
                             .status(status)
                             .retryCount(retryCount)
                             .processingTimeSeconds(processingTimeSeconds)
-                            .session(session) // ← stamped here, null for non-session modules
+                            .session(session)
                             .build()
             );
         }
