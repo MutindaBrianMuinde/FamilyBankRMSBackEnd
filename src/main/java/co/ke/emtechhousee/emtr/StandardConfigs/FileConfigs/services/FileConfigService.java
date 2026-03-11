@@ -51,6 +51,7 @@ public class FileConfigService {
         fileConfig.setSourceType(dto.getSourceType());
         fileConfig.setFileName(dto.getFileName());
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
+        fileConfig.setFileHasDate(dto.getFileHasDate());
         fileConfig.setFileExtension(dto.getFileExtension());
         fileConfig.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
         fileConfig.setCreatedBy(userService.getFullNameOrEmail());
@@ -115,6 +116,7 @@ public class FileConfigService {
         fileConfig.setSourceType(dto.getSourceType());
         fileConfig.setFileName(dto.getFileName());
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
+        fileConfig.setFileHasDate(dto.getFileHasDate());
         fileConfig.setFileExtension(dto.getFileExtension());
         fileConfig.setStatus(dto.getStatus());
         fileConfig.setUpdatedBy(userService.getFullNameOrEmail());
@@ -146,6 +148,7 @@ public class FileConfigService {
         dto.setSourceType(fileConfig.getSourceType());
         dto.setFileName(fileConfig.getFileName());
         dto.setFileDateFormat(fileConfig.getFileDateFormat());
+        dto.setFileHasDate(fileConfig.getFileHasDate());
         dto.setFileExtension(fileConfig.getFileExtension());
         dto.setStatus(fileConfig.getStatus());
         return dto;

@@ -305,7 +305,7 @@ public class NostroFileReader {
         int count = 0;
 
         Map<String, BigDecimal> minOpBalanceStmtNum = new HashMap<>();
-        Map<String, BigDecimal> minClBalanceStmtNum = new HashMap<>();
+        Map<String, BigDecimal> maxClBalanceStmtNum = new HashMap<>();
 
         for (File file : files) {
 
@@ -407,7 +407,7 @@ public class NostroFileReader {
 
                         NostroStmtFileReaderResult result = readXml(
                                 document, glIdFromStmtAcMap, file.getName(), reconDate,
-                                file.toPath(), filesToMove, minOpBalanceStmtNum, minClBalanceStmtNum,
+                                file.toPath(), filesToMove, minOpBalanceStmtNum, maxClBalanceStmtNum,
                                 sqNumbers, stmtNumbers, isCombinedFile, fileTransactionsByGl
                         );
 
@@ -1042,7 +1042,7 @@ public class NostroFileReader {
             Path sourcePath,
             Map<String, Path> filesToMove,
             Map<String, BigDecimal> minOpBalanceStmtNum,
-            Map<String, BigDecimal> minClBalanceStmtNum,
+            Map<String, BigDecimal> maxClBalanceStmtNum,
             Map<String, Map<Integer, List<String>>> MTSqNumbers,
             Map<String, Map<Integer, List<String>>> MTStmtNumbers,
             boolean isCombinedFile,
@@ -1213,13 +1213,13 @@ public class NostroFileReader {
 
 
                     if (Boolean.parseBoolean(stmtPgntnLastPgIndElement.getTextContent().trim())) { //if we have files with multiple stmt numbers (ideally we should only have one stmt no)
-                        minClBalanceStmtNum.merge(
+                        maxClBalanceStmtNum.merge(
                                 accountNumber,
                                 stmtNumber,
                                 (existing, current) -> existing.compareTo(current) >= 0 ? existing : current
                         );
 
-                        if (minClBalanceStmtNum.get(accountNumber).compareTo(stmtNumber) == 0)
+                        if (maxClBalanceStmtNum.get(accountNumber).compareTo(stmtNumber) == 0)
                             isLastFile = true;
                     }
 

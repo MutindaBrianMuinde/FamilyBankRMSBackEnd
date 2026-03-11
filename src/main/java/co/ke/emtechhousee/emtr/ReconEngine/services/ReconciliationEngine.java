@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -83,13 +84,17 @@ public class ReconciliationEngine {
     private final ReconStatusRepo reconStatusRepo;
     private final ModuleSessionRepository moduleSessionRepository;
     private final ConditionEvaluator conditionEvaluator;
+    private final BatchPersister batchPersister;
     @PersistenceContext
     private EntityManager entityManager;
 
-    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId) throws Exception {
         Instant executionStartTime = Instant.now();
+
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+        if (!moduleType.getStatus().equals(Boolean.TRUE)) {
+            throw new ResourceValidationException("Activate reconciliation for this module first");
+        }
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
 
         ModuleSession session = helperMethods.resolveAndValidateSession(moduleType, sessionId, moduleSessionRepository);
@@ -98,10 +103,10 @@ public class ReconciliationEngine {
         List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
-        try (var lockHandle = lockRegistry.acquire(lockKey)){
-            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate,  moduleType, session);
-            if(preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
 
+        try (var ignored = lockRegistry.acquire(lockKey)) {
+            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session);
+            if (preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             processingDate = helperMethods.parseReconDate(processingDateStr);
@@ -118,14 +123,11 @@ public class ReconciliationEngine {
             }
 
             MatchingConfig matchingConfig = matchingConfigOpt.get();
-
-            ValidationOutcome validationOutcome;
-            validationOutcome = checkEngineConfigs(matchingConfig);
+            ValidationOutcome validationOutcome = checkEngineConfigs(matchingConfig);
 
             List<TransactionPairIdentifier> tpis = validationOutcome.activeTpis;
             List<MatchingRuleConfig> mrcs = validationOutcome.activeMrcs;
             DuplicateKeysIdentifier dupConfig = validationOutcome.dupConfig;
-
 
             log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), mrcs.size());
 
@@ -141,11 +143,11 @@ public class ReconciliationEngine {
             List<Transactions> allThirdPartyRecords = new ArrayList<>();
             List<Transactions> bridgedRecords = new ArrayList<>();
 
-
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords,bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session);
+
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
 
@@ -167,21 +169,18 @@ public class ReconciliationEngine {
                     })
                     .collect(Collectors.toList());
 
-
             allThirdPartyRecords = allThirdPartyRecords.stream()
                     .filter(txn -> {
-
-                        boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
+                      boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
 
                         if (excludeFromRecon) chargesThirdParty.add(txn);
                         return !excludeFromRecon;
+
                     })
                     .collect(Collectors.toList());
 
             log.info(".........................................................................");
 
-
-            /// //Seperate duplicates and unique records
             int coreSize = allCoreRecords.size();
             int tpSize = allThirdPartyRecords.size();
             String createdBy = subsidiaryConfigImpl.getFullNameOrEmail();
@@ -200,7 +199,6 @@ public class ReconciliationEngine {
                         var sb = new StringBuilder(96);
                         boolean first = true;
                         boolean atLeastOneNonNull = false;
-
                         for (String col : coreColumns) {
                             Object val = getFieldValue(txn, col);
                             if (val != null && !val.toString().trim().isEmpty()) {
@@ -211,7 +209,6 @@ public class ReconciliationEngine {
                             sb.append(s);
                             first = false;
                         }
-
                         if (!atLeastOneNonNull) {
                             throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
@@ -223,7 +220,6 @@ public class ReconciliationEngine {
                         var sb = new StringBuilder(96);
                         boolean first = true;
                         boolean atLeastOneNonNull = false;
-
                         for (String col : tpColumns) {
                             Object val = getFieldValue(txn, col);
                             if (val != null && !val.toString().trim().isEmpty()) {
@@ -234,21 +230,18 @@ public class ReconciliationEngine {
                             sb.append(s);
                             first = false;
                         }
-
                         if (!atLeastOneNonNull) {
                             throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
-
                         return sb.isEmpty() ? null : sb.toString();
                     };
-
 
             Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
             if (coreKeyFn != null) {
                 Date finalProcessingDate1 = processingDate;
                 coreGroups = allCoreRecords.parallelStream()
                         .peek(txn -> {
-                            if(txn.getStatus() == null) {
+                            if (txn.getStatus() == null) {
                                 txn.setStatus(CONSTANTS.PENDING);
                             }
                             txn.setSource(SourceType.SOURCE);
@@ -285,14 +278,12 @@ public class ReconciliationEngine {
                         }
                     });
 
-
-
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
                 Date finalProcessingDate = processingDate;
                 tpGroups = allThirdPartyRecords.parallelStream()
                         .peek(txn -> {
-                            if(txn.getStatus() == null) {
+                            if (txn.getStatus() == null) {
                                 txn.setStatus(CONSTANTS.PENDING);
                             }
                             txn.setSource(SourceType.DESTINATION);
@@ -312,7 +303,6 @@ public class ReconciliationEngine {
                                 Collectors.toList()
                         ));
             }
-
 
             thirdPartyDuplicates = tpGroups.values().parallelStream()
                     .filter(group -> group.size() > 1)
@@ -341,6 +331,7 @@ public class ReconciliationEngine {
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
                         coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
+
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
             EntityResponse<Object> successResponse = EntityResponse.builder()
@@ -352,7 +343,6 @@ public class ReconciliationEngine {
             return ResponseEntity.ok(successResponse);
 
         } finally {
-            // save mgt with appropriate status
             reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
@@ -459,18 +449,12 @@ public class ReconciliationEngine {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId());
             Set<String> toBeKept = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleType.getId()).stream()
                     .map(String::toUpperCase).collect(Collectors.toSet());
-            unmatchedCore.forEach(txn -> {
-                String status = txn.getStatus();
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())) {
-                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
-                }
-            });
-            unmatchedThirdParty.forEach(txn -> {
-                String status = txn.getStatus();
-                if (!CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase())) {
-                    helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate);
-                }
-            });
+            Stream.concat(unmatchedCore.parallelStream(), unmatchedThirdParty.parallelStream())
+                    .filter(txn -> {
+                        String status = txn.getStatus();
+                        return status != null && !CONSTANTS.MATCH.equalsIgnoreCase(status) && toBeKept.contains(status.toUpperCase());
+                    })
+                    .forEach(txn -> helperMethods.keepOutstandingStatuses(txn, txn.getStatus(), processingDate));
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
@@ -1413,15 +1397,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected void persistResults(
-            ModuleType moduleType,
-            Map<String, Transactions> coreTransactionsMap,
-            Map<String, Transactions> thirdPartyTransactionsMap,
-            MatchResult matchResult,
-            List<Transactions> unmatchedCore,
-            List<Transactions> unmatchedThirdParty,
-            List<Transactions> chargesCore,
-            List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions) {
+    protected void persistResults(ModuleType moduleType, Map<String, Transactions> coreTransactionsMap, Map<String, Transactions> thirdPartyTransactionsMap, MatchResult matchResult, List<Transactions> unmatchedCore, List<Transactions> unmatchedThirdParty, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions) {
 
 
         long persistenceStartTime = System.currentTimeMillis();
@@ -1506,13 +1482,11 @@ public class ReconciliationEngine {
 
         for (int i = 0; i < transactions.size(); i += batchSize) {
             int end = Math.min(i + batchSize, transactions.size());
-            List<Transactions> batch = transactions.subList(i, end);
-
-            transactionsRepository.saveAll(batch);
-            entityManager.flush();
-            entityManager.clear();
+            List<Transactions> batch = new ArrayList<>(transactions.subList(i, end));
 
             int currentBatch = (i / batchSize) + 1;
+            batchPersister.saveBatch(batch, currentBatch, totalBatches);
+
             if (currentBatch % 5 == 0 || currentBatch == totalBatches) {
                 log.info("Progress: {}/{} batches saved ({} records)",
                         currentBatch, totalBatches, end);
@@ -1800,22 +1774,28 @@ public class ReconciliationEngine {
         String tranId = txn.getTranId() != null ? txn.getTranId() : "unknown";
         String amount = txn.getTranAmount() != null ? txn.getTranAmount().toString() : "unknown";
         String tranDate = txn.getTranDate() != null ? txn.getTranDate().toString() : "unknown";
+        String refNum = txn.getRefNum() != null ? txn.getRefNum() : "unknown";
+        String narration = txn.getTranParticular() != null ? txn.getTranParticular() : "unknown";
+        String remarks = txn.getTranRemarks() != null ? txn.getTranRemarks() : "unknown";
 
         return String.format(
                 "Pairing aborted — empty field detected on %s side.%n" +
                         "Field [%s] is required by the pair identifier but was null or blank.%n%n" +
 
                         "Transaction Details:%n" +
-                        "  RRN      : %s%n" +
-                        "  TranId   : %s%n" +
-                        "  Amount   : %s%n" +
-                        "  TranDate : %s%n%n" +
+                        "  RRN          : %s%n" +
+                        "  TranId       : %s%n" +
+                        "  Ref Number   : %s%n" +
+                        "  Narration    : %s%n" +
+                        "  Remarks      : %s%n" +
+                        "  Amount       : %s%n" +
+                        "  TranDate     : %s%n%n" +
 
                         "Recommended Actions:%n" +
                         "  1. Check the source file for this transaction and verify the [%s] column is populated.%n" +
                         "  2. If this field is intentionally blank for some records, consider providing a fallback value during mapping.%n" +
                         "  3. Alternatively, enrich the file before upload.",
-                side, fieldName, rrn, tranId, amount, tranDate, fieldName
+                side, fieldName, rrn, tranId, refNum, narration, remarks, amount, tranDate, fieldName
         );
     }
 
