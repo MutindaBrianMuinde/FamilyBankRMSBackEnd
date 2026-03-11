@@ -146,6 +146,10 @@ public class ReconciliationEngine {
 
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
+
+            allCoreRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+            allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
                 throw new ResourceNotFoundException("No data found for Reconciliation");
             }
