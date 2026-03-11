@@ -30,4 +30,5 @@ public class ReconMgtData implements Serializable {
     private Long retryCount;
     private String processType;
     private String reconType;
+    private String sessionName;
 }
