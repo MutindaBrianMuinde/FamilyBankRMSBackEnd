@@ -572,6 +572,7 @@ public class ReconHelperMethods {
 
                     if (FileConfig.FileType.FLOAT.name().equalsIgnoreCase(txn.getFileType())) {
                         transaction.setStatus(CONSTANTS.FLOAT);
+                        transaction.setIsExcludedInRecon(true);
                     }
                     if (!configByColumn.isEmpty()) {
                         configByColumn.forEach((col, config) ->
