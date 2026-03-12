@@ -118,6 +118,7 @@ public class ModuleType {
         CARDS,
         IMTS,
         ATM,
+        PESALINK,
         CONTROLLED
     }
 

@@ -762,24 +762,13 @@ public class ReconHelperMethods {
     }
 
     public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
-        if (CONSTANTS.MATCH.equalsIgnoreCase(newStatus)) return;
 
         if (txn.getOutstandingTracker() == null) {
             txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        boolean alreadyTracked = txn.getOutstandingTracker().stream()
-                .anyMatch(t ->
-                        t.reconDate() != null &&
-                                t.reconDate().equals(reconDate) &&
-                                t.status() != null &&
-                                t.status().equals(newStatus));
-        if (!alreadyTracked) {
-            OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
-            txn.getOutstandingTracker().add(tracker);
-
-        }
-
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+        txn.getOutstandingTracker().add(tracker);
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,
