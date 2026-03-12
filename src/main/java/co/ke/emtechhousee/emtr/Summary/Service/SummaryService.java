@@ -866,11 +866,11 @@ public class SummaryService {
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
             double amount = toSignedAmount(tx);
-            createCell(r, 0, safeFormatDate(tx.getTranDate()), null);
+            createCell(r, 0, safeFormatDate(tx.getReconDate()), null);
             createCell(r, 1, tx.getRrn(), null);
             createCell(r, 2, tx.getTranParticular(), null);
             createAmount(r, 3, amount, styles.amount);
-            createCell(r, 4, tx.getAgeInDays(), null);
+            createCell(r, 4, getAgeInDays(tx.getReconDate()), null);
         }
 
         if (!charges.isEmpty()) {
