@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 
 
  import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
  import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -10,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
  import org.springframework.stereotype.Repository;
 
  import java.util.Date;
+ import java.util.List;
  import java.util.Optional;
 
 
@@ -19,9 +22,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
     void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
 
-    Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(
-            String glAccount, Date reconDate, SourceType sourceType
-    );
+    Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(String glAccount, Date reconDate, SourceType sourceType);
     @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
     Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
 
@@ -36,4 +37,27 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("reconDate") Date reconDate,
             @Param("customSource") String customSource
     );
+
+    Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
+
+    @Query("""
+            SELECT g FROM GLBalance g
+            WHERE g.moduleType = :moduleType
+              AND g.session    = :session
+              AND g.sourceType = :sourceType
+            ORDER BY g.reconDate DESC
+            """)
+    List<GLBalance> findLatestByModuleTypeAndSessionAndSourceType(
+            @Param("moduleType") ModuleType moduleType,
+            @Param("session")     ModuleSession session,
+            @Param("sourceType")  SourceType    sourceType);
+
+    default Optional<GLBalance> findPreviousClosingBalance(
+            ModuleType moduleType,
+            ModuleSession session,
+            SourceType sourceType) {
+        return findLatestByModuleTypeAndSessionAndSourceType(moduleType, session, sourceType)
+                .stream()
+                .findFirst();
+    }
 }

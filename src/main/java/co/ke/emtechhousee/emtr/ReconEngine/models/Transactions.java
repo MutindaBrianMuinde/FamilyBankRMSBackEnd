@@ -78,6 +78,10 @@ public class Transactions {
     private String glAccount;
     private String phoneNumber;
     private String cardNumber;
+    private String serialNumber;
+    private BigDecimal runningBalance;
+    @Transient
+    private Integer sequenceNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,
