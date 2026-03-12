@@ -57,18 +57,25 @@ spring:
 
   datasource:
 
-#    url: jdbc:postgresql://localhost:5432/fam_recon_db
+#    url: jdbc:postgresql://172.16.0.40:5432/famrecon
+#    username: recon
+#    password: password
 
-    url: jdbc:postgresql://172.16.0.40:5432/famrecon
+#    url: jdbc:postgresql://172.16.0.40:5432/famrecon
+#    username: recon
+#    password: password
 ##    username: recon_user
 ##    password: recon@2026
 #
 #
-    username: recon
-    password: password
+#
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: admin
+    password: admin
 
-#    username: admin
-#    password: admin
+
+
+
 
 
 
