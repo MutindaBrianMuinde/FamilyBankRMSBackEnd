@@ -761,24 +761,25 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
 
-    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date processingDate) {
+    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
         if (CONSTANTS.MATCH.equalsIgnoreCase(newStatus)) return;
 
-        List<OutstandingTracker> tracker = txn.getOutstandingTracker();
-
-        if (tracker == null) {
-            tracker = new ArrayList<>(4);
-            txn.setOutstandingTracker(tracker);
+        if (txn.getOutstandingTracker() == null) {
+            txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        for (OutstandingTracker t : tracker) {
-            if (t.reconDate() != null && t.reconDate().equals(processingDate)
-                    && newStatus.equals(t.status())) {
-                return;
-            }
+        boolean alreadyTracked = txn.getOutstandingTracker().stream()
+                .anyMatch(t ->
+                        t.reconDate() != null &&
+                                t.reconDate().equals(reconDate) &&
+                                t.status() != null &&
+                                t.status().equals(newStatus));
+        if (!alreadyTracked) {
+            OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+            txn.getOutstandingTracker().add(tracker);
+
         }
 
-        tracker.add(new OutstandingTracker(newStatus, processingDate));
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,
