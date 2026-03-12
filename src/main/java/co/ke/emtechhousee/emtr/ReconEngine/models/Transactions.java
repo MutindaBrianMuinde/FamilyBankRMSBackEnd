@@ -234,7 +234,7 @@ public class Transactions {
             return 0L;
         }
 
-        LocalDate tranLocalDate = Instant.ofEpochMilli(tranDate.getTime())
+        LocalDate tranLocalDate = Instant.ofEpochMilli(reconDate.getTime())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate();
 
