@@ -23,6 +23,10 @@ public class SummaryConfig {
     private String summaryComputationTree;
     @Column(name = "custom_balances", columnDefinition = "TEXT")
     private String customBalances;
+    @Column(name = "statuses", columnDefinition =  "TEXT")
+    private String statuses;
+    @Column(name = "balances", columnDefinition =  "TEXT")
+    private String balances;
     private Boolean isActive;
     private String createdBy;
     private Date createdAt;

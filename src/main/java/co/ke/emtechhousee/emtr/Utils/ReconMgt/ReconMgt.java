@@ -35,8 +35,7 @@ public class ReconMgt {
     @Temporal(TemporalType.DATE)
     private Date reconDate;
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "session_id", nullable = true,
-            foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))
+    @JoinColumn(name = "session_id", nullable = true, foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))
     private ModuleSession session;
     @Enumerated(EnumType.STRING)
     private ReconMgtStatus status;
