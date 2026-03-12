@@ -861,6 +861,8 @@ public class SummaryService {
         createCell(header, 3, "Amount", styles.tableHeader);
         createCell(header, 4, "Aging", styles.tableHeader);
 
+        log.info("Rendering {} transactions for section {}", txs.size(), title);
+
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
             double amount = toSignedAmount(tx);
