@@ -22,12 +22,13 @@ public class ReconMgtController {
     @GetMapping("/recon-mgt-records")
     public ResponseEntity<?> fetchReconMgtRecordsByModuleId(
             @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
             @RequestParam(value = "reconDate", required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
             @RequestParam("page") int page,
             @RequestParam("size") int size
     ) {
         try {
-            return reconMgtService.fetchAllReconMgtRecords(moduleTypeId, reconDate, page, size);
+            return reconMgtService.fetchAllReconMgtRecords(moduleTypeId, sessionId, reconDate, page, size);
         }  catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(EntityResponse.builder()

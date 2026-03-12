@@ -28,10 +28,12 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     SELECT r
     FROM ReconMgt r
     WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
+      AND (:sessionId IS NULL OR r.session.id = :sessionId)
       AND (:reconDate IS NULL OR r.reconDate = :reconDate)
     """)
         Page<ReconMgt> findByModuleTypeIdAndReconDateNullable(
                 @Param("moduleTypeId") Long moduleTypeId,
+                @Param("sessionId") Long sessionId,
                 @Param("reconDate") Date reconDate,
                 Pageable pageable
         );

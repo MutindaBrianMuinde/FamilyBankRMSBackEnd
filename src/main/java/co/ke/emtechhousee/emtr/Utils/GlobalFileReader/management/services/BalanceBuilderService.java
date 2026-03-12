@@ -30,6 +30,7 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.text.ParseException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -70,11 +71,22 @@ public class BalanceBuilderService {
      * @param account Account identifier
      * @return Balances object with opening and closing balances
      */
-    public Balances extractBalances(BalanceConfig balanceConfig, 
+    public Balances extractBalances(BalanceConfig balanceConfig,
                                     List<TransactionRecord> transactions,
                                     List<String> rawFileLines,
                                     String account) {
-        return extractBalances(balanceConfig, transactions, rawFileLines, account, ";", new ArrayList<>());
+        return extractBalances(balanceConfig, transactions, rawFileLines, account, ";", new ArrayList<>(), null, null);
+    }
+
+    public Balances extractBalances(BalanceConfig balanceConfig,
+                                    List<TransactionRecord> transactions,
+                                    List<String> rawFileLines,
+                                    String account,
+                                    String delimiter,
+                                    List<LineFilterRuleInfo> lineFilters,
+                                    LocalDate reconDate,
+                                    String glAccount) {
+        return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, reconDate, glAccount, true);
     }
 
     /**
@@ -88,12 +100,33 @@ public class BalanceBuilderService {
      * @param lineFilters Line filters to apply (skip_header, skip_footer, etc.)
      * @return Balances object with opening and closing balances
      */
-    public Balances extractBalances(BalanceConfig balanceConfig, 
+    public Balances extractBalances(BalanceConfig balanceConfig,
                                     List<TransactionRecord> transactions,
                                     List<String> rawFileLines,
                                     String account,
                                     String delimiter,
                                     List<LineFilterRuleInfo> lineFilters) {
+        return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, null, null);
+    }
+
+    /**
+     * Full overload: extract balances with reconDate and glAccount for DATABASE_QUERY source.
+     *
+     * @param reconDate  The base reconciliation date; combined with each rule's reconDateOffset
+     *                   to bind {@code :reconDate} in the query.  Pass {@code null} for preview
+     *                   calls where the query already contains literal date values.
+     * @param glAccount  The GL account number to bind as {@code :glAccount}.  Pass {@code null}
+     *                   for preview calls.
+     */
+    private Balances extractBalances(BalanceConfig balanceConfig,
+                                    List<TransactionRecord> transactions,
+                                    List<String> rawFileLines,
+                                    String account,
+                                    String delimiter,
+                                    List<LineFilterRuleInfo> lineFilters,
+                                    LocalDate reconDate,
+                                    String glAccount,
+                                    boolean internal) {
         
         if (balanceConfig == null || !balanceConfig.getEnabled()) {
             log.debug("Balance extraction is disabled");
@@ -117,11 +150,14 @@ public class BalanceBuilderService {
         // Extract opening balance
         if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
             Double extracted = extractSingleBalance(
-                    balanceConfig.getOpeningBalanceRule(), 
-                    transactions, 
+                    balanceConfig.getOpeningBalanceRule(),
+                    transactions,
                     filteredLines,
-                    delimiter);
-            
+                    delimiter,
+                    0.0,
+                    reconDate,
+                    glAccount);
+
             if (extracted != null) {
                 openingBalance = extracted;
                 openingExtractionSucceeded = true;
@@ -137,12 +173,14 @@ public class BalanceBuilderService {
         // Extract closing balance (pass opening balance for CALCULATED source type)
         if (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getEnabled()) {
             Double extracted = extractSingleBalance(
-                    balanceConfig.getClosingBalanceRule(), 
-                    transactions, 
+                    balanceConfig.getClosingBalanceRule(),
+                    transactions,
                     filteredLines,
                     delimiter,
-                    openingBalance);
-            
+                    openingBalance,
+                    reconDate,
+                    glAccount);
+
             if (extracted != null) {
                 closingBalance = extracted;
                 closingExtractionSucceeded = true;
@@ -374,23 +412,20 @@ public class BalanceBuilderService {
      * @param delimiter Column delimiter
      * @return Extracted balance value or null if extraction fails
      */
-    private Double extractSingleBalance(BalanceRule rule, 
+    private Double extractSingleBalance(BalanceRule rule,
                                        List<TransactionRecord> transactions,
                                        List<String> rawFileLines,
                                        String delimiter) {
-        return extractSingleBalance(rule, transactions, rawFileLines, delimiter, 0.0);
+        return extractSingleBalance(rule, transactions, rawFileLines, delimiter, 0.0, null, null);
     }
 
-    /**
-     * Extract a single balance value with optional already-extracted opening balance.
-     * The extractedOpeningBalance is used by CALCULATED closing balance when
-     * openingBalanceSource = OPENING_RULE.
-     */
-    private Double extractSingleBalance(BalanceRule rule, 
+    private Double extractSingleBalance(BalanceRule rule,
                                        List<TransactionRecord> transactions,
                                        List<String> rawFileLines,
                                        String delimiter,
-                                       double extractedOpeningBalance) {
+                                       double extractedOpeningBalance,
+                                       LocalDate reconDate,
+                                       String glAccount) {
         if (rule == null || !rule.getEnabled()) {
             return null;
         }
@@ -407,11 +442,11 @@ public class BalanceBuilderService {
 
                 case DATABASE_QUERY:
                     // Execute database query to get balance
-                    return extractBalanceFromDatabaseQuery(rule, transactions, rawFileLines, delimiter);
+                    return extractBalanceFromDatabaseQuery(rule, reconDate, glAccount);
 
                 case CALCULATED:
                     // Calculate balance from filtered transactions
-                    return extractBalanceFromCalculation(rule, transactions, rawFileLines, delimiter, extractedOpeningBalance);
+                    return extractBalanceFromCalculation(rule, transactions, rawFileLines, delimiter, extractedOpeningBalance, reconDate, glAccount);
 
                 default:
                     log.warn("Unknown source type: {}", sourceType);
@@ -467,29 +502,33 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Extract balance by executing database query.
+     * Extract balance by executing a database query.
+     * <p>
+     * The {@code :glAccount} and {@code :reconDate} named parameters are bound when present in the
+     * SQL.  If the SQL already contains literal values (preview mode) the parameters are simply
+     * ignored by {@code NamedParameterJdbcTemplate}.
+     *
+     * @param rule      The balance rule (carries {@code databaseQuery} and optional
+     *                  {@code queryParameters["reconDateOffset"]})
+     * @param reconDate Base reconciliation date — may be {@code null} for preview
+     * @param glAccount GL account number — may be {@code null} for preview
      */
-    private Double extractBalanceFromDatabaseQuery(BalanceRule rule, 
-                                                   List<TransactionRecord> transactions,
-                                                   List<String> rawFileLines,
-                                                   String delimiter) {
+    private Double extractBalanceFromDatabaseQuery(BalanceRule rule,
+                                                   LocalDate reconDate,
+                                                   String glAccount) {
         if (!StringUtils.hasText(rule.getDatabaseQuery())) {
             log.warn("Database query required for DATABASE_QUERY source type");
             return rule.getFallbackValue();
         }
 
         try {
-            // Build processing context from first transaction (for column mappings)
-            TransactionRecord contextTransaction = null;
-            if (transactions != null && !transactions.isEmpty()) {
-                contextTransaction = transactions.get(0);
-            }
+            int reconDateOffset = resolveReconDateOffset(rule.getQueryParameters());
 
-            // Execute query
             BigDecimal result = databaseQueryService.executeBalanceQuery(
                     rule.getDatabaseQuery(),
-                    rule.getQueryParameters(),
-                    contextTransaction
+                    glAccount,
+                    reconDate,
+                    reconDateOffset
             );
 
             if (result != null) {
@@ -507,13 +546,31 @@ public class BalanceBuilderService {
     }
 
     /**
+     * Parse {@code reconDateOffset} from the rule's queryParameters map.
+     * Defaults to {@code 0} when not present or not parseable.
+     */
+    private int resolveReconDateOffset(Map<String, String> queryParameters) {
+        if (queryParameters == null) return 0;
+        String raw = queryParameters.get("reconDateOffset");
+        if (!StringUtils.hasText(raw)) return 0;
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            log.warn("Invalid reconDateOffset '{}' — defaulting to 0", raw);
+            return 0;
+        }
+    }
+
+    /**
      * Calculate balance from filtered transactions.
      */
-    private Double extractBalanceFromCalculation(BalanceRule rule, 
+    private Double extractBalanceFromCalculation(BalanceRule rule,
                                                  List<TransactionRecord> transactions,
                                                  List<String> rawFileLines,
                                                  String delimiter,
-                                                 double extractedOpeningBalance) {
+                                                 double extractedOpeningBalance,
+                                                 LocalDate reconDate,
+                                                 String glAccount) {
         CalculationConfig config = rule.getCalculationConfig();
         if (config == null) {
             log.warn("Calculation config required for CALCULATED source type");
@@ -524,7 +581,7 @@ public class BalanceBuilderService {
             // STEP 1: Get opening balance
             BigDecimal openingBalance = BigDecimal.ZERO;
             if (config.getUseOpeningBalance() != null && config.getUseOpeningBalance()) {
-                openingBalance = getOpeningBalanceForCalculation(rule, transactions, rawFileLines, delimiter, config, extractedOpeningBalance);
+                openingBalance = getOpeningBalanceForCalculation(rule, transactions, rawFileLines, delimiter, config, extractedOpeningBalance, reconDate, glAccount);
             }
 
             // STEP 2: Filter transactions if configured
@@ -587,7 +644,9 @@ public class BalanceBuilderService {
                                                        List<String> rawFileLines,
                                                        String delimiter,
                                                        CalculationConfig config,
-                                                       double extractedOpeningBalance) {
+                                                       double extractedOpeningBalance,
+                                                       LocalDate reconDate,
+                                                       String glAccount) {
         OpeningBalanceSource source = config.getOpeningBalanceSource();
         if (source == null) {
             source = OpeningBalanceSource.OPENING_RULE; // Default
@@ -610,17 +669,24 @@ public class BalanceBuilderService {
                     log.warn("Opening balance query not configured");
                     return BigDecimal.ZERO;
                 }
-                
+
                 try {
-                    TransactionRecord contextTransaction = transactions != null && !transactions.isEmpty() ? 
-                            transactions.get(0) : null;
-                    
+                    int queryOffset = 0;
+                    if (config.getOpeningBalanceQueryParameters() != null) {
+                        String rawOffset = config.getOpeningBalanceQueryParameters().get("reconDateOffset");
+                        if (StringUtils.hasText(rawOffset)) {
+                            try { queryOffset = Integer.parseInt(rawOffset.trim()); }
+                            catch (NumberFormatException ignore) { /* use 0 */ }
+                        }
+                    }
+
                     BigDecimal result = databaseQueryService.executeBalanceQuery(
                             config.getOpeningBalanceQuery(),
-                            config.getOpeningBalanceQueryParameters(),
-                            contextTransaction
+                            glAccount,
+                            reconDate,
+                            queryOffset
                     );
-                    
+
                     if (result != null) {
                         log.debug("Opening balance from query: {}", result);
                         return result;

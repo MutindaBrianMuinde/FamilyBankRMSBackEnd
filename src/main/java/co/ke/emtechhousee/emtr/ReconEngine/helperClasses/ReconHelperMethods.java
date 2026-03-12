@@ -33,7 +33,6 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ReconData;
 import co.ke.emtechhousee.emtr.VarianceCheck.Service.TransactionsCacheService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -286,7 +285,6 @@ public class ReconHelperMethods {
                 if (!allTpChargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(combinedTpRecords, allTpChargeIdentifiers);
                 }
-                log.info("Cache MISS — combined TP file read: {} records", combinedTpRecords.size());
             }
 
         } else {
@@ -297,8 +295,6 @@ public class ReconHelperMethods {
                     if (cachedGl != null && cachedGl.getTransactionData() != null
                             && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
 
-                        log.info("Cache HIT — TP GL {}: {} records",
-                                gl.getGlName(), cachedGl.getTransactionData().getDestTransactions().size());
 
                         List<Transactions> cachedTpTxns = transactionsMapper(
                                 cachedGl.getTransactionData().getDestTransactions(),
@@ -322,7 +318,6 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                         }
                         allThirdPartyRecords.addAll(thirdPartyRecords);
-                        log.info("Cache MISS — TP GL {}: {} records", gl.getGlName(), thirdPartyRecords.size());
                     }
                 }
 
@@ -572,6 +567,7 @@ public class ReconHelperMethods {
 
                     if (FileConfig.FileType.FLOAT.name().equalsIgnoreCase(txn.getFileType())) {
                         transaction.setStatus(CONSTANTS.FLOAT);
+                        transaction.setIsExcludedInRecon(true);
                     }
                     if (!configByColumn.isEmpty()) {
                         configByColumn.forEach((col, config) ->
@@ -765,24 +761,14 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
 
-    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date processingDate) {
-        if (CONSTANTS.MATCH.equalsIgnoreCase(newStatus)) return;
+    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
 
-        List<OutstandingTracker> tracker = txn.getOutstandingTracker();
-
-        if (tracker == null) {
-            tracker = new ArrayList<>(4);
-            txn.setOutstandingTracker(tracker);
+        if (txn.getOutstandingTracker() == null) {
+            txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        for (OutstandingTracker t : tracker) {
-            if (t.reconDate() != null && t.reconDate().equals(processingDate)
-                    && newStatus.equals(t.status())) {
-                return;
-            }
-        }
-
-        tracker.add(new OutstandingTracker(newStatus, processingDate));
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+        txn.getOutstandingTracker().add(tracker);
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,

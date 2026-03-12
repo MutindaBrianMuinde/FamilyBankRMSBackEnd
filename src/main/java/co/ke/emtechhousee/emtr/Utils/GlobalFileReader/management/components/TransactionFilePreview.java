@@ -221,7 +221,8 @@ public class TransactionFilePreview {
                     GFRProductConfigRequest.builder()
                             .fileConfigId(reconFileConfig.getId())
                             .sourceType(sourceType)
-                            .build());
+                            .build(),
+                    reconDate);
 
             result.getTransactions().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             // Add transactions to combined result
@@ -265,13 +266,13 @@ public class TransactionFilePreview {
             localPath += dateStr;
         }
 
-        File fileDir = new File(localPath);
-
         // Resolve path with placeholders if they exist (handles null sessionName gracefully)
         if (localPath.contains("{")) {
             localPath = resolvePath(localPath, reconDate, sessionName);
             log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
         }
+
+        File fileDir = new File(localPath);
 
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
