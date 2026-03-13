@@ -32,8 +32,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -46,9 +46,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -132,6 +129,9 @@ public class ReconciliationEngine {
             log.info("Found {} GLs, {} TPIs and {} MRCs for module", gls.size(), tpis.size(), mrcs.size());
 
             for (GlMaintenance gl : gls) {
+                // Loop through reconMgt and chec
+
+
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
                     throw new ResourceValidationException("One or more gls are not eligible for RECON");

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO;
 
 import lombok.*;
 import org.springframework.http.HttpStatus;

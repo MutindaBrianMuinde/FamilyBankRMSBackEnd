@@ -1,12 +1,11 @@
-package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO;
 
 
-import jakarta.persistence.Column;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import lombok.*;
 
 import java.io.Serializable;
-import java.time.Instant;
-import java.util.Date;
+import java.util.List;
 
 @ToString
 @Getter
@@ -15,6 +14,7 @@ import java.util.Date;
 @NoArgsConstructor
 @Builder
 public class ReconMgtData implements Serializable {
+    private Long id;
     private String reconDate;
     private ReconMgtStatus status;
     private String moduleName;
@@ -22,13 +22,11 @@ public class ReconMgtData implements Serializable {
     private String startTime;
     private String endTime;
     private Long processingTimeSeconds;
-    private Long totalRecords;
-    private Long manualMatched;
-    private Long totalMatches;
-    private Long totalNonMatched;
+    private Long glCount;
     private String initiatedBy;
     private Long retryCount;
     private String processType;
     private String reconType;
     private String sessionName;
+    private List<GLReconMgtData> glReconMgts;
 }

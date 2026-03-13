@@ -43,7 +43,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProduc
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconTypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.TransactionUtils;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
