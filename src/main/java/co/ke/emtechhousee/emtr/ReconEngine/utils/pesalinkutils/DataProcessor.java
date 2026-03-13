@@ -36,7 +36,7 @@ public class DataProcessor {
         log.info("Pesalink: sorted {} core records by serialNumber", coreRecords.size());
 
         assignSequenceNumbers(coreRecords);
-        BigDecimal previousClosingBalance = fetchPreviousClosingBalance(moduleType, session);
+        BigDecimal previousClosingBalance = fetchPreviousClosingBalance(moduleType, session, processingDate);
         int anchorIndex = findAnchorIndex(coreRecords, previousClosingBalance, session);
 
         List<Transactions> slice = new ArrayList<>(coreRecords.subList(anchorIndex + 1, coreRecords.size()));
@@ -53,27 +53,54 @@ public class DataProcessor {
         }
     }
 
-    private BigDecimal fetchPreviousClosingBalance(ModuleType moduleType, ModuleSession session) {
-        String sessionName = session != null ? session.getSessionName() : "N/A";
+    private BigDecimal fetchPreviousClosingBalance(ModuleType moduleType, ModuleSession session, Date reconDate) {
 
-        GLBalance previous = glBalanceRepository.findPreviousClosingBalance(moduleType, session, SourceType.SOURCE)
-                .orElseThrow(() -> new RuntimeException("Previous session closing balance not available. " +
-                                "No GL balance record found for module [" + moduleType.getModuleName() + "] " +
-                                "session [" + sessionName + "] sourceType [SOURCE]. " +
-                                "Ensure the previous session reconciliation was completed and its " +
-                                "closing balance was saved before running this session."));
+        assert session != null;
+        int currentSessionOrder = session.getSessionOrder();
+        String moduleName = moduleType.getModuleName();
+        String sessionName = session.getSessionName();
 
-        if (previous.getClosingBalance() == null) {
-            throw new RuntimeException(
-                    "Previous session closing balance is null for module [" +
-                            moduleType.getModuleName() + "] session [" + sessionName + "]. " +
-                            "The GL balance record exists (id=" + previous.getId() + ") but " +
-                            "closingBalance field is not populated.");
+        Optional<GLBalance> previousBalance;
+        if (currentSessionOrder > 1) {
+            previousBalance = glBalanceRepository.findByModuleTypeAndReconDateAndSessionOrderAndSourceType(moduleType, reconDate, currentSessionOrder-1, SourceType.SOURCE);
+            if (previousBalance.isEmpty()) {
+                throw new RuntimeException(
+                        "Previous session closing balance not found. " +
+                                "Expected a completed GL balance for module [" + moduleName + "] " +
+                                "on date [" + reconDate + "] " +
+                                "for sessionOrder [" + (currentSessionOrder - 1) + "]. " +
+                                "Ensure session [" + (currentSessionOrder - 1) + "] was reconciled " +
+                                "before running session [" + currentSessionOrder + "].");
+            }
+        } else {
+            previousBalance = glBalanceRepository.findMostRecentClosingBalanceBeforeDate(moduleType, reconDate, SourceType.SOURCE);
+            if (previousBalance.isEmpty()) {
+                throw new RuntimeException(
+                        "No previous closing balance found for module [" + moduleName + "]. " +
+                                "An initial closing balance must be seeded in GL balance before " +
+                                "the first Pesalink reconciliation can run.");
+            }
+
         }
 
-        BigDecimal closing = BigDecimal.valueOf(previous.getClosingBalance());
-        log.info("Pesalink: fetched previous closing balance={} from GLBalance id={} session={}",
-                closing, previous.getId(), sessionName);
+        GLBalance found = previousBalance.get();
+
+        if (found.getClosingBalance() == null) {
+            throw new RuntimeException(
+                    "Previous closing balance is null for module [" + moduleName + "] " +
+                            "session [" + sessionName + "] date [" + found.getReconDate() + "]. ");
+        }
+
+        BigDecimal closing = BigDecimal.valueOf(found.getClosingBalance());
+
+        if (closing.compareTo(BigDecimal.ZERO) == 0) {
+            throw new RuntimeException(
+                    "Previous closing balance is zero for module [" + moduleName + "] " +
+                            "session [" + sessionName + "] date [" + found.getReconDate() + "]. " +
+                            "A zero closing balance is not valid as an anchor point. " +
+                            "Verify the previous session reconciliation completed correctly " +
+                            "and its closing balance was saved accurately.");
+        }
         return closing;
     }
 
@@ -87,27 +114,11 @@ public class DataProcessor {
             BigDecimal runningBal = txn.getRunningBalance();
 
             if (runningBal != null && runningBal.compareTo(previousClosingBalance) == 0) {
-                log.info("Pesalink: anchor found — sequenceNumber={}, runningBalance={}, " +
-                                "rrn={}, tranId={}",
-                        txn.getSequenceNumber(), runningBal,
-                        txn.getRrn(), txn.getTranId());
                 return i;
             }
         }
 
-        BigDecimal minSeen = coreRecords.stream()
-                .map(Transactions::getRunningBalance)
-                .filter(Objects::nonNull)
-                .min(BigDecimal::compareTo)
-                .orElse(null);
-        BigDecimal maxSeen = coreRecords.stream()
-                .map(Transactions::getRunningBalance)
-                .filter(Objects::nonNull)
-                .max(BigDecimal::compareTo)
-                .orElse(null);
-
-        throw new RuntimeException("Previous closing balance [" + previousClosingBalance + "] not found in any " + "record's runningBalance field for session [" + sessionName + "]. " + "Total records scanned: " + coreRecords.size() + ". " +
-                "Running balance range in file: [" + minSeen + " → " + maxSeen + "]. " +
+        throw new RuntimeException("Previous closing balance [" + previousClosingBalance + "] not found in any record for session [" + sessionName + "]. " + "Total records scanned: " + coreRecords.size() + ". " +
                 "Verify the uploaded file is correct, complete, and matches the expected session.");
     }
 

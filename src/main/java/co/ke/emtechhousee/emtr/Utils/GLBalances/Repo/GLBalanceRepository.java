@@ -41,6 +41,40 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
 
     @Query("""
+        SELECT g FROM GLBalance g
+        WHERE g.moduleType              = :moduleType
+          AND g.reconDate               = :reconDate
+          AND g.session.sessionOrder    = :sessionOrder
+          AND g.sourceType              = :sourceType
+        """)
+    Optional<GLBalance> findByModuleTypeAndReconDateAndSessionOrderAndSourceType(
+            @Param("moduleType")   ModuleType   moduleType,
+            @Param("reconDate")    Date         reconDate,
+            @Param("sessionOrder") int          sessionOrder,
+            @Param("sourceType")   SourceType   sourceType);
+
+
+    @Query("""
+        SELECT g FROM GLBalance g
+        WHERE g.moduleType  = :moduleType
+          AND g.reconDate   < :reconDate
+          AND g.sourceType  = :sourceType
+          AND g.closingBalance IS NOT NULL
+        ORDER BY g.reconDate DESC, g.session.sessionOrder DESC
+        """)
+    List<GLBalance> findMostRecentClosingBalBeforeDate(
+            @Param("moduleType") ModuleType moduleType,
+            @Param("reconDate")  Date       reconDate,
+            @Param("sourceType") SourceType sourceType);
+
+
+    default Optional<GLBalance> findMostRecentClosingBalanceBeforeDate(ModuleType moduleType, Date reconDate, SourceType sourceType) {
+        return findMostRecentClosingBalBeforeDate(moduleType, reconDate, sourceType)
+                .stream()
+                .findFirst();
+    }
+
+    @Query("""
             SELECT g FROM GLBalance g
             WHERE g.moduleType = :moduleType
               AND g.session    = :session
@@ -60,4 +94,6 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
                 .stream()
                 .findFirst();
     }
+
+
 }
