@@ -89,7 +89,7 @@ public class HttpConfigurer {
                                 .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                                 .requestMatchers("/api/v1/authentication/**").permitAll()
 //                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
-                                .anyRequest().permitAll()
+                                .anyRequest().authenticated()
 
                         //RECON FILES MANAGEMENT
 //                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")

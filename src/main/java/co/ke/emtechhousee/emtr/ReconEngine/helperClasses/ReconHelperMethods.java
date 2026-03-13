@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -64,22 +65,24 @@ public class ReconHelperMethods {
     private final GlBalanceService glBalanceService;
     private final TransactionsCacheService transactionsCacheService;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
+    private final DataProcessor processor;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
         switch (col) {
-            case "tranamount"       -> txn.setTranAmount(op.apply(txn.getTranAmount(), value));
-            case "feeamount"        -> txn.setFeeAmount(op.apply(txn.getFeeAmount(), value));
+            case "tranamount" -> txn.setTranAmount(op.apply(txn.getTranAmount(), value));
+            case "feeamount" -> txn.setFeeAmount(op.apply(txn.getFeeAmount(), value));
             case "commissionamount" -> txn.setCommissionAmount(op.apply(txn.getCommissionAmount(), value));
-            case "fxamount"         -> txn.setFxAmount(op.apply(txn.getFxAmount(), value));
-            case "totalamount"      -> txn.setTotalAmount(op.apply(txn.getTotalAmount(), value));
-            case "columna"          -> txn.setColumnA(op.apply(txn.getColumnA(), value));
-            case "columnb"          -> txn.setColumnB(op.apply(txn.getColumnB(), value));
-            case "columnc"          -> txn.setColumnC(op.apply(txn.getColumnC(), value));
-            case "columnd"          -> txn.setColumnD(op.apply(txn.getColumnD(), value));
-            case "columne"          -> txn.setColumnE(op.apply(txn.getColumnE(), value));
+            case "fxamount" -> txn.setFxAmount(op.apply(txn.getFxAmount(), value));
+            case "totalamount" -> txn.setTotalAmount(op.apply(txn.getTotalAmount(), value));
+            case "columna" -> txn.setColumnA(op.apply(txn.getColumnA(), value));
+            case "columnb" -> txn.setColumnB(op.apply(txn.getColumnB(), value));
+            case "columnc" -> txn.setColumnC(op.apply(txn.getColumnC(), value));
+            case "columnd" -> txn.setColumnD(op.apply(txn.getColumnD(), value));
+            case "columne" -> txn.setColumnE(op.apply(txn.getColumnE(), value));
         }
     }
+
     private final NostroFileReader nostroFileReader;
 
 
@@ -137,9 +140,9 @@ public class ReconHelperMethods {
     }
 
 
-
-
-    public String safeString(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
+    public String safeString(Object o) {
+        return o == null ? "" : String.valueOf(o).trim();
+    }
 
     public BigDecimal safeBigDecimal(Object o) {
         switch (o) {
@@ -257,6 +260,16 @@ public class ReconHelperMethods {
             }
         }
 
+        if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)) {
+            List<Transactions> pesalinkSlice = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate);
+
+            allCoreRecords.clear();
+            allCoreRecords.addAll(pesalinkSlice);
+
+            log.info("Pesalink: allCoreRecords sliced to {} records after anchor detection.",
+                    allCoreRecords.size());
+        }
+
         if (isThirdPartyCombined) {
             Long firstGlId = validatedGls.getFirst().getId();
             ReconData cachedFirst = cachedReconData.get(firstGlId);
@@ -285,7 +298,6 @@ public class ReconHelperMethods {
                 if (!allTpChargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(combinedTpRecords, allTpChargeIdentifiers);
                 }
-                log.info("Cache MISS — combined TP file read: {} records", combinedTpRecords.size());
             }
 
         } else {
@@ -296,8 +308,6 @@ public class ReconHelperMethods {
                     if (cachedGl != null && cachedGl.getTransactionData() != null
                             && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
 
-                        log.info("Cache HIT — TP GL {}: {} records",
-                                gl.getGlName(), cachedGl.getTransactionData().getDestTransactions().size());
 
                         List<Transactions> cachedTpTxns = transactionsMapper(
                                 cachedGl.getTransactionData().getDestTransactions(),
@@ -321,7 +331,6 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(thirdPartyRecords, chargeIdentifiers);
                         }
                         allThirdPartyRecords.addAll(thirdPartyRecords);
-                        log.info("Cache MISS — TP GL {}: {} records", gl.getGlName(), thirdPartyRecords.size());
                     }
                 }
 
@@ -391,7 +400,7 @@ public class ReconHelperMethods {
     private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
 
         return bridgeRecords.stream().map(tx -> {
-            String tranId = stripTailingZeros(tx.getTranId());
+                    String tranId = stripTailingZeros(tx.getTranId());
                     return new AbstractMap.SimpleEntry<>(tranId, tx);
                 })
                 .filter(e -> e.getKey() != null)
@@ -401,7 +410,6 @@ public class ReconHelperMethods {
                         (existing, replacement) -> existing
                 ));
     }
-
 
 
     private void normalizeThirdPartyRrnWithBridge(
@@ -432,7 +440,6 @@ public class ReconHelperMethods {
     }
 
 
-
     private String stripTailingZeros(String value) {
         if (value == null) return null;
 
@@ -442,7 +449,7 @@ public class ReconHelperMethods {
         return trimmed.replaceFirst("^0+(?!$)", "");
     }
 
-    private void mapTransactionsToGl(List<Transactions> transactions, Map<String, GlMaintenance> glNoStatementAccMap, List<Transactions> targetList){
+    private void mapTransactionsToGl(List<Transactions> transactions, Map<String, GlMaintenance> glNoStatementAccMap, List<Transactions> targetList) {
         for (Transactions t : transactions) {
             GlMaintenance mappedGl = findMatchingGl(t, glNoStatementAccMap);
             if (mappedGl != null) {
@@ -462,8 +469,7 @@ public class ReconHelperMethods {
         }
         if (transactions.getStatementAccount() != null) {
             String normalizedStatementAccount = transactions.getStatementAccount().trim().toUpperCase();
-            GlMaintenance gl = glNoStatementAccMap.get(normalizedStatementAccount);
-            if (gl != null) {return gl;}
+            return glNoStatementAccMap.get(normalizedStatementAccount);
         }
         return null;
     }
@@ -481,7 +487,8 @@ public class ReconHelperMethods {
                 moduleTypeId, outstandingStatuses, processingDate);
     }
 
-    public record Validator(boolean isValid, String errorDescription) {}
+    public record Validator(boolean isValid, String errorDescription) {
+    }
 
     public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl, List<PreprocessingConfigurations> preprocessingConfigs, ModuleSession session) {
 
@@ -534,6 +541,8 @@ public class ReconHelperMethods {
                             .glAccount(txn.getGlAccount())
                             .phoneNumber(txn.getPhoneNumber())
                             .cardNumber(txn.getCardNumber())
+                            .serialNumber(txn.getSerialNumber())
+                            .runningBalance(txn.getRunningBal())
                             .columnA(txn.getColumnA())
                             .columnB(txn.getColumnB())
                             .columnC(txn.getColumnC())
@@ -608,7 +617,6 @@ public class ReconHelperMethods {
     }
 
 
-
     public Date stringToDate(String s) {
         if (s == null) return null;
         String input = s.trim();
@@ -673,7 +681,7 @@ public class ReconHelperMethods {
             entityResponse.setReconStatus(false);
 
             return entityResponse;
-        }else {
+        } else {
             try {
                 checkPreviousReconExists(reconDate, moduleType, session);
             } catch (RuntimeException e) {
@@ -697,7 +705,7 @@ public class ReconHelperMethods {
             return reconMgtRepo.findByModuleTypeAndStatusAndReconDateAndSession(
                     moduleType, ReconMgtStatus.COMPLETED, reconDate, session).isPresent();
         }
-        return  reconMgtRepo.findByModuleTypeAndStatusAndReconDate(moduleType, ReconMgtStatus.COMPLETED, reconDate).isPresent();
+        return reconMgtRepo.findByModuleTypeAndStatusAndReconDate(moduleType, ReconMgtStatus.COMPLETED, reconDate).isPresent();
     }
 
     public void checkPreviousReconExists(Date reconDate, ModuleType moduleType, ModuleSession session) {
@@ -705,7 +713,7 @@ public class ReconHelperMethods {
             boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSession(moduleType, session);
             if (!isFirstRecon) {
                 boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(
-                                reconDate, moduleType, session.getSessionOrder(), ReconMgtStatus.COMPLETED);
+                        reconDate, moduleType, session.getSessionOrder(), ReconMgtStatus.COMPLETED);
 
                 if (!previousSessionSameDayExists) {
                     LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
@@ -713,7 +721,7 @@ public class ReconHelperMethods {
                             .atStartOfDay(ZoneId.systemDefault()).toInstant());
 
                     boolean previousDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(
-                                    previousDate, moduleType, ReconMgtStatus.COMPLETED);
+                            previousDate, moduleType, ReconMgtStatus.COMPLETED);
 
                     if (!previousDayExists) {
                         String lastReconDate = getLastReconDate(moduleType, session);
@@ -733,7 +741,7 @@ public class ReconHelperMethods {
             if (!isFirstRecon) {
                 boolean previousExists = reconMgtRepo.existsByReconDateAndModuleType(previousDate, moduleType);
                 if (!previousExists) {
-                    String lastReconDate = getLastReconDate(moduleType, session);
+                    String lastReconDate = getLastReconDate(moduleType, null);
                     throw new RuntimeException(
                             "The reconciliation for the previous day is not available." +
                                     " Reconciliations must be performed sequentially." +
@@ -765,24 +773,14 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
     }
 
-    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date processingDate) {
-        if (CONSTANTS.MATCH.equalsIgnoreCase(newStatus)) return;
+    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
 
-        List<OutstandingTracker> tracker = txn.getOutstandingTracker();
-
-        if (tracker == null) {
-            tracker = new ArrayList<>(4);
-            txn.setOutstandingTracker(tracker);
+        if (txn.getOutstandingTracker() == null) {
+            txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        for (OutstandingTracker t : tracker) {
-            if (t.reconDate() != null && t.reconDate().equals(processingDate)
-                    && newStatus.equals(t.status())) {
-                return;
-            }
-        }
-
-        tracker.add(new OutstandingTracker(newStatus, processingDate));
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+        txn.getOutstandingTracker().add(tracker);
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,
@@ -791,11 +789,11 @@ public class ReconHelperMethods {
 
         if (hasSessions) {
             if (sessionId == null) {
-                throw new ResourceValidationException(
-                        "This module requires a session. Please provide a valid session " +
-                                "Available sessions: " + sessionRepository.findByModuleType_Id(moduleType.getId())
-                                .stream().map(s -> s.getId() + "=" + s.getSessionName())
-                                .collect(Collectors.joining(", "))
+                throw new ResourceValidationException("This module requires a session. Please provide a valid session. Available sessions: " +
+                                sessionRepository.findByModuleType_Id(moduleType.getId())
+                                        .stream()
+                                        .map(s -> s.getId() + "=" + s.getSessionName())
+                                        .collect(Collectors.joining(", "))
                 );
             }
             boolean sessionBelongsToModule = sessionRepository
@@ -808,7 +806,7 @@ public class ReconHelperMethods {
                         .collect(Collectors.joining(", "))
                 );
             }
-            return sessionRepository.findById(sessionId).orElseThrow(()->new ResourceValidationException("Unknown session"));
+            return sessionRepository.findById(sessionId).orElseThrow(() -> new ResourceValidationException("Unknown session"));
 
         } else {
             if (sessionId != null) {
@@ -817,5 +815,7 @@ public class ReconHelperMethods {
             return null;
         }
     }
+
+
 
 }

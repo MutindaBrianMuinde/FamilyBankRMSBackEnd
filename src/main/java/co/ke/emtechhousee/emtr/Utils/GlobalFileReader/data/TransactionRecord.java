@@ -57,6 +57,9 @@ public class TransactionRecord {
     private String tranStatus;
     private String fileType;
 
+    private String serialNumber;
+    private BigDecimal runningBal;
+
     private BigDecimal columnA; //TODO add this to the mapping config and ReconfileInfo Mapping
     private BigDecimal columnB;//TODO add this to the mapping config and ReconfileInfo Mapping
     private BigDecimal columnC; //TODO add this to the mapping config and ReconfileInfo Mapping

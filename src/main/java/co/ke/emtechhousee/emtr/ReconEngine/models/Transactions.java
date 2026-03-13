@@ -78,6 +78,10 @@ public class Transactions {
     private String glAccount;
     private String phoneNumber;
     private String cardNumber;
+    private String serialNumber;
+    private BigDecimal runningBalance;
+    @Transient
+    private Integer sequenceNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,
@@ -234,7 +238,7 @@ public class Transactions {
             return 0L;
         }
 
-        LocalDate tranLocalDate = Instant.ofEpochMilli(tranDate.getTime())
+        LocalDate tranLocalDate = Instant.ofEpochMilli(reconDate.getTime())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate();
 
