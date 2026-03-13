@@ -178,9 +178,9 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 value = """
                         SELECT
                             COUNT(*) AS totalRecords,
-                            COALESCE(SUM(CASE WHEN UPPER(status) = 'Match' THEN 1 ELSE 0 END), 0) AS totalMatches,
-                            COALESCE(SUM(CASE WHEN UPPER(status) <> 'Match' THEN 1 ELSE 0 END), 0) AS totalNonMatched,
-                            COALESCE(SUM(CASE WHEN UPPER(status) = 'Exception' THEN 1 ELSE 0 END), 0) AS totalExceptions
+                            COALESCE(SUM(CASE WHEN UPPER(status) = 'MATCH' THEN 1 ELSE 0 END), 0) AS totalMatches,
+                            COALESCE(SUM(CASE WHEN UPPER(status) <> 'MATCH' THEN 1 ELSE 0 END), 0) AS totalNonMatched,
+                            COALESCE(SUM(CASE WHEN UPPER(status) = 'EXCEPTION' THEN 1 ELSE 0 END), 0) AS totalExceptions
                         FROM transactions
                         WHERE recon_date = :date
                           AND gl_maintenance_id = :glMaintenanceId

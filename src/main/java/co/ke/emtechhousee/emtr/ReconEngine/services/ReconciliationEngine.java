@@ -32,8 +32,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;

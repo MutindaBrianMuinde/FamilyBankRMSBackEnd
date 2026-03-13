@@ -5,7 +5,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

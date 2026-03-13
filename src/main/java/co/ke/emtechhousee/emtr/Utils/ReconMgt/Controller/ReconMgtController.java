@@ -1,6 +1,7 @@
-package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.Controller;
 
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -9,8 +10,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
-import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 
 @AllArgsConstructor
 @CrossOrigin
@@ -18,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequestMapping("/api/v1/recon-management")
 @Tag(name = "ReconManagement Endpoints")
 public class ReconMgtController {
-    private final ReconMgtService  reconMgtService;
+    private final ReconMgtService reconMgtService;
     @GetMapping("/recon-mgt-records")
     public ResponseEntity<?> fetchReconMgtRecordsByModuleId(
             @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
