@@ -219,8 +219,6 @@ public class ManualExecutionService {
         }
 
 
-        log.info("Manual match status {}", manualMatchStatus);
-
         Page<TransactionPairResponseDTO> page = transactionsRepository.findManualMatchPairsbyStatus(manualMatchStatus, reconDate, glMaintenanceIds, pageable);
 
 
