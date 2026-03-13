@@ -11,6 +11,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.dtos.PesalinkPostReconResult;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -25,7 +27,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
-import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
@@ -77,10 +78,10 @@ public class ReconciliationEngine {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
-    private final ReconStatusRepo reconStatusRepo;
     private final ModuleSessionRepository moduleSessionRepository;
     private final ConditionEvaluator conditionEvaluator;
     private final BatchPersister batchPersister;
+    private final DataProcessor dataProcessor;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -326,7 +327,7 @@ public class ReconciliationEngine {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
@@ -379,7 +380,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords) {
+    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords, ModuleSession session) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -443,21 +444,34 @@ public class ReconciliationEngine {
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
+
+            if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)){
+                List<Transactions> allReconciledCore = new ArrayList<>(uniqueCoreTransactions.values());
+                allReconciledCore.addAll(unmatchedCore);
+
+                allReconciledCore.sort(Comparator.comparingInt(t -> t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
+                GlMaintenance firstGl = gls.isEmpty() ? null : gls.getFirst();
+
+                PesalinkPostReconResult tailResult = dataProcessor.handlePesalinkTail(allReconciledCore, moduleType, session, processingDate, firstGl);
+                if (tailResult.tailDetected()) {
+                    Set<Integer> keptSeqNums = tailResult.transactionsToPersist().stream()
+                            .map(Transactions::getSequenceNumber)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
+
+                    unmatchedCore.removeIf(t -> t.getSequenceNumber() != null && !keptSeqNums.contains(t.getSequenceNumber()));
+
+                    log.info("Pesalink: tail removed from unmatchedCore. " + "New closing balance={}. Records remaining for persist: {}", tailResult.newClosingBalance(), unmatchedCore.size());
+                }
+            }
+
+
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
-        Map<String, Transactions> finalAllCoreTransactionsByDupKey1 = allCoreTransactionsByDupKey;
-        coreDuplicates.forEach(txn -> {
-            String key = coreKeyFn.apply(txn);
-            if (key != null) finalAllCoreTransactionsByDupKey1.putIfAbsent(key, txn);
-        });
+
 
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
-        Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey1 = allThirdPartyTransactionsByDupKey;
-        thirdPartyDuplicates.forEach(txn -> {
-            String key = tpKeyFn.apply(txn);
-            if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
-        });
 
         audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
