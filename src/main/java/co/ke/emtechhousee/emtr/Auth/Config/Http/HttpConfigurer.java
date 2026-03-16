@@ -1,11 +1,9 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.ConfigurationHTTPFilters;
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GFRHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.UserRolesHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
-import co.ke.emtechhousee.emtr.AuthenticationModule.Security.AuthTokenFilter;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.AuthTokenFilter;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,21 +21,21 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 
 @Configuration
 @EnableWebSecurity
-@EnableWebMvc
 @RequiredArgsConstructor
 public class HttpConfigurer {
 
     private final AuthenticationManager authenticationManager;
+    private final PolicyMatchers p;
 
-    private final SecurityContextRepository securityContextRepository;
+
     private final CorsProperties corsProperties;
 
     @Bean
@@ -54,18 +52,21 @@ public class HttpConfigurer {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-//                .exceptionHandling((exception) -> exception
-//                        .authenticationEntryPoint(((request, response, authException) -> {
-//                            response.setHeader("Access-Control-Allow-Origin", "*");
-//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Authorization failure. Kindly ensure that your session has not expired.");
-//                        }
-//                        ))
-//                        .accessDeniedHandler(((request, response, accessDeniedException) -> {
-//                            response.setHeader("Access-Control-Allow-Origin", "*");
-//                            response.sendError(HttpStatus.BAD_REQUEST.value(), "Access denied for the requested resource. Contact your system admin.");
-//                        })))
+//
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
+                .exceptionHandling(ex -> ex
+                        .accessDeniedHandler((request, response, denied) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"timestamp\":\"" + OffsetDateTime.now() + "\"," +
+                                            "\"status\":403," +
+                                            "\"message\":\"" + denied.getMessage() + "\"," +
+                                            "\"errorCode\":\"ACCESS_DENIED\"}"
+                            );
+                        })
+                )
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp
                                 .policyDirectives("default-src 'self'; " +
@@ -77,23 +78,13 @@ public class HttpConfigurer {
                                         "frame-ancestors 'none';")
                         )
                 )
-                .with(new UserRolesHttpFilters(), Customizer.withDefaults())
-                .with(new GFRHttpFilters(), Customizer.withDefaults())
-                .with(new ConfigurationHTTPFilters(), Customizer.withDefaults())
-                .with(new GeneralHttpFilters(), Customizer.withDefaults())
+
+                .with(new GeneralHttpFilters(p), Customizer.withDefaults())
                 .authorizeHttpRequests((auth) -> auth
-                                // PERMIT ALL OPTIONS REQUEST
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
+
                                 .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                                 .requestMatchers("/api/v1/authentication/**").permitAll()
-//                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
-                                .anyRequest().authenticated()
-
-                        //RECON FILES MANAGEMENT
-//                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
-
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

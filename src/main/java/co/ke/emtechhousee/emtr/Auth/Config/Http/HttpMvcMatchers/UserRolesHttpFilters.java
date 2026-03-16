@@ -1,10 +1,18 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 
 public class UserRolesHttpFilters extends AbstractHttpConfigurer<UserRolesHttpFilters, HttpSecurity> {
-//    @Override
+
+    private final PolicyMatchers p;
+
+    public UserRolesHttpFilters(PolicyMatchers p) {
+        this.p = p;
+    }
+
+    @Override
     public void init(HttpSecurity http) throws Exception {
 //        http.authorizeHttpRequests(auth -> auth
 //                // -------------------------------------------------------------------------------------------------------------

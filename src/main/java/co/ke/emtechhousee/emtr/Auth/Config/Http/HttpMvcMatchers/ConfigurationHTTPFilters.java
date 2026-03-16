@@ -1,15 +1,23 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 
 public class ConfigurationHTTPFilters extends AbstractHttpConfigurer<ConfigurationHTTPFilters, HttpSecurity> {
+    private final PolicyMatchers p;
+
+    public ConfigurationHTTPFilters(PolicyMatchers p) {
+        this.p = p;
+    }
     @Override
     public void init(HttpSecurity http) throws Exception {
-//        http
-//                .authorizeHttpRequests(auth -> auth
+        http
+                .authorizeHttpRequests(auth -> auth
 //                        //RECON FILES MANAGEMENT
-//                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAnyAuthority("VIEW_FILE_RECORDS")
+                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+
+
 //                        .requestMatchers("/api/v1/file-management/download-file", "/api/v1/file-management/batch-file-download").hasAnyAuthority("DOWNLOAD_FILE")
 //
 //                        //RECON FILES CONFIG
@@ -24,6 +32,7 @@ public class ConfigurationHTTPFilters extends AbstractHttpConfigurer<Configurati
 //
 //                        //RECON FILES CONFIG
 //                        .requestMatchers("/api/v1/recon-management/recon-management-records-by-recon-type","/api/v1/recon-management/recon-management-records-by-recon-type/paginated", "/api/v1/recon-management/recon-management-records-by-recon-date").hasAnyAuthority("VIEW_RECON_MANAGEMENT")
-//                );
+//                                .anyRequest().authenticated()
+                );
     }
 }
