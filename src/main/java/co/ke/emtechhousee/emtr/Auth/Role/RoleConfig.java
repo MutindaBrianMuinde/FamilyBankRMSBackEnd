@@ -33,12 +33,10 @@ public class RoleConfig implements Serializable {
     @Column(name = "name")
     private String name;
 
+    private String roleDescription;
+
     @Column(name = "status")
     private Integer status;
-
-    @Convert(converter = AccessRightsConverter.class)
-    @Column(name = "access_rights", nullable = false, columnDefinition = "text")
-    private List<AccessRight> accessRights;
 
     @UpdateTimestamp
     @JsonFormat(pattern = "dd-MMM-yyyy HH:mm:ss")

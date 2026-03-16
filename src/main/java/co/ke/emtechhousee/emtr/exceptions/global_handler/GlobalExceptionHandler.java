@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.exceptions.dto.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -31,14 +32,15 @@ public class GlobalExceptionHandler {
                 .stream()
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
                 .collect(Collectors.joining(", "));
-        return buildResponse(HttpStatus.BAD_REQUEST, message,"VALIDATION_ERROR");
+        return buildResponse(HttpStatus.BAD_REQUEST, message, "VALIDATION_ERROR");
     }
 
     @ExceptionHandler(MailServiceException.class)
     public ResponseEntity<ErrorResponse> handleMailServiceException(MailServiceException ex) {
         log.error("Error encountered: {}", ex.getMessage(), ex);
-        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(),"MAIL_SERVICE_ERROR");
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), "MAIL_SERVICE_ERROR");
     }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex) {
         log.error("Error encountered: {}", ex.getMessage(), ex);
@@ -49,6 +51,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleIllegalStateException(IllegalStateException ex) {
         log.error("Error encountered: {}", ex.getMessage(), ex);
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), "INVALID_STATE");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccesDeniedException(AccessDeniedException ex) {
+        log.error("Error encountered: {}", ex.getMessage(), ex);
+        return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage(), "ACCESS_DENIED");
     }
 
     @ExceptionHandler(Exception.class)

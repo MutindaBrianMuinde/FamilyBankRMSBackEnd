@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -155,11 +156,12 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     }
 
     @Override
-    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) {
+    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection,List<Long> policyIds) {
         Sort sort = Sort.by(Sort.Direction.fromString(sortDirection), sortField);
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+//        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+        Page<ModuleType> pagedData=moduleTypeRepo.searchModulesByPolicies(policyIds,pageable);
 
         if (pagedData.isEmpty()) {
             throw new ResourceNotFoundException("No modules found");
@@ -230,6 +232,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         }
 
         return dto;
+    }
+
+    @Override
+    public List<ModuleType> findAllByIds(Set<Long> ids) {
+        return moduleTypeRepo.findAllById(ids);
     }
 
     @Override

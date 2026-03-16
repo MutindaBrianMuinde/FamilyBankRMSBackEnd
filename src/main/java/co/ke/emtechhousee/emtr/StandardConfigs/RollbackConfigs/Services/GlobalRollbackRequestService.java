@@ -27,7 +27,7 @@ public interface GlobalRollbackRequestService {
                                                    LocalDate reconDate, String requestedBy, String verifiedBy,
                                                    LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable);
 
-    GlobalRollbackRequest getRequestById(Long id);
+    GlobalRollbackResponseDTO getRequestById(Long id);
 
     @Transactional
     GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto);

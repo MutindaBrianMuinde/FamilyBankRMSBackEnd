@@ -8,28 +8,36 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
+import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.java.Log;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
 @Service
 @Log
 @RequiredArgsConstructor
+@Slf4j
 public class RoleConfigService {
     private final RoleConfigRepository roleConfigRepository;
     private final AuditTrailProvider audit;
+    private final PolicyRoleRepository policyRoleRepository;
+    private final PoliciesRepository policiesRepository;
 
     public List<RoleAccessRights> accessRights() {
         return Arrays.stream(AccessRight.values())
@@ -37,7 +45,7 @@ public class RoleConfigService {
                 .collect(Collectors.toList());
     }
 
-    public AuthEntityResponse createRole(@NonNull String name, List<AccessRight> accessRights) {
+    public AuthEntityResponse createRole(@NonNull String name, Set<Long> policyIds, String description) {
         AuthEntityResponse response;
 
         if (roleConfigRepository.findByName(name).isPresent()) {
@@ -46,10 +54,12 @@ public class RoleConfigService {
 
         RoleConfig roleConfig = new RoleConfig();
         roleConfig.setName(name);
-        roleConfig.setAccessRights(accessRights);
+//        roleConfig.setAccessRights(accessRights);
+        roleConfig.setRoleDescription(description);
         roleConfig.setStatus(1);
         roleConfig = roleConfigRepository.save(roleConfig);
 
+        createPolicyRoles(policyIds, roleConfig);
         response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
         log.log(Level.INFO, "Role created successfully");
         audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
@@ -57,7 +67,8 @@ public class RoleConfigService {
         return response;
     }
 
-    public AuthEntityResponse updateRole(@NonNull Long id, @NonNull String name, @NonNull List<AccessRight> accessRights) {
+    @Transactional
+    public AuthEntityResponse updateRole(@NonNull Long id, @NonNull String name, @NonNull Set<Long> policyIds, @NonNull String description) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 
         this.roleConfigRepository.findById(id).ifPresentOrElse(role -> {
@@ -65,12 +76,14 @@ public class RoleConfigService {
 
             if (roleConfig.get().getStatus().compareTo(1) == 0) {
                 roleConfig.get().setName(name);
-                roleConfig.get().setAccessRights(accessRights);
+                roleConfig.get().setRoleDescription(description);
+//                roleConfig.get().setAccessRights(accessRights);
+
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
                 log.log(Level.INFO, "Role updated successfully");
 
                 audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("updatedBy", getCurrentUser()), "Updating role: ", roleConfig.get().getName());
-
+                updatePolicyRoles(policyIds, role);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role updated successfully").build());
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s is not active", id)).build());
@@ -157,15 +170,16 @@ public class RoleConfigService {
                         .updateDate(roleConfig.getUpdateDate())
                         .build();
 
-                List<RoleAccessRights> accessRights = new ArrayList<>();
+                List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
 
-                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-                    roleConfig.getAccessRights().forEach(s -> {
-                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-                    });
-                }
+//                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
+//                    roleConfig.getAccessRights().forEach(s -> {
+//                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
+//                    });
+                policiesConfigs = getPolicyRoles(roleConfig);
+//                }
 
-                roleData.setAccessRights(accessRights);
+                roleData.setPolicyDetails(policiesConfigs);
 
                 rolesData.add(roleData);
 
@@ -189,15 +203,16 @@ public class RoleConfigService {
                     .updateDate(roleConfig.getUpdateDate())
                     .build();
 
-            List<RoleAccessRights> accessRights = new ArrayList<>();
+            List<PolicyConfiGRequestDTO> policies = new ArrayList<>();
 
-            if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-                roleConfig.getAccessRights().forEach(s -> {
-                    accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-                });
-            }
+//            if (roleConfig.() != null && !roleConfig.getAccessRights().isEmpty()) {
+//                roleConfig.getAccessRights().forEach(s -> {
+//                    accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
+//                });
+            policies = getPolicyRoles(roleConfig);
+//            }
 
-            roleData.setAccessRights(accessRights);
+            roleData.setPolicyDetails(policies);
             audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing role by id ", String.valueOf(id));
             roleResponse.set(RoleResponse.builder().status(HttpStatus.OK.value()).message("Role Found").role(roleData).build());
         }, () -> {
@@ -225,15 +240,16 @@ public class RoleConfigService {
                         .updateDate(roleConfig.getUpdateDate())
                         .build();
 
-                List<RoleAccessRights> accessRights = new ArrayList<>();
+                List<PolicyConfiGRequestDTO> policies = new ArrayList<>();
 
-                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-                    roleConfig.getAccessRights().forEach(s -> {
-                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-                    });
-                }
+//                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
+                policies = getPolicyRoles(roleConfig);
+//                    roleConfig.getAccessRights().forEach(s -> {
+//                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
+//                    });
+//                }
 
-                roleData.setAccessRights(accessRights);
+                roleData.setPolicyDetails(policies);
 
                 rolesData.add(roleData);
 
@@ -245,7 +261,75 @@ public class RoleConfigService {
         }
 
         return rolesResponse.get();
+
     }
 
+    private void createPolicyRoles(Set<Long> policyIds, RoleConfig role) {
+        var policies = policiesRepository.findAllById(policyIds);
+        policies.forEach(policy ->
+                policy.setPoliciesStatus(PoliciesStatus.ACTIVE)
+        );
+        var policyRoles = new ArrayList<PolicyRole>();
+        for (PoliciesConfig policy : policies) {
+            var polRole = PolicyRole.builder()
+                    .policiesConfig(policy)
+                    .roleConfig(role).build();
+            policyRoles.add(polRole);
+        }
 
+        policyRoleRepository.saveAll(policyRoles);
+        policiesRepository.saveAll(policies);
+    }
+
+    public List<PolicyConfiGRequestDTO> getPolicyRoles(RoleConfig role) {
+        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
+//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
+        var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+        return policyConfig.stream().map(PolicyConfiGRequestDTO::fromEntityToResponse).toList();
+
+    }
+    public List<PoliciesConfig> getPolicyRolesEntity(RoleConfig role) {
+        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
+//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
+        var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+        return policyConfig;
+
+    }
+
+    public List<PolicyConfiGRequestDTO> getPolicyRolesList(List<RoleConfig> roles) {
+
+        List<PolicyRole> policyRoles = policyRoleRepository.findAllByRoleConfigIn(roles);
+        List<PoliciesConfig> policies = policyRoles.stream()
+                .map(PolicyRole::getPoliciesConfig)
+                .toList();
+
+        return policies.stream()
+                .map(PolicyConfiGRequestDTO::fromEntityToResponse)
+                .toList();
+    }
+
+    private void deletePolicyRoles(RoleConfig role) {
+        policyRoleRepository.deleteAllByRoleConfig(role);
+    }
+
+    private void updatePolicyRoles(Set<Long> policyIds, RoleConfig role) {
+
+        List<PolicyRole> existingPolicyRoles = policyRoleRepository.findAllByRoleConfig(role);
+        Set<Long> existingPolicyIds = existingPolicyRoles.stream()
+                .map(policyRole -> policyRole.getPoliciesConfig().getId())
+                .collect(Collectors.toSet());
+
+        if (policyIds == null || policyIds.isEmpty()) {
+            deletePolicyRoles(role);
+            return;
+        }
+
+        if (policyIds.equals(existingPolicyIds)) {
+            return;
+        }
+
+
+        deletePolicyRoles(role);
+        createPolicyRoles(policyIds, role);
+    }
 }
