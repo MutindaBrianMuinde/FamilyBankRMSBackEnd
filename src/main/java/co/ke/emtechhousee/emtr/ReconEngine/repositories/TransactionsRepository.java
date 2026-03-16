@@ -97,17 +97,17 @@ AND t.reconDate < :nextDay
     @Query("""
     SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
         t.id,
-
+    
         t.rrn,
         t.tranParticular,
         t.tranType,
         CAST(t.tranAmount AS string),
-
+    
         c.rrn,
         c.tranParticular,
         c.tranType,
         CAST(c.tranAmount AS string),
-
+    
         CAST(t.manualMatchStatus AS string),
         t.manualMatchReason,
         CAST(t.manualMatchAction AS string),
@@ -116,7 +116,7 @@ AND t.reconDate < :nextDay
         CAST(t.correspondingManualMatchTransactionId AS string),
         CAST(t.manualMatchRequestedAt AS string),
         CAST(t.manualMatchReviewedAt AS string),
-
+    
         CAST(t.reconDate AS string)
     )
     FROM Transactions t
@@ -124,16 +124,16 @@ AND t.reconDate < :nextDay
         ON c.id = t.correspondingManualMatchTransactionId
     JOIN t.glMaintenance gm
     WHERE t.manualMatchStatus = :status
-      AND (
-            :reconDate IS NULL
-            OR FUNCTION('DATE', t.reconDate) = FUNCTION('DATE', :reconDate)
-          )
-      AND (
+    AND (
+            CAST(:reconDate AS timestamp) IS NULL
+            OR t.reconDate = :reconDate
+        )
+    AND (
             :glMaintenanceIds IS NULL
             OR gm.id IN :glMaintenanceIds
-          )
-      AND t.id < c.id
-""")
+        )
+    AND t.id < c.id
+    """)
     Page<TransactionPairResponseDTO> findManualMatchPairsbyStatus(
             @Param("status") ManualMatchStatus status,
             @Param("reconDate") Date reconDate,
