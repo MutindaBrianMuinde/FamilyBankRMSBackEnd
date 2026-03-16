@@ -43,6 +43,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -421,35 +423,42 @@ public class UserService extends BaseConfig {
         return response;
     }
 
+    public UsersResponse getAllUsers(Pageable pageable) {
 
-    public UsersResponse getAllUsers() {
-        AtomicReference<UsersResponse> response = new AtomicReference<>();
+        Page<User> usersPage = userRepository.findAll(pageable);
 
-        List<UserData> usersResponse = new ArrayList<>();
-        List<User> users = this.userRepository.findAll();
-
-        if (!users.isEmpty()) {
-            users.forEach(user -> {
-                UserData userData = UserData.builder()
-                        .id(user.getId())
-                        .firstName(user.getFirstName())
-                        .lastName(user.getLastName())
-                        .email(user.getEmail())
-                        .roles(userRoleMapper(user.getRoleConfig()))
-                        .status(user.getStatus())
-                        .creationDate(user.getCreationDate())
-                        .updateDate(user.getUpdateDate())
-                        .isLoggedIn(user.getIsLoggedIn())
-                        .build();
-
-                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
-                usersResponse.add(userData);
-            });
-
-            response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
+        if (usersPage.isEmpty()) {
+            return UsersResponse.builder()
+                    .status(HttpStatus.NOT_FOUND.value())
+                    .message("No Users Found")
+                    .build();
         }
 
-        return response.get();
+        Page<UserData> userDataPage = usersPage.map(user -> UserData.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .roles(userRoleMapper(user.getRoleConfig()))
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .build());
+
+        audit.log(
+                SYSTEM_MODULES.USER_ACCOUNTS,
+                AuditEventType.READ,
+                AuditEventStatus.SUCCESS,
+                null,
+                "User accounts data retrieved successfully"
+        );
+
+        return UsersResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Users Found")
+                .users(userDataPage)
+                .build();
     }
 
     public UserResponse getUserDetails(@NonNull String email) {
@@ -496,33 +505,42 @@ public class UserService extends BaseConfig {
                 .build();
     }
 
-    public UsersResponse getUsersByStatus(@org.springframework.lang.NonNull String status) {
-        AtomicReference<UsersResponse> response = new AtomicReference<>();
+    public UsersResponse getUsersByStatus(String status, Pageable pageable) {
 
-        List<UserData> usersResponse = new ArrayList<>();
-        List<User> users = this.userRepository.findByStatus(status);
+        Page<User> usersPage = userRepository.findByStatus(status, pageable);
 
-        if (users != null && !users.isEmpty()) {
-            users.forEach(user -> {
-                UserData userData = UserData.builder()
-                        .id(user.getId())
-                        .firstName(user.getFirstName())
-                        .lastName(user.getLastName())
-                        .email(user.getEmail())
-                        .status(user.getStatus())
-                        .creationDate(user.getCreationDate())
-                        .updateDate(user.getUpdateDate())
-                        .isLoggedIn(user.getIsLoggedIn())
-                        .roles(userRoleMapper(user.getRoleConfig()))
-                        .build();
-
-                usersResponse.add(userData);
-            });
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully (status: " + status + ")");
-            response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
+        if (usersPage.isEmpty()) {
+            return UsersResponse.builder()
+                    .status(HttpStatus.NOT_FOUND.value())
+                    .message("No Users Found")
+                    .build();
         }
 
-        return response.get();
+        Page<UserData> userDataPage = usersPage.map(user -> UserData.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .roles(userRoleMapper(user.getRoleConfig()))
+                .build());
+
+        audit.log(
+                SYSTEM_MODULES.USER_ACCOUNTS,
+                AuditEventType.READ,
+                AuditEventStatus.SUCCESS,
+                null,
+                "User accounts retrieved successfully (status: " + status + ")"
+        );
+
+        return UsersResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Users Found")
+                .users(userDataPage)
+                .build();
     }
 
     public Boolean adminResetPassword(String email) throws MakerCheckerFailException, MailServiceException {
