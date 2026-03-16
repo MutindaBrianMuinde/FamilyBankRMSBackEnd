@@ -21,6 +21,8 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -326,25 +328,70 @@ public class XMLFileReader {
                 .rrn(rrn)
                 .solId(solId)
                 .customerAccount(customerAccount)
+                .accountNumber(extractXMLValue(recordElement, columnConfigs.get("accountNumber")))
+                .glAccount(extractXMLValue(recordElement, columnConfigs.get("glAccount")))
+                .statementAccount(extractXMLValue(recordElement, columnConfigs.get("statementAccount")))
                 .tranId(tranId)
                 .tranDate(tranDate)
                 .valueDate(extractXMLValue(recordElement, columnConfigs.get("valueDate")))
+                .processedDate(extractXMLValue(recordElement, columnConfigs.get("processedDate")))
                 .tranParticular(extractXMLValue(recordElement, columnConfigs.get("tranParticular")))
+                .tranParticular2(extractXMLValue(recordElement, columnConfigs.get("tranParticular2")))
                 .transactionCurrency(extractXMLValue(recordElement, columnConfigs.get("transactionCurrency")))
                 .accountCurrency(extractXMLValue(recordElement, columnConfigs.get("accountCurrency")))
+                .refCurrency(extractXMLValue(recordElement, columnConfigs.get("refCurrency")))
                 .refNum(extractXMLValue(recordElement, columnConfigs.get("refNum")))
                 .tranRemarks(extractXMLValue(recordElement, columnConfigs.get("tranRemarks")))
-                .tranAmount(amount)
+                .serialNumber(extractXMLValue(recordElement, columnConfigs.get("serialNumber")))
+                .tranAmount(amount) 
+                .totalAmount(extractXMLBigDecimal(recordElement, columnConfigs.get("totalAmount")))
+                .feeAmount(extractXMLBigDecimal(recordElement, columnConfigs.get("feeAmount")))
+                .commissionAmount(extractXMLBigDecimal(recordElement, columnConfigs.get("commissionAmount")))
+                .fxAmount(extractXMLBigDecimal(recordElement, columnConfigs.get("fxAmount")))
+                .runningBal(extractXMLBigDecimal(recordElement, columnConfigs.get("runningBal")))
                 .tranType(tranType)
+                .tranStatus(extractXMLValue(recordElement, columnConfigs.get("tranStatus")))
                 .invoiceId(extractXMLValue(recordElement, columnConfigs.get("invoiceId")))
                 .consumerId(extractXMLValue(recordElement, columnConfigs.get("consumerId")))
                 .tranEventCode(extractXMLValue(recordElement, columnConfigs.get("tranEventCode")))
                 .paymentTrackingId(extractXMLValue(recordElement, columnConfigs.get("paymentTrackingId")))
                 .channel(extractXMLValue(recordElement, columnConfigs.get("channel")))
                 .rate(extractXMLBigDecimal(recordElement, columnConfigs.get("rate")))
-                .refCurrency(extractXMLValue(recordElement, columnConfigs.get("refCurrency")))
-                .branch(extractXMLValue(recordElement, columnConfigs.get("branchCode")))
-                .tranStatus(extractXMLValue(recordElement, columnConfigs.get("tranStatus")))
+                .refCurrency(extractXMLValue(recordElement, columnConfigs.get("refCurrency") ))
+                .phoneNumber(extractXMLValue(recordElement, columnConfigs.get("phoneNumber")))
+                .cardNumber(extractXMLValue(recordElement, columnConfigs.get("cardNumber")))
+                .agentCode(extractXMLValue(recordElement, columnConfigs.get("agentCode")))
+                .branch(extractXMLValue(recordElement, columnConfigs.get("branchCode")))  // legacy field
+                .branchCode(extractXMLValue(recordElement, columnConfigs.get("branchCode")))
+                .finResponseCode(extractXMLValue(recordElement, columnConfigs.get("finResponseCode")))
+                // Generic columns A-E (numeric)
+                .columnA(extractXMLBigDecimal(recordElement, columnConfigs.get("columnA")))
+                .columnB(extractXMLBigDecimal(recordElement, columnConfigs.get("columnB")))
+                .columnC(extractXMLBigDecimal(recordElement, columnConfigs.get("columnC")))
+                .columnD(extractXMLBigDecimal(recordElement, columnConfigs.get("columnD")))
+                .columnE(extractXMLBigDecimal(recordElement, columnConfigs.get("columnE")))
+                // Generic columns F-Z (string)
+                .columnF(extractXMLValue(recordElement, columnConfigs.get("columnF")))
+                .columnG(extractXMLValue(recordElement, columnConfigs.get("columnG")))
+                .columnH(extractXMLValue(recordElement, columnConfigs.get("columnH")))
+                .columnI(extractXMLValue(recordElement, columnConfigs.get("columnI")))
+                .columnJ(extractXMLValue(recordElement, columnConfigs.get("columnJ")))
+                .columnK(extractXMLValue(recordElement, columnConfigs.get("columnK")))
+                .columnL(extractXMLValue(recordElement, columnConfigs.get("columnL")))
+                .columnM(extractXMLValue(recordElement, columnConfigs.get("columnM")))
+                .columnN(extractXMLValue(recordElement, columnConfigs.get("columnN")))
+                .columnO(extractXMLLocalDateTime(recordElement, columnConfigs.get("columnO")))
+                .columnP(extractXMLLocalDateTime(recordElement, columnConfigs.get("columnP")))
+                .columnQ(extractXMLLocalDateTime(recordElement, columnConfigs.get("columnQ")))
+                .columnR(extractXMLLocalDateTime(recordElement, columnConfigs.get("columnR")))
+                .columnS(extractXMLBoolean(recordElement, columnConfigs.get("columnS")))
+                .columnT(extractXMLBoolean(recordElement, columnConfigs.get("columnT")))
+                .columnU(extractXMLLong(recordElement, columnConfigs.get("columnU")))
+                .columnV(extractXMLInteger(recordElement, columnConfigs.get("columnV")))
+                .columnW(extractXMLValue(recordElement, columnConfigs.get("columnW")))
+                .columnX(extractXMLValue(recordElement, columnConfigs.get("columnX")))
+                .columnY(extractXMLValue(recordElement, columnConfigs.get("columnY")))
+                .columnZ(extractXMLValue(recordElement, columnConfigs.get("columnZ")))
                 .build();
     }
 
@@ -908,6 +955,42 @@ public class XMLFileReader {
     private BigDecimal extractXMLBigDecimal(Element recordElement, ColumnConfig columnConfig) {
         String value = extractXMLValue(recordElement, columnConfig);
         return toBigDecimal(value);
+    }
+
+    private LocalDateTime extractXMLLocalDateTime(Element recordElement, ColumnConfig columnConfig) {
+        String value = extractXMLValue(recordElement, columnConfig);
+        if (value == null || value.isBlank()) return null;
+        String format = columnConfig != null ? columnConfig.getFormat() : null;
+        try {
+            if (format != null && !format.isBlank()) {
+                return LocalDateTime.parse(value.trim(), DateTimeFormatter.ofPattern(format));
+            }
+            // Try common patterns
+            for (String pattern : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"}) {
+                try { return LocalDateTime.parse(value.trim(), DateTimeFormatter.ofPattern(pattern)); } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            log.warn("Cannot parse LocalDateTime from '{}': {}", value, e.getMessage());
+        }
+        return null;
+    }
+
+    private Boolean extractXMLBoolean(Element recordElement, ColumnConfig columnConfig) {
+        String value = extractXMLValue(recordElement, columnConfig);
+        if (value == null || value.isBlank()) return null;
+        return Boolean.parseBoolean(value.trim());
+    }
+
+    private Long extractXMLLong(Element recordElement, ColumnConfig columnConfig) {
+        String value = extractXMLValue(recordElement, columnConfig);
+        if (value == null || value.isBlank()) return null;
+        try { return Long.parseLong(value.trim().replace(",", "")); } catch (Exception e) { return null; }
+    }
+
+    private Integer extractXMLInteger(Element recordElement, ColumnConfig columnConfig) {
+        String value = extractXMLValue(recordElement, columnConfig);
+        if (value == null || value.isBlank()) return null;
+        try { return Integer.parseInt(value.trim().replace(",", "")); } catch (Exception e) { return null; }
     }
 
     /**
