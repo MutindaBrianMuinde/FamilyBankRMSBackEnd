@@ -106,27 +106,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr,null);
 
     }
-//
-//    @Override
-//    public Page<GlobalRollbackResponseDTO> getAllRequests(RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo, LocalDate reconDate, String requestedBy, String verifiedBy, LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable) {
-////
-////        Page<GlobalRollbackRequest> page =
-////                globalRollbackRequestRepository.findAll(pageable);
-//
-//        Page<GlobalRollbackRequest> page = globalRollbackRequestRepository.search(requestStatus, dateFrom == null ? null : dateFrom.atStartOfDay(), dateTo == null ? null : dateTo.atTime(23, 59, 59), reconDate == null ? null : reconDate.atStartOfDay(), reconDate == null ? null : reconDate.atTime(23, 59, 59),
-//                requestedBy, verifiedBy, verifiedFrom == null ? null : verifiedFrom.atStartOfDay(), (verifiedTo == null) ? null : verifiedTo.atTime(23, 59, 59), pageable);
-//        return page.map(gr -> {
-//
-//            List<String> glNames = glMaintenanceRepository
-//                    .findAllById(gr.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toList()))
-//                    .stream()
-//                    .map(GlMaintenance::getGlName)
-//                    .toList();
-//
-//            return GlobalRollbackResponseDTO
-//                    .fromGlobalRollbackRequest(gr, glNames);
-//        });
-//    }
+
 @Override
 public Page<GlobalRollbackResponseDTO> getAllRequests(
         RequestStatus requestStatus,
