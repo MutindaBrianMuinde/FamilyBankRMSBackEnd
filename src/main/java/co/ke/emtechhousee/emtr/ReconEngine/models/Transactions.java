@@ -47,8 +47,10 @@ public class Transactions {
     private String rrn;
     private String solId;
     private String customerAccount;
+    private String accountNumber;
     private String tranId;
     private String branch;
+    private String branchCode;
     @Temporal(TemporalType.DATE)
     private Date tranDate;
     @Temporal(TemporalType.DATE)
@@ -62,6 +64,8 @@ public class Transactions {
     private String tranParticular2;
     private String tranType;
     private BigDecimal tranAmount;
+    private BigDecimal debitAmount;
+    private BigDecimal creditAmount;
     private BigDecimal totalAmount;
     private BigDecimal feeAmount;
     private String refCurrency;

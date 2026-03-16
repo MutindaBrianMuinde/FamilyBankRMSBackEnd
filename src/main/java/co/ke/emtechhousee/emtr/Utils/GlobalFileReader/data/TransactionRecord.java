@@ -19,6 +19,7 @@ public class TransactionRecord {
     private String rrn;
     private String solId;
     private String customerAccount; //TODO check from ReconFile INFO mapping
+    private String accountNumber; //TODO check from ReconFile INFO mapping
     private String glAccount;    //TODO add this to the mapping config and ReconfileInfo Mapping
     private String statementAccount; //TODO add this to the mapping config and ReconfileInfo Mapping
     private String tranId;
