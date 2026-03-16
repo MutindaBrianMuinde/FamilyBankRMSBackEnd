@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 
-//import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+//import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;

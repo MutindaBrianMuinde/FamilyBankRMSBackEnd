@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.Service;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -10,9 +10,16 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
-import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalytics;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalyticsByGl;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.GLReconMgtData;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.ReconMgtData;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.ReconMgtRecords;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.GLReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.GlReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
@@ -29,11 +36,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -45,6 +52,7 @@ public class ReconMgtService {
     private final ReconHelperMethods helperMethods;
     private final UserService userService;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final GlReconMgtRepo glReconMgtRepo;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
        return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
@@ -66,10 +74,25 @@ public class ReconMgtService {
             retryCount = reconMgt.getRetryCount() == null ? 1L : reconMgt.getRetryCount() + 1;
         }
 
+
         String initiatedBy = userService.getFullNameOrEmail();
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
 
-        List<ReconMgt> reconMgtList = new ArrayList<>(validatedGls.size());
+        // create new reconMgt record
+        ReconMgt newReconMgt = ReconMgt.builder()
+                .moduleType(moduleType)
+                .reconDate(reconDate)
+                .session(session)
+                .status(status)
+                .startTime(startTime)
+                .endTime(endTime)
+                .processingTimeSeconds(processingTimeSeconds)
+                .initiatedBy(initiatedBy)
+                .retryCount(retryCount)
+                .glCount((long) validatedGls.size())
+                .build();
+
+        List<GLReconMgt> glreconMgtList = new ArrayList<>(validatedGls.size());
 
         for (GlMaintenance glMaintenance : validatedGls) {
             GeneralAnalyticsByGl analytics = session != null
@@ -78,78 +101,29 @@ public class ReconMgtService {
                     : dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
                     reconDate, glMaintenance.getId());
 
-            reconMgtList.add(
-                    ReconMgt.builder()
-                            .initiatedBy(initiatedBy)
+            glreconMgtList.add(
+                    GLReconMgt.builder()
                             .glMaintenance(glMaintenance)
                             .totalRecords(analytics != null ? analytics.getTotalRecords() : 0L)
                             .totalMatches(analytics != null ? analytics.getTotalMatches() : 0L)
                             .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() : 0L)
-                            .moduleType(moduleType)
-                            .reconDate(reconDate)
-                            .startTime(startTime)
-                            .endTime(endTime)
-                            .status(status)
-                            .retryCount(retryCount)
-                            .processingTimeSeconds(processingTimeSeconds)
-                            .session(session)
+                            .reconMgt(newReconMgt)
                             .build()
             );
         }
-
-        reconMgtRepo.saveAll(reconMgtList);
-        log.info("Saved {} ReconMgt records for module={}, date={}, session={}",
-                reconMgtList.size(), moduleType.getModuleName(), reconDate,
-                session != null ? session.getSessionName() : "N/A");
-    }
-
-    public ReconMgtRecords getAllReconMgtRecordsByModuleTypeId(@NonNull Long moduleTypeId) {
-        AtomicReference<ReconMgtRecords> response = new AtomicReference<>();
-
-        List<ReconMgtData> reconMgtDataRecords = new ArrayList<>();
-        List<ReconMgt> reconMgts;
-        reconMgts = reconMgtRepo.findByModuleType_IdOrderByReconDateDesc(moduleTypeId);
-        log.info("Fetched {} recon management records for moduleTypeId {}", reconMgts.size(), moduleTypeId);
-        if (!reconMgts.isEmpty()) {
-            reconMgts.forEach(reconMgt -> {
-                ReconMgtData reconMgtData = ReconMgtData
-                        .builder()
-                        .initiatedBy(reconMgt.getInitiatedBy())
-                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
-                        .status(reconMgt.getStatus())
-                        .moduleName(reconMgt.getModuleType().getModuleName())
-                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
-                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
-                        .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
-                        .totalRecords(reconMgt.getTotalRecords())
-                        .manualMatched(reconMgt.getManualMatched())
-                        .totalMatches(reconMgt.getTotalMatches())
-                        .totalNonMatched(reconMgt.getTotalNonMatched())
-                        .retryCount(reconMgt.getRetryCount())
-                        .processType(reconMgt.getModuleType().getProcessType().toString())
-                        .reconType(reconMgt.getModuleType().getReconType().toString())
-                        .moduleTypeId(reconMgt.getModuleType().getId())
-                        .build();
-                reconMgtDataRecords.add(reconMgtData);
-            });
-
-            response.set(ReconMgtRecords.builder().message("Recon mgt records found").status(HttpStatus.OK.value()).data(reconMgtDataRecords).build());
-        } else {
-            log.info("Recon mgt records not found");
-
-            response.set(ReconMgtRecords.builder().message("Recon mgt records not found").status(HttpStatus.NO_CONTENT.value()).build());
-        }
-
-        return response.get();
+        reconMgtRepo.save(newReconMgt);
+        glReconMgtRepo.saveAll(glreconMgtList);
     }
 
 
     public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, Long sessionId, Date reconDate, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
         Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdAndReconDateNullable(moduleTypeId, sessionId, reconDate, pageable);
+        Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconPage.getContent());
 
         List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
                 ReconMgtData.builder()
+                        .id(reconMgt.getId())
                         .initiatedBy(reconMgt.getInitiatedBy())
                         .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
                         .status(reconMgt.getStatus())
@@ -157,15 +131,13 @@ public class ReconMgtService {
                         .startTime(FORMATTER.format(reconMgt.getStartTime()))
                         .endTime(FORMATTER.format(reconMgt.getEndTime()))
                         .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
-                        .totalRecords(reconMgt.getTotalRecords())
-                        .manualMatched(reconMgt.getManualMatched())
-                        .totalMatches(reconMgt.getTotalMatches())
-                        .totalNonMatched(reconMgt.getTotalNonMatched())
                         .retryCount(reconMgt.getRetryCount())
+                        .glCount(reconMgt.getGlCount())
                         .processType(reconMgt.getModuleType().getProcessType().toString())
                         .reconType(reconMgt.getModuleType().getReconType().toString())
                         .moduleTypeId(reconMgt.getModuleType().getId())
                         .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
+                        .glReconMgts(glReconMgtMap.getOrDefault(reconMgt.getId(), Collections.emptyList()))
                         .build()
         ).toList();
 
@@ -176,6 +148,36 @@ public class ReconMgtService {
                 .currentPage(reconPage.getNumber())
                 .totalItems(reconPage.getTotalElements())
                 .totalPages(reconPage.getTotalPages())
+                .build();
+    }
+
+    private Map<Long, List<GLReconMgtData>> buildGlReconMgtMap(List<ReconMgt> reconMgts) {
+        List<Long> reconMgtIds = reconMgts.stream()
+                .map(ReconMgt::getId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        if (reconMgtIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        return glReconMgtRepo.findAllByReconMgtIdIn(reconMgtIds).stream()
+                .map(this::toGlReconMgtData)
+                .collect(Collectors.groupingBy(GLReconMgtData::getReconMgtId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    private GLReconMgtData toGlReconMgtData(GLReconMgt glReconMgt) {
+        GlMaintenance glMaintenance = glReconMgt.getGlMaintenance();
+        return GLReconMgtData.builder()
+                .id(glReconMgt.getId())
+                .reconMgtId(glReconMgt.getReconMgt() != null ? glReconMgt.getReconMgt().getId() : null)
+                .glMaintenanceId(glMaintenance != null ? glMaintenance.getId() : null)
+                .glName(glMaintenance != null ? glMaintenance.getGlName() : null)
+                .glNumber(glMaintenance != null ? glMaintenance.getGlNumber() : null)
+                .totalRecords(glReconMgt.getTotalRecords())
+                .manualMatched(glReconMgt.getManualMatched())
+                .totalMatches(glReconMgt.getTotalMatches())
+                .totalNonMatched(glReconMgt.getTotalNonMatched())
                 .build();
     }
 

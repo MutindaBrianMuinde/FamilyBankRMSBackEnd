@@ -1,11 +1,10 @@
-package co.ke.emtechhousee.emtr.Utils.ReconMgt;
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.Models;
 
 
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.Authentication;
@@ -13,6 +12,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 
 @AllArgsConstructor
 @NoArgsConstructor
@@ -42,23 +42,19 @@ public class ReconMgt {
     @ManyToOne
     @JoinColumn(name = "module_type_id")
     @JsonIgnore
-
     private ModuleType moduleType;
-    @ManyToOne
-    @JoinColumn(name = "gl_maintenance_id")
-    private GlMaintenance glMaintenance;
     private Instant startTime;
     private Instant endTime;
     @Column(name = "processing_time_seconds")
     private Long processingTimeSeconds;
-    private Long totalRecords;
-    private Long manualMatched;
-    private Long totalMatches;
-    private Long totalNonMatched;
+
     private String summaryMessage;
     @Builder.Default
     private Long retryCount = 0L;
-    private String glAccount;
+    @OneToMany(mappedBy = "reconMgt", cascade = CascadeType.ALL)
+    private List<GLReconMgt> glReconMgts;
+    private Long glCount;
+
     @Temporal(TemporalType.DATE)
     private Date startDate;
     @Temporal(TemporalType.DATE)
@@ -66,6 +62,7 @@ public class ReconMgt {
     @Builder.Default
     @Temporal(TemporalType.DATE)
     private Date createdAt = new Date();
+
 
 
     private static String initUser() {

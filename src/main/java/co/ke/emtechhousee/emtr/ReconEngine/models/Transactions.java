@@ -78,6 +78,10 @@ public class Transactions {
     private String glAccount;
     private String phoneNumber;
     private String cardNumber;
+    private String serialNumber;
+    private BigDecimal runningBalance;
+    @Transient
+    private Integer sequenceNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,
@@ -101,7 +105,7 @@ public class Transactions {
     private SourceType source;
     private String status;
     private Boolean isVerified;
-    
+
     @Column(columnDefinition = "TEXT")
     private String description;
     private String exceptionReason;
@@ -110,31 +114,31 @@ public class Transactions {
     private BigDecimal columnC;
     private BigDecimal columnD;
     private BigDecimal columnE;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnF;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnG;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnH;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnI;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnJ;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnK;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnL;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnM;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
@@ -149,13 +153,13 @@ public class Transactions {
     private Boolean columnS;
     private Boolean columnT;
     private Long columnU;
-    private Integer columnV; 
+    private Integer columnV;
     @Column(columnDefinition = "TEXT")
-    private String columnW; 
+    private String columnW;
     @Column(columnDefinition = "TEXT")
-    private String columnX; 
+    private String columnX;
     @Column(columnDefinition = "TEXT")
-    private String columnY; 
+    private String columnY;
     @Column(columnDefinition = "TEXT")
     private String columnZ;
     @CreationTimestamp
@@ -186,7 +190,7 @@ public class Transactions {
     private String uniqueRef;
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
-   @Builder.Default
+    @Builder.Default
     private Boolean isExcludedInRecon = false;
 
     @ElementCollection(fetch = FetchType.LAZY)
@@ -234,7 +238,7 @@ public class Transactions {
             return 0L;
         }
 
-        LocalDate tranLocalDate = Instant.ofEpochMilli(tranDate.getTime())
+        LocalDate tranLocalDate = Instant.ofEpochMilli(reconDate.getTime())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate();
 

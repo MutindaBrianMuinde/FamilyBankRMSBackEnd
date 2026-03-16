@@ -336,26 +336,70 @@ public class GlobalFileTypeReaders {
                 .rrn(rrn)
                 .solId(extractValue(line, values, columnConfigs.get("solId")))
                 .customerAccount(extractValue(line, values, columnConfigs.get("customerAccount")))
+                .accountNumber(extractValue(line, values, columnConfigs.get("accountNumber")))
+                .glAccount(extractValue(line, values, columnConfigs.get("glAccount")))
+                .statementAccount(extractValue(line, values, columnConfigs.get("statementAccount")))
                 .tranId(extractValue(line, values, columnConfigs.get("tranId")))
                 .tranDate(extractDateValue(line, values, columnConfigs.get("tranDate")))
                 .valueDate(extractDateValue(line, values, columnConfigs.get("valueDate")))
+                .processedDate(extractDateValue(line, values, columnConfigs.get("processedDate")))
                 .tranParticular(extractValue(line, values, columnConfigs.get("tranParticular")))
+                .tranParticular2(extractValue(line, values, columnConfigs.get("tranParticular2")))
                 .transactionCurrency(extractValue(line, values, columnConfigs.get("transactionCurrency")))
                 .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
                 .refNum(extractValue(line, values, columnConfigs.get("refNum")))
                 .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
-                .tranAmount(amount)
+                .serialNumber(extractValue(line, values, columnConfigs.get("serialNumber")))
+                .tranAmount(amount) 
+                .totalAmount(extractBigDecimalValue(line, values, columnConfigs.get("totalAmount")))
+                .feeAmount(extractBigDecimalValue(line, values, columnConfigs.get("feeAmount")))
+                .commissionAmount(extractBigDecimalValue(line, values, columnConfigs.get("commissionAmount")))
+                .fxAmount(extractBigDecimalValue(line, values, columnConfigs.get("fxAmount")))
+                .runningBal(extractBigDecimalValue(line, values, columnConfigs.get("runningBal")))
                 .tranType(tranType)
+                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
                 .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
                 .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
                 .tranEventCode(extractValue(line, values, columnConfigs.get("tranEventCode")))
                 .paymentTrackingId(extractValue(line, values, columnConfigs.get("paymentTrackingId")))
                 .channel(extractValue(line, values, columnConfigs.get("channel")))
                 .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
-                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
-                .branch(extractValue(line, values, columnConfigs.get("branchCode")))
-                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
-//                .rawLine(line)
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency") ))
+                .phoneNumber(extractValue(line, values, columnConfigs.get("phoneNumber")))
+                .cardNumber(extractValue(line, values, columnConfigs.get("cardNumber")))
+                .agentCode(extractValue(line, values, columnConfigs.get("agentCode")))
+                .branch(extractValue(line, values, columnConfigs.get("branchCode")))  // legacy field
+                .branchCode(extractValue(line, values, columnConfigs.get("branchCode")))
+                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
+                // Generic columns A-E (numeric)
+                .columnA(extractBigDecimalValue(line, values, columnConfigs.get("columnA")))
+                .columnB(extractBigDecimalValue(line, values, columnConfigs.get("columnB")))
+                .columnC(extractBigDecimalValue(line, values, columnConfigs.get("columnC")))
+                .columnD(extractBigDecimalValue(line, values, columnConfigs.get("columnD")))
+                .columnE(extractBigDecimalValue(line, values, columnConfigs.get("columnE")))
+                // Generic columns F-Z (string)
+                .columnF(extractValue(line, values, columnConfigs.get("columnF")))
+                .columnG(extractValue(line, values, columnConfigs.get("columnG")))
+                .columnH(extractValue(line, values, columnConfigs.get("columnH")))
+                .columnI(extractValue(line, values, columnConfigs.get("columnI")))
+                .columnJ(extractValue(line, values, columnConfigs.get("columnJ")))
+                .columnK(extractValue(line, values, columnConfigs.get("columnK")))
+                .columnL(extractValue(line, values, columnConfigs.get("columnL")))
+                .columnM(extractValue(line, values, columnConfigs.get("columnM")))
+                .columnN(extractValue(line, values, columnConfigs.get("columnN")))
+                .columnO(extractLocalDateTimeValue(line, values, columnConfigs.get("columnO")))
+                .columnP(extractLocalDateTimeValue(line, values, columnConfigs.get("columnP")))
+                .columnQ(extractLocalDateTimeValue(line, values, columnConfigs.get("columnQ")))
+                .columnR(extractLocalDateTimeValue(line, values, columnConfigs.get("columnR")))
+                .columnS(extractBooleanValue(line, values, columnConfigs.get("columnS")))
+                .columnT(extractBooleanValue(line, values, columnConfigs.get("columnT")))
+                .columnU(extractLongValue(line, values, columnConfigs.get("columnU")))
+                .columnV(extractIntegerValue(line, values, columnConfigs.get("columnV")))
+                .columnW(extractValue(line, values, columnConfigs.get("columnW")))
+                .columnX(extractValue(line, values, columnConfigs.get("columnX")))
+                .columnY(extractValue(line, values, columnConfigs.get("columnY")))
+                .columnZ(extractValue(line, values, columnConfigs.get("columnZ")))
                 .build();
     }
 
@@ -422,6 +466,45 @@ public class GlobalFileTypeReaders {
             return null;
         }
         return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
+    }
+
+    private java.time.LocalDateTime extractLocalDateTimeValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        String format = columnConfig.getFormat();
+        try {
+            if (format != null && !format.isBlank()) {
+                return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(format));
+            }
+            for (String p : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "yyyy-MM-dd"}) {
+                try { return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(p)); } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            log.warn("Cannot parse LocalDateTime from '{}': {}", raw, e.getMessage());
+        }
+        return null;
+    }
+
+    private Boolean extractBooleanValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        return Boolean.parseBoolean(raw.trim());
+    }
+
+    private Long extractLongValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Long.parseLong(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
+    }
+
+    private Integer extractIntegerValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Integer.parseInt(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
     }
 
     /**
