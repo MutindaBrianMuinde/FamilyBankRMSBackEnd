@@ -12,7 +12,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurati
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
-import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.dtos.PesalinkPostReconResult;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.SerialService;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -81,7 +81,7 @@ public class ReconciliationEngine {
     private final ModuleSessionRepository moduleSessionRepository;
     private final ConditionEvaluator conditionEvaluator;
     private final BatchPersister batchPersister;
-    private final DataProcessor dataProcessor;
+    private final SerialService serialService;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -443,28 +443,22 @@ public class ReconciliationEngine {
         }
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
-
-            if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)){
-                List<Transactions> allReconciledCore = new ArrayList<>(uniqueCoreTransactions.values());
-                allReconciledCore.addAll(unmatchedCore);
-
-                allReconciledCore.sort(Comparator.comparingInt(t -> t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
-                GlMaintenance firstGl = gls.isEmpty() ? null : gls.getFirst();
-
-                PesalinkPostReconResult tailResult = dataProcessor.handlePesalinkTail(allReconciledCore, moduleType, session, processingDate, firstGl);
-                if (tailResult.tailDetected()) {
-                    Set<Integer> keptSeqNums = tailResult.transactionsToPersist().stream()
-                            .map(Transactions::getSequenceNumber)
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet());
-
-                    unmatchedCore.removeIf(t -> t.getSequenceNumber() != null && !keptSeqNums.contains(t.getSequenceNumber()));
-
-                    log.info("Pesalink: tail removed from unmatchedCore. " + "New closing balance={}. Records remaining for persist: {}", tailResult.newClosingBalance(), unmatchedCore.size());
+            if(Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)){
+                unmatchedCore.sort(Comparator.comparingInt(t ->
+                        t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
+                String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session);
+                if (serialTranId != null) {
+                    for (int i = 0; i < unmatchedCore.size(); i++) {
+                        if (serialTranId.equals(unmatchedCore.get(i).getTranId())) {
+                            List<Transactions> trimmed = new ArrayList<>(unmatchedCore.subList(0, i));
+                            unmatchedCore.clear();
+                            unmatchedCore.addAll(trimmed);
+                            break;
+                        }
+                    }
                 }
             }
-
+            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
 
         }
 
