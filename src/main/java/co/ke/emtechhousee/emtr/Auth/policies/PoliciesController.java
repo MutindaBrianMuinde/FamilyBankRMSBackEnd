@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
-import co.ke.emtechhousee.emtr.contextbasedauthorization.annotation.HasContextualPolicy;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;

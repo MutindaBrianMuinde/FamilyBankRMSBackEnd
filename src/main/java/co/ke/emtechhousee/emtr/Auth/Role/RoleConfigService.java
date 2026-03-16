@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
 @Service
 @Log

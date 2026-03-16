@@ -1,12 +1,9 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.ConfigurationHTTPFilters;
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GFRHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.UserRolesHttpFilters;
 import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
-import co.ke.emtechhousee.emtr.AuthenticationModule.Security.AuthTokenFilter;
-import co.ke.emtechhousee.emtr.contextbasedauthorization.matcher.PolicyMatchers;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.AuthTokenFilter;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,7 +21,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
 import java.time.OffsetDateTime;
@@ -33,7 +29,6 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-//@EnableWebMvc
 @RequiredArgsConstructor
 public class HttpConfigurer {
 
@@ -83,31 +78,18 @@ public class HttpConfigurer {
                                         "frame-ancestors 'none';")
                         )
                 )
-//                .with(new UserRolesHttpFilters(p), Customizer.withDefaults())
-//                .with(new GFRHttpFilters(p), Customizer.withDefaults())
-//                .with(new ConfigurationHTTPFilters(p), Customizer.withDefaults())
+
                 .with(new GeneralHttpFilters(p), Customizer.withDefaults())
                 .authorizeHttpRequests((auth) -> auth
-                                // PERMIT ALL OPTIONS REQUEST
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-paginated").permitAll()
-//                        .requestMatchers(HttpMethod.GET, "/api/v1/outstanding-items/all-unpaginated").permitAll()
+
                                 .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                                 .requestMatchers("/api/v1/authentication/**").permitAll()
-//                        .requestMatchers("/api/v1/audit/get-by-date").permitAll()
-//                                .anyRequest().authenticated()
-
-                        //RECON FILES MANAGEMENT
-//                        .requestMatchers("/api/v1/file-management/all-by-date", "/api/v1/file-management/all-by-date-and-recon-type").hasAuthority("VIEW_FILE_RECORDS")
-
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authenticationManager(authenticationManager)
                 .addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
-
-//                .securityContext(securityCont->
-//                        securityCont.securityContextRepository(securityContextRepository));
         return http.build();
     }
 

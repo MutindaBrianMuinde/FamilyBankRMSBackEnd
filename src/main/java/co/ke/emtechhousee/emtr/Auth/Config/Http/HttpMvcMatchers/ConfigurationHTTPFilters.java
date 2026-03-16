@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
-import co.ke.emtechhousee.emtr.contextbasedauthorization.matcher.PolicyMatchers;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 

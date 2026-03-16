@@ -2,10 +2,8 @@ package co.ke.emtechhousee.emtr.Auth.policies.config;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PermissionsRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,7 +14,6 @@ import java.util.List;
 public class PermissionSeederService  {
 
     private final PermissionsRepository permissionsRepository;
-    private final PoliciesRepository policiesRepository;
 
     public void run() {
         List<Permissions> defaults = PermissionDefaults.getPermissions();

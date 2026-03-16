@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
-import co.ke.emtechhousee.emtr.contextbasedauthorization.matcher.PolicyMatchers;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 
@@ -15,6 +15,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
     public void init(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
+
 //                        .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
 //                        .requestMatchers("/api/v1/sftp-files/**").permitAll()
 //                        .requestMatchers("/api/v1/file-configs/**").permitAll()
@@ -32,8 +33,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/matching-simulation/**").permitAll()
 
                                 //Reconcialition
-                                .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION", "moduleTypeId"))
-//                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("DOWNLOAD_SUMMARY", "moduleTypeId"))
+                                .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
+                                .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
@@ -47,7 +48,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
                                 .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
-//                        .requestMatchers("/api/v1/recon-status-config/**").permitAll()
+                        .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_RECON_STATUS_CONFIG"))
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
 //                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()
 //                        .requestMatchers("/api/v1/mail/**").permitAll()

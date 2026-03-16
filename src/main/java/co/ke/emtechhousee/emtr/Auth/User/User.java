@@ -25,7 +25,6 @@ import java.util.Set;
 @DynamicUpdate
 @Entity
 @Table(name = "user_config", uniqueConstraints = {
-//        @UniqueConstraint(name = "user_id", columnNames = {"id"}),
         @UniqueConstraint(name = "user_email", columnNames = {"email"}),
 })
 

@@ -108,33 +108,6 @@ public class PoliciesServiceImpl implements PoliciesService {
                 .map(PoliciesConfig::getId)
                 .toList();
 
-//        List<PolicyModule> policyModules =
-//                policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
-//
-//        List<PolicyPermission> policyPermissions =
-//                policyPermissionRepository.findAllByPoliciesConfig_IdIn(policyIds);
-//
-////        Map<Long, List<ModuleRes>> modulesByPolicy =
-//                policyModules.stream()
-//                        .collect(Collectors.groupingBy(
-//                                pm -> pm.getPoliciesConfig().getId(),
-//                                Collectors.mapping(
-//                                        pm -> ModuleRes.toMuleRes(pm.getModuleType()),
-//                                        Collectors.toList()
-//                                )
-//                        ));
-//
-//        Map<Long, List<PermissionsResponseDTO>> permissionsByPolicy =
-//                policyPermissions.stream()
-//                        .collect(Collectors.groupingBy(
-//                                pp -> pp.getPoliciesConfig().getId(),
-//                                Collectors.mapping(
-//                                        pp -> PermissionsResponseDTO
-//                                                .toPermissionsResponseDTO(pp.getPermission()),
-//                                        Collectors.toList()
-//                                )
-//                        ));
-
         List<PoliciesSearchResponseDTO> listResp = policies.stream()
                 .map(policy -> {
 
