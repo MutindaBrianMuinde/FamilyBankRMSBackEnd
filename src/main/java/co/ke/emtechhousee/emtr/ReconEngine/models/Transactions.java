@@ -47,10 +47,8 @@ public class Transactions {
     private String rrn;
     private String solId;
     private String customerAccount;
-    private String accountNumber;
     private String tranId;
     private String branch;
-    private String branchCode;
     @Temporal(TemporalType.DATE)
     private Date tranDate;
     @Temporal(TemporalType.DATE)
@@ -64,8 +62,6 @@ public class Transactions {
     private String tranParticular2;
     private String tranType;
     private BigDecimal tranAmount;
-    private BigDecimal debitAmount;
-    private BigDecimal creditAmount;
     private BigDecimal totalAmount;
     private BigDecimal feeAmount;
     private String refCurrency;
@@ -109,7 +105,7 @@ public class Transactions {
     private SourceType source;
     private String status;
     private Boolean isVerified;
-    
+
     @Column(columnDefinition = "TEXT")
     private String description;
     private String exceptionReason;
@@ -118,31 +114,31 @@ public class Transactions {
     private BigDecimal columnC;
     private BigDecimal columnD;
     private BigDecimal columnE;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnF;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnG;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnH;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnI;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnJ;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnK;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnL;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnM;
-    
+
     @Column(columnDefinition = "TEXT")
     private String columnN;
 
@@ -157,13 +153,13 @@ public class Transactions {
     private Boolean columnS;
     private Boolean columnT;
     private Long columnU;
-    private Integer columnV; 
+    private Integer columnV;
     @Column(columnDefinition = "TEXT")
-    private String columnW; 
+    private String columnW;
     @Column(columnDefinition = "TEXT")
-    private String columnX; 
+    private String columnX;
     @Column(columnDefinition = "TEXT")
-    private String columnY; 
+    private String columnY;
     @Column(columnDefinition = "TEXT")
     private String columnZ;
     @CreationTimestamp
@@ -194,7 +190,7 @@ public class Transactions {
     private String uniqueRef;
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
-   @Builder.Default
+    @Builder.Default
     private Boolean isExcludedInRecon = false;
 
     @ElementCollection(fetch = FetchType.LAZY)

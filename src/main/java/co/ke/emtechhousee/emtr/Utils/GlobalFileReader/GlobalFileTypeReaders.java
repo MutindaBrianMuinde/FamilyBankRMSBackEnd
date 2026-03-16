@@ -370,6 +370,36 @@ public class GlobalFileTypeReaders {
                 .cardNumber(extractValue(line, values, columnConfigs.get("cardNumber")))
                 .agentCode(extractValue(line, values, columnConfigs.get("agentCode")))
                 .branch(extractValue(line, values, columnConfigs.get("branchCode")))  // legacy field
+                .branchCode(extractValue(line, values, columnConfigs.get("branchCode")))
+                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
+                // Generic columns A-E (numeric)
+                .columnA(extractBigDecimalValue(line, values, columnConfigs.get("columnA")))
+                .columnB(extractBigDecimalValue(line, values, columnConfigs.get("columnB")))
+                .columnC(extractBigDecimalValue(line, values, columnConfigs.get("columnC")))
+                .columnD(extractBigDecimalValue(line, values, columnConfigs.get("columnD")))
+                .columnE(extractBigDecimalValue(line, values, columnConfigs.get("columnE")))
+                // Generic columns F-Z (string)
+                .columnF(extractValue(line, values, columnConfigs.get("columnF")))
+                .columnG(extractValue(line, values, columnConfigs.get("columnG")))
+                .columnH(extractValue(line, values, columnConfigs.get("columnH")))
+                .columnI(extractValue(line, values, columnConfigs.get("columnI")))
+                .columnJ(extractValue(line, values, columnConfigs.get("columnJ")))
+                .columnK(extractValue(line, values, columnConfigs.get("columnK")))
+                .columnL(extractValue(line, values, columnConfigs.get("columnL")))
+                .columnM(extractValue(line, values, columnConfigs.get("columnM")))
+                .columnN(extractValue(line, values, columnConfigs.get("columnN")))
+                .columnO(extractLocalDateTimeValue(line, values, columnConfigs.get("columnO")))
+                .columnP(extractLocalDateTimeValue(line, values, columnConfigs.get("columnP")))
+                .columnQ(extractLocalDateTimeValue(line, values, columnConfigs.get("columnQ")))
+                .columnR(extractLocalDateTimeValue(line, values, columnConfigs.get("columnR")))
+                .columnS(extractBooleanValue(line, values, columnConfigs.get("columnS")))
+                .columnT(extractBooleanValue(line, values, columnConfigs.get("columnT")))
+                .columnU(extractLongValue(line, values, columnConfigs.get("columnU")))
+                .columnV(extractIntegerValue(line, values, columnConfigs.get("columnV")))
+                .columnW(extractValue(line, values, columnConfigs.get("columnW")))
+                .columnX(extractValue(line, values, columnConfigs.get("columnX")))
+                .columnY(extractValue(line, values, columnConfigs.get("columnY")))
+                .columnZ(extractValue(line, values, columnConfigs.get("columnZ")))
                 .build();
     }
 
@@ -436,6 +466,45 @@ public class GlobalFileTypeReaders {
             return null;
         }
         return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
+    }
+
+    private java.time.LocalDateTime extractLocalDateTimeValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        String format = columnConfig.getFormat();
+        try {
+            if (format != null && !format.isBlank()) {
+                return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(format));
+            }
+            for (String p : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "yyyy-MM-dd"}) {
+                try { return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(p)); } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            log.warn("Cannot parse LocalDateTime from '{}': {}", raw, e.getMessage());
+        }
+        return null;
+    }
+
+    private Boolean extractBooleanValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        return Boolean.parseBoolean(raw.trim());
+    }
+
+    private Long extractLongValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Long.parseLong(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
+    }
+
+    private Integer extractIntegerValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Integer.parseInt(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
     }
 
     /**

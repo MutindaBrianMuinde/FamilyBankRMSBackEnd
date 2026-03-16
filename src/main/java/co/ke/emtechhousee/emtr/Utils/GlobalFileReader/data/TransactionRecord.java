@@ -7,7 +7,6 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Date;
 
 @Data
 @Builder
@@ -18,15 +17,17 @@ public class TransactionRecord {
     private Long id;
     private String rrn;
     private String solId;
-    private String customerAccount; //TODO check from ReconFile INFO mapping
-    private String accountNumber; //TODO check from ReconFile INFO mapping
-    private String glAccount;    //TODO add this to the mapping config and ReconfileInfo Mapping
-    private String statementAccount; //TODO add this to the mapping config and ReconfileInfo Mapping
+    private String customerAccount;
+    private String accountNumber;
+    private String glAccount;
+    private String statementAccount;
     private String tranId;
-    private String branch;
-    private String phoneNumber; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private String cardNumber; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private String agentCode; //TODO add this to the mapping config and ReconfileInfo Mapping
+    private String branch;           // legacy field; use branchCode for new configurations
+    private String branchCode;
+    private String phoneNumber;
+    private String cardNumber;
+    private String agentCode;
+    private String finResponseCode;
 
     private String tranDate;
     private String valueDate;
@@ -40,9 +41,9 @@ public class TransactionRecord {
 
     private BigDecimal tranAmount;
     private BigDecimal totalAmount;
-    private BigDecimal feeAmount;//TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal commissionAmount;//TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal fxAmount; //TODO add this to the mapping config and ReconfileInfo Mapping
+    private BigDecimal feeAmount;
+    private BigDecimal commissionAmount;
+    private BigDecimal fxAmount;
     private BigDecimal rate;
 
     private String refCurrency;
@@ -61,11 +62,11 @@ public class TransactionRecord {
     private String serialNumber;
     private BigDecimal runningBal;
 
-    private BigDecimal columnA; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal columnB;//TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal columnC; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal columnD; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private BigDecimal columnE; //TODO add this to the mapping config and ReconfileInfo Mapping
+    private BigDecimal columnA;
+    private BigDecimal columnB;
+    private BigDecimal columnC;
+    private BigDecimal columnD;
+    private BigDecimal columnE;
     private String columnF;
     private String columnG;
     private String columnH;
@@ -85,8 +86,8 @@ public class TransactionRecord {
     private Integer columnV;
     private String columnW;
     private String columnX;
-    private String columnY; //TODO add this to the mapping config and ReconfileInfo Mapping
-    private String columnZ; //TODO add this to the mapping config and ReconfileInfo Mapping
+    private String columnY;
+    private String columnZ;
 
     /**
      * The original raw line from the source file that produced this transaction.
