@@ -60,6 +60,6 @@ public class DefaultPolicySeeder   {
         log.info("Default policy ALL_CONFIG_POLICY created with {} permissions",
                 configPermissions.size());
         policiesRepository.save(policy);
-        return policiesRepository.findByPolicyName("ALL_CONFIG_POLICY");
+        return policiesRepository.findByPolicyName("ALL_CONFIG_POLICY").orElse(null);
     }
 }

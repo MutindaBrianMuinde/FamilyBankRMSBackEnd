@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> {
@@ -50,5 +51,5 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
 
     boolean existsByPolicyName(String policyName);
 
-    PoliciesConfig findByPolicyName(String policyName);
+   Optional< PoliciesConfig> findByPolicyName(String policyName);
 }
