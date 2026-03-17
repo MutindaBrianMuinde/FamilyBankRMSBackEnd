@@ -32,9 +32,6 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
-                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
-                        .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_RECON_STATUS_CONFIG"))
-
 
                                 .anyRequest().authenticated()
 

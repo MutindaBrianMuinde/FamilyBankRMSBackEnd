@@ -11,14 +11,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.IOException;
-
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestCachingFilter extends OncePerRequestFilter {
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        filterChain.doFilter(new ContentCachingRequestWrapper(request), response);
+
+        filterChain.doFilter(new CachedBodyHttpServletRequest(request), response);
     }
+
 }
