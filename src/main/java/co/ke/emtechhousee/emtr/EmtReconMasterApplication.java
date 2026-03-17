@@ -103,6 +103,7 @@ public class EmtReconMasterApplication {
 
         permissionSeederService.run();
         var policyis = defaultPolicySeeder.run();
+
         if (policyis != null) {
             roleConfigService.createRole("SUPER_USER", Set.of(
                     policyis.getId()
