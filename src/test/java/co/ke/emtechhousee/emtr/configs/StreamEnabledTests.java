@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.configs;
 
-import co.ke.emtechhousee.emtr.base.ReconEngineTestBase;
+import co.ke.emtechhousee.emtr.base.ReconEngineBaseTests;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import org.junit.jupiter.api.*;
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 @TestMethodOrder(MethodOrderer.DisplayName.class)
-class StreamEnabledTest extends ReconEngineTestBase {
+class StreamEnabledTests extends ReconEngineBaseTests {
 
     @BeforeEach
     void enableStream() {

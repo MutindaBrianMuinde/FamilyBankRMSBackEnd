@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.configs;
 
-import co.ke.emtechhousee.emtr.base.ReconEngineTestBase;
+import co.ke.emtechhousee.emtr.base.ReconEngineBaseTests;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
 import org.junit.jupiter.api.*;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @ExtendWith(MockitoExtension.class)
 @TestMethodOrder(MethodOrderer.DisplayName.class)
-class ReconEngineEdgeCaseTest extends ReconEngineTestBase {
+class ReconEngineEdgeCaseTests extends ReconEngineBaseTests {
 
     private List<TransactionPairIdentifier> tpis;
 

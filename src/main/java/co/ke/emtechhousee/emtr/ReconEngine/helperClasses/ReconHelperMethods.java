@@ -261,7 +261,7 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)) {
-            List<Transactions> pesalinkSlice = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate);
+            List<Transactions> pesalinkSlice = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
 
             allCoreRecords.clear();
             allCoreRecords.addAll(pesalinkSlice);
