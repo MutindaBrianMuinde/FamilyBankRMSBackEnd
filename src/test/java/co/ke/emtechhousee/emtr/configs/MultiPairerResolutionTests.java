@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.configs;
 
-import co.ke.emtechhousee.emtr.base.ReconEngineTestBase;
+import co.ke.emtechhousee.emtr.base.ReconEngineBaseTests;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 @TestMethodOrder(MethodOrderer.DisplayName.class)
-class MultiPairerResolutionTest extends ReconEngineTestBase {
+class MultiPairerResolutionTests extends ReconEngineBaseTests {
 
     private List<TransactionPairIdentifier> tpis;
     private List<MatchingRuleConfig> rules;

@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.configs;
 
-import co.ke.emtechhousee.emtr.base.ReconEngineTestBase;
+import co.ke.emtechhousee.emtr.base.ReconEngineBaseTests;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
@@ -22,7 +22,7 @@ import java.util.List;
  */
 @ExtendWith(MockitoExtension.class)
 @TestMethodOrder(MethodOrderer.DisplayName.class)
-class OneToOneWithMrcTest extends ReconEngineTestBase {
+class OneToOneWithMrcTests extends ReconEngineBaseTests {
 
     private List<TransactionPairIdentifier> tpis;
 
