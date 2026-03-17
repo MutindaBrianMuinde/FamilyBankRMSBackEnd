@@ -29,7 +29,7 @@ public class DefaultPolicySeeder   {
         boolean exists = policiesRepository.existsByPolicyName(policyName);
 
         if (exists) {
-            return null;
+            return policiesRepository.findByPolicyName(policyName).orElse(null);
         }
 
         // create policy
