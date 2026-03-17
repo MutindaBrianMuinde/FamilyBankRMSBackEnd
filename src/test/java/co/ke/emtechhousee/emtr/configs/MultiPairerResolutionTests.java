@@ -121,7 +121,7 @@ class MultiPairerResolutionTests extends ReconEngineBaseTests {
         invokeReconcile(uniqueCore, toMapByRrn(List.of(t1)), tpis, rules);
 
         long matched = List.of(c1, c2).stream()
-                .filter(t -> "MATCH".equals(t.getStatus())).count();
+                .filter(t -> "Match".equals(t.getStatus())).count();
         assertEquals(1, matched, "t1 should be consumed by exactly one core");
     }
 
