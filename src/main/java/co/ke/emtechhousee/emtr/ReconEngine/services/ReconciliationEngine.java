@@ -911,7 +911,12 @@ public class ReconciliationEngine {
 
 
     private Optional<String> ruleCheck(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules) {
+
         for (MatchingRuleConfig rule : rules) {
+
+            if (helperMethods.isAmountColumn(rule.getSourceColumn())) {
+                continue;
+            }
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 
