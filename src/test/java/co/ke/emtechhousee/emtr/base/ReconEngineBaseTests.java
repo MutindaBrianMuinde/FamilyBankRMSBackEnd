@@ -14,10 +14,11 @@ import co.ke.emtechhousee.emtr.StandardConfigs.MatchingConfigs.repository.Matchi
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.MatchingRuleConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
@@ -28,8 +29,12 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -54,7 +59,9 @@ import static org.mockito.Mockito.*;
  * bypassing executeReconciliation() so we can inject transactions directly
  * without needing file I/O or DB reads.
  */
-public abstract class ReconEngineTestBase {
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+public abstract class ReconEngineBaseTests {
 
 
     @InjectMocks
@@ -107,7 +114,7 @@ public abstract class ReconEngineTestBase {
         doNothing().when(varianceTracking).cleanUp();
 
         // reconStatusService.classifyRecords — void, do nothing
-        doNothing().when(reconStatusService).classifyRecords(any(), any(), anyLong(), null);
+        doNothing().when(reconStatusService).classifyRecords(any(), any(), anyLong(), any(Date.class));
 
         // audit.log — void, do nothing
         doNothing().when(audit).log(any(), any(), any(), any(), any());
@@ -176,7 +183,8 @@ public abstract class ReconEngineTestBase {
                     Function.class,  // tpKeyFn
                     List.class,      // chargesCore
                     List.class,      // chargesThirdParty
-                    List.class       // bridgeRecords
+                    List.class,      //   bridgeRecords
+                    ModuleSession.class//
             );
             reconcile.setAccessible(true);
             reconcile.invoke(engine,
@@ -193,7 +201,8 @@ public abstract class ReconEngineTestBase {
                     tpKeyFn,
                     List.of(),   // chargesCore
                     List.of(),   // chargesThirdParty
-                    List.of()    // bridgeRecords
+                    List.of(),
+                    null// bridgeRecords
             );
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
@@ -365,14 +374,14 @@ public abstract class ReconEngineTestBase {
     // ─────────────────────────────────────────────────────────────────────────
 
     protected void assertMatched(Transactions txn) {
-        assertEquals("MATCH", txn.getStatus(),
+        assertEquals("Match", txn.getStatus(),
                 "Expected MATCH — RRN: " + txn.getRrn()
                         + " | status: " + txn.getStatus()
                         + " | reason: " + txn.getExceptionReason());
     }
 
     protected void assertNotMatched(Transactions txn) {
-        assertNotEquals("MATCH", txn.getStatus(),
+        assertNotEquals("Match", txn.getStatus(),
                 "Expected NOT MATCH but was MATCH — RRN: " + txn.getRrn());
     }
 

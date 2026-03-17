@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.Auth.Role;
 
-import co.ke.emtechhousee.emtr.Auth.Converter.AccessRightsConverter;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;

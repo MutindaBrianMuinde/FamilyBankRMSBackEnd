@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.configs;
 
-import co.ke.emtechhousee.emtr.base.ReconEngineTestBase;
+import co.ke.emtechhousee.emtr.base.ReconEngineBaseTests;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.Operator;
 import co.ke.emtechhousee.emtr.StandardConfigs.MatchingRuleConfigs.models.TransactionPairIdentifier;
@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
  */
 @ExtendWith(MockitoExtension.class)
 @TestMethodOrder(MethodOrderer.DisplayName.class)
-class OneToOneNoMrcTest extends ReconEngineTestBase {
+class OneToOneNoMrcTests extends ReconEngineBaseTests {
 
     private List<TransactionPairIdentifier> tpis;
 
@@ -198,8 +198,7 @@ class OneToOneNoMrcTest extends ReconEngineTestBase {
         invokeReconcile(toMapByRrn(List.of(c)), new ConcurrentHashMap<>(), tpis, List.of());
 
         // reconcile() only calls classifyRecords when unmatchedCore or unmatchedThirdParty is non-empty
-        verify(reconStatusService, times(1))
-                .classifyRecords(any(), any(), eq(defaultModuleType.getId()), null);
+        verify(reconStatusService, times(1)).classifyRecords(any(), any(), eq(defaultModuleType.getId()), any(Date.class));
     }
 
     @Test
