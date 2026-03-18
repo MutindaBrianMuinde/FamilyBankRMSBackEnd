@@ -18,14 +18,6 @@ public interface RateMaintenanceRepository extends JpaRepository<RateMaintenance
     boolean existsByRateCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndIdNot(String rateCode, Long subsidiaryId, Long moduleTypeId, Long id);
 
     @Query("""
-            SELECT rm FROM RateMaintenance rm
-            LEFT JOIN FETCH rm.rmRanges
-            WHERE LOWER(rm.rateCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            ORDER BY rm.id DESC
-            """)
-    List<RateMaintenance> search(String keyword);
-
-    @Query("""
             SELECT DISTINCT rm FROM RateMaintenance rm
             LEFT JOIN FETCH rm.rmRanges
             WHERE (:moduleTypeId IS NULL OR rm.moduleType.id = :moduleTypeId)
