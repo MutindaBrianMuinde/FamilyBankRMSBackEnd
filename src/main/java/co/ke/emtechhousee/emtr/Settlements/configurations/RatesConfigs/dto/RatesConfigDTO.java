@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.dto;
 
-import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.RatesConfig.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
@@ -14,6 +16,8 @@ public class RatesConfigDTO {
     private Long id;
 
     @NotNull(message = "Percentage is required")
+    @DecimalMin(value = "0.0", inclusive = true, message = "Percentage must be at least 0")
+    @DecimalMax(value = "100.0", inclusive = true, message = "Percentage must not exceed 100")
     private BigDecimal percentage;
 
     @NotNull(message = "Rate type is required")
