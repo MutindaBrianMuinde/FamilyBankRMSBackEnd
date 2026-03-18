@@ -13,7 +13,6 @@ public class CachedBodyHttpServletRequest extends HttpServletRequestWrapper {
 
     public CachedBodyHttpServletRequest(HttpServletRequest request) throws IOException {
         super(request);
-        // Body is read ONCE here and stored — all subsequent reads come from this buffer
         this.cachedBody = request.getInputStream().readAllBytes();
     }
 
@@ -32,4 +31,5 @@ public class CachedBodyHttpServletRequest extends HttpServletRequestWrapper {
     public BufferedReader getReader() {
         return new BufferedReader(new InputStreamReader(getInputStream()));
     }
+
 }
