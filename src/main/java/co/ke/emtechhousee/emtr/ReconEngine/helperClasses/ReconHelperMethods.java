@@ -181,20 +181,22 @@ public class ReconHelperMethods {
 
         if (cacheAvailable && cachedReconData.values().stream()
                 .anyMatch(rd -> rd.getTransactionData() != null && !rd.getTransactionData().getCarriedForwardTransactions().isEmpty())) {
-            cachedReconData.values().stream()
-                    .filter(rd -> rd.getTransactionData() != null)
-                    .flatMap(rd -> rd.getTransactionData().getCarriedForwardTransactions().stream())
-                    .forEach(t -> {
-                        if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
-                        else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
-                    });
+
+            for (ReconData rd : cachedReconData.values()) {
+                if (rd.getTransactionData() == null) continue;
+                for (Transactions t : rd.getTransactionData().getCarriedForwardTransactions()) {
+                    if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
+                    else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
+                }
+            }
+
         } else {
             List<Transactions> allOutstanding = getOutstandingTransactions(moduleTypeId, processingDate, session);
             if (!allOutstanding.isEmpty()) {
-                allOutstanding.forEach(t -> {
+                for (Transactions t : allOutstanding) {
                     if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
                     else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
-                });
+                }
                 log.info("Outstanding loaded from DB — core={}, tp={}", allCoreRecords.size(), allThirdPartyRecords.size());
             } else {
                 log.info("No outstanding transactions found for module={}", moduleTypeId);
@@ -261,10 +263,7 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)) {
-            List<Transactions> pesalinkSlice = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
-
-            allCoreRecords.clear();
-            allCoreRecords.addAll(pesalinkSlice);
+            allCoreRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
 
             log.info("Pesalink: allCoreRecords sliced to {} records after anchor detection.",
                     allCoreRecords.size());

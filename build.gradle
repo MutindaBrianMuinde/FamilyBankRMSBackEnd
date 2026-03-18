@@ -183,4 +183,5 @@ test {
 	include '**/*Tests.class' // Include only test classes with names ending in 'Test'
 	exclude '**/IntegrationTest.class' // Exclude integration tests
 	useJUnitPlatform()
+	jvmArgs '-Xmx2g', '-Xms512m'
 }
