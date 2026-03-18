@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
@@ -79,19 +81,4 @@ public class SettlementGlConfig {
 
     private String verifiedBy;
 
-    /* ENUMS */
-
-    public enum ApprovalStatus {
-        PENDING,
-        APPROVED,
-        REJECTED
-    }
-
-    public enum ConfigType {
-        COMMISSION,
-        EXCESS_DUTY,
-        SETTLEMENT,
-        WITHHOLDING_TAX,
-        MARKETING
-    }
 }
