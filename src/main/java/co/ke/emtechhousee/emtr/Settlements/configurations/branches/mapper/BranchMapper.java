@@ -1,10 +1,10 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches.mapper;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches.mapper;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.Branch;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchRequest;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

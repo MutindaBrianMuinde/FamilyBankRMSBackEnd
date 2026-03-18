@@ -1,5 +1,8 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchResponse;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.mapper.BranchMapper;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
@@ -11,9 +14,6 @@ import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchRequest;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchResponse;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.mapper.BranchMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;

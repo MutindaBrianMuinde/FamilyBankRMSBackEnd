@@ -1,7 +1,7 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches.dto;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto;
 
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.enums.BranchType;
-import lombok.AllArgsConstructor;
+ import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
+ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
