@@ -1,7 +1,8 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig.ApprovalStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,7 +17,7 @@ public interface SettlementGlConfigRepository extends JpaRepository<SettlementGl
     Page<SettlementGlConfig> findByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
 
     boolean existsByConfigTypeAndModuleType_IdAndCurrency_IdAndSubsidiary_Id(
-            SettlementGlConfig.ConfigType configType,
+           ConfigType configType,
             Long moduleTypeId,
             Long currencyId,
             Long subsidiaryId
