@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -65,14 +66,4 @@ public class RatesConfig {
     @Column(name = "deleted_by")
     private String deletedBy;
 
-    /* ENUM */
-
-    public enum RateType {
-        COMMISSION,
-        EXCESS_DUTY,
-        EXCHANGE,
-        WITHHOLDING,
-        HEAD_OFFICE,
-        MARKET_SHARE
-    }
 }
