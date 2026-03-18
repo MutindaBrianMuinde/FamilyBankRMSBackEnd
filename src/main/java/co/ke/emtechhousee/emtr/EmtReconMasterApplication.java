@@ -95,14 +95,13 @@ public class EmtReconMasterApplication {
         log.log(Level.INFO, String.format("Access Rights %s : ", accessRights));
         var role = roleConfigRepository.findByName("SUPER_USER");
         log.warning(String.format("Role config found: %s", role));
-//        if (role.isEmpty()) {
-
-//            AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(new RoleConfig());
-//            roleConfig.get().setName(ERole.ROLE_SUPERUSER.toString());
-////            roleConfig.get().setAccessRights(accessRights);
-
         permissionSeederService.run();
+
+        if (role.isEmpty()) {
+
         var policyis = defaultPolicySeeder.run();
+        log.warning(String.format("Policy seeders found: %s", policyis));
+
         if (policyis != null) {
             roleConfigService.createRole("SUPER_USER", Set.of(
                     policyis.getId()
@@ -111,7 +110,7 @@ public class EmtReconMasterApplication {
 
         }
 
-//        }
+        }
     }
 
     private void initMaker() {

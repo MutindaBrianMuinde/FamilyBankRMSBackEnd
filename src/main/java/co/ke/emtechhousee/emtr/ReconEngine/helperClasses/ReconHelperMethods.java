@@ -117,11 +117,11 @@ public class ReconHelperMethods {
 
         String lowerColumn = columnName.toLowerCase();
         return lowerColumn.contains("amount") ||
-                lowerColumn.startsWith("columna") ||
-                lowerColumn.startsWith("columnb") ||
-                lowerColumn.startsWith("columnc") ||
-                lowerColumn.startsWith("columnd") ||
-                lowerColumn.startsWith("columne");
+               lowerColumn.startsWith("columna") ||
+               lowerColumn.startsWith("columnb") ||
+               lowerColumn.startsWith("columnc") ||
+               lowerColumn.startsWith("columnd") ||
+               lowerColumn.startsWith("columne");
     }
 
     public Date parseReconDate(String dateStr) throws InvalidDateFormatException, ParseException {
@@ -181,20 +181,22 @@ public class ReconHelperMethods {
 
         if (cacheAvailable && cachedReconData.values().stream()
                 .anyMatch(rd -> rd.getTransactionData() != null && !rd.getTransactionData().getCarriedForwardTransactions().isEmpty())) {
-            cachedReconData.values().stream()
-                    .filter(rd -> rd.getTransactionData() != null)
-                    .flatMap(rd -> rd.getTransactionData().getCarriedForwardTransactions().stream())
-                    .forEach(t -> {
-                        if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
-                        else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
-                    });
+
+            for (ReconData rd : cachedReconData.values()) {
+                if (rd.getTransactionData() == null) continue;
+                for (Transactions t : rd.getTransactionData().getCarriedForwardTransactions()) {
+                    if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
+                    else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
+                }
+            }
+
         } else {
             List<Transactions> allOutstanding = getOutstandingTransactions(moduleTypeId, processingDate, session);
             if (!allOutstanding.isEmpty()) {
-                allOutstanding.forEach(t -> {
+                for (Transactions t : allOutstanding) {
                     if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
                     else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
-                });
+                }
                 log.info("Outstanding loaded from DB — core={}, tp={}", allCoreRecords.size(), allThirdPartyRecords.size());
             } else {
                 log.info("No outstanding transactions found for module={}", moduleTypeId);
@@ -261,10 +263,7 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)) {
-            List<Transactions> pesalinkSlice = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate);
-
-            allCoreRecords.clear();
-            allCoreRecords.addAll(pesalinkSlice);
+            allCoreRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
 
             log.info("Pesalink: allCoreRecords sliced to {} records after anchor detection.",
                     allCoreRecords.size());
@@ -306,7 +305,7 @@ public class ReconHelperMethods {
                     ReconData cachedGl = cachedReconData.get(gl.getId());
 
                     if (cachedGl != null && cachedGl.getTransactionData() != null
-                            && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
+                        && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
 
 
                         List<Transactions> cachedTpTxns = transactionsMapper(
@@ -315,7 +314,7 @@ public class ReconHelperMethods {
                         allThirdPartyRecords.addAll(cachedTpTxns);
 
                         if (cachedGl.getBalanceData() != null
-                                && cachedGl.getBalanceData().getDestBalances() != null) {
+                            && cachedGl.getBalanceData().getDestBalances() != null) {
                             allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getDestBalances(),
                                     processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         }
@@ -728,9 +727,9 @@ public class ReconHelperMethods {
                         String lastReconDate = getLastReconDate(moduleType, session);
                         throw new RuntimeException(
                                 "The reconciliation for the previous session/day is not available" +
-                                        " for session '" + session.getSessionName() + "'." +
-                                        " Reconciliations must be performed sequentially." +
-                                        " The last initiated reconciliation date is " + lastReconDate);
+                                " for session '" + session.getSessionName() + "'." +
+                                " Reconciliations must be performed sequentially." +
+                                " The last initiated reconciliation date is " + lastReconDate);
                     }
                 }
             }
@@ -745,8 +744,8 @@ public class ReconHelperMethods {
                     String lastReconDate = getLastReconDate(moduleType, null);
                     throw new RuntimeException(
                             "The reconciliation for the previous day is not available." +
-                                    " Reconciliations must be performed sequentially." +
-                                    " The last initiated reconciliation date is " + lastReconDate);
+                            " Reconciliations must be performed sequentially." +
+                            " The last initiated reconciliation date is " + lastReconDate);
                 }
             }
         }
@@ -791,10 +790,10 @@ public class ReconHelperMethods {
         if (hasSessions) {
             if (sessionId == null) {
                 throw new ResourceValidationException("This module requires a session. Please provide a valid session. Available sessions: " +
-                                sessionRepository.findByModuleType_Id(moduleType.getId())
-                                        .stream()
-                                        .map(s -> s.getId() + "=" + s.getSessionName())
-                                        .collect(Collectors.joining(", "))
+                                                      sessionRepository.findByModuleType_Id(moduleType.getId())
+                                                              .stream()
+                                                              .map(s -> s.getId() + "=" + s.getSessionName())
+                                                              .collect(Collectors.joining(", "))
                 );
             }
             boolean sessionBelongsToModule = sessionRepository

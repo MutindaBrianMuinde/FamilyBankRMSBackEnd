@@ -19,10 +19,10 @@ public class SerialService {
 
     private static final String SESSION_1430 = "1430";
     private static final String SESSION_0830 = "0830";
-    private static final long TIME_WINDOW_SECONDS = 20;
+    private static final long TIME_WINDOW_SECONDS = 30;
     private static final int MIN_GROUP_SIZE = 2;
     private static final int INVALID_SEQUENCE_ID_VALUE = Integer.MAX_VALUE;
-    private static final int SEQUENCE_ID_DIFFERENCE_THRESHOLD = 7;
+    private static final int SEQUENCE_ID_DIFFERENCE_THRESHOLD = 10;
 
     public String findSerialNumber(List<Transactions> records, Date reconDate, ModuleSession session) {
         log.info("{} records passed for serial finding for date {} and session {}", records.size(), reconDate, session);

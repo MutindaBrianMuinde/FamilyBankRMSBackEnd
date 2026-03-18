@@ -44,5 +44,8 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
     Page<SourceLocation> findAllWithGl(Pageable pageable);
 
     Optional<SourceLocation> findByUsernameAndSourceType(String username, SourceType sourceType);
+
+    Optional<SourceLocation> findByReconFileConfig_GlMaintenance_ModuleType_Id(Long moduleTypeId);
+
 }
 

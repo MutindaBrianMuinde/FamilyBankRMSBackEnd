@@ -121,6 +121,7 @@ public class PermissionDefaults {
                 new Permissions(null,"INITIALIZE_RECONCILIATION","Initialize reconciliation",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"DOWNLOAD_SUMMARY","Download summary",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
+                new Permissions(null,"CREATE_VARIANCE_CALCULATION","create variance",PERMISSION_CATEGORY.CONFIG,"VARIANCE CHECK"),
 
                 new Permissions(null,"VALIDATE_HTTUM","Validate HTTUM",PERMISSION_CATEGORY.MODULE,"HTTUM"),
                 new Permissions(null,"VERIFY_HTTUM","Verify HTTUM",PERMISSION_CATEGORY.MODULE,"HTTUM"),

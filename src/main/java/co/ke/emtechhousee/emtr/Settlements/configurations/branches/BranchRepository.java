@@ -1,0 +1,45 @@
+package co.ke.emtechhousee.emtr.settlements.configurations.branches;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public interface BranchRepository extends JpaRepository<Branch, Long> {
+
+	boolean existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(String legacyCode, Long subsidiaryId, Long moduleTypeId, String currency);
+
+	boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
+
+	@Query("""
+			SELECT b FROM Branch b
+			WHERE LOWER(b.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+			   OR LOWER(b.branchCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+			ORDER BY b.id DESC
+			""")
+	List<Branch> search(String keyword);
+
+	@Query("""
+			SELECT b FROM Branch b
+			WHERE (:moduleTypeId IS NULL OR b.moduleType.id = :moduleTypeId)
+			  AND (:subsidiaryId IS NULL OR b.subsidiary.id = :subsidiaryId)
+			  AND (:status IS NULL OR b.status = :status)
+			  AND (
+			    :searchValue IS NULL OR :searchValue = '' OR
+			    (LOWER(b.name) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.branchCode) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.legacyCode) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.settlementAccount) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.commissionAccount) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.fxgainAccount) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
+			    LOWER(b.sharedAccount) LIKE LOWER(CONCAT('%', :searchValue, '%')))
+			  )
+			""")
+	Page<Branch> fetchBranches( @Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId, @Param("status") String status,
+			@Param("searchValue") String searchValue, Pageable pageable);
+}
