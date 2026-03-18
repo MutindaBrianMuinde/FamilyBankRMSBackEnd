@@ -100,6 +100,14 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
 
         existing = mapToEntity(dto, false, existing);
         existing.setUpdatedBy(getCurrentUser());
+        String currentUser =  getCurrentUser();
+
+        existing.setUpdatedBy(currentUser);
+        existing.setRequestedBy(currentUser);
+
+        existing.setStatus(false);
+        existing.setApprovalStatus(SettlementGlConfig.ApprovalStatus.PENDING);
+        existing.setReason(null);
 
         SettlementGlConfig saved = repository.save(existing);
 

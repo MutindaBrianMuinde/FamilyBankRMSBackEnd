@@ -408,10 +408,10 @@ public abstract class ReconEngineBaseTests {
     }
 
     protected long countMatched(List<Transactions> txns) {
-        return txns.stream().filter(t -> "MATCH".equals(t.getStatus())).count();
+        return txns.stream().filter(t -> "Match".equals(t.getStatus())).count();
     }
 
     protected long countUnmatched(List<Transactions> txns) {
-        return txns.stream().filter(t -> !"MATCH".equals(t.getStatus())).count();
+        return txns.stream().filter(t -> !"Match".equals(t.getStatus())).count();
     }
 }
