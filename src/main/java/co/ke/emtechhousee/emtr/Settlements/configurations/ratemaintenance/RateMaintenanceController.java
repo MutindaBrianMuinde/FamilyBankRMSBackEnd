@@ -59,7 +59,7 @@ public class RateMaintenanceController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/{id}/verify")
+    @PutMapping("/{id}/verify")
     public ResponseEntity<ApiResponse<RateMaintenanceResponse>> verifyRateMaintenance(@PathVariable Long id) {
         ApiResponse<RateMaintenanceResponse> response = rateMaintenanceService.verify(id);
         return ResponseEntity.ok(response);
