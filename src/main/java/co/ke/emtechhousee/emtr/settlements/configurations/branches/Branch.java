@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Entity
 @NoArgsConstructor
 @AllArgsConstructor
@@ -28,4 +30,13 @@ public class Branch {
     private BranchType type;
     private String isSpecialRate; //Y or N
     private String specialRateCode;
+
+    private String createdBy;
+    private LocalDateTime createdDate;
+
+    private String updatedBy;
+    private LocalDateTime updatedDate;
+
+    private String verifiedBy;
+    private LocalDateTime verifiedDate;
 }
