@@ -1,9 +1,9 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchRequest;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
