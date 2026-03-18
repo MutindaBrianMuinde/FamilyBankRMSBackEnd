@@ -19,8 +19,27 @@ public class RequestCachingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-
-        filterChain.doFilter(new CachedBodyHttpServletRequest(request), response);
+        if (shouldWrap(request)) {
+            filterChain.doFilter(new CachedBodyHttpServletRequest(request), response);
+        } else {
+            filterChain.doFilter(request, response);
+        }
     }
+    private boolean isMultipart(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        return contentType != null && contentType.toLowerCase().startsWith("multipart/");
+    }
+    private boolean shouldWrap(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        String method = request.getMethod();
 
+        boolean hasBody = "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "PATCH".equalsIgnoreCase(method);
+
+        boolean isMultipart = contentType != null
+                && contentType.toLowerCase().startsWith("multipart/");
+
+        return hasBody && !isMultipart;
+    }
 }
