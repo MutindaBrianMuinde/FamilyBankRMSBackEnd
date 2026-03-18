@@ -11,7 +11,9 @@ import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -156,10 +158,12 @@ public class DynamicTransactionRecordBuilder {
 
         try {
             if (format != null && !format.trim().isEmpty()) {
-                DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+                DateTimeFormatter formatter = new DateTimeFormatterBuilder()
+                        .parseCaseInsensitive()
+                        .appendPattern(format)
+                        .toFormatter(Locale.ENGLISH);
                 return LocalDateTime.parse(value.trim(), formatter);
             } else {
-                // Try common formats
                 return tryCommonDateFormats(value.trim());
             }
         } catch (Exception e) {
@@ -170,12 +174,26 @@ public class DynamicTransactionRecordBuilder {
 
     private LocalDateTime tryCommonDateFormats(String value) {
         String[] commonFormats = {
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd",
-            "dd/MM/yyyy",
-            "MM/dd/yyyy",
-            "dd-MM-yyyy",
-            "yyyy/MM/dd"
+                "yyyy-MM-dd HH:mm:ss",
+                "dd-MMM-yy hh.mm.ss.SSSSSSSSS a",
+                "yyyy-MM-dd",
+                "dd/MM/yyyy",
+                "MM/dd/yyyy",
+                "dd-MM-yyyy",
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy-MM-dd HH:mm:ss.SSS",
+                "yyyy-MM-dd HH:mm:ss.SSSSSS",
+                "yyyy-MM-dd HH:mm:ss.SSSSSSSSS",
+                "dd/MM/yyyy HH:mm:ss",
+                "dd/MM/yyyy HH:mm",
+                "dd/MM/yyyy",
+                "dd-MM-yyyy HH:mm:ss",
+                "dd-MM-yyyy",
+                "MM/dd/yyyy HH:mm:ss",
+                "MM/dd/yyyy",
+                "yyyyMMddHHmmss",
+                "yyyyMMdd",
+                "yyyy/MM/dd",
         };
 
         for (String format : commonFormats) {

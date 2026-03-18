@@ -13,6 +13,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepo
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.SerialService;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.models.SerialTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.repositories.SerialTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -32,6 +34,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
@@ -82,6 +86,8 @@ public class ReconciliationEngine {
     private final ConditionEvaluator conditionEvaluator;
     private final BatchPersister batchPersister;
     private final SerialService serialService;
+    private final SerialTrackerRepository serialTrackerRepository;
+    private final GlBalanceService glBalanceService;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -418,25 +424,26 @@ public class ReconciliationEngine {
 
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
-            allCoreTransactionsByDupKey.forEach((key, txn) -> {
-                if (!matchedCoreKeys.contains(key)) unmatchedCore.add(txn);
-            });
-            allThirdPartyTransactionsByDupKey.forEach((key, txn) -> {
-                if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
-            });
-
+            for (Map.Entry<String, Transactions> entry : allCoreTransactionsByDupKey.entrySet()) {
+                if (!matchedCoreKeys.contains(entry.getKey())) unmatchedCore.add(entry.getValue());
+            }
+            for (Map.Entry<String, Transactions> entry : allThirdPartyTransactionsByDupKey.entrySet()) {
+                if (!matchedThirdPartyKeys.contains(entry.getKey())) unmatchedThirdParty.add(entry.getValue());
+            }
         } else {
             matchResult = matchRecordsOneToOne(uniqueCoreTransactions, uniqueThirdPartyTransactions,
                     tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
                     isStreamEnabled, isMultiPairerResolution);
 
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
-            uniqueCoreTransactions.forEach((key, txn) -> {
-                if (!matchResult.coreToThirdParty.containsKey(key)) unmatchedCore.add(txn);
-            });
-            uniqueThirdPartyTransactions.forEach((key, txn) -> {
-                if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
-            });
+
+            for (Map.Entry<String, Transactions> entry : uniqueCoreTransactions.entrySet()) {
+                if (!matchResult.coreToThirdParty.containsKey(entry.getKey())) unmatchedCore.add(entry.getValue());
+            }
+
+            for (Map.Entry<String, Transactions> entry : uniqueThirdPartyTransactions.entrySet()) {
+                if (!matchedThirdPartyKeys.contains(entry.getKey())) unmatchedThirdParty.add(entry.getValue());
+            }
 
             unmatchedCore.addAll(coreDuplicates);
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
@@ -447,12 +454,41 @@ public class ReconciliationEngine {
                 unmatchedCore.sort(Comparator.comparingInt(t ->
                         t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
                 String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session);
-                if (serialTranId != null) {
+                if(serialTranId != null) {
                     for (int i = 0; i < unmatchedCore.size(); i++) {
                         if (serialTranId.equals(unmatchedCore.get(i).getTranId())) {
-                            List<Transactions> trimmed = new ArrayList<>(unmatchedCore.subList(0, i));
-                            unmatchedCore.clear();
-                            unmatchedCore.addAll(trimmed);
+                            Transactions tracker = unmatchedCore.get(i);
+                            serialTrackerRepository.findByModuleTypeAndSessionOrderAndReconDate(moduleType, session.getSessionOrder(), processingDate)
+                                    .ifPresentOrElse(
+                                            existing -> {
+                                                existing.setBoundaryTranId(tracker.getTranId());
+                                                existing.setClosingRunningBalance(tracker.getRunningBalance());
+                                                serialTrackerRepository.save(existing);
+                                            },
+                                            () -> serialTrackerRepository.save(
+                                                    SerialTracker.builder()
+                                                            .moduleType(moduleType)
+                                                            .session(session)
+                                                            .reconDate(processingDate)
+                                                            .boundaryTranId(tracker.getTranId())
+                                                            .closingRunningBalance(tracker.getRunningBalance())
+                                                            .build()
+                                            )
+                                    );
+                            if (tracker.getRunningBalance() != null && !gls.isEmpty()) {
+                                GlMaintenance gl = gls.getFirst();
+                                GLBalance closingBalance = GLBalance.builder()
+                                        .glAccount(gl.getGlNumber())
+                                        .glMaintenance(gl)
+                                        .moduleType(moduleType)
+                                        .session(session)
+                                        .reconDate(processingDate)
+                                        .sourceType(SourceType.SOURCE)
+                                        .closingBalance(tracker.getRunningBalance().doubleValue())
+                                        .build();
+                                glBalanceService.saveGlBalances(List.of(closingBalance));
+                            }
+                            unmatchedCore = new ArrayList<>(unmatchedCore.subList(0, i));
                             break;
                         }
                     }
@@ -875,7 +911,12 @@ public class ReconciliationEngine {
 
 
     private Optional<String> ruleCheck(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules) {
+
         for (MatchingRuleConfig rule : rules) {
+
+            if (helperMethods.isAmountColumn(rule.getSourceColumn())) {
+                continue;
+            }
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 

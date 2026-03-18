@@ -57,13 +57,13 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     @Override
     public GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto) {
 
-//        // Validation: Check if the GL Maintenance ID actually exists
-//        var module = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
-//        var glIds = module.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
+        // Validation: Check if the GL Maintenance ID actually exists
+        var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
+        var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
 
-        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
-        var moduleType = gl.getModuleType();
-        log.warn("module type id{}", moduleType.getId());
+//        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
+//        var moduleType = gl.getModuleType();
+//        log.warn("module type id{}", moduleType.getId());
         var rmgt = reconMgtService.findReconMgtByDateAndModuleType(Date.from(dto.getReconDate()
                 .atStartOfDay(ZoneId.of("Africa/Nairobi")).toInstant()), moduleType);
         log.warn("recon mgt {}", rmgt.toString());
@@ -85,11 +85,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //        request.setGlMaintenanceId(dto.getGlMaintenanceId());
         request.setModuleType(moduleType);
         request.setRequestedBy(getCurrentEmail());
-        for (Long glMaintanceId : dto.getGlMaintenanceId()) {
+        for (Long glMaintanceId : glIds) {
             boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
             if (!glExists) {
-                throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + dto.getGlMaintenanceId() + " does not exist.");
+                throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + glIds + " does not exist.");
             }
 
 
