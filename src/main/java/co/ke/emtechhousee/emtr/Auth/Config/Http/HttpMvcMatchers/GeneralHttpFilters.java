@@ -45,10 +45,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
-                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
-                        .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_RECON_STATUS_CONFIG"))
+//                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
 //                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()
 //                        .requestMatchers("/api/v1/mail/**").permitAll()

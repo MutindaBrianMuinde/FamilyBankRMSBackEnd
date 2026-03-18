@@ -116,35 +116,35 @@ public class EmtReconMasterApplication {
     private void initMaker() {
         initRoles();
 
-        roleConfigRepository.findByName("SUPER_USER").ifPresentOrElse(roleConfig -> {
-            User superUser = userRepository.findByEmail(superUserEmail.trim())
-                    .orElseGet(User::new);
-
-            superUser.setEmail(superUserEmail.trim());
-            superUser.setFirstName(superUserFirstName.trim());
-            superUser.setLastName(superUserLastName.trim());
-            superUser.setStatus("Active");
-            superUser.setFirstLogin(1);
-            superUser.setRoleConfig(roleConfig);
-
-            UserPassword userPassword = new UserPassword();
-            userPassword.setPassword(passwordUtil.encode("12345678"));
-            superUser.setPasswords(List.of(userPassword));
-
-            superUser = userRepository.save(superUser);
-
-            log.info("SuperUser created/updated: " + superUser);
-
-            try {
-                new SendCredentialsToEmail()
-                        .sendMail(superUser.getEmail(),
-                                superUser.getFirstName() + " " + superUser.getLastName(),
-                                "12345678");
-            } catch (Exception e) {
-                log.warning("Failed to send email: " + e.getMessage());
-            }
-
-        }, () -> log.warning("SUPER_USER role not found"));
+//        roleConfigRepository.findByName("SUPER_USER").ifPresentOrElse(roleConfig -> {
+//            User superUser = userRepository.findByEmail(superUserEmail.trim())
+//                    .orElseGet(User::new);
+//
+//            superUser.setEmail(superUserEmail.trim());
+//            superUser.setFirstName(superUserFirstName.trim());
+//            superUser.setLastName(superUserLastName.trim());
+//            superUser.setStatus("Active");
+//            superUser.setFirstLogin(1);
+//            superUser.setRoleConfig(roleConfig);
+//
+//            UserPassword userPassword = new UserPassword();
+//            userPassword.setPassword(passwordUtil.encode("12345678"));
+//            superUser.setPasswords(List.of(userPassword));
+//
+//            superUser = userRepository.save(superUser);
+//
+//            log.info("SuperUser created/updated: " + superUser);
+//
+//            try {
+//                new SendCredentialsToEmail()
+//                        .sendMail(superUser.getEmail(),
+//                                superUser.getFirstName() + " " + superUser.getLastName(),
+//                                "12345678");
+//            } catch (Exception e) {
+//                log.warning("Failed to send email: " + e.getMessage());
+//            }
+//
+//        }, () -> log.warning("SUPER_USER role not found"));
     }
 
         @Bean
