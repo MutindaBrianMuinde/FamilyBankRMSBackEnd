@@ -23,7 +23,9 @@ public class BranchResponse {
 	private String currency;
 	private String status;
 	private Long subsidiaryId;
+	private String subsidiaryName;
 	private Long moduleTypeId;
+	private String moduleTypeName;
 	private BranchType type;
 	private String isSpecialRate;
 	private String specialRateCode;

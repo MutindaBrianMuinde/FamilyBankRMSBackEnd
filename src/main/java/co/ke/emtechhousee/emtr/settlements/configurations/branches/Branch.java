@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.settlements.configurations.branches.enums.BranchType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -48,11 +50,13 @@ public class Branch {
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
-    @Column(name = "subsidiary_id", nullable = false)
-    private Long subsidiaryId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subsidiary_id", nullable = false)
+    private Subsidiary subsidiary;
 
-    @Column(name = "module_type_id", nullable = false)
-    private Long moduleTypeId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_type_id", nullable = false)
+    private ModuleType moduleType;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "branch_type", nullable = false, length = 30)

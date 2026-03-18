@@ -12,7 +12,7 @@ import java.util.List;
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
 
-	boolean existsByLegacyCodeIgnoreCaseAndSubsidiaryIdAndModuleTypeIdAndCurrency(String legacyCode, Long subsidiaryId, Long moduleTypeId, String currency);
+	boolean existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(String legacyCode, Long subsidiaryId, Long moduleTypeId, String currency);
 
 	boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
 
@@ -26,8 +26,8 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 	@Query("""
 			SELECT b FROM Branch b
-			WHERE (:moduleTypeId IS NULL OR b.moduleTypeId = :moduleTypeId)
-			  AND (:subsidiaryId IS NULL OR b.subsidiaryId = :subsidiaryId)
+			WHERE (:moduleTypeId IS NULL OR b.moduleType.id = :moduleTypeId)
+			  AND (:subsidiaryId IS NULL OR b.subsidiary.id = :subsidiaryId)
 			  AND (:status IS NULL OR b.status = :status)
 			  AND (
 			    :searchValue IS NULL OR :searchValue = '' OR

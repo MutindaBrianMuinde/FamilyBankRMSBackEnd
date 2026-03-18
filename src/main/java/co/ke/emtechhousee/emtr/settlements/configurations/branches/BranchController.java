@@ -49,7 +49,7 @@ public class BranchController {
         return ResponseEntity.ok(branchService.fetchBranches(page, size, sortBy, direction, status, searchValue, moduleTypeId, subsidiaryId));
     }
 
-    @PostMapping("/{id}/verify")
+    @PutMapping("/{id}/verify")
     public ResponseEntity<ApiResponse<BranchResponse>> verify(@PathVariable Long id) {
         return ResponseEntity.ok(branchService.verify(id));
     }

@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.settlements.configurations.branches.mapper;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchRequest;
 import co.ke.emtechhousee.emtr.settlements.configurations.branches.dto.BranchResponse;
@@ -10,7 +12,7 @@ import java.util.List;
 @Component
 public class BranchMapper {
 
-    public Branch toEntity(BranchRequest request) {
+    public Branch toEntity(BranchRequest request, Subsidiary subsidiary, ModuleType moduleType) {
         Branch entity = new Branch();
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
@@ -20,15 +22,15 @@ public class BranchMapper {
         entity.setFxgainAccount(request.getFxgainAccount());
         entity.setSharedAccount(request.getSharedAccount());
         entity.setCurrency(request.getCurrency());
-        entity.setSubsidiaryId(request.getSubsidiaryId());
-        entity.setModuleTypeId(request.getModuleTypeId());
+        entity.setSubsidiary(subsidiary);
+        entity.setModuleType(moduleType);
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
         return entity;
     }
 
-    public void updateEntity(Branch entity, BranchRequest request) {
+    public void updateEntity(Branch entity, BranchRequest request, Subsidiary subsidiary, ModuleType moduleType) {
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
         entity.setLegacyCode(request.getLegacyCode());
@@ -37,8 +39,8 @@ public class BranchMapper {
         entity.setFxgainAccount(request.getFxgainAccount());
         entity.setSharedAccount(request.getSharedAccount());
         entity.setCurrency(request.getCurrency());
-        entity.setSubsidiaryId(request.getSubsidiaryId());
-        entity.setModuleTypeId(request.getModuleTypeId());
+        entity.setSubsidiary(subsidiary);
+        entity.setModuleType(moduleType);
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
@@ -56,8 +58,10 @@ public class BranchMapper {
         response.setSharedAccount(entity.getSharedAccount());
         response.setCurrency(entity.getCurrency());
         response.setStatus(entity.getStatus());
-        response.setSubsidiaryId(entity.getSubsidiaryId());
-        response.setModuleTypeId(entity.getModuleTypeId());
+        response.setSubsidiaryId(entity.getSubsidiary().getId());
+        response.setSubsidiaryName(entity.getSubsidiary().getSubsidiaryName());
+        response.setModuleTypeId(entity.getModuleType().getId());
+        response.setModuleTypeName(entity.getModuleType().getModuleName());
         response.setType(entity.getType());
         response.setIsSpecialRate(entity.getIsSpecialRate());
         response.setSpecialRateCode(entity.getSpecialRateCode());

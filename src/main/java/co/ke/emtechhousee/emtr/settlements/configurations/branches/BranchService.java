@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
@@ -45,19 +47,24 @@ public class BranchService {
 
     @Transactional
     public ApiResponse<BranchResponse> create(BranchRequest request) {
-        validateReferenceIds(request.getModuleTypeId(), request.getSubsidiaryId());
         validateSpecialRate(request);
 
-        if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiaryIdAndModuleTypeIdAndCurrency(request.getLegacyCode(), request.getSubsidiaryId(), request.getModuleTypeId(), request.getCurrency())) {
-            throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
+        Subsidiary subsidiary = subsidiaryConfigRepo.findById(request.getSubsidiaryId())
+                .orElseThrow(() -> new ResourceValidationException("Invalid subsidiary id"));
+        ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
+
+        if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(
+                request.getLegacyCode(), request.getSubsidiaryId(), request.getModuleTypeId(), request.getCurrency())) {
+            throw new DuplicateKeyException("Branch with legacy code " + request.getLegacyCode() + " already exists for this subsidiary, module type and currency");
         }
 
-        Branch branch = branchMapper.toEntity(request);
+        Branch branch = branchMapper.toEntity(request, subsidiary, moduleType);
         branch.setStatus("PENDING");
         branch.setCreatedBy(getCurrentUser());
         branch.setCreatedDate(LocalDateTime.now());
 
-        BranchResponse response =  branchMapper.toObject(branchRepository.save(branch));
+        BranchResponse response = branchMapper.toObject(branchRepository.save(branch));
         return ResponseBuilder.success(response, "Branch created successfully");
     }
 
@@ -66,14 +73,18 @@ public class BranchService {
         Branch existing = branchRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
 
-        validateReferenceIds(request.getModuleTypeId(), request.getSubsidiaryId());
         validateSpecialRate(request);
+
+        Subsidiary subsidiary = subsidiaryConfigRepo.findById(request.getSubsidiaryId())
+                .orElseThrow(() -> new ResourceValidationException("Invalid subsidiary id"));
+        ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+                .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
 
         if (branchRepository.existsByBranchCodeIgnoreCaseAndIdNot(request.getBranchCode(), id)) {
             throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
         }
 
-        branchMapper.updateEntity(existing, request);
+        branchMapper.updateEntity(existing, request, subsidiary, moduleType);
         existing.setStatus("PENDING");
         existing.setVerifiedBy(null);
         existing.setVerifiedDate(null);
@@ -138,13 +149,6 @@ public class BranchService {
 
     private String getCurrentUser() {
         return SecurityContextHolder.getContext().getAuthentication().getName();
-    }
-
-    private void validateReferenceIds(Long moduleTypeId, Long subsidiaryId) {
-        moduleTypeRepo.findById(moduleTypeId)
-                .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
-        subsidiaryConfigRepo.findById(subsidiaryId)
-                .orElseThrow(() -> new ResourceValidationException("Invalid subsidiary id"));
     }
 
     private void validateSpecialRate(BranchRequest request) {
