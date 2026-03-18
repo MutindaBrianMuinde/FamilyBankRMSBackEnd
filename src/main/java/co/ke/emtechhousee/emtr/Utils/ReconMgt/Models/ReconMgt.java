@@ -21,7 +21,8 @@ import java.util.List;
 @Entity
 @Table
 @Builder
-@ToString
+
+//@ToString(exclude = {"moduleType", "session"})
 
 public class ReconMgt {
 
