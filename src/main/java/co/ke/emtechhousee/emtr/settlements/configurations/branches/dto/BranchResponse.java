@@ -1,12 +1,36 @@
 package co.ke.emtechhousee.emtr.settlements.configurations.branches.dto;
 
+import co.ke.emtechhousee.emtr.settlements.configurations.branches.enums.BranchType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class BranchResponse {
 
+	private Long id;
+	private String name;
+	private String branchCode;
+	private String legacyCode;
+	private String settlementAccount;
+	private String commissionAccount;
+	private String fxgainAccount;
+	private String sharedAccount;
+	private String currency;
+	private String status;
+	private Long subsidiaryId;
+	private Long moduleTypeId;
+	private BranchType type;
+	private String isSpecialRate;
+	private String specialRateCode;
+	private String createdBy;
+	private LocalDateTime createdDate;
+	private String updatedBy;
+	private LocalDateTime updatedDate;
+	private String verifiedBy;
+	private LocalDateTime verifiedDate;
 }
