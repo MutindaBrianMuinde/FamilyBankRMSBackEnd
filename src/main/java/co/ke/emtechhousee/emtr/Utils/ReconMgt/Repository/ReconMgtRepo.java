@@ -50,7 +50,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     Boolean existsByReconDateAndModuleType(Date reconDate, ModuleType moduleType);
     Boolean existsByModuleType(ModuleType moduleType);
-
+    Boolean existsByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
 
     Optional<ReconMgt> findTopByModuleType_IdAndStatusOrderByReconDateDesc(
             Long moduleTypeId,

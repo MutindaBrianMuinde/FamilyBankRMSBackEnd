@@ -1,8 +1,8 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.enums.BranchType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;

@@ -16,7 +16,22 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
         http
                 .authorizeHttpRequests(auth -> auth
 
-//
+//                        .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
+//                        .requestMatchers("/api/v1/sftp-files/**").permitAll()
+//                        .requestMatchers("/api/v1/file-configs/**").permitAll()
+//                        .requestMatchers("/api/v1/gl-maintenance/**").permitAll()
+//                        .requestMatchers("/api/v1/matching-configs/**").permitAll()
+//                        .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
+//                        .requestMatchers("/api/v1/module-type/**").permitAll()
+//                        .requestMatchers("/api/v1/currencies/**").permitAll()
+//                        .requestMatchers("/api/v1/api-attributes/**").permitAll()
+//                        .requestMatchers("/api/v1/api-headers/**").permitAll()
+//                        .requestMatchers("/api/v1/api-attributes/source-location/**").permitAll()
+//                        .requestMatchers("/api/v1/api-headers/source-location/**").permitAll()
+//                        .requestMatchers("/api/v1/source-locations/**").permitAll()
+//                        .requestMatchers("/api/v1/columns/**").permitAll()
+//                        .requestMatchers("/api/v1/matching-simulation/**").permitAll()
+
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
                                 .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
@@ -30,9 +45,25 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
-
+//                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
+//                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
+//                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()
+//                        .requestMatchers("/api/v1/mail/**").permitAll()
+//                        .requestMatchers("/oauth2/callback/google/**").permitAll()
+//                        .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
+//                        .requestMatchers("/api/v1/analytics/**").permitAll()
+//                        .requestMatchers("/actuator/**").permitAll()
+//                        .requestMatchers("/api/httum-config/**").permitAll()
+//                        .requestMatchers("/api/v1/httum/**").permitAll()
+//                        .requestMatchers("/mail/**").permitAll()
+//                        .requestMatchers("/api/v1/recon-management/**").permitAll()
+//                        .requestMatchers("/api/v1/manual-execution/**").permitAll()
+//                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
+//                        .requestMatchers("/api/v1/robot/**").permitAll()
+//                                .requestMatchers("/api/v1/authentication/**").permitAll()
                                 .anyRequest().authenticated()
 
                 );
