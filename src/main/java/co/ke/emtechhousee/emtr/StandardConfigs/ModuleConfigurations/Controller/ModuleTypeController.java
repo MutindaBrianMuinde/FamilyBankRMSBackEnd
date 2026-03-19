@@ -62,6 +62,7 @@ public class ModuleTypeController {
     @GetMapping("/search")
     public ResponseEntity<?> getBySearch(
             @RequestParam("keyword") String keyword,
+            
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String sortBy,

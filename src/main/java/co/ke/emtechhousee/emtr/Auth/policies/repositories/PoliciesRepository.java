@@ -21,7 +21,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
                LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
                LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-               WHERE (:policyName IS NULL OR p.policyName = :policyName)
+               WHERE (:policyName IS NULL OR p.policyName LIKE :policyName)
                AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId OR pm.id IS NULL)
                AND (:permissionId IS NULL OR pp.permission.id = :permissionId OR pp.id IS NULL)
                AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory OR pp.id IS NULL)
@@ -34,7 +34,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
                LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
                LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-               WHERE (:policyName IS NULL OR p.policyName = :policyName)
+               WHERE (:policyName IS NULL OR p.policyName LIKE :policyName)
                AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId OR pm.id IS NULL)
                AND (:permissionId IS NULL OR pp.permission.id = :permissionId OR pp.id IS NULL)
         """
