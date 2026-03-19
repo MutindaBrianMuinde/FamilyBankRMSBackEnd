@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.model;
+package co.ke.emtechhousee.emtr.Settlements.shared.model;
 
 import jakarta.persistence.*;
 import lombok.*;

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.dto;
+package co.ke.emtechhousee.emtr.Settlements.shared.dto;
 
 import lombok.Data;
 

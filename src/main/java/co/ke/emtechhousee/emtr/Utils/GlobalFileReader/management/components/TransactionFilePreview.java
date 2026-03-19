@@ -415,7 +415,7 @@ public class TransactionFilePreview {
      * - "/path/{date:yyyyMMdd:_SESSION}/" with date="2025-03-02", session="0830" → "/path/20250302_0830/"
      * - "/path/{SESSION}/" with session="0830" → "/path/0830/"
      */
-    private String resolvePath(String path, String reconDate, String sessionName) {
+    public String resolvePath(String path, String reconDate, String sessionName) {
         if (path == null || !path.contains("{")) {
             return path; // No placeholders
         }

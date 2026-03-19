@@ -1,21 +1,15 @@
-package co.ke.emtechhousee.emtr.Settlements.service; 
+package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
-import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
-import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
-import co.ke.emtechhousee.emtr.Settlements.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 @Service

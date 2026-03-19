@@ -1,8 +1,8 @@
-package co.ke.emtechhousee.emtr.Settlements.controller;
+package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
-import co.ke.emtechhousee.emtr.Settlements.service.SettlementService;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
