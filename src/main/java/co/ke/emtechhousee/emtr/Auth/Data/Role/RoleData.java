@@ -29,6 +29,7 @@ public class RoleData implements Serializable {
 
     @Builder.Default
     private Timestamp updateDate = null;
+    private String description;
 
 //    @Builder.Default
 //    private List<RoleAccessRights> accessRights = null;
