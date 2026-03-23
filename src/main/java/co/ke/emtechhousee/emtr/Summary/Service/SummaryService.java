@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -42,6 +43,13 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 @Slf4j
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
+    private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
+            new StatusDisplayColumn("reconDate", "Date", "field", ""),
+            new StatusDisplayColumn("rrn", "Ref No", "field", ""),
+            new StatusDisplayColumn("tranParticular", "Narration", "field", ""),
+            new StatusDisplayColumn("tranAmount", "Amount", "field", ""),
+            new StatusDisplayColumn("aging", "Aging", "field", "")
+    );
 
     private final GlMaintenanceRepository glMaintenanceRepo;
     private final SummaryConfigRepository summaryConfigRepository;
@@ -68,6 +76,7 @@ public class SummaryService {
         for (GlMaintenance gl : activeGls) {
             Sheet sheet = workbook.createSheet(gl.getGlNumber());
             int rowIdx = 0;
+            Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
             Row dateRow = sheet.createRow(rowIdx++);
             dateRow.setHeightInPoints(26);
             createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
@@ -90,6 +99,7 @@ public class SummaryService {
             if (computationTreeJson != null) {
                 Map<String, Object> tree = objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {});
                 List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
+                List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree.get("displayColumns"));
 
                 if (isNestedCalculationTree(tree)) {
                     rowIdx = renderCalculationSteps(sheet, rowIdx, tree, gl, reconDate, styles, customBalances);
@@ -101,7 +111,7 @@ public class SummaryService {
                     rowIdx += 2;
 
                     for (ConfiguredStatusSection statusSection : configuredStatusSections) {
-                        rowIdx = renderConfiguredStatusSection(sheet, rowIdx, statusSection, gl, reconDate, styles);
+                        rowIdx = renderConfiguredStatusSection(sheet, rowIdx, statusSection, gl, reconDate, styles, chargeTotalsByReconDate, displayColumns);
                     }
                 } else {
                     List<String> statusKeys = extractStatusKeys(tree);
@@ -115,19 +125,22 @@ public class SummaryService {
                                 statusKey,
                                 gl,
                                 reconDate,
-                                styles
+                                styles,
+                                chargeTotalsByReconDate,
+                                displayColumns
                         );
                     }
                 }
+
+                if (!chargeTotalsByReconDate.isEmpty()) {
+                    rowIdx += 2;
+                    rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, displayColumns, styles);
+                }
             }
 
-
-
-            sheet.setColumnWidth(0, 40 * 256);
-            sheet.setColumnWidth(1, 40 * 256);
-            sheet.setColumnWidth(2, 40 * 256);
-            sheet.setColumnWidth(3, 40 * 256);
-            sheet.setColumnWidth(4, 40 * 256);
+            for (int colIdx = 0; colIdx < 21; colIdx++) {
+                sheet.setColumnWidth(colIdx, 40 * 256);
+            }
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -793,13 +806,50 @@ public class SummaryService {
         return Boolean.parseBoolean(Objects.toString(value, "false"));
     }
 
+    private List<StatusDisplayColumn> parseStatusDisplayColumns(Object columnsObj) {
+        if (!(columnsObj instanceof List<?> rawColumns)) {
+            return DEFAULT_STATUS_COLUMNS;
+        }
+
+        List<StatusDisplayColumn> columns = new ArrayList<>();
+        for (Object columnObj : rawColumns) {
+            if (!(columnObj instanceof Map<?, ?> rawColumn)) {
+                continue;
+            }
+
+            String type = Objects.toString(rawColumn.get("type"), "field").trim();
+            String field = Objects.toString(rawColumn.get("field"), "").trim();
+            String template = Objects.toString(rawColumn.get("template"), "").trim();
+
+            if ("template".equalsIgnoreCase(type) && template.isBlank()) {
+                continue;
+            }
+
+            if (!"template".equalsIgnoreCase(type) && field.isBlank()) {
+                continue;
+            }
+
+            String label = Objects.toString(rawColumn.get("label"), "").trim();
+            columns.add(new StatusDisplayColumn(
+                    "template".equalsIgnoreCase(type) ? "" : field,
+                    label.isBlank() ? resolveStatusColumnHeader(field) : label,
+                    type,
+                    template
+            ));
+        }
+
+        return columns.isEmpty() ? DEFAULT_STATUS_COLUMNS : columns;
+    }
+
     private int renderConfiguredStatusSection(
             Sheet sheet,
             int rowIdx,
             ConfiguredStatusSection section,
             GlMaintenance gl,
             Date reconDate,
-            SummaryExcelStyles styles
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns
     ) {
         String title = buildConfiguredStatusTitle(section);
         List<Transactions> txs = findStatusTransactions(section, gl, reconDate);
@@ -807,7 +857,8 @@ public class SummaryService {
                 ? findRelatedChargesByTransactions(gl, section.sourceType(), reconDate, txs, section.includePending())
                 : Collections.emptyList();
 
-        return writeStatusSection(sheet, rowIdx, title, txs, charges, styles);
+        accumulateChargeTotals(chargeTotalsByReconDate, charges);
+        return writeStatusSection(sheet, rowIdx, title, txs, displayColumns, styles);
     }
 
     private String buildConfiguredStatusTitle(ConfiguredStatusSection section) {
@@ -841,51 +892,26 @@ public class SummaryService {
             int rowIdx,
             String title,
             List<Transactions> txs,
-            List<Transactions> charges,
+            List<StatusDisplayColumn> columns,
             SummaryExcelStyles styles
     ) {
+        List<StatusDisplayColumn> resolvedColumns = (columns == null || columns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : columns;
+
         Row titleRow = sheet.createRow(rowIdx++);
         createCell(titleRow, 0, title, styles.sectionHeader);
-        sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, 4));
+        sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, Math.max(resolvedColumns.size() - 1, 0)));
 
         Row header = sheet.createRow(rowIdx++);
-        createCell(header, 0, "Date", styles.tableHeader);
-        createCell(header, 1, "Ref No", styles.tableHeader);
-        createCell(header, 2, "Narration", styles.tableHeader);
-        createCell(header, 3, "Amount", styles.tableHeader);
-        createCell(header, 4, "Aging", styles.tableHeader);
+        for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
+            createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
+        }
 
         log.info("Rendering {} transactions for section {}", txs.size(), title);
 
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
-            double amount = toSignedAmount(tx);
-            createCell(r, 0, safeFormatDate(tx.getReconDate()), null);
-            createCell(r, 1, tx.getRrn(), null);
-            createCell(r, 2, tx.getTranParticular(), null);
-            createAmount(r, 3, amount, styles.amount);
-            createCell(r, 4, getAgeInDays(tx.getReconDate()), null);
-        }
-
-        if (!charges.isEmpty()) {
-            Row chargesTitleRow = sheet.createRow(rowIdx++);
-            createCell(chargesTitleRow, 0, "CHARGES", styles.sectionHeader);
-            sheet.addMergedRegion(new CellRangeAddress(chargesTitleRow.getRowNum(), chargesTitleRow.getRowNum(), 0, 4));
-
-            Row chargesHeader = sheet.createRow(rowIdx++);
-            createCell(chargesHeader, 0, "Date", styles.tableHeader);
-            createCell(chargesHeader, 1, "Ref No", styles.tableHeader);
-            createCell(chargesHeader, 2, "Narration", styles.tableHeader);
-            createCell(chargesHeader, 3, "Amount", styles.tableHeader);
-            createCell(chargesHeader, 4, "Aging", styles.tableHeader);
-
-            for (Transactions charge : charges) {
-                Row chargeRow = sheet.createRow(rowIdx++);
-                createCell(chargeRow, 0, safeFormatDate(charge.getTranDate()), null);
-                createCell(chargeRow, 1, charge.getRrn(), null);
-                createCell(chargeRow, 2, buildChargeNarration(charge), null);
-                createAmount(chargeRow, 3, toSignedAmount(charge), styles.amount);
-                createCell(chargeRow, 4, getAgeInDays(charge.getTranDate()), null);
+            for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
+                writeStatusColumnValue(r, colIdx, resolvedColumns.get(colIdx), tx, styles);
             }
         }
 
@@ -898,7 +924,9 @@ public class SummaryService {
             String statusKey,
             GlMaintenance gl,
             Date reconDate,
-            SummaryExcelStyles styles
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns
     ) {
         log.info("Rendering section for status key: {}", statusKey);
 
@@ -913,10 +941,14 @@ public class SummaryService {
                 descriptor.sourceType()
         );
         List<Transactions> charges = descriptor.includesCharges() ? findRelatedChargesByRrns(gl, descriptor.sourceType(), reconDate, txs.stream().map(Transactions::getRrn).filter(Objects::nonNull).distinct().toList()) : Collections.emptyList();
-        return writeStatusSection(sheet, rowIdx, title, txs, charges, styles);
+        accumulateChargeTotals(chargeTotalsByReconDate, charges);
+        return writeStatusSection(sheet, rowIdx, title, txs, displayColumns, styles);
     }
 
     public long getAgeInDays(Date tranDate) {
+        if (tranDate == null) {
+            return 0L;
+        }
 
         LocalDate tranLocalDate = Instant.ofEpochMilli(tranDate.getTime())
                 .atZone(ZoneOffset.UTC)
@@ -937,13 +969,256 @@ public class SummaryService {
         return amount;
     }
 
-    private String buildChargeNarration(Transactions charge) {
-        String statusLabel = charge.getStatus() == null ? "Charge" : capitalize(charge.getStatus().replace("_", " "));
-        String particulars = charge.getTranParticular();
-        if (particulars == null || particulars.isBlank()) {
-            return statusLabel;
+    private double sumTransactionAmounts(List<Transactions> transactions) {
+        return transactions.stream()
+                .mapToDouble(this::toSignedAmount)
+                .sum();
+    }
+
+    private void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles) {
+        Object value = extractStatusColumnValue(column, tx);
+
+        if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
+            createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
+            return;
         }
-        return statusLabel + ": " + particulars;
+
+        if (value instanceof Number number) {
+            createCell(row, colIdx, number.longValue(), null);
+            return;
+        }
+
+        if (value instanceof Date dateValue) {
+            createCell(row, colIdx, safeFormatDate(dateValue), null);
+            return;
+        }
+
+        if (value instanceof LocalDateTime localDateTimeValue) {
+            createCell(row, colIdx, localDateTimeValue.toString(), null);
+            return;
+        }
+
+        if (value instanceof LocalDate localDateValue) {
+            createCell(row, colIdx, localDateValue.toString(), null);
+            return;
+        }
+
+        if (value instanceof Boolean booleanValue) {
+            createCell(row, colIdx, booleanValue ? "Yes" : "No", null);
+            return;
+        }
+
+        createCell(row, colIdx, Objects.toString(value, ""), null);
+    }
+
+    private boolean isAmountStatusField(String field) {
+        return switch (field == null ? "" : field.trim()) {
+            case "tranAmount", "totalAmount", "commissionAmount", "feeAmount" -> true;
+            default -> false;
+        };
+    }
+
+    private Object extractStatusColumnValue(StatusDisplayColumn column, Transactions tx) {
+        if (column != null && "template".equalsIgnoreCase(column.type())) {
+            return renderTemplate(column.template(), field -> rawStatusFieldValue(field, tx));
+        }
+
+        return rawStatusFieldValue(column == null ? "" : column.field(), tx);
+    }
+
+    private Object rawStatusFieldValue(String field, Transactions tx) {
+        return switch (field == null ? "" : field.trim()) {
+            case "reconDate" -> tx.getReconDate();
+            case "tranDate" -> tx.getTranDate();
+            case "valueDate" -> tx.getValueDate();
+            case "rrn" -> tx.getRrn();
+            case "refNum" -> tx.getRefNum();
+            case "tranId" -> tx.getTranId();
+            case "tranParticular" -> tx.getTranParticular();
+            case "tranRemarks" -> tx.getTranRemarks();
+            case "status" -> tx.getStatus();
+            case "tranType" -> tx.getTranType();
+            case "tranAmount" -> toSignedAmount(tx);
+            case "totalAmount" -> tx.getTotalAmount();
+            case "commissionAmount" -> tx.getCommissionAmount();
+            case "feeAmount" -> tx.getFeeAmount();
+            case "exceptionReason" -> tx.getExceptionReason();
+            case "uniqueRef" -> tx.getUniqueRef();
+            case "correspondingRef" -> tx.getCorrespondingRef();
+            case "phoneNumber" -> tx.getPhoneNumber();
+            case "customerAccount" -> tx.getCustomerAccount();
+            case "solId" -> tx.getSolId();
+            case "aging" -> getAgeInDays(tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate());
+            default -> "";
+        };
+    }
+
+    private void writeChargeSummaryColumnValue(Row row, int colIdx, StatusDisplayColumn column, ChargeSummaryRow summaryRow, SummaryExcelStyles styles) {
+        Object value = extractChargeSummaryColumnValue(column, summaryRow);
+
+        if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
+            createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
+            return;
+        }
+
+        if (value instanceof Date dateValue) {
+            createCell(row, colIdx, safeFormatDate(dateValue), null);
+            return;
+        }
+
+        if (value instanceof Number numberValue) {
+            createCell(row, colIdx, numberValue.longValue(), null);
+            return;
+        }
+
+        createCell(row, colIdx, Objects.toString(value, ""), null);
+    }
+
+    private Object extractChargeSummaryColumnValue(StatusDisplayColumn column, ChargeSummaryRow summaryRow) {
+        if (column != null && "template".equalsIgnoreCase(column.type())) {
+            return renderTemplate(column.template(), field -> rawChargeSummaryFieldValue(field, summaryRow));
+        }
+
+        return rawChargeSummaryFieldValue(column == null ? "" : column.field(), summaryRow);
+    }
+
+    private Object rawChargeSummaryFieldValue(String field, ChargeSummaryRow summaryRow) {
+        return switch (field == null ? "" : field.trim()) {
+            case "reconDate", "tranDate", "valueDate" -> summaryRow.reconDate();
+            case "tranParticular", "tranRemarks", "status" -> summaryRow.narration();
+            case "tranAmount", "totalAmount", "commissionAmount", "feeAmount" -> summaryRow.amount();
+            case "aging" -> getAgeInDays(summaryRow.reconDate());
+            default -> "";
+        };
+    }
+
+    private String renderTemplate(String template, java.util.function.Function<String, Object> resolver) {
+        if (template == null || template.isBlank()) {
+            return "";
+        }
+
+        Matcher matcher = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*}}").matcher(template);
+        StringBuffer rendered = new StringBuffer();
+        while (matcher.find()) {
+            String field = matcher.group(1);
+            String replacement = formatTemplateValue(resolver.apply(field));
+            matcher.appendReplacement(rendered, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(rendered);
+        return rendered.toString().trim();
+    }
+
+    private String formatTemplateValue(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof Date dateValue) {
+            return safeFormatDate(dateValue);
+        }
+        if (value instanceof Number numberValue) {
+            return BigDecimal.valueOf(numberValue.doubleValue()).stripTrailingZeros().toPlainString();
+        }
+        return Objects.toString(value, "");
+    }
+
+    private String resolveStatusColumnHeader(String field) {
+        return switch (field == null ? "" : field.trim()) {
+            case "reconDate" -> "Date";
+            case "tranDate" -> "Transaction Date";
+            case "valueDate" -> "Value Date";
+            case "rrn" -> "Ref No";
+            case "refNum" -> "Reference";
+            case "tranId" -> "Transaction ID";
+            case "tranParticular" -> "Narration";
+            case "tranRemarks" -> "Remarks";
+            case "status" -> "Status";
+            case "tranType" -> "Type";
+            case "tranAmount" -> "Amount";
+            case "totalAmount" -> "Total Amount";
+            case "commissionAmount" -> "Commission";
+            case "feeAmount" -> "Fee";
+            case "exceptionReason" -> "Exception Reason";
+            case "uniqueRef" -> "Unique Ref";
+            case "correspondingRef" -> "Corresponding Ref";
+            case "phoneNumber" -> "Phone Number";
+            case "customerAccount" -> "Customer Account";
+            case "solId" -> "Sol ID";
+            case "aging" -> "Aging";
+            default -> capitalize(field.replace("_", " "));
+        };
+    }
+
+    private void accumulateChargeTotals(Map<Date, Double> chargeTotalsByReconDate, List<Transactions> charges) {
+        if (charges == null || charges.isEmpty()) {
+            return;
+        }
+
+        for (Transactions charge : deduplicateTransactions(charges)) {
+            Date chargeReconDate = charge.getReconDate() != null ? charge.getReconDate() : charge.getTranDate();
+            if (chargeReconDate == null) {
+                continue;
+            }
+
+            chargeTotalsByReconDate.merge(chargeReconDate, toSignedAmount(charge), Double::sum);
+        }
+    }
+
+    private List<Transactions> deduplicateTransactions(List<Transactions> transactions) {
+        Map<String, Transactions> uniqueTransactions = new LinkedHashMap<>();
+        for (Transactions transaction : transactions) {
+            String key = transaction.getId() != null
+                    ? "ID_" + transaction.getId()
+                    : String.join(
+                    "_",
+                    Objects.toString(transaction.getRrn(), ""),
+                    Objects.toString(transaction.getStatus(), ""),
+                    Objects.toString(transaction.getReconDate(), ""),
+                    Objects.toString(transaction.getTranAmount(), "")
+            );
+            uniqueTransactions.putIfAbsent(key, transaction);
+        }
+        return new ArrayList<>(uniqueTransactions.values());
+    }
+
+    private int writeChargesSummarySection(
+            Sheet sheet,
+            int rowIdx,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns,
+            SummaryExcelStyles styles
+    ) {
+        List<StatusDisplayColumn> resolvedColumns = (displayColumns == null || displayColumns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : displayColumns;
+
+        Row titleRow = sheet.createRow(rowIdx++);
+        createCell(titleRow, 0, "CHARGES SUMMARY", styles.sectionHeader);
+        sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, Math.max(resolvedColumns.size() - 1, 0)));
+
+        Row header = sheet.createRow(rowIdx++);
+        for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
+            createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
+        }
+
+        double grandTotal = 0.0;
+        for (Map.Entry<Date, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
+            Row chargeRow = sheet.createRow(rowIdx++);
+            ChargeSummaryRow summaryRow = new ChargeSummaryRow(
+                    chargeEntry.getKey(),
+                    "Charges for " + safeFormatDate(chargeEntry.getKey()),
+                    chargeEntry.getValue()
+            );
+            for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
+                writeChargeSummaryColumnValue(chargeRow, colIdx, resolvedColumns.get(colIdx), summaryRow, styles);
+            }
+            grandTotal += chargeEntry.getValue();
+        }
+
+        Row totalRow = sheet.createRow(rowIdx++);
+        ChargeSummaryRow totalSummaryRow = new ChargeSummaryRow(null, "Charges Total", grandTotal);
+        for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
+            writeChargeSummaryColumnValue(totalRow, colIdx, resolvedColumns.get(colIdx), totalSummaryRow, styles);
+        }
+
+        return rowIdx + 1;
     }
 
     private List<Transactions> findRelatedChargesByRrns(
@@ -1065,5 +1340,9 @@ public class SummaryService {
             boolean includePending,
             boolean includeCharges
     ) {}
+
+    private record StatusDisplayColumn(String field, String label, String type, String template) {}
+
+    private record ChargeSummaryRow(Date reconDate, String narration, double amount) {}
 
 }

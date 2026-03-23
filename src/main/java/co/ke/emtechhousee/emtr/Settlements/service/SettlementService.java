@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.service;
 
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -66,25 +67,39 @@ public class SettlementService {
         return generator.generate(request);
     }
 
+   
     @Transactional(readOnly = true)
-    public Page<Settlements> fetchSettlementsPaged(SettlementProcessRequest request, Pageable pageable)
-    {        
- 
+    public Page<SettlementTransactionsDTO> fetchSettlementsPaged(SettlementProcessRequest request, Pageable pageable) {
+
         try {
             Long moduleTypeId = request.getModuleTypeId();
             String settlementDateStr = request.getSettlementDate();
 
-           
-            // Parse date
             Date settlementDate = null;
             if (settlementDateStr != null) {
                 settlementDate = new SimpleDateFormat("yyyy-MM-dd")
                         .parse(settlementDateStr);
             }
 
-            // Both filters
-            return settlementRepository.findByModuleAndDate(
+            Page<Settlements> page = settlementRepository.findByModuleAndDate(
                     moduleTypeId, settlementDate, pageable);
+
+            // Convert to DTO
+            return page.map(s -> SettlementTransactionsDTO.builder()
+                    .id(s.getId())
+                    .transactionType(s.getTransactionType())
+                    .glAccount(s.getGl_account())
+                    .cardNumber(s.getCardNumber())
+                    .settlementDate(s.getSettlementDate())
+                    .referenceNumber(s.getReferenceNumber())
+                    .settlementAmount(s.getSettlementAmount())
+                    .subsidiary(s.getSubsidiary())
+                    .partTranType(s.getPartTranType())
+                    .transParticular(s.getTransParticular())
+                    .moduleTypeId(s.getModuleType().getId())
+                    .glMaintenanceId(s.getGlMaintenance().getId())
+                    .build()
+            );
 
         } catch (Exception e) {
             throw new RuntimeException("Error fetching settlements: " + e.getMessage(), e);
