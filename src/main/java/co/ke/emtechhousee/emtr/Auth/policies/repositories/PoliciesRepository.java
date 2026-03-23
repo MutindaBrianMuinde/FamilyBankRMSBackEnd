@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesCountResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
                AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
+                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus)
             """,
             countQuery = """
                SELECT COUNT(DISTINCT p)
@@ -41,6 +43,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
                AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
+                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus)
             """
     )
     Page<PoliciesConfig> searchPolicies(
@@ -50,6 +53,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
             @Param("roleId") Long roleId,
             @Param("permissionCategory") PERMISSION_CATEGORY permissionCategory,
             @Param("permissionSub") String permissionSub,
+            @Param("policyStatus") PoliciesStatus policiesStatus,
             Pageable pageable
     );
 

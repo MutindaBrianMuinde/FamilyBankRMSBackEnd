@@ -100,10 +100,11 @@ public class PoliciesServiceImpl implements PoliciesService {
             Long permissionId,
             PERMISSION_CATEGORY permissionCategory,
             Long roleId, String permissionSubcategory,
+            PoliciesStatus policiesStatus,
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory,policiesStatus, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 

@@ -286,7 +286,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 2️⃣ Get permissions once
+        // Get permissions once
         List<Permissions> permissions =
                 policiesService.getPermissionsByPoliciesIds(policyIds);
 
@@ -296,10 +296,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 .distinct()
                 .toList();
 
-        // 4️⃣ Build module → permissions map using your optimized method
+        //  Build module → permissions map using your optimized method
         Map<String, List<String>> modulePermissionsMap =
                 policiesService.getModulePermissionsMap(policyIds, permissions);
-        log.warn("modulePermissionsMap: {}", modulePermissionsMap);
         CustomAuthenticationToken authentication =
                 new CustomAuthenticationToken(
                         user,
@@ -308,7 +307,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         policyIds,
                         modulePermissionsMap
                 );
-        log.warn("authentication map {}", authentication);
 //        authentication.setAuthenticated(true);
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
