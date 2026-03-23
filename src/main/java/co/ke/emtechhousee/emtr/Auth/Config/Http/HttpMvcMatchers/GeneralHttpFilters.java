@@ -48,6 +48,16 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
+                                // Status Config
+                                .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
+
 //                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
 //                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()

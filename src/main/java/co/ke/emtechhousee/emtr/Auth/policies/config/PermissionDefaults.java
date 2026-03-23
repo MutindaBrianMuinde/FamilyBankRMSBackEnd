@@ -67,12 +67,12 @@ public class PermissionDefaults {
                 new Permissions(null,"REJECT_MATCHING_CONFIGURATION","Reject matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
 
                 // STATUS CLASSIFICATION
-                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"VIEW_STATUS_CLASSIFICATION","View status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"APPROVE_STATUS_CLASSIFICATION","Approve status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"REJECT_STATUS_CLASSIFICATION","Reject status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Deactivate status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
 
                 // GLOBAL FILE READER
                 new Permissions(null,"CREATE_GLOBAL_FILE_READER","Create global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
