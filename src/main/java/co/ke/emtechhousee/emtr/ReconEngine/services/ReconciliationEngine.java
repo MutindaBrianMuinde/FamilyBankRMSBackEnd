@@ -11,8 +11,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
-import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.SerialService;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.components.BoundaryHandler;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.models.SerialTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.repositories.SerialTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -29,6 +29,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
@@ -88,6 +89,7 @@ public class ReconciliationEngine {
     private final SerialService serialService;
     private final SerialTrackerRepository serialTrackerRepository;
     private final GlBalanceService glBalanceService;
+    private final BoundaryHandler boundaryHandler;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -346,6 +348,12 @@ public class ReconciliationEngine {
             return ResponseEntity.ok(successResponse);
 
         } finally {
+            if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
+                    && session != null && processingDate != null) {
+                boundaryHandler.pushReconFailed(
+                        moduleType.getId(), session.getId(), processingDateStr,
+                        "Reconciliation failed");
+            }
             reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
@@ -450,10 +458,18 @@ public class ReconciliationEngine {
         }
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-            if(Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)){
+            if(Objects.equals(moduleType.getReconType(), ReconType.PESALINK)){
                 unmatchedCore.sort(Comparator.comparingInt(t ->
                         t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
-                String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session);
+                Set<String> validTranIds = new HashSet<>(uniqueCoreTransactions.size() + coreDuplicates.size());
+                for (Transactions t : uniqueCoreTransactions.values()) {
+                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
+                }
+                for (Transactions t : coreDuplicates) {
+                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
+                }
+
+                String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session, moduleType.getId(), validTranIds);
                 if(serialTranId != null) {
                     for (int i = 0; i < unmatchedCore.size(); i++) {
                         if (serialTranId.equals(unmatchedCore.get(i).getTranId())) {
@@ -509,6 +525,15 @@ public class ReconciliationEngine {
 
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult,
                 unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
+
+        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
+            String reconDateStr = processingDate.toInstant()
+                    .atZone(java.time.ZoneId.of("Africa/Nairobi"))
+                    .toLocalDate().toString();
+            boundaryHandler.pushReconComplete(
+                    moduleType.getId(), session.getId(), reconDateStr);
+        }
+
     }
 
 
