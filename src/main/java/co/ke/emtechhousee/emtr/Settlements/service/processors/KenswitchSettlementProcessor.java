@@ -323,7 +323,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(10).setCellValue(balancingAmount);
                 row.createCell(11).setCellValue(1);
 
-                row.createCell(12).setCellValue(settlements.get(0).getGl_account());
+                row.createCell(12).setCellValue("000000000002");
                 row.createCell(13).setCellValue("'000'");
                 row.createCell(14).setCellValue("ATA");
                 row.createCell(15).setCellValue(balancingType);
