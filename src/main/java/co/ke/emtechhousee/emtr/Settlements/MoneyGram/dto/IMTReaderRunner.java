@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTFilesReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTDailyActivityFilesReader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class IMTReaderRunner implements CommandLineRunner {
 
-    private final IMTFilesReader filesReader;
+    private final IMTDailyActivityFilesReader filesReader;
 
-    public IMTReaderRunner(IMTFilesReader filesReader) {
+    public IMTReaderRunner(IMTDailyActivityFilesReader filesReader) {
         this.filesReader = filesReader;
     }
 

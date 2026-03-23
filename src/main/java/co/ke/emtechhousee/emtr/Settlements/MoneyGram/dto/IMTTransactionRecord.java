@@ -10,7 +10,7 @@ import java.util.Date;
 @ToString
 @NoArgsConstructor
 @AllArgsConstructor
-public class IMTTransactionRecord {
+    public class IMTTransactionRecord {
     private Date tranDate;
     private String tranId;
     private String tranRef;

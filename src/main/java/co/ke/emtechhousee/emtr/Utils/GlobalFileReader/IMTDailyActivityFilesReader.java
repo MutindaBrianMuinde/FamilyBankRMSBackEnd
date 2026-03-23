@@ -8,9 +8,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileCorruptedException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
@@ -35,7 +32,7 @@ import java.util.Locale;
 
 @Slf4j
 @Service
-public class IMTFilesReader {
+public class IMTDailyActivityFilesReader {
 
     private final FileConfigRepository fileConfigRepository;
     private final ModuleTypeRepo moduleTypeRepo;
@@ -44,7 +41,7 @@ public class IMTFilesReader {
     private final TransactionFilePreview transactionFilePreview;
     private final GlobalFileReaderUtilities fileReaderUtilities;
 
-    public IMTFilesReader(FileConfigRepository fileConfigRepository, ModuleTypeRepo moduleTypeRepo, GlMaintenanceRepository glMaintenanceRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, GlobalFileReaderUtilities fileReaderUtilities) {
+    public IMTDailyActivityFilesReader(FileConfigRepository fileConfigRepository, ModuleTypeRepo moduleTypeRepo, GlMaintenanceRepository glMaintenanceRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, GlobalFileReaderUtilities fileReaderUtilities) {
         this.fileConfigRepository = fileConfigRepository;
         this.moduleTypeRepo = moduleTypeRepo;
         this.glMaintenanceRepository = glMaintenanceRepository;
