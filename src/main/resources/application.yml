@@ -1,4 +1,4 @@
-project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_data
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
 
@@ -58,8 +58,8 @@ spring:
   datasource:
 
     url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: postgres
-    password: Portmore254@
+    username: recon_user
+    password: StrongPassword123
 
 
 
