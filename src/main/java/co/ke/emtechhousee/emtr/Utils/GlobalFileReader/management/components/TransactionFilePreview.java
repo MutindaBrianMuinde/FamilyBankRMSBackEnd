@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfig
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
@@ -179,7 +180,7 @@ public class TransactionFilePreview {
             }
 
             // Legacy NOSTROS path handling (backward compatibility) - only if no placeholders were used
-            if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
+            if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 localPath += dateStr;
             }
@@ -239,7 +240,7 @@ public class TransactionFilePreview {
     }
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(
-            String reconDate, GFRProductConfigRequest previewRequest, Optional<ModuleType.ReconType> optionalReconType)
+            String reconDate, GFRProductConfigRequest previewRequest, Optional<ReconType> optionalReconType)
             throws FilerException, FileNotFoundException {
 
         // Fetch session name if sessionId is provided
@@ -261,7 +262,7 @@ public class TransactionFilePreview {
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
         String localPath = sourceLocation.getLocalPath();
-        if (optionalReconType.isPresent() && Objects.equals(optionalReconType.get(), ModuleType.ReconType.NOSTROS)) {
+        if (optionalReconType.isPresent() && Objects.equals(optionalReconType.get(), ReconType.NOSTROS)) {
             String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
             localPath += dateStr;
         }

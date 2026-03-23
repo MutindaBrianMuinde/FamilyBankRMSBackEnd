@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -981,7 +982,7 @@ public class GFRService {
         List<List<Object>> dataRows;
 
         if (!StringUtils.hasText(previewId)) {
-            Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(previewRequest.getGlMaintenanceId());
+            Optional<ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(previewRequest.getGlMaintenanceId());
             Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
                     transactionFilePreview.checkReconciliationFile(reconDate, previewRequest, optionalReconType);
 
@@ -1168,7 +1169,7 @@ public class GFRService {
         log.info("Re-reading file with RRN extraction for preview ID: {}", previewId);
 
         // Step 3: Re-read the file and extract transactions (same as /preview does)
-        Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
+        Optional<ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
         Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
                 transactionFilePreview.checkReconciliationFile(reconDate, configRequest, optionalReconType);
 
@@ -1243,7 +1244,7 @@ public class GFRService {
         log.info("Re-reading file with balance extraction for preview ID: {}", previewId);
 
         // Step 3: Re-read the file and extract transactions
-        Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
+        Optional<ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
         Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
                 transactionFilePreview.checkReconciliationFile(reconDate, configRequest, optionalReconType);
 

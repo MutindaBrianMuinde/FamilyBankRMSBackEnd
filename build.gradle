@@ -82,6 +82,7 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-config'
 	implementation 'org.jetbrains:annotations:24.0.0'
 	implementation 'junit:junit:4.13.1'
+	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	implementation 'org.springframework.boot:spring-boot-starter-webflux'
 	implementation 'io.projectreactor:reactor-core'
 	implementation 'org.springframework.retry:spring-retry:2.0.5'
