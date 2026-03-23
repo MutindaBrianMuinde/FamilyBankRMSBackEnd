@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.http.HttpMethod;
 
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
     private final PolicyMatchers p;
@@ -47,6 +48,15 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
+
+
+                                // Recon mgt
+
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.modulePolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+
+                                // Summary
+                                .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.modulePolicy("VIEW_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.modulePolicy("CREATE_SUMMARY_CONFIGURATION"))
 
 //                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
