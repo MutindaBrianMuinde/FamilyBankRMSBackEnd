@@ -2,9 +2,11 @@ package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesCountResponse;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
@@ -23,6 +25,7 @@ public interface PoliciesService {
     Page<PoliciesSearchResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
                                                             PERMISSION_CATEGORY permissionCategory,
                                                             Long roleId,String permissionSubCategory,
+                                                PoliciesStatus policiesStatus,
                                                             Pageable  pageable);
 
     Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);
@@ -44,4 +47,6 @@ public interface PoliciesService {
     List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId);
 
     List<ModuleTypeResponseDTO>  getModulesByPolicyId(Long policyId);
+
+    PoliciesCountResponse getPolicyStatusAnalytics();
 }

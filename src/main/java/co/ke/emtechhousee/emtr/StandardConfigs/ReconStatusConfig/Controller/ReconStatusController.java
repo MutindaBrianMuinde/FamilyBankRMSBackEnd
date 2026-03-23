@@ -46,13 +46,13 @@ public class ReconStatusController {
     }
 
     @PutMapping(path = "/soft-delete")
-    public ResponseEntity<EntityResponse<?>> softDeleteReconStatus(@RequestParam Long id) {
+    public ResponseEntity<EntityResponse<?>> softDeleteReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
         EntityResponse<?> response = reconStatusService.softDeleteReconStatus(id);
         return ResponseEntity.ok(response);
     }
 
     @PutMapping(path = "/restore")
-    public ResponseEntity<EntityResponse<?>> restoreReconStatus(@RequestParam Long id) {
+    public ResponseEntity<EntityResponse<?>> restoreReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
         EntityResponse<?> response = reconStatusService.restoreReconStatus(id);
         return ResponseEntity.ok(response);
     }
@@ -65,7 +65,7 @@ public class ReconStatusController {
     }
 
     @DeleteMapping(path = "/permanent-delete")
-    public ResponseEntity<EntityResponse<?>> permanentlyDeleteReconStatus(@RequestParam Long id) {
+    public ResponseEntity<EntityResponse<?>> permanentlyDeleteReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
         EntityResponse<?> response = reconStatusService.permanentlyDeleteReconStatus(id);
         return ResponseEntity.ok(response);
     }

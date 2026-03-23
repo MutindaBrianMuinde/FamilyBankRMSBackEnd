@@ -15,7 +15,7 @@ public record PoliciesRequestDTO(
         @NotEmpty(message = "One or more permissions is required")
         Set<Long> permissionIds,
 
-        @NotNull(message = "Module Id cannot be null")
+//        @NotNull(message = "Module Id cannot be null")
         Set<Long> moduleIds
 ) {
 
