@@ -61,14 +61,14 @@ spring:
 #    username: recon
 #    password: password
 
-#    url: jdbc:postgresql://localhost:5432/fam_recon_db
-#    username: admin
-#    password: admin
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: admin
+    password: admin
 
 #
-    url: jdbc:postgresql://197.155.71.138:5434/famrecon
-    username: recon
-    password: password
+#    url: jdbc:postgresql://197.155.71.138:5434/famrecon
+#    username: recon
+#    password: password
 
     driverClassName: org.postgresql.Driver
     hikari:
