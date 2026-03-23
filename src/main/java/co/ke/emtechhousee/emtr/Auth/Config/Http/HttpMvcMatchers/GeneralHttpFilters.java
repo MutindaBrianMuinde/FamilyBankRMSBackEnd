@@ -27,6 +27,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
 
+                                // Variance Check
+                                .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
+                                .requestMatchers("/api/v1/variance-calculation/fetch-by-date").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
+                                .requestMatchers("/api/v1/variance-calculation/all").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
+
                                 // Subsidiary
                                 .requestMatchers("/api/v1/subsidiary-config/create").access(p.configPolicy("CREATE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/search").access(p.configPolicy("VIEW_SUBSIDIARY"))
