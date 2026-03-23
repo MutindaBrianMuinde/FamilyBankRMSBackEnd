@@ -107,9 +107,7 @@ public class IMTFilesReader {
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Column index constants (0-based): A=0 B=1 C=2 … Z=25 AA=26 AB=27 AC=28 …
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── Transaction data columns ──────────────────────────────────────────────
     private static final int[] COLS_TRAN_DATE   = {1, 2};        // B, C
     private static final int[] COLS_TRAN_ID     = {3, 4, 5, 6};  // D, E, F, G
     private static final int[] COLS_TRAN_REF    = {7, 8};        // H, I
@@ -120,7 +118,16 @@ public class IMTFilesReader {
     private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
     private static final int   COL_TOTAL_AMOUNT = 35;            // AJ
 
-    /** Number of leading header rows to skip. Package-private to allow test access. */
+    // ── Context / section-header columns ─────────────────────────────────────
+    // "Account Number" label: B-E (1-4), value: F-N (5-13)
+    private static final int[] COLS_ACCT_LABEL  = {1, 2, 3, 4};
+    private static final int[] COLS_ACCT_VALUE  = {5, 6, 7, 8, 9, 10, 11, 12, 13};
+    // "Agent Name :" / "Legacy ID :" label: E-H (4-7)
+    private static final int[] COLS_CTX_LABEL   = {4, 5, 6, 7};
+    // "Agent Name" value: I-Y (8-24)
+    private static final int[] COLS_BRANCH_VAL  = {8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24};
+    // "Legacy ID" value: I-K (8-10)
+    private static final int[] COLS_LEGACY_VAL  = {8, 9, 10};
     static final int HEADER_ROWS_TO_SKIP = 8;
 
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
@@ -159,29 +166,59 @@ public class IMTFilesReader {
                     Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1),
                     HEADER_ROWS_TO_SKIP);
 
+            // All transactions within a section inherit these values.
+            String currentAccountNumber = null;
+            String currentBranchName    = null;
+            String currentLegacyId      = null;
+
             for (int rowIdx = HEADER_ROWS_TO_SKIP; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
-                if (isRowEmpty(row)) {
+                if (row == null) continue;
+
+                // ── Detect section-header rows and update context ─────────────────────
+                String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
+                if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
+                    currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
+                    currentBranchName    = null; // reset until Agent Name row appears
+                    currentLegacyId      = null; // reset until Legacy ID row appears
+                    log.debug("Row {}: account-number section → '{}'", rowIdx + 1, currentAccountNumber);
                     continue;
                 }
 
-                // Guard 1 – tranRef must be present (eliminates rows where H and I are both blank)
+                String ctxLabel = readFirstNonBlank(row, COLS_CTX_LABEL);
+                if (ctxLabel != null) {
+                    String ctxLower = ctxLabel.toLowerCase();
+                    if (ctxLower.contains("agent name")) {
+                        currentBranchName = readFirstNonBlank(row, COLS_BRANCH_VAL);
+                        log.debug("Row {}: branch-name → '{}'", rowIdx + 1, currentBranchName);
+                        continue;
+                    }
+                    if (ctxLower.contains("legacy id")) {
+                        currentLegacyId = readFirstNonBlank(row, COLS_LEGACY_VAL);
+                        log.debug("Row {}: legacy-id → '{}'", rowIdx + 1, currentLegacyId);
+                        continue;
+                    }
+                }
+
+                // ── Guard: skip rows that are not real transactions ───────────────────
+                // tranRef (H, I) must be present
                 String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
                 if (tranRef == null || tranRef.isBlank()) {
-                    log.debug("Row {}: skipped – tranRef is null or blank", rowIdx + 1);
+                    log.debug("Row {}: skipped – tranRef blank", rowIdx + 1);
                     continue;
                 }
 
-                // Guard 2 – tranType (column K) must be present.
+                // tranType (col K) distinguishes real transactions from metadata rows
                 String tranType = readCell(row, COL_TRAN_TYPE);
                 if (tranType == null || tranType.isBlank()) {
-                    log.debug("Row {}: skipped – tranType (col K) is blank [tranRef={}]",
-                            rowIdx + 1, tranRef);
+                    log.debug("Row {}: skipped – tranType blank [tranRef={}]", rowIdx + 1, tranRef);
                     continue;
                 }
 
                 try {
-                    records.add(extractIMTRecord(row, rowIdx, tranRef, tranType));
+                    records.add(extractIMTRecord(
+                            row, rowIdx, tranRef, tranType,
+                            currentAccountNumber, currentBranchName, currentLegacyId));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -204,12 +241,14 @@ public class IMTFilesReader {
         }
     }
 
-    private IMTTransactionRecord extractIMTRecord(Row row, int rowIdx, String tranRef, String tranType) {
+    private IMTTransactionRecord extractIMTRecord(
+            Row row, int rowIdx,
+            String tranRef, String tranType,
+            String accountNumber, String branchName, String legacyId) {
 
         Date       tranDate   = readDateCell(row, rowIdx, COLS_TRAN_DATE);
         String     tranId     = readFirstNonBlank(row, COLS_TRAN_ID);
 
-        // legacyid / branchName / branchCode – no column specified in the layout
         BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
         BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COLS_FEE_AMOUNT);
         BigDecimal fxAmount    = parseAmount(row, rowIdx, "fxAmount",    COLS_FX_AMOUNT);
@@ -220,9 +259,9 @@ public class IMTFilesReader {
                 .tranDate(tranDate)
                 .tranId(tranId)
                 .tranRef(tranRef)
-                .legacyid(null)    // column not mapped
-                .branchName(null)  // column not mapped
-                .branchCode(null)  // column not mapped
+                .legacyid(legacyId)
+                .branchName(branchName)
+                .accountNumber(accountNumber)
                 .tranType(tranType)
                 .baseAmount(baseAmount)
                 .feeAmount(feeAmount)

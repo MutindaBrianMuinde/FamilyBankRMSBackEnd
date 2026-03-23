@@ -17,6 +17,7 @@ public class IMTTransactionRecord {
     private String legacyid;
     private String branchName;
     private String branchCode;
+    private String accountNumber;
     private String tranType;
     private BigDecimal baseAmount;
     private BigDecimal feeAmount;
