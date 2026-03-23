@@ -112,4 +112,12 @@ public class PoliciesController {
                 200,"Modules fetched successfully",LocalDateTime.now().toString()));
     }
 
+
+    @Operation(summary = "get policies status count")
+    @GetMapping("/get-polies-status-count")
+    public ResponseEntity<ApiResponse> getPoliciesStatusCount() {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,
+                policesService.getPolicyStatusAnalytics(),200,"Policy analytics fetched successfully",LocalDateTime.now().toString()));
+    }
+
 }

@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesCountResponse;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
@@ -44,4 +45,6 @@ public interface PoliciesService {
     List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId);
 
     List<ModuleTypeResponseDTO>  getModulesByPolicyId(Long policyId);
+
+    PoliciesCountResponse getPolicyStatusAnalytics();
 }

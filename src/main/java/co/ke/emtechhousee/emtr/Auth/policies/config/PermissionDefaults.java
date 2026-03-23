@@ -142,7 +142,29 @@ public class PermissionDefaults {
                 new Permissions(null,"APPROVE_ROLLBACK","Approve rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
 
                 new Permissions(null,"GENERATE_REPORT","Generate report",PERMISSION_CATEGORY.MODULE,"REPORTS"),
-                new Permissions(null,"VIEW_AUDIT_TRAIL","View audit trail",PERMISSION_CATEGORY.MODULE,"AUDIT")
+                new Permissions(null,"VIEW_AUDIT_TRAIL","View audit trail",PERMISSION_CATEGORY.MODULE,"AUDIT"),
+
+                // SETTLEMENT GL CONFIG
+                new Permissions(null,"CREATE_SETTLEMENT_GL","Create settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"EDIT_SETTLEMENT_GL","Edit settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"VIEW_SETTLEMENT_GL","View settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"DELETE_SETTLEMENT_GL","Delete settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"APPROVE_SETTLEMENT_GL","Approve settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"REJECT_SETTLEMENT_GL","Reject settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+
+
+                new Permissions(null,"VIEW_SETTLEMENT_GL_DETAILS","View settlement GL config details",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"SEARCH_SETTLEMENT_GL","Search settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"FILTER_SETTLEMENT_GL","Filter settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"EXPORT_SETTLEMENT_GL","Export settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"AUDIT_SETTLEMENT_GL","View audit logs for settlement GL",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+
+                // RATES CONFIG
+                new Permissions(null,"CREATE_RATES_CONFIG","Create rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"EDIT_RATES_CONFIG","Edit rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"VIEW_RATES_CONFIG","View rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"DELETE_RATES_CONFIG","Delete rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG")
+
 
         );
     }

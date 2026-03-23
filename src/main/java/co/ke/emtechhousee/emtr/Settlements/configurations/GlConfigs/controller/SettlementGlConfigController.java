@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.controller;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -104,10 +105,10 @@ public class SettlementGlConfigController {
             @RequestParam(defaultValue = "asc") String direction
     ) {
         Pageable pageable = createPageable(page, size, sortBy, direction);
-        SettlementGlConfig.ApprovalStatus approvalStatus;
+       ApprovalStatus approvalStatus;
 
         try {
-            approvalStatus = SettlementGlConfig.ApprovalStatus.valueOf(status.toUpperCase());
+            approvalStatus = ApprovalStatus.valueOf(status.toUpperCase());
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Invalid approval status: " + status + ". Valid values: PENDING, APPROVED, REJECTED");
         }
