@@ -2,10 +2,8 @@ package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
-import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.PreprocessingConfigs;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
@@ -26,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.Date;
+
 import org.springframework.web.multipart.MultipartFile;
 
 
@@ -47,10 +46,11 @@ public class ReconEngineController {
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
 
 
+//    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate());
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId());
         } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
@@ -117,9 +117,10 @@ public class ReconEngineController {
     @GetMapping("/check-exists")
     public ResponseEntity<?> checkReconExistsByModuleTypeAndReconDate(
             @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
             @RequestParam("moduleTypeId") Long moduleTypeId
     ) {
-        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId);
+        boolean exists = helperMethods.checkReconAlreadyExists(reconDate, moduleTypeId, sessionId);
 
         return ResponseEntity.ok(
                 EntityResponse.builder()

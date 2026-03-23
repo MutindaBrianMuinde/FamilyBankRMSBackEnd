@@ -9,18 +9,25 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.User.Request.AuthRequest;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
+import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -39,14 +46,14 @@ public class AuthHandler  {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest) {
-        try {
+//        try {
             InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword(),httpServletRequest);
             return ResponseEntity.ok().body(response);
-        } catch (Exception e) {
-            System.out.println("Error");
-            exceptionLogger.logError(e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-        }
+//        } catch (Exception e) {
+//            System.out.println("Error");
+//            exceptionLogger.logError(e.getMessage());
+//            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+//        }
     }
 
     @PostMapping("/update-password")
@@ -87,7 +94,7 @@ public class AuthHandler  {
         }
     }
 
-    @PostMapping("logout")
+    @PostMapping("/logout")
     public ResponseEntity<?> logout(@RequestBody AuthRequest req) {
         userService.logOut(req.getAccessToken());
         return ResponseEntity.ok().build();
@@ -106,6 +113,19 @@ public class AuthHandler  {
             log.error("Error when checking token validity: {}", e.getMessage(), e);
             return ResponseEntity.ok(false);
         }
+    }
+
+    @Operation(summary = "Request for Update user password")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse> forgotPassword(@RequestBody PassweordForgotRequest passweordForgotRequest) throws MessagingException, ChangeSetPersister.NotFoundException {
+        String pf= userService.forgotPasswordRequest(passweordForgotRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true,null, 201,pf, LocalDateTime.now().toString()));
+    }
+    @Operation(summary = "confirm user password forgot")
+    @PostMapping("/confirm-forgot-password")
+    public ResponseEntity<ApiResponse> confirmForgotPassword(@RequestBody ConfirmForgotPasswordRequestDto confirmForgotPasswordRequestDto){
+        userService.confirmForgotPassword(confirmForgotPasswordRequestDto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Password updated successfully",LocalDateTime.now().toString()));
     }
 
 }

@@ -1,0 +1,421 @@
+package co.ke.emtechhousee.emtr.Auth.policies;
+
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesCount;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyPermission;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.*;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PoliciesServiceImpl implements PoliciesService {
+    private final PermissionsRepository permissionsRepository;
+    private final ModuleConfigService moduleConfigService;
+    private final PoliciesRepository policiesRepository;
+
+    private final PolicyModuleRepository policyModuleRepository;
+    private final PolicyPermissionRepository policyPermissionRepository;
+    private final PolicyRoleRepository policyRoleRepository;
+    private final PoliciesCountRepository policiesCountRepository;
+
+
+    @Override
+    @Transactional
+    public void createPolicy(PoliciesRequestDTO dto) {
+
+        var policy = PolicyConfiGRequestDTO
+                .fromPoliciesReqToEntity(dto.policyDetails());
+        policy.setNumberOfPermissions(dto.permissionIds().size());
+        if(policy.getNumberOfPermissions() <1) {
+            policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
+        }
+        policy = policiesRepository.save(policy);
+
+        List<Permissions> permissions = findPermissionAllByIds(dto.permissionIds());
+
+
+        List<ModuleType> modules =
+                moduleConfigService.findAllByIds(dto.moduleIds());
+
+        RoleConfig roleConfig = null;
+        List<PolicyRole> policyRoleList = new ArrayList<>();
+        List<PolicyModule> policyModuleList = new ArrayList<>();
+        List<PolicyPermission> policyPermissionList = new ArrayList<>();
+
+
+        for (ModuleType moduleType : modules) {
+            var policyModule = PolicyModule.builder()
+                    .policiesConfig(policy)
+                    .moduleType(moduleType).build();
+            policyModuleList.add(policyModule);
+        }
+        for (Permissions permission : permissions) {
+            PolicyPermission policyPermission = PolicyPermission.builder()
+                    .policiesConfig(policy)
+                    .permission(permission)
+                    .build();
+            policyPermissionList.add(policyPermission);
+        }
+        policyModuleRepository.saveAll(policyModuleList);
+        policyPermissionRepository.saveAll(policyPermissionList);
+
+    }
+
+    @Override
+    public void createPermissions(List<PermissionRequestDto> permisionRequestDtos) {
+        var permissions =
+                permisionRequestDtos.stream().map(PermissionRequestDto::fromRequestToEntity).toList();
+        permissionsRepository.saveAll(permissions);
+    }
+
+    @Override
+    public Page<PoliciesSearchResponseDTO> getPolicies(
+            String policyName,
+            Long moduleId,
+            Long permissionId,
+            PERMISSION_CATEGORY permissionCategory,
+            Long roleId, String permissionSubcategory,
+            Pageable pageable) {
+
+        Page<PoliciesConfig> policiesPage =
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, pageable);
+
+        List<PoliciesConfig> policies = policiesPage.getContent();
+
+        List<Long> policyIds = policies.stream()
+                .map(PoliciesConfig::getId)
+                .toList();
+
+        List<PoliciesSearchResponseDTO> listResp = policies.stream()
+                .map(policy -> {
+
+                    var policyDto =
+                            PolicyConfiGRequestDTO.fromEntityToResponse(policy);
+
+                    return PoliciesSearchResponseDTO.toResponseDTO(
+                            policyDto
+                    );
+                })
+                .toList();
+
+        return new PageImpl<>(listResp, pageable, policiesPage.getTotalElements());
+    }
+
+    @Override
+    public Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory, Pageable pageable) {
+        var perms = permissionsRepository.findAll(
+                PermissionSpecificationQueries.search(permissionName, permissionCategory),
+                pageable
+        );
+        return perms.map(PermissionsResponseDTO::toPermissionsResponseDTO);
+    }
+
+
+    @Override
+    public PoliciesResponseDTO getPolicyById(Long policyId) {
+        var policy = policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+
+        var modules =
+                policyModuleRepository.findAllByPoliciesConfig_Id(policyId).stream().map(md -> ModuleRes.toMuleRes(md.getModuleType())).toList();
+
+        var permissions =
+                policyPermissionRepository.findByPoliciesConfig_Id(policyId).stream().map(p -> PermissionsResponseDTO.toPermissionsResponseDTO(p.getPermission())).toList();
+        var policyRes = PolicyConfiGRequestDTO.fromEntityToResponse(policy);
+        return PoliciesResponseDTO.toResponseDTO(policyRes, permissions, modules);
+
+    }
+
+    @Override
+    public PermissionsResponseDTO getPermissionsById(Long permissionId) {
+
+        return PermissionsResponseDTO.toPermissionsResponseDTO(findPermissionById(permissionId));
+    }
+
+    @Override
+    @Transactional
+    public void updatePolicies(PoliciesRequestDTO dto) {
+
+        Long policyId = dto.policyDetails().id();
+
+        PoliciesConfig policy = policiesRepository.findById(policyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        policy.setPolicyName(dto.policyDetails().policyName());
+        policy.setPolicyDescription(dto.policyDetails().policyDescription());
+        updatePolicyPermissions(policy, dto.permissionIds());
+        policy.setNumberOfPermissions(dto.permissionIds().size());
+        if(policy.getNumberOfPermissions() <1) {
+            policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
+        }
+        policiesRepository.save(policy);
+        updatePolicyModules(policy, dto.moduleIds());
+    }
+
+    @Transactional
+    public void deletePolicies(Long policyId) {
+//        policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
+//        policyModuleRepository.deleteByPoliciesConfig_Id(policyId);
+//        policiesRepository.deleteById(policyId);
+        var policy=policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        policy.setPoliciesStatus(PoliciesStatus.DELETED);
+        policiesRepository.save(policy);
+
+
+    }
+
+
+    @Override
+    public void updatePermissions(PermissionRequestDto permissionRequestDto) {
+        var permission = permissionsRepository.findById(permissionRequestDto.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
+//        permission.setUpdatedAt(LocalDateTime.now());
+        permission.setPermissionCategory(permissionRequestDto.permissionCategory());
+        permission.setPermissionName(permissionRequestDto.permissionName());
+        permissionsRepository.save(permission);
+
+    }
+
+
+    private Permissions findPermissionById(Long permissionId) {
+        return permissionsRepository.findById(permissionId).orElseThrow(() -> new
+                ResourceNotFoundException("Permission Not Found"));
+    }
+
+    private List<Permissions> findPermissionAllByIds(Set<Long> permissionId) {
+        return permissionsRepository.findAllById(permissionId);
+    }
+
+
+    private void updatePolicyPermissions(PoliciesConfig policy, Set<Long> incomingPermissionIds) {
+
+        Long policyId = policy.getId();
+
+        Set<Long> existingPermissionIds =
+                policyPermissionRepository.findByPoliciesConfig_Id(policyId)
+                        .stream()
+                        .map(pp -> pp.getPermission().getId())
+                        .collect(Collectors.toSet());
+
+        if (existingPermissionIds.equals(incomingPermissionIds)) {
+            return;
+        }
+
+        if (incomingPermissionIds == null || incomingPermissionIds.isEmpty()) {
+            policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
+            return;
+        }
+
+        Set<Long> toRemove = new HashSet<>(existingPermissionIds);
+        toRemove.removeAll(incomingPermissionIds);
+
+        Set<Long> toAdd = new HashSet<>(incomingPermissionIds);
+        toAdd.removeAll(existingPermissionIds);
+
+        if (!toRemove.isEmpty()) {
+            policyPermissionRepository
+                    .deleteByPoliciesConfig_IdAndPermission_IdIn(policyId, toRemove);
+        }
+
+        if (!toAdd.isEmpty()) {
+            List<PolicyPermission> newPermissions = toAdd.stream()
+                    .map(permissionId -> {
+                        PolicyPermission pp = new PolicyPermission();
+                        pp.setPoliciesConfig(policy);
+
+                        Permissions permission = new Permissions();
+                        permission.setId(permissionId);
+                        pp.setPermission(permission);
+
+                        return pp;
+                    })
+                    .toList();
+
+            policyPermissionRepository.saveAll(newPermissions);
+        }
+    }
+
+    private void updatePolicyModules(PoliciesConfig policy, Set<Long> incomingModuleIds) {
+
+        Long policyId = policy.getId();
+
+        Set<Long> existingModuleIds =
+                policyModuleRepository.findAllByPoliciesConfig_Id(policyId)
+                        .stream()
+                        .map(pm -> pm.getModuleType().getId())
+                        .collect(Collectors.toSet());
+
+        if (existingModuleIds.equals(incomingModuleIds)) {
+            return;
+        }
+
+        if (incomingModuleIds == null || incomingModuleIds.isEmpty()) {
+            policyModuleRepository.deleteByPoliciesConfig_Id(policyId);
+            return;
+        }
+
+        Set<Long> toRemove = new HashSet<>(existingModuleIds);
+        toRemove.removeAll(incomingModuleIds);
+
+        Set<Long> toAdd = new HashSet<>(incomingModuleIds);
+        toAdd.removeAll(existingModuleIds);
+
+        if (!toRemove.isEmpty()) {
+            policyModuleRepository
+                    .deleteByPoliciesConfig_IdAndModuleType_IdIn(policyId, toRemove);
+        }
+
+        if (!toAdd.isEmpty()) {
+            List<PolicyModule> newModules = toAdd.stream()
+                    .map(moduleId -> {
+                        PolicyModule pm = new PolicyModule();
+                        pm.setPoliciesConfig(policy);
+
+                        ModuleType module = new ModuleType();
+                        module.setId(moduleId);
+                        pm.setModuleType(module);
+
+                        return pm;
+                    })
+                    .toList();
+
+            policyModuleRepository.saveAll(newModules);
+        }
+    }
+
+    @Override
+    public List<Permissions> getPermissionsByPolicyId(Long policyId) {
+        return policyPermissionRepository.findByPoliciesConfig_Id(policyId).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Permissions> getPermissionsByPoliciesIds(List<Long> policiesIds) {
+        return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesIds).stream().map(PolicyPermission::getPermission).collect(Collectors.toList());
+    }
+
+    @Override
+    public Map<String, List<String>> getModulePermissionsMap(List<Long> policyIds, List<Permissions> permissions) {
+        // permissions already loaded — reuse them
+        // one query for modules
+        List<PolicyModule> policyModules = policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        // group permissions by policyId for quick lookup
+        Map<Long, List<String>> permsByPolicy = policyPermissionRepository
+                .findAllByPoliciesConfig_IdIn(policyIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        pp -> pp.getPoliciesConfig().getId(),
+                        Collectors.mapping(pp -> pp.getPermission().getPermissionName(), Collectors.toList())
+                ));
+
+        // build module -> permissions map in memory
+        Map<String, List<String>> result = new HashMap<>();
+        for (PolicyModule pm : policyModules) {
+            var moduleName = pm.getModuleType().getId().toString();
+            Long policyId = pm.getPoliciesConfig().getId();
+            List<String> perms = permsByPolicy.getOrDefault(policyId, List.of());
+            result.computeIfAbsent(moduleName, k -> new ArrayList<>()).addAll(perms);
+        }
+
+        // deduplicate
+        result.replaceAll((module, perms) -> perms.stream().distinct().toList());
+        return result;
+    }
+
+    @Override
+    public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
+        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(roleId);
+        List<PoliciesConfig> policies = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
+
+        List<Long> policyIds = policies.stream()
+                .map(PoliciesConfig::getId)
+                .toList();
+
+        List<PolicyModule> policyModules =
+                policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        List<PolicyPermission> policyPermissions =
+                policyPermissionRepository.findAllByPoliciesConfig_IdIn(policyIds);
+
+        Map<Long, List<ModuleRes>> modulesByPolicy =
+                policyModules.stream()
+                        .collect(Collectors.groupingBy(
+                                pm -> pm.getPoliciesConfig().getId(),
+                                Collectors.mapping(
+                                        pm -> ModuleRes.toMuleRes(pm.getModuleType()),
+                                        Collectors.toList()
+                                )
+                        ));
+
+        Map<Long, List<PermissionsResponseDTO>> permissionsByPolicy =
+                policyPermissions.stream()
+                        .collect(Collectors.groupingBy(
+                                pp -> pp.getPoliciesConfig().getId(),
+                                Collectors.mapping(
+                                        pp -> PermissionsResponseDTO
+                                                .toPermissionsResponseDTO(pp.getPermission()),
+                                        Collectors.toList()
+                                )
+                        ));
+
+        List<PoliciesResponseDTO> listResp = policies.stream()
+                .map(policy -> {
+
+                    var policyDto =
+                            PolicyConfiGRequestDTO.fromEntityToResponse(policy);
+
+                    return PoliciesResponseDTO.toResponseDTO(
+                            policyDto,
+                            permissionsByPolicy.getOrDefault(policy.getId(), List.of()),
+                            modulesByPolicy.getOrDefault(policy.getId(), List.of())
+                    );
+                })
+                .toList();
+        return listResp;
+    }
+
+    @Override
+    public List<ModuleTypeResponseDTO> getModulesByPolicyId(Long policyId) {
+        var policyModules = policyModuleRepository.findAllByPoliciesConfig_Id(policyId);
+        var pmodules = policyModules.stream().map(PolicyModule::getModuleType).toList();
+
+        List<ModuleTypeResponseDTO> moduleResList = new ArrayList<>();
+        for (PolicyModule pm : policyModules) {
+            ModuleTypeResponseDTO moduleRes = new ModuleTypeResponseDTO();
+            moduleRes.setId(pm.getModuleType().getId());
+            moduleRes.setModuleName(pm.getModuleType().getModuleName());
+            moduleRes.setReconType(pm.getModuleType().getReconType());
+            moduleResList.add(moduleRes);
+        }
+
+        return moduleResList;
+    }
+
+    @Override
+    public PoliciesCountResponse getPolicyStatusAnalytics() {
+        return  policiesRepository.getPoliciesStatusCount();
+    }
+}

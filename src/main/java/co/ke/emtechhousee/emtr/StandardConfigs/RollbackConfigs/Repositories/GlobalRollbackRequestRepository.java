@@ -18,22 +18,22 @@ public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRol
 //    Page<GlobalRollbackRequest> findByGlMaintenanceId(Long glMaintenanceId, Pageable pageable);
 
     @Query("""
-SELECT r FROM GlobalRollbackRequest r
-where (:requestStatus IS NULL OR r.requestStatus=:requestStatus) AND
-(:dateFrom IS NULL OR r.createdAt>=:dateFrom) AND
-(:dateTo IS null  OR r.createdAt<=:dateTo) AND
-(:reconDateFrom IS NULL OR r.reconDate >=:reconDateFrom)AND
-(:reconDateTo IS NULL OR r.reconDate<=:reconDateTo) AND
-(:requestedBy IS NULL OR r.requestedBy=:requestedBy) AND
-(:verifiedBy IS NULL OR r.verifiedBy=:verifiedBy)AND
-(:verifiedFrom IS NULL OR r.verifiedAt>=:verifiedFrom) AND
-(:verifiedTo IS NULL OR r.verifiedAt<=:verifiedTo)
-
-
-""")
+            SELECT r FROM GlobalRollbackRequest r
+            where (:requestStatus IS NULL OR r.requestStatus=:requestStatus) AND
+            (:dateFrom IS NULL OR r.createdAt>=:dateFrom) AND
+            (:dateTo IS null  OR r.createdAt<=:dateTo) AND
+            (:reconDateFrom IS NULL OR r.reconDate >=:reconDateFrom)AND
+            (:reconDateTo IS NULL OR r.reconDate<=:reconDateTo) AND
+            (:requestedBy IS NULL OR r.requestedBy=:requestedBy) AND
+            (:verifiedBy IS NULL OR r.verifiedBy=:verifiedBy)AND
+            (:verifiedFrom IS NULL OR r.verifiedAt>=:verifiedFrom) AND
+            (:verifiedTo IS NULL OR r.verifiedAt<=:verifiedTo)
+            
+            
+            """)
     Page<GlobalRollbackRequest> search(
-            @Param("requestStatus")RequestStatus requestStatus,
-            @Param("dateFrom")LocalDateTime dateFrom,
+            @Param("requestStatus") RequestStatus requestStatus,
+            @Param("dateFrom") LocalDateTime dateFrom,
             @Param("dateTo") LocalDateTime dateTo,
             @Param("reconDateFrom") LocalDateTime reconDateFrom,
             @Param("reconDateTo") LocalDateTime reconDateTo,
@@ -42,5 +42,5 @@ where (:requestStatus IS NULL OR r.requestStatus=:requestStatus) AND
             @Param("verifiedFrom") LocalDateTime verifiedFrom,
             @Param("verifiedTo") LocalDateTime verifiedTo,
             Pageable pageable
-            );
+    );
 }

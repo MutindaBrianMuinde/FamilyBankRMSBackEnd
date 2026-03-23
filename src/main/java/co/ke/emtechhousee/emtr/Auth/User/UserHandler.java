@@ -7,10 +7,17 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Request.User.UserCreateRequest;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
+import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.crossstore.ChangeSetPersister;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,7 +26,7 @@ import java.time.LocalDateTime;
 @Slf4j
 @CrossOrigin
 @RestController
-@RequestMapping("users")
+@RequestMapping("/users")
 public class UserHandler {
     @Autowired
     UserService userService;
@@ -43,7 +50,7 @@ public class UserHandler {
 
     @PutMapping("/update-user/{id}")
     public ResponseEntity<AuthEntityResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
-        AuthEntityResponse response = this.userService.updateUser(id, body.getFirstName(), body.getLastName());
+        AuthEntityResponse response = this.userService.updateUser(id, body.getFirstName(), body.getLastName(),body.getRoleId());
         return ResponseEntity.ok().body(response);
     }
 
@@ -79,8 +86,8 @@ public class UserHandler {
     }
 
     @GetMapping("/all-accounts")
-    public ResponseEntity<UsersResponse> getAllAccounts() {
-        UsersResponse users = this.userService.getAllUsers();
+    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(defaultValue = "50")int pageSize, @RequestParam(defaultValue = "0")int pageNumber) {
+        UsersResponse users = this.userService.getAllUsers(PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);
@@ -101,8 +108,8 @@ public class UserHandler {
     }
 
     @GetMapping("/active-accounts")
-    public ResponseEntity<UsersResponse> fetchAllActiveUserAccounts() {
-        UsersResponse users = this.userService.getUsersByStatus("Active");
+    public ResponseEntity<UsersResponse> fetchAllActiveUserAccounts(@RequestParam(defaultValue = "50")int pageSize, @RequestParam(defaultValue = "0")int pageNumber) {
+        UsersResponse users = this.userService.getUsersByStatus("Active", PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);
@@ -112,8 +119,8 @@ public class UserHandler {
     }
 
     @GetMapping("/locked-accounts")
-    public ResponseEntity<UsersResponse> fetchAllLockedUserAccounts() {
-        UsersResponse users = this.userService.getUsersByStatus("Locked");
+    public ResponseEntity<UsersResponse> fetchAllLockedUserAccounts(@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0")int pageNumber) {
+        UsersResponse users = this.userService.getUsersByStatus("Locked", PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);
@@ -135,8 +142,8 @@ public class UserHandler {
     }
 
     @GetMapping("/deleted-accounts")
-    public ResponseEntity<UsersResponse> fetchAllDeletedUserAccounts() {
-        UsersResponse users = this.userService.getUsersByStatus("Deleted");
+    public ResponseEntity<UsersResponse> fetchAllDeletedUserAccounts(@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0")int pageNumber) {
+        UsersResponse users = this.userService.getUsersByStatus("Deleted", PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);
@@ -155,4 +162,7 @@ public class UserHandler {
     public ResponseEntity<ApiResponse> getUserById(@RequestParam Long id) {
         return ResponseEntity.ok().body(new co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse<>(true,userService.getUserById(id),200,"Success", LocalDateTime.now().toString()));
     }
+
+
+
 }

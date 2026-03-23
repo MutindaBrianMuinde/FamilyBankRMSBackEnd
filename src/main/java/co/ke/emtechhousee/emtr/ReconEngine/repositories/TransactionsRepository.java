@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface TransactionsRepository extends JpaRepository<Transactions, Long> {
@@ -34,14 +35,40 @@ AND t.reconDate < :nextDay
                                                Date nextDay);
 
 
+
     @Query("""
-        SELECT t FROM Transactions t
-        WHERE t.moduleTypeId = :moduleTypeId
-        AND t.reconDate < :processingDate
-        AND t.source = :sourceType
-        AND t.status IN :statuses
-        AND t.matchDate IS NULL
-        """)
+    SELECT t FROM Transactions t
+    WHERE t.moduleTypeId = :moduleTypeId
+    AND t.status IN :statuses
+    AND t.matchDate IS NULL
+    AND (
+        t.reconDate < :processingDate
+        OR (
+            t.reconDate = :processingDate
+            AND t.session.sessionOrder < :currentSessionOrder
+        )
+    )
+    """)
+    @QueryHints({
+            @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
+            @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
+            @QueryHint(name = "org.hibernate.cacheable", value = "false")
+    })
+    List<Transactions> findOutstandingItemsByModuleAndStatusesAndSession(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("statuses") List<String> statuses,
+            @Param("processingDate") Date processingDate,
+            @Param("currentSessionOrder") Integer currentSessionOrder
+    );
+
+    @Query("""
+    SELECT t FROM Transactions t
+    WHERE t.moduleTypeId = :moduleTypeId
+    AND t.reconDate < :processingDate
+    AND t.status IN :statuses
+    AND t.matchDate IS NULL
+    AND t.session IS NULL
+    """)
     @QueryHints({
             @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
             @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
@@ -49,18 +76,16 @@ AND t.reconDate < :nextDay
     })
     List<Transactions> findOutstandingItemsByModuleAndStatuses(
             @Param("moduleTypeId") Long moduleTypeId,
-            @Param("sourceType") SourceType sourceType,
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate
     );
-
     @Query("SELECT t FROM Transactions t WHERE t.id IN :ids")
     @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
     List<Transactions> findAllById(@Param("ids") List<Long> ids);
 
     @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
     List<Transactions> findByGlMaintenance_IdInAndStatusIn(
-            @Param("glIds") List<Long> glIds,
+            @Param("glIds") Set<Long> glIds,
             @Param("statuses") List<String> statuses
     );
 
@@ -72,17 +97,17 @@ AND t.reconDate < :nextDay
     @Query("""
     SELECT new co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionPairResponseDTO(
         t.id,
-
+    
         t.rrn,
         t.tranParticular,
         t.tranType,
         CAST(t.tranAmount AS string),
-
+    
         c.rrn,
         c.tranParticular,
         c.tranType,
         CAST(c.tranAmount AS string),
-
+    
         CAST(t.manualMatchStatus AS string),
         t.manualMatchReason,
         CAST(t.manualMatchAction AS string),
@@ -91,7 +116,7 @@ AND t.reconDate < :nextDay
         CAST(t.correspondingManualMatchTransactionId AS string),
         CAST(t.manualMatchRequestedAt AS string),
         CAST(t.manualMatchReviewedAt AS string),
-
+    
         CAST(t.reconDate AS string)
     )
     FROM Transactions t
@@ -99,16 +124,16 @@ AND t.reconDate < :nextDay
         ON c.id = t.correspondingManualMatchTransactionId
     JOIN t.glMaintenance gm
     WHERE t.manualMatchStatus = :status
-      AND (
-            :reconDate IS NULL
-            OR FUNCTION('DATE', t.reconDate) = FUNCTION('DATE', :reconDate)
-          )
-      AND (
+    AND (
+            CAST(:reconDate AS timestamp) IS NULL
+            OR t.reconDate = :reconDate
+        )
+    AND (
             :glMaintenanceIds IS NULL
             OR gm.id IN :glMaintenanceIds
-          )
-      AND t.id < c.id
-""")
+        )
+    AND t.id < c.id
+    """)
     Page<TransactionPairResponseDTO> findManualMatchPairsbyStatus(
             @Param("status") ManualMatchStatus status,
             @Param("reconDate") Date reconDate,
@@ -131,12 +156,20 @@ AND t.reconDate < :nextDay
             Pageable pageable
     );
 
+
     @Query("""
-    SELECT COALESCE(SUM(t.tranAmount), 0)
+    SELECT COALESCE(
+        SUM(
+            CASE
+                WHEN t.tranType = 'D' THEN -t.tranAmount
+                ELSE t.tranAmount
+            END
+        ), 0
+    )
     FROM Transactions t
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
-      AND t.reconDate = :reconDate
+      AND t.reconDate <= :reconDate
       AND t.source = :sourceType
 """)
     Double sumTranAmountByStatusIgnoreCase(
@@ -144,6 +177,35 @@ AND t.reconDate < :nextDay
             @Param("glMaintenance") GlMaintenance glMaintenance,
             @Param("reconDate") Date reconDate,
             @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+          AND t.source = :sourceType
+    """)
+    Double sumTranAmountByStatusAndSource(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+    """)
+    Double sumTranAmountByStatus(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate
     );
 
     @Query("""
@@ -156,8 +218,83 @@ AND t.reconDate < :nextDay
     """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
 
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate <= :reconDate
+          AND t.source = :sourceType
+    """)
+    List<Transactions> findByStatusIgnoreCaseAndGlUpToDateAndSource(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
 
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE t.source = :sourceType
+        AND t.reconDate = :reconDate
+        AND t.bridgeUsedFlag = false
+        AND t.glMaintenance.id IN :glIds
+        """)
+            List<Transactions> findUnusedBridgeRecordsByDateAndGls(
+                    @Param("glIds") List<Long> glIds,
+                    @Param("reconDate") Date reconDate,
+                    @Param("sourceType") SourceType sourceType
+    );
 
+    @Query("""
+        SELECT t.rrn
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.source = :sourceType
+          AND t.reconDate = :reconDate
+          AND t.glMaintenance.id = :glId
+    """)
+        List<String> findRrnsByStatusAndSourceAndReconDateAndGl(
+                @Param("status") String status,
+                @Param("sourceType") SourceType sourceType,
+                @Param("reconDate") Date reconDate,
+                @Param("glId") Long glId
+        );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.status IN :statuses
+    AND t.rrn IN :rrns
+    AND t.reconDate = :reconDate
+    AND t.glMaintenance.id = :glId
+    AND t.source = :sourceType
+    """)
+    List<Transactions> findTransactionsByStatusRrnReconDateAndGl(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.status IN :statuses
+    AND t.rrn IN :rrns
+    AND t.reconDate <= :reconDate
+    AND t.glMaintenance.id = :glId
+    AND t.source = :sourceType
+    """)
+    List<Transactions> findTransactionsByStatusRrnUpToReconDateAndGl(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType
+    );
 
 
 }

@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.Analytics;
 
-import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;

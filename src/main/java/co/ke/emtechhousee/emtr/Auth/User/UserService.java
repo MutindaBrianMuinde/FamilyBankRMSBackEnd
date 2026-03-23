@@ -8,35 +8,31 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.LoginResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
-import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.User.LoginData;
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserData;
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserRoleData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
-import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
+import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
-import co.ke.emtechhousee.emtr.Auth.UserRole.UserRole;
-import co.ke.emtechhousee.emtr.Auth.UserRole.UserRoleRepository;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
 import co.ke.emtechhousee.emtr.Auth.exceptions.ForbiddenOperationException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TermsNotAcceptedException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
-import co.ke.emtechhousee.emtr.AuthenticationModule.Security.JwtUtils;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
-import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
-import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
-import co.ke.emtechhousee.emtr.exceptions.custom.MaximumRetriesException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
-import jakarta.annotation.PostConstruct;
+import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,7 +41,10 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -57,7 +56,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -67,7 +65,6 @@ public class UserService extends BaseConfig {
 
     private final RoleConfigRepository roleConfigRepository;
 
-    private final UserRoleRepository userRoleRepository;
 
     private final PasswordUtil passwordUtil;
 
@@ -77,37 +74,36 @@ public class UserService extends BaseConfig {
     private final AuditTrailProvider audit;
 
     private final MailService mailService;
+    private final RoleConfigService roleConfigService;
     @Value("${production}")
     private boolean production;
 
-    public List<RoleConfig> validateUser(@NonNull String email) {
-        List<RoleConfig> roles = new ArrayList<>();
 
-        this.userRepository.findByEmail(email.trim()).ifPresent(user -> {
-            if (Objects.equals(user.getStatus(), "Active")) {
-                roles.addAll(this.userRoles(user, true));
-            }
-        });
+    public RoleConfig validateUser(@NonNull String email) {
 
-        return roles;
+        return this.userRepository.findByEmail(email.trim())
+                .filter(user -> Objects.equals(user.getStatus(), "Active"))
+                .map(user -> this.userRoles(user, true))
+                .orElse(null);
     }
 
     public Optional<User> getLoggedInUser(String email) {
         return this.userRepository.findByEmail(email);
     }
 
-    public List<RoleConfig> userRoles(@org.springframework.lang.NonNull User user, boolean activeOnly) {
-        if (activeOnly) {
-            return this.userRoleRepository.findAllByUser(user).stream().map(UserRole::getRole).collect(Collectors.toList());
-        } else {
-            return this.userRoleRepository.findAllByUserAndStatus(user, 1).stream().map(UserRole::getRole).collect(Collectors.toList());
-        }
+    public RoleConfig userRoles(@org.springframework.lang.NonNull User user, boolean activeOnly) {
+        return userRepository.findByEmail(user.getEmail()).orElseThrow(() -> new ResourceNotFoundException("User not found")).getRoleConfig();
     }
 
-    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password,HttpServletRequest httpServletRequest) {
+    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
         AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
+        var userDets = userRepository.findByEmail(email.trim());
+        if (userDets.isEmpty()) {
+            throw new ResourceNotFoundException("Incorrect username or password");
 
-        userRepository.findByEmail(email.trim()).ifPresentOrElse(user -> {
+        }
+        log.warn(":::::: {}", userDets);
+        userDets.ifPresentOrElse(user -> {
             if (Objects.equals(user.getStatus(), "Active")) {
                 if (!otpService.validateLoginRetries(email)) {
                     updateUserStatus(email, "Locked");
@@ -132,11 +128,18 @@ public class UserService extends BaseConfig {
                     audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
                     return;
                 }
+                var storedPass = user.getPasswords();
+                if (storedPass == null || storedPass.isEmpty()) {
+                    throw new RuntimeException("Please reset your password first");
+                }
+                log.warn(":::::::::: {}", storedPass.toString());
+                var storedPassword = storedPass.getLast().getPassword();
 
-                if (passwordUtil.matches(password.trim(),
-                        user.getPasswords().get(user.getPasswords().size() - 1).getPassword())) {
+                if (passwordUtil.matches(password.trim(), storedPassword
+                )) {
 
                     UserData userData = getUserDetails(user.getEmail()).getUser();
+//                    UserData userData = UserData(user);
 
                     if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
                         response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
@@ -154,12 +157,13 @@ public class UserService extends BaseConfig {
                         CompletableFuture.runAsync(() ->
                                 {
                                     try {
-                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject()+ otp,Boolean.TRUE);
+                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
                                     } catch (MessagingException e) {
                                         throw new RuntimeException(e);
                                     }
                                 }
-                        );                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
+                        );
+                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
                                 .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
                         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
                     } catch (MailServiceException e) {
@@ -204,6 +208,7 @@ public class UserService extends BaseConfig {
                 user.setStatus("Active");
                 user.setFirstLogin(1);
                 user.setHasAcceptedTerms(true);
+                user.setRoleConfig(roleConfig);
 
 
                 String password = passwordGenerator.generatePassword();
@@ -217,20 +222,12 @@ public class UserService extends BaseConfig {
 
                 try {
 //                    if (production)
-                        mailService.sendEmail(user.getEmail(),NotificationType.PASSWORD,
-                                NotificationType.PASSWORD.getSubject()+ password + "  Do not share your password with anyone"
-                                ,true);
+                    mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+                            NotificationType.PASSWORD.getSubject() + password + "  Do not share your password with anyone"
+                            , true);
 
                     user = userRepository.save(user);
 
-                    UserRole usr = new UserRole();
-                    usr.setRole(roleConfig);
-                    usr.setUser(user);
-                    usr.setCreation_date(new Timestamp(new Date().getTime()));
-                    usr.setStatus(1);
-                    usr.setUpdate_date(new Timestamp(new Date().getTime()));
-
-                    userRoleRepository.save(usr);
                     audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
                     res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
                 } catch (MailServiceException e) {
@@ -252,48 +249,10 @@ public class UserService extends BaseConfig {
     public boolean assignRole(@NonNull User user, @NonNull RoleConfig role, boolean activate) {
         AtomicBoolean res = new AtomicBoolean();
 
-        this.userRepository.findById(user.getId()).ifPresentOrElse(userData -> {
-            if (Objects.equals(userData.getStatus(), "Active")) {
-                this.roleConfigRepository.findById(role.getId()).ifPresentOrElse(myRole -> {
-                    if (myRole.getStatus().compareTo(1) == 0) {
-                        userRoleRepository.findByUserAndRole(userData, myRole).ifPresentOrElse(ur -> {
-                            AtomicReference<UserRole> userRole = new AtomicReference<>(ur);
-                            if (activate) {
-                                userRole.get().setStatus(1); /* 1 - activate */
-                            } else {
-                                userRole.get().setStatus(2); /* 2 - disabled */
-                            }
-
-                            userRole.set(this.userRoleRepository.save(userRole.get()));
-
-                            res.set(true);
-                        }, () -> {
-                            if (activate) {
-                                AtomicReference<UserRole> userRole = new AtomicReference<>(new UserRole());
-                                userRole.get().setUser(userData);
-                                userRole.get().setRole(myRole);
-                                userRole.get().setStatus(1);
-                                userRole.set(this.userRoleRepository.save(userRole.get()));
-                                res.set(true);
-                            }
-                        });
-                    } else {
-                        res.set(false);
-                    }
-                }, () -> {
-                    res.set(false);
-                });
-            } else {
-                res.set(false);
-            }
-        }, () -> {
-            res.set(false);
-        });
-
         return res.get();
     }
 
-    public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName) {
+    public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 
         userRepository.findById(id).ifPresentOrElse(myUser -> {
@@ -303,7 +262,10 @@ public class UserService extends BaseConfig {
             AtomicReference<User> user = new AtomicReference<>(myUser);
             user.get().setFirstName(firstName.trim());
             user.get().setLastName(lastName.trim());
-
+            if (roleId != null) {
+                var role = roleConfigRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Role  not found"));
+                user.get().setRoleConfig(role);
+            }
             user.set(this.userRepository.save(user.get()));
 
             Map<String, Object> changes = Map.of(
@@ -350,6 +312,7 @@ public class UserService extends BaseConfig {
         return response.get();
     }
 
+    @Transactional
     public AuthEntityResponse updateUserPassword(@NonNull String email, @NonNull String previousPassword,
                                                  @NonNull String password) {
         AtomicReference<AuthEntityResponse> response = new AtomicReference<>();
@@ -409,32 +372,36 @@ public class UserService extends BaseConfig {
     public AuthEntityResponse updateUserRole(@NonNull String email, @NonNull Long roleId) throws RuntimeException {
         AuthEntityResponse response = new AuthEntityResponse();
         String adminEmail =
-                ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
+                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+        log.warn("Admin email {}", adminEmail);
+        var user = userRepository.findByEmail(email);
+        log.warn("User is .......:::::::{}", user);
 
         roleConfigRepository.findById(roleId).ifPresentOrElse((roleConfig -> {
             if (roleConfig.getStatus() == 0) {
                 response.setMessage("You cannot assign a locked role");
                 return;
             }
-            userRoleRepository.findByUser_Email(email).ifPresentOrElse((userRole -> {
-                System.out.println("Previous role was " + userRole.getRole().getName() + " Current is " + roleConfig.getName());
-                String oldRole = userRole.getRole().getName();
-                userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
+            user.ifPresentOrElse((userEnt -> {
+//                String oldRole = userRole.getRole().getName();
+//                userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
 
-                if (userRole.getUser().getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
+
+                if (userEnt.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
+                          audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
                     throw new RuntimeException("You cannot re-assign yourself a role");
                 }
 
+                userEnt.setRoleConfig(roleConfig);
+                userRepository.save(userEnt);
                 try {
-                    String newRole = userRoleRepository.findById(roleId).get().getRole().getName();
-                    User user = userRepository.findByEmail(email).get();
-
                     Map<String, Object> changes = Map.of(
-                            "role", Map.of("from", oldRole, "to", newRole)
+                            "role", Map.of("from", userEnt.getRoleConfig().getName(), "to", roleConfig.getName())
                     );
+                    userEnt.setRoleConfig(roleConfig);
+                    userRepository.save(userEnt);
 
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.getEmail());
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.get().getEmail());
                 } catch (Exception ignored) {
                 } finally {
                     response.setMessage("User role updated successfully");
@@ -456,163 +423,129 @@ public class UserService extends BaseConfig {
         return response;
     }
 
+    public UsersResponse getAllUsers(Pageable pageable) {
 
-    public UsersResponse getAllUsers() {
-        AtomicReference<UsersResponse> response = new AtomicReference<>();
+        Page<User> usersPage = userRepository.findAll(pageable);
 
-        List<UserData> usersResponse = new ArrayList<>();
-        List<User> users = this.userRepository.findAll();
-
-        if (!users.isEmpty()) {
-            users.forEach(user -> {
-                UserData userData = UserData.builder()
-                        .id(user.getId())
-                        .firstName(user.getFirstName())
-                        .lastName(user.getLastName())
-                        .email(user.getEmail())
-                        .status(user.getStatus())
-                        .creationDate(user.getCreationDate())
-                        .updateDate(user.getUpdateDate())
-                        .isLoggedIn(user.getIsLoggedIn())
-                        .build();
-
-                List<UserRoleData> roles = new ArrayList<>();
-
-                List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
-                if (userRoles != null && !userRoles.isEmpty()) {
-                    userRoles.forEach(userRole -> {
-                        UserRoleData userRoleData = UserRoleData.builder()
-                                .name(userRole.getRole().getName())
-                                .build();
-
-                        List<RoleAccessRights> accessRights = new ArrayList<>();
-                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                            userRole.getRole().getAccessRights().forEach(accessRight -> {
-                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                            });
-                        }
-
-                        userRoleData.setAccessRights(accessRights);
-
-                        roles.add(userRoleData);
-                        userData.setRoles(roles);
-                    });
-                }
-                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully");
-                usersResponse.add(userData);
-            });
-
-            response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
+        if (usersPage.isEmpty()) {
+            return UsersResponse.builder()
+                    .status(HttpStatus.NOT_FOUND.value())
+                    .message("No Users Found")
+                    .build();
         }
 
-        return response.get();
+        Page<UserData> userDataPage = usersPage.map(user -> UserData.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .roles(userRoleMapper(user.getRoleConfig()))
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .build());
+
+        audit.log(
+                SYSTEM_MODULES.USER_ACCOUNTS,
+                AuditEventType.READ,
+                AuditEventStatus.SUCCESS,
+                null,
+                "User accounts data retrieved successfully"
+        );
+
+        return UsersResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Users Found")
+                .users(userDataPage)
+                .build();
     }
 
     public UserResponse getUserDetails(@NonNull String email) {
-        AtomicReference<UserResponse> response = new AtomicReference<>();
 
-        this.userRepository.findByEmail(email).ifPresentOrElse(user -> {
-            UserData data = UserData.builder()
-                    .id(user.getId())
-                    .firstName(user.getFirstName())
-                    .lastName(user.getLastName())
-                    .email(user.getEmail())
-                    .status(user.getStatus())
-                    .creationDate(user.getCreationDate())
-                    .updateDate(user.getUpdateDate())
-                    .isLoggedIn(user.getIsLoggedIn())
-                    .hasAcceptedTerms(user.getHasAcceptedTerms())
-                    .firstLogin(user.getFirstLogin())
-                    .build();
+        var user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found"));
 
-            List<UserRoleData> roles = new ArrayList<>();
+        UserData data = UserData.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .hasAcceptedTerms(user.getHasAcceptedTerms())
+                .firstLogin(user.getFirstLogin())
+                .build();
 
-            List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
+        List<UserRoleData> roles = new ArrayList<>();
 
-            if (userRoles != null && !userRoles.isEmpty()) {
-                userRoles.forEach(userRole -> {
-                    UserRoleData userRoleData = UserRoleData.builder()
-                            .name(userRole.getRole().getName())
-                            .build();
 
-                    List<RoleAccessRights> accessRights = new ArrayList<>();
-                    if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                        userRole.getRole().getAccessRights().forEach(accessRight -> {
-                            accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                        });
-                    }
+        UserRoleData userRoleData = UserRoleData.builder()
+                .id(user.getRoleConfig().getId())
+                .name(user.getRoleConfig().getName())
+                .build();
 
-                    userRoleData.setAccessRights(accessRights);
+        List<PolicyConfiGRequestDTO> policies =
+                roleConfigService.getPolicyRoles(user.getRoleConfig());
 
-                    roles.add(userRoleData);
+        userRoleData.setPolicyConfiGRequestDTOS(policies);
 
-                });
-                data.setRoles(roles);
-            }
+        roles.add(userRoleData);
 
-            response.set(UserResponse.builder().status(HttpStatus.OK.value()).message("User Details Found").user(data).build());
-        }, () -> {
 
-        });
+        data.setRoles(userRoleData);
 
-        return response.get();
+        return UserResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("User Details Found")
+                .user(data)
+                .build();
     }
 
-    public UsersResponse getUsersByStatus(@org.springframework.lang.NonNull String status) {
-        AtomicReference<UsersResponse> response = new AtomicReference<>();
+    public UsersResponse getUsersByStatus(String status, Pageable pageable) {
 
-        List<UserData> usersResponse = new ArrayList<>();
-        List<User> users = this.userRepository.findByStatus(status);
+        Page<User> usersPage = userRepository.findByStatus(status, pageable);
 
-        if (users != null && !users.isEmpty()) {
-            users.forEach(user -> {
-                UserData userData = UserData.builder()
-                        .id(user.getId())
-                        .firstName(user.getFirstName())
-                        .lastName(user.getLastName())
-                        .email(user.getEmail())
-                        .status(user.getStatus())
-                        .creationDate(user.getCreationDate())
-                        .updateDate(user.getUpdateDate())
-                        .isLoggedIn(user.getIsLoggedIn())
-                        .build();
-
-                List<UserRoleData> roles = new ArrayList<>();
-
-                List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
-                if (userRoles != null && !userRoles.isEmpty()) {
-                    userRoles.forEach(userRole -> {
-                        UserRoleData userRoleData = UserRoleData.builder()
-                                .name(userRole.getRole().getName())
-                                .build();
-
-                        List<RoleAccessRights> accessRights = new ArrayList<>();
-                        if (userRole.getRole().getStatus() != null && !userRole.getRole().getAccessRights().isEmpty()) {
-                            userRole.getRole().getAccessRights().forEach(accessRight -> {
-                                accessRights.add(RoleAccessRights.builder().name(accessRight.getName()).accessRights(accessRight).build());
-                            });
-                        }
-
-                        userRoleData.setAccessRights(accessRights);
-
-                        roles.add(userRoleData);
-
-                        userData.setRoles(roles);
-                    });
-                }
-
-                usersResponse.add(userData);
-            });
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.READ, AuditEventStatus.SUCCESS, null, "User accounts data retrieved successfully (status: " + status + ")");
-            response.set(UsersResponse.builder().status(HttpStatus.OK.value()).message("Users Found").users(usersResponse).build());
+        if (usersPage.isEmpty()) {
+            return UsersResponse.builder()
+                    .status(HttpStatus.NOT_FOUND.value())
+                    .message("No Users Found")
+                    .build();
         }
 
-        return response.get();
+        Page<UserData> userDataPage = usersPage.map(user -> UserData.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .status(user.getStatus())
+                .creationDate(user.getCreationDate())
+                .updateDate(user.getUpdateDate())
+                .isLoggedIn(user.getIsLoggedIn())
+                .roles(userRoleMapper(user.getRoleConfig()))
+                .build());
+
+        audit.log(
+                SYSTEM_MODULES.USER_ACCOUNTS,
+                AuditEventType.READ,
+                AuditEventStatus.SUCCESS,
+                null,
+                "User accounts retrieved successfully (status: " + status + ")"
+        );
+
+        return UsersResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Users Found")
+                .users(userDataPage)
+                .build();
     }
 
     public Boolean adminResetPassword(String email) throws MakerCheckerFailException, MailServiceException {
         String adminEmail =
-                ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
+                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
 
         if (adminEmail.equalsIgnoreCase(email.trim())) {
             throw new MakerCheckerFailException();
@@ -656,7 +589,7 @@ public class UserService extends BaseConfig {
         }
     }
 
-    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) throws MaximumRetriesException {
+    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
         String otpEmail = otp.getEmail();
         AtomicReference<LoginResponse> response = new AtomicReference<>();
         UserData userData = getUserDetails(otpEmail).getUser();
@@ -849,14 +782,40 @@ public class UserService extends BaseConfig {
         userRepository.acceptTerms();
     }
 
-    public UserData getUserById(Long id) {
-       var user=userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
-        List<UserRole> userRoles = this.userRoleRepository.findAllByUser(user);
-        return userResponseMapper(user,userRoles.stream().map(this::userRoleMapper).collect(Collectors.toList()));
+
+    public String forgotPasswordRequest(PassweordForgotRequest passweordForgotRequest) throws ChangeSetPersister.NotFoundException, MessagingException {
+        var user = userRepository.findByEmail(passweordForgotRequest.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var otpvalue = otpService.generateOTP(user.getEmail());
+        mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD_FORGOT_REQUEST, NotificationType.PASSWORD_FORGOT_REQUEST.getSubject() + otpvalue, true);
+
+        return "Otp sent to your email";
     }
 
-    private UserData userResponseMapper(User user,List<UserRoleData>  userRoles) {
-        return  UserData.builder()
+
+    public void confirmForgotPassword(ConfirmForgotPasswordRequestDto confirmForgotPasswordRequestDto) {
+        var user = userRepository.findByEmail(confirmForgotPasswordRequestDto.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        if (otpService.validateOtp(confirmForgotPasswordRequestDto.email(), confirmForgotPasswordRequestDto.otp())) {
+
+            UserPassword userPassword = new UserPassword();
+            userPassword.setPassword(passwordUtil.encode(confirmForgotPasswordRequestDto.newPassword()));
+            List<UserPassword> userPasswords = new ArrayList<>();
+            userPasswords.add(userPassword);
+
+            user.setPasswords(userPasswords);
+            userRepository.save(user);
+        }
+    }
+
+
+
+    public UserData getUserById(Long id) {
+        var user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
+        return userResponseMapper(user);
+    }
+
+    private UserData userResponseMapper(User user) {
+        return UserData.builder()
 
                 .id(user.getId())
                 .firstName(user.getFirstName())
@@ -866,24 +825,18 @@ public class UserService extends BaseConfig {
                 .creationDate(user.getCreationDate())
                 .updateDate(user.getUpdateDate())
                 .isLoggedIn(user.getIsLoggedIn())
-                .roles(userRoles)
+                .roles(userRoleMapper(user.getRoleConfig()))
                 .build();
     }
 
-    private UserRoleData userRoleMapper(UserRole userRole) {
-        return  UserRoleData.builder()
-                .name(userRole.getRole().getName())
-                .accessRights(userRole.getRole().getAccessRights().stream().map(this::toRoleAccessRights).toList())
-                .build();
-    }
-    private RoleAccessRights toRoleAccessRights(AccessRight accessRight) {
-        return RoleAccessRights.builder()
-                .name(accessRight.getName())
-                .accessRights(accessRight)
-                .category(accessRight.getCategory())
-                .subCategory(accessRight.getSubCategory())
-                .build();
+    private UserRoleData userRoleMapper(RoleConfig roleConfig) {
 
+        return UserRoleData.builder()
+                .name(roleConfig.getName())
+                .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(roleConfig))
+                .build();
     }
+
+
 
 }

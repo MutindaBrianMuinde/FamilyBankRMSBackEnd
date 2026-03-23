@@ -104,8 +104,9 @@ public class DynamicColumnMapper {
         aliases.put("transactionid", "tranId");
         
         // Branch aliases
-        aliases.put("branch_code", "branch");
-        aliases.put("branchcode", "branch");
+        aliases.put("branch_code", "branchCode");
+        aliases.put("branchcode", "branchCode");
+        aliases.put("branch", "branch");
         
         // Status aliases
         aliases.put("transaction_status", "tranStatus");
@@ -155,6 +156,16 @@ public class DynamicColumnMapper {
         aliases.put("commission", "commissionAmount");
         aliases.put("fx_amount", "fxAmount");
         aliases.put("fx", "fxAmount");
+
+        // finResponseCode aliases
+        aliases.put("finresponsecode", "finResponseCode");
+        aliases.put("fin_response_code", "finResponseCode");
+        aliases.put("finresponse", "finResponseCode");
+        aliases.put("responsecode", "finResponseCode");
+
+        // accountNumber alias (maps to dedicated accountNumber field)
+        aliases.put("accountnumber", "accountNumber");
+        aliases.put("account_number", "accountNumber");
         
         return Collections.unmodifiableMap(aliases);
     }

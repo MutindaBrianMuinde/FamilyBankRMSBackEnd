@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PreprocessingConfigsResponseDTO {
+    private Long id;
     private String moduleTypeName;
     private String sourceType;
     private String columnName;
@@ -18,5 +19,6 @@ public class PreprocessingConfigsResponseDTO {
     private Boolean active;
     private String description;
     private Boolean engageValueStreaming;
+    private Boolean engageMultiPairerResolution;
 
 }

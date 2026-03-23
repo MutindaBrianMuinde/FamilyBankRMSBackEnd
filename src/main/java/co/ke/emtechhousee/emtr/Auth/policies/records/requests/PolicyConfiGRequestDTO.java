@@ -1,0 +1,25 @@
+package co.ke.emtechhousee.emtr.Auth.policies.records.requests;
+
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
+import jakarta.validation.constraints.NotNull;
+
+public record PolicyConfiGRequestDTO(
+        Long id,
+        @NotNull(message = "Policy name cannot be null")
+        String policyName,
+        @NotNull(message = "Please provide a configPolicy description")
+        String policyDescription,
+        PoliciesStatus policyStatus
+) {
+    public static PoliciesConfig fromPoliciesReqToEntity(PolicyConfiGRequestDTO policyConfiGRequestDTO) {
+        return PoliciesConfig.builder()
+                .policyName(policyConfiGRequestDTO.policyName.toUpperCase())
+                .policyDescription(policyConfiGRequestDTO.policyDescription)
+                .build();
+    }
+    public static PolicyConfiGRequestDTO fromEntityToResponse(PoliciesConfig policiesConfig) {
+        return new PolicyConfiGRequestDTO(policiesConfig.getId(),policiesConfig.getPolicyName(),
+                policiesConfig.getPolicyDescription(),policiesConfig.getPoliciesStatus());
+    }
+}

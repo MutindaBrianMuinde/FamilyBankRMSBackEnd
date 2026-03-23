@@ -284,18 +284,25 @@ public class GlobalFileTypeReaders {
         // Build base record using dynamic builder (handles most fields automatically)
         TransactionRecord record = dynamicRecordBuilder.buildFromColumnConfigs(line, values, fileInfo);
 
-        // Handle special fields that require custom extraction logic
-        // Amount extraction (supports split_columns format)
-        BigDecimal amount = extractAmountWithColumnConfig(line, values, fileInfo, fileInfo.getColumnConfigs());
-        dynamicRecordBuilder.setSpecificField(record, "tranAmount", amount);
+        // Extract raw amount (may be negative)
+        BigDecimal rawAmount = extractRawAmountWithColumnConfig(line, values, fileInfo, fileInfo.getColumnConfigs());
 
-        // Transaction type extraction (supports multiple identification methods)
-        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, fileInfo.getColumnConfigs());
-        dynamicRecordBuilder.setSpecificField(record, "tranType", tranType);
+        // Extract base transaction type (before negative handling)
+        String baseTranType = extractBaseTranType(line, values, fileInfo, fileInfo.getColumnConfigs());
+
+        // Apply negative amount handling to determine final tranType and absolute amount
+        String finalTranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
+        BigDecimal finalAmount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
+
+        dynamicRecordBuilder.setSpecificField(record, "tranAmount", finalAmount);
+        dynamicRecordBuilder.setSpecificField(record, "tranType", finalTranType);
 
         // RRN extraction (uses reference pipeline)
         String rrn = extractRRN(fileInfo, values, line);
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
+
+        // Store the raw source line so transaction filters can access correct columns
+//        record.setRawLine(line);
 
         return record;
     }
@@ -316,9 +323,11 @@ public class GlobalFileTypeReaders {
             values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
         }
 
-        // Extract amount and tranType separately - centralized transaction type extraction
-        BigDecimal amount = extractAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
-        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, columnConfigs);
+        // Extract raw amount and base tranType, then apply negative handling
+        BigDecimal rawAmount = extractRawAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
+        String baseTranType = extractBaseTranType(line, values, fileInfo, columnConfigs);
+        String tranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
+        BigDecimal amount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
 
         // Extract RRN using the configured reference pipeline
         String rrn = extractRRN(fileInfo, values, line);
@@ -327,25 +336,70 @@ public class GlobalFileTypeReaders {
                 .rrn(rrn)
                 .solId(extractValue(line, values, columnConfigs.get("solId")))
                 .customerAccount(extractValue(line, values, columnConfigs.get("customerAccount")))
+                .accountNumber(extractValue(line, values, columnConfigs.get("accountNumber")))
+                .glAccount(extractValue(line, values, columnConfigs.get("glAccount")))
+                .statementAccount(extractValue(line, values, columnConfigs.get("statementAccount")))
                 .tranId(extractValue(line, values, columnConfigs.get("tranId")))
                 .tranDate(extractDateValue(line, values, columnConfigs.get("tranDate")))
                 .valueDate(extractDateValue(line, values, columnConfigs.get("valueDate")))
+                .processedDate(extractDateValue(line, values, columnConfigs.get("processedDate")))
                 .tranParticular(extractValue(line, values, columnConfigs.get("tranParticular")))
+                .tranParticular2(extractValue(line, values, columnConfigs.get("tranParticular2")))
                 .transactionCurrency(extractValue(line, values, columnConfigs.get("transactionCurrency")))
                 .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
                 .refNum(extractValue(line, values, columnConfigs.get("refNum")))
                 .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
-                .tranAmount(amount)
+                .serialNumber(extractValue(line, values, columnConfigs.get("serialNumber")))
+                .tranAmount(amount) 
+                .totalAmount(extractBigDecimalValue(line, values, columnConfigs.get("totalAmount")))
+                .feeAmount(extractBigDecimalValue(line, values, columnConfigs.get("feeAmount")))
+                .commissionAmount(extractBigDecimalValue(line, values, columnConfigs.get("commissionAmount")))
+                .fxAmount(extractBigDecimalValue(line, values, columnConfigs.get("fxAmount")))
+                .runningBal(extractBigDecimalValue(line, values, columnConfigs.get("runningBal")))
                 .tranType(tranType)
+                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
                 .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
                 .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
                 .tranEventCode(extractValue(line, values, columnConfigs.get("tranEventCode")))
                 .paymentTrackingId(extractValue(line, values, columnConfigs.get("paymentTrackingId")))
                 .channel(extractValue(line, values, columnConfigs.get("channel")))
                 .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
-                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
-                .branch(extractValue(line, values, columnConfigs.get("branchCode")))
-                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
+                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency") ))
+                .phoneNumber(extractValue(line, values, columnConfigs.get("phoneNumber")))
+                .cardNumber(extractValue(line, values, columnConfigs.get("cardNumber")))
+                .agentCode(extractValue(line, values, columnConfigs.get("agentCode")))
+                .branch(extractValue(line, values, columnConfigs.get("branchCode")))  // legacy field
+                .branchCode(extractValue(line, values, columnConfigs.get("branchCode")))
+                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
+                // Generic columns A-E (numeric)
+                .columnA(extractBigDecimalValue(line, values, columnConfigs.get("columnA")))
+                .columnB(extractBigDecimalValue(line, values, columnConfigs.get("columnB")))
+                .columnC(extractBigDecimalValue(line, values, columnConfigs.get("columnC")))
+                .columnD(extractBigDecimalValue(line, values, columnConfigs.get("columnD")))
+                .columnE(extractBigDecimalValue(line, values, columnConfigs.get("columnE")))
+                // Generic columns F-Z (string)
+                .columnF(extractValue(line, values, columnConfigs.get("columnF")))
+                .columnG(extractValue(line, values, columnConfigs.get("columnG")))
+                .columnH(extractValue(line, values, columnConfigs.get("columnH")))
+                .columnI(extractValue(line, values, columnConfigs.get("columnI")))
+                .columnJ(extractValue(line, values, columnConfigs.get("columnJ")))
+                .columnK(extractValue(line, values, columnConfigs.get("columnK")))
+                .columnL(extractValue(line, values, columnConfigs.get("columnL")))
+                .columnM(extractValue(line, values, columnConfigs.get("columnM")))
+                .columnN(extractValue(line, values, columnConfigs.get("columnN")))
+                .columnO(extractLocalDateTimeValue(line, values, columnConfigs.get("columnO")))
+                .columnP(extractLocalDateTimeValue(line, values, columnConfigs.get("columnP")))
+                .columnQ(extractLocalDateTimeValue(line, values, columnConfigs.get("columnQ")))
+                .columnR(extractLocalDateTimeValue(line, values, columnConfigs.get("columnR")))
+                .columnS(extractBooleanValue(line, values, columnConfigs.get("columnS")))
+                .columnT(extractBooleanValue(line, values, columnConfigs.get("columnT")))
+                .columnU(extractLongValue(line, values, columnConfigs.get("columnU")))
+                .columnV(extractIntegerValue(line, values, columnConfigs.get("columnV")))
+                .columnW(extractValue(line, values, columnConfigs.get("columnW")))
+                .columnX(extractValue(line, values, columnConfigs.get("columnX")))
+                .columnY(extractValue(line, values, columnConfigs.get("columnY")))
+                .columnZ(extractValue(line, values, columnConfigs.get("columnZ")))
                 .build();
     }
 
@@ -359,8 +413,10 @@ public class GlobalFileTypeReaders {
         String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
-        BigDecimal amount = extractAmount(values, fileInfo);
-        String tranType = extractUsingTrantypeIdentification(line, values, fileInfo, null);
+        BigDecimal rawAmount = extractAmount(values, fileInfo);
+        String baseTranType = extractBaseTranType(line, values, fileInfo, null);
+        String tranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
+        BigDecimal amount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
 
         // Extract RRN using the configured reference pipeline
         String rrn = extractRRN(fileInfo, values, line);
@@ -388,6 +444,7 @@ public class GlobalFileTypeReaders {
                 .refCurrency(getStringValue(values, fileInfo.getRefCurrencyIdx()))
                 .branch(getStringValue(values, fileInfo.getBranchIdx()))
                 .tranStatus(getStringValue(values, fileInfo.getTranStatusIdx()))
+//                .rawLine(line)
                 .build();
     }
 
@@ -409,6 +466,45 @@ public class GlobalFileTypeReaders {
             return null;
         }
         return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
+    }
+
+    private java.time.LocalDateTime extractLocalDateTimeValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        String format = columnConfig.getFormat();
+        try {
+            if (format != null && !format.isBlank()) {
+                return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(format));
+            }
+            for (String p : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "yyyy-MM-dd"}) {
+                try { return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(p)); } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            log.warn("Cannot parse LocalDateTime from '{}': {}", raw, e.getMessage());
+        }
+        return null;
+    }
+
+    private Boolean extractBooleanValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        return Boolean.parseBoolean(raw.trim());
+    }
+
+    private Long extractLongValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Long.parseLong(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
+    }
+
+    private Integer extractIntegerValue(String line, String[] values, ColumnConfig columnConfig) {
+        if (columnConfig == null) return null;
+        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
+        if (raw == null || raw.isBlank()) return null;
+        try { return Integer.parseInt(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
     }
 
     /**
@@ -466,30 +562,41 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * Extract amount with ColumnConfig support (supports both index and position-based)
-     * Only returns the amount - transaction type extraction is handled separately
+     * Extract raw amount with ColumnConfig support (supports both index and position-based).
+     * Returns the RAW amount from the file (may be negative). Callers must apply abs() after negative handling.
      */
-    private BigDecimal extractAmountWithColumnConfig(String line, String[] values,
+    private BigDecimal extractRawAmountWithColumnConfig(String line, String[] values,
                                                      ReconTypeFileInfo fileInfo,
                                                      Map<String, ColumnConfig> columnConfigs) {
         if (fileInfo.isColumnBasedParsing()) {
             switch (fileInfo.getAmountFormat()) {
-                case "split_columns":
-                    BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
-                    BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+                case "split_columns": {
+                    ColumnConfig debitConfig = columnConfigs != null ? columnConfigs.get("debitAmount") : null;
+                    ColumnConfig creditConfig = columnConfigs != null ? columnConfigs.get("creditAmount") : null;
+                    BigDecimal debit = extractBigDecimalValue(line, values, debitConfig);
+                    BigDecimal credit = extractBigDecimalValue(line, values, creditConfig);
 
-                    if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
-                    if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
+                    if (!ObjectUtils.isEmpty(debit) && debit.abs().compareTo(BigDecimal.ZERO) > 0) return debit;
+                    if (!ObjectUtils.isEmpty(credit) && credit.abs().compareTo(BigDecimal.ZERO) > 0) return credit;
+
+                    // Fallback: if neither debitAmount nor creditAmount has a mapped column index,
+                    // treat as single-column mode using tranAmount column.
+                    boolean debitMapped = debitConfig != null && debitConfig.getIndex() != null && debitConfig.getIndex() >= 0;
+                    boolean creditMapped = creditConfig != null && creditConfig.getIndex() != null && creditConfig.getIndex() >= 0;
+                    if (!debitMapped && !creditMapped && columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                        log.debug("split_columns: debitAmount/creditAmount colIndex both null — falling back to tranAmount column");
+                        BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                        return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                    }
 
                     return BigDecimal.ZERO;
+                }
 
                 case "single_column":
-                    // Use columnConfigs for dynamic extraction
                     if (columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
                         BigDecimal tranAmount = extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
                         return tranAmount != null ? tranAmount : BigDecimal.ZERO;
                     }
-                    // If no columnConfigs, return zero (shouldn't happen with proper config)
                     log.warn("No tranAmount in columnConfigs for single_column amount format");
                     return BigDecimal.ZERO;
 
@@ -497,17 +604,26 @@ public class GlobalFileTypeReaders {
                     throw new FileReaderException("Invalid amount format: " + fileInfo.getAmountFormat());
             }
         } else if (fileInfo.isPositionBasedParsing()) {
-            // Position-based parsing can also have split columns (debit/credit)
             if ("split_columns".equals(fileInfo.getAmountFormat())) {
-                BigDecimal debit = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
-                BigDecimal credit = extractBigDecimalValue(line, values, columnConfigs.get("creditAmount"));
+                ColumnConfig debitConfig = columnConfigs != null ? columnConfigs.get("debitAmount") : null;
+                ColumnConfig creditConfig = columnConfigs != null ? columnConfigs.get("creditAmount") : null;
+                BigDecimal debit = extractBigDecimalValue(line, values, debitConfig);
+                BigDecimal credit = extractBigDecimalValue(line, values, creditConfig);
 
-                if (!ObjectUtils.isEmpty(debit) && debit.compareTo(BigDecimal.ZERO) > 0) return debit;
-                if (!ObjectUtils.isEmpty(credit) && credit.compareTo(BigDecimal.ZERO) > 0) return credit;
+                if (!ObjectUtils.isEmpty(debit) && debit.abs().compareTo(BigDecimal.ZERO) > 0) return debit;
+                if (!ObjectUtils.isEmpty(credit) && credit.abs().compareTo(BigDecimal.ZERO) > 0) return credit;
+
+                // Fallback: if neither split column is mapped, fall back to tranAmount column.
+                boolean debitMapped = debitConfig != null && debitConfig.getIndex() != null && debitConfig.getIndex() >= 0;
+                boolean creditMapped = creditConfig != null && creditConfig.getIndex() != null && creditConfig.getIndex() >= 0;
+                if (!debitMapped && !creditMapped && columnConfigs != null && columnConfigs.containsKey("tranAmount")) {
+                    log.debug("split_columns (position-based): debitAmount/creditAmount colIndex both null — falling back to tranAmount column");
+                    BigDecimal tranAmount = fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
+                    return tranAmount != null ? tranAmount : BigDecimal.ZERO;
+                }
 
                 return BigDecimal.ZERO;
             } else {
-                // Single column for position-based
                 return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfigs.get("tranAmount"));
             }
         }
@@ -515,51 +631,292 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * Extract transaction type using dynamic identification rules based on configuration
-     * Supports both column-based and position-based (fixed-width) extraction
-     * Handles: amount_columns, column, contains, starts_with, ends_with, regex
-     * This is the centralized method for ALL transaction type extraction
+     * Backward-compatible wrapper - calls extractRawAmountWithColumnConfig.
+     * @deprecated Use extractRawAmountWithColumnConfig + applyNegativeAmountHandling instead.
      */
-    private String extractUsingTrantypeIdentification(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+    @Deprecated
+    private BigDecimal extractAmountWithColumnConfig(String line, String[] values,
+                                                     ReconTypeFileInfo fileInfo,
+                                                     Map<String, ColumnConfig> columnConfigs) {
+        BigDecimal raw = extractRawAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
+        return raw != null ? raw.abs() : BigDecimal.ZERO;
+    }
+
+    /**
+     * Extract base transaction type using dynamic identification rules.
+     * Returns the base type BEFORE negative amount handling is applied.
+     * Supports array-based identifiers and per-side identification methods.
+     *
+     * For amount_columns / static_type: delegates directly (unchanged).
+     * For identifier-based methods (column, contains, starts_with, ends_with, regex):
+     *   - Check debit identifiers using debitIdentifierMethod (fallback: tranTypeIdentifier)
+     *   - Check credit identifiers using creditIdentifierMethod (fallback: tranTypeIdentifier)
+     *   - If neither matches, apply unmatchedTranType fallback
+     */
+    private String extractBaseTranType(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String trantypeIdentifier = fileInfo.getTrantypeIdentifier();
 
-        switch (trantypeIdentifier.toLowerCase().trim()) {
+        if (trantypeIdentifier == null || trantypeIdentifier.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        String normalizedIdentifier = trantypeIdentifier.toLowerCase().trim();
+
+        // Non-identifier methods: delegate directly (no per-side logic needed)
+        switch (normalizedIdentifier) {
             case "amount_columns":
                 return extractTranTypeFromAmountColumns(line, values, fileInfo, columnConfigs);
-
             case "static_type":
                 return extractTranTypeFromStaticType(line, values, fileInfo, columnConfigs);
+        }
 
-            case "column":
-                return extractTranTypeFromColumn(line, values, fileInfo, columnConfigs);
+        // Identifier-based methods: use per-side method dispatch
+        String debitMethod = fileInfo.getDebitIdentifierMethod();
+        String creditMethod = fileInfo.getCreditIdentifierMethod();
 
-            case "contains":
-                return extractTranTypeUsingContains(line, values, fileInfo, columnConfigs);
+        // Fall back to global tranTypeIdentifier if per-side method not set
+        if (debitMethod == null || debitMethod.trim().isEmpty()) {
+            debitMethod = normalizedIdentifier;
+        }
+        if (creditMethod == null || creditMethod.trim().isEmpty()) {
+            creditMethod = normalizedIdentifier;
+        }
 
-            case "starts_with":
-                return extractTranTypeUsingStartsWith(line, values, fileInfo, columnConfigs);
+        java.util.List<String> debitIds = getEffectiveDebitIdentifiers(fileInfo);
+        java.util.List<String> creditIds = getEffectiveCreditIdentifiers(fileInfo);
 
-            case "ends_with":
-                return extractTranTypeUsingEndsWith(line, values, fileInfo, columnConfigs);
+        // Check debit identifiers using debit-side method
+        if (!debitIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, debitIds, debitMethod)) {
+            return "D";
+        }
 
-            case "regex":
-                return extractTranTypeUsingRegex(line, values, fileInfo, columnConfigs);
+        // Check credit identifiers using credit-side method
+        if (!creditIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, creditIds, creditMethod)) {
+            return "C";
+        }
+
+        // No match — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
+    }
+
+    /**
+     * Generic identifier matching using a specified method.
+     * Used by extractBaseTranType to check each side (debit/credit) independently.
+     *
+     * @param identifiers list of identifier strings to check
+     * @param method      one of: column, contains, starts_with, ends_with, regex
+     * @return true if the line/column value matches any identifier using the specified method
+     */
+    private boolean matchIdentifiersWithMethod(String line, String[] values, ReconTypeFileInfo fileInfo,
+                                               Map<String, ColumnConfig> columnConfigs,
+                                               java.util.List<String> identifiers, String method) {
+        if (identifiers == null || identifiers.isEmpty()) {
+            return false;
+        }
+
+        String normalizedMethod = method.toLowerCase().trim();
+
+        switch (normalizedMethod) {
+            case "column": {
+                // Extract column value and exact-match against identifiers
+                String colName = fileInfo.getTrantypeColName();
+                String parsingMethod = fileInfo.getParsingMethod();
+                if (ObjectUtils.isEmpty(parsingMethod)) return false;
+
+                String tranType = null;
+                if (parsingMethod.trim().equalsIgnoreCase("delimited") || parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
+                    if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                        tranType = extractValue(line, values, columnConfigs.get(colName));
+                    } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+                        tranType = extractValue(line, values, columnConfigs.get("tranType"));
+                    }
+                }
+                if (tranType == null || tranType.trim().isEmpty()) return false;
+                return matchesAnyIdentifier(tranType.trim(), identifiers);
+            }
+
+            case "contains": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                String upper = cellValue.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.contains(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "starts_with": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                String textToCheck = (cellValue != null && !cellValue.trim().isEmpty()) ? cellValue : line;
+                if (textToCheck == null || textToCheck.trim().isEmpty()) return false;
+                String upper = textToCheck.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.startsWith(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "ends_with": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                String upper = cellValue.toUpperCase();
+                for (String id : identifiers) {
+                    if (id != null && upper.endsWith(id.toUpperCase())) return true;
+                }
+                return false;
+            }
+
+            case "regex": {
+                String cellValue = getColumnValue(line, values, fileInfo.getTrantypeColName(), fileInfo, columnConfigs);
+                if (cellValue == null || cellValue.trim().isEmpty()) return false;
+                try {
+                    for (String pattern : identifiers) {
+                        if (pattern != null && !pattern.isEmpty()) {
+                            if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(cellValue).find()) {
+                                return true;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.error("Invalid regex pattern for tranType matching", e);
+                }
+                return false;
+            }
 
             default:
-                log.warn("Unknown trantype identifier: {}. Falling back to legacy extraction.", trantypeIdentifier);
-                throw new RuntimeException("Unknown trantype identifier: " + trantypeIdentifier);
+                log.warn("Unknown identifier method '{}' in per-side matching", method);
+                return false;
+        }
+    }
+
+    /**
+     * Backward-compatible wrapper - calls extractBaseTranType.
+     * @deprecated Use extractBaseTranType + applyNegativeAmountHandling instead.
+     */
+    @Deprecated
+    private String extractUsingTrantypeIdentification(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        return extractBaseTranType(line, values, fileInfo, columnConfigs);
+    }
+
+    /**
+     * Apply negative amount handling strategy to determine the final transaction type.
+     * All amounts are stored as absolute values regardless of strategy.
+     *
+     * Strategies:
+     * - ignore: Sign is irrelevant, use base type as-is
+     * - invert_type: Negative amounts flip the transaction type (D↔C)
+     * - negatives_as_debit: Any negative amount becomes Debit
+     * - negatives_as_credit: Any negative amount becomes Credit
+     */
+    private String applyNegativeAmountHandling(String baseTranType, BigDecimal rawAmount, ReconTypeFileInfo fileInfo) {
+        if (baseTranType == null) {
+            return "N/A";
+        }
+
+        Boolean hasNeg = fileInfo.getHasNegativeAmounts();
+        String handling = fileInfo.getNegativeAmountHandling();
+
+        // If negative handling is not enabled or strategy is 'ignore', return base type
+        if (hasNeg == null || !hasNeg || handling == null || "ignore".equalsIgnoreCase(handling)) {
+            return baseTranType;
+        }
+
+        // Check if the amount is actually negative
+        boolean isNegative = rawAmount != null && rawAmount.compareTo(BigDecimal.ZERO) < 0;
+
+        if (!isNegative) {
+            // Amount is positive or zero - no adjustment needed
+            return baseTranType;
+        }
+
+        // Amount IS negative - apply the selected strategy
+        switch (handling.toLowerCase()) {
+            case "invert_type":
+                // Flip D↔C
+                if ("D".equalsIgnoreCase(baseTranType)) return "C";
+                if ("C".equalsIgnoreCase(baseTranType)) return "D";
+                return baseTranType; // N/A or other stays as-is
+
+            case "negatives_as_debit":
+                return "D";
+
+            case "negatives_as_credit":
+                return "C";
+
+            default:
+                log.warn("Unknown negativeAmountHandling '{}', returning base type", handling);
+                return baseTranType;
+        }
+    }
+
+    /**
+     * Get effective debit identifiers list. Prefers array-based, falls back to legacy single.
+     */
+    private java.util.List<String> getEffectiveDebitIdentifiers(ReconTypeFileInfo fileInfo) {
+        java.util.List<String> ids = fileInfo.getDebitIdentifiers();
+        if (ids != null && !ids.isEmpty()) {
+            return ids;
+        }
+        // Fallback to legacy single identifier
+        if (fileInfo.getDebitIdentifier() != null && !fileInfo.getDebitIdentifier().isEmpty()) {
+            return java.util.List.of(fileInfo.getDebitIdentifier());
+        }
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * Get effective credit identifiers list. Prefers array-based, falls back to legacy single.
+     */
+    private java.util.List<String> getEffectiveCreditIdentifiers(ReconTypeFileInfo fileInfo) {
+        java.util.List<String> ids = fileInfo.getCreditIdentifiers();
+        if (ids != null && !ids.isEmpty()) {
+            return ids;
+        }
+        // Fallback to legacy single identifier
+        if (fileInfo.getCreditIdentifier() != null && !fileInfo.getCreditIdentifier().isEmpty()) {
+            return java.util.List.of(fileInfo.getCreditIdentifier());
+        }
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * Check if a value matches any identifier in the list (case-insensitive exact match).
+     */
+    private boolean matchesAnyIdentifier(String value, java.util.List<String> identifiers) {
+        if (value == null || identifiers == null) return false;
+        return identifiers.stream().anyMatch(id -> id != null && id.equalsIgnoreCase(value));
+    }
+
+    /**
+     * Resolve the fallback transaction type for unmatched lines.
+     * Converts the unmatchedTranType config value to the canonical return value.
+     *
+     * @return "D" for debit fallback, "C" for credit fallback, "N/A" for unknown (default)
+     */
+    private String resolveUnmatchedTranType(ReconTypeFileInfo fileInfo) {
+        String unmatched = fileInfo.getUnmatchedTranType();
+        if (unmatched == null || unmatched.isEmpty()) {
+            return "N/A"; // default: unknown
+        }
+        switch (unmatched.toLowerCase()) {
+            case "debit":
+                return "D";
+            case "credit":
+                return "C";
+            case "unknown":
+            default:
+                return "N/A";
         }
     }
 
     /**
      * Extract transaction type based on amount columns (debit/credit)
-     * Supports both column-based and position-based extraction
+     * Determines type by which column has a non-zero absolute value.
      */
     private String extractTranTypeFromAmountColumns(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         BigDecimal debitAmount = null;
         BigDecimal creditAmount = null;
 
-        // Use ColumnConfigs if available (supports both column and position-based)
         if (columnConfigs != null) {
             if (columnConfigs.containsKey("debitAmount")) {
                 debitAmount = extractBigDecimalValue(line, values, columnConfigs.get("debitAmount"));
@@ -569,9 +926,10 @@ public class GlobalFileTypeReaders {
             }
         }
 
-        if (debitAmount != null && debitAmount.compareTo(BigDecimal.ZERO) > 0) {
+        // Use absolute comparison — the sign is handled by applyNegativeAmountHandling
+        if (debitAmount != null && debitAmount.abs().compareTo(BigDecimal.ZERO) > 0) {
             return "D";
-        } else if (creditAmount != null && creditAmount.compareTo(BigDecimal.ZERO) > 0) {
+        } else if (creditAmount != null && creditAmount.abs().compareTo(BigDecimal.ZERO) > 0) {
             return "C";
         }
 
@@ -579,39 +937,43 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * Extract transaction type directly from specified column
-     * Supports both column-based and position-based extraction
+     * Extract transaction type directly from specified column.
+     * Now supports array-based identifiers for matching.
      */
     private String extractTranTypeFromColumn(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String parsingMethod = fileInfo.getParsingMethod();
 
-        if (!ObjectUtils.isEmpty(parsingMethod)) {
-            if (parsingMethod.trim().equalsIgnoreCase("delimited")) {
-                // Use columnConfigs for extraction
-                String tranType = null;
-                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
-                    tranType = extractValue(line, values, columnConfigs.get(colName));
-                } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
-                    tranType = extractValue(line, values, columnConfigs.get("tranType"));
-                }
+        if (ObjectUtils.isEmpty(parsingMethod)) {
+            return "N/A";
+        }
 
-                if (tranType != null && !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
-                    return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
-                            !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
-                }
-            }
-            if (parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
-                if (columnConfigs != null && columnConfigs.containsKey(colName)) {
-                    String tranType = extractValue(line, values, columnConfigs.get(colName));
-                    if (!ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier())) {
-                        return !ObjectUtils.isEmpty(fileInfo.getCreditIdentifier()) && fileInfo.getCreditIdentifier().equalsIgnoreCase(tranType) ? "C" :
-                                !ObjectUtils.isEmpty(fileInfo.getDebitIdentifier()) && fileInfo.getDebitIdentifier().equalsIgnoreCase(tranType) ? "D" : "N/A";
-                    }
-                }
+        String tranType = null;
+
+        if (parsingMethod.trim().equalsIgnoreCase("delimited") || parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
+            if (columnConfigs != null && columnConfigs.containsKey(colName)) {
+                tranType = extractValue(line, values, columnConfigs.get(colName));
+            } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
+                tranType = extractValue(line, values, columnConfigs.get("tranType"));
             }
         }
-        return "N/A";
+
+        if (tranType == null || tranType.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        // Match against array-based identifiers (preferred), falling back to legacy single
+        java.util.List<String> debitIds = getEffectiveDebitIdentifiers(fileInfo);
+        java.util.List<String> creditIds = getEffectiveCreditIdentifiers(fileInfo);
+
+        if (matchesAnyIdentifier(tranType.trim(), debitIds)) {
+            return "D";
+        } else if (matchesAnyIdentifier(tranType.trim(), creditIds)) {
+            return "C";
+        }
+
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     private String extractTranTypeFromStaticType(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
@@ -619,85 +981,135 @@ public class GlobalFileTypeReaders {
         if (searchValue == null || searchValue.trim().isEmpty()) {
             return "N/A";
         }
-
         return searchValue;
     }
+
     /**
-     * Extract transaction type using contains pattern matching
-     * Supports both column-based and position-based extraction
+     * Extract transaction type using contains pattern matching.
+     * Now checks the column value against ALL debit/credit identifiers (array-based).
      */
     private String extractTranTypeUsingContains(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        String searchValue = fileInfo.getTrantypeIdentifierValue();
         String colName = fileInfo.getTrantypeColName();
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
 
-        if (searchValue == null || searchValue.trim().isEmpty()) {
+        if (cellValue == null || cellValue.trim().isEmpty()) {
             return "N/A";
         }
 
-        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
-        if (cellValue != null && cellValue.toLowerCase().contains(searchValue.toLowerCase())) {
-            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
-        } else {
-            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+        String upperCellValue = cellValue.toUpperCase();
+
+        // Check against all debit identifiers
+        for (String id : getEffectiveDebitIdentifiers(fileInfo)) {
+            if (id != null && upperCellValue.contains(id.toUpperCase())) {
+                return "D";
+            }
         }
+        // Check against all credit identifiers
+        for (String id : getEffectiveCreditIdentifiers(fileInfo)) {
+            if (id != null && upperCellValue.contains(id.toUpperCase())) {
+                return "C";
+            }
+        }
+
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
-     * Extract transaction type using starts_with pattern matching
-     * Supports both column-based and position-based extraction
+     * Extract transaction type using starts_with pattern matching.
+     * Now checks against ALL debit/credit identifiers (array-based).
      */
     private String extractTranTypeUsingStartsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        String debitSearchValue = fileInfo.getDebitIdentifier();
-        String creditSearchValue = fileInfo.getCreditIdentifier();
-        return !ObjectUtils.isEmpty(debitSearchValue) && line.toLowerCase().startsWith(debitSearchValue.toLowerCase()) ? "D" :
-                !ObjectUtils.isEmpty(creditSearchValue) && line.toLowerCase().startsWith(creditSearchValue.toLowerCase()) ? "C" : "N/A";
-    }
-
-    /**
-     * Extract transaction type using ends_with pattern matching
-     * Supports both column-based and position-based extraction
-     */
-    private String extractTranTypeUsingEndsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        String searchValue = fileInfo.getTrantypeIdentifierValue();
         String colName = fileInfo.getTrantypeColName();
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
+        // Fall back to using the full line if no column specified
+        String textToCheck = (cellValue != null && !cellValue.trim().isEmpty()) ? cellValue : line;
 
-        if (searchValue == null || searchValue.trim().isEmpty()) {
+        if (textToCheck == null || textToCheck.trim().isEmpty()) {
             return "N/A";
         }
 
-        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
-        if (cellValue != null && cellValue.toLowerCase().endsWith(searchValue.toLowerCase())) {
-            return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
-        } else {
-            return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+        String upperText = textToCheck.toUpperCase();
+
+        for (String id : getEffectiveDebitIdentifiers(fileInfo)) {
+            if (id != null && upperText.startsWith(id.toUpperCase())) {
+                return "D";
+            }
         }
+        for (String id : getEffectiveCreditIdentifiers(fileInfo)) {
+            if (id != null && upperText.startsWith(id.toUpperCase())) {
+                return "C";
+            }
+        }
+
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
-     * Extract transaction type using regex pattern matching
-     * Supports both column-based and position-based extraction
+     * Extract transaction type using ends_with pattern matching.
+     * Now checks against ALL debit/credit identifiers (array-based).
+     */
+    private String extractTranTypeUsingEndsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
+        String colName = fileInfo.getTrantypeColName();
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
+
+        if (cellValue == null || cellValue.trim().isEmpty()) {
+            return "N/A";
+        }
+
+        String upperCellValue = cellValue.toUpperCase();
+
+        for (String id : getEffectiveDebitIdentifiers(fileInfo)) {
+            if (id != null && upperCellValue.endsWith(id.toUpperCase())) {
+                return "D";
+            }
+        }
+        for (String id : getEffectiveCreditIdentifiers(fileInfo)) {
+            if (id != null && upperCellValue.endsWith(id.toUpperCase())) {
+                return "C";
+            }
+        }
+
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
+    }
+
+    /**
+     * Extract transaction type using regex pattern matching.
+     * Now supports array-based identifiers used as regex patterns.
      */
     private String extractTranTypeUsingRegex(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
-        String regexPattern = fileInfo.getTrantypeIdentifierValue();
         String colName = fileInfo.getTrantypeColName();
+        String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
 
-        if (regexPattern == null || regexPattern.trim().isEmpty()) {
+        if (cellValue == null || cellValue.trim().isEmpty()) {
             return "N/A";
         }
 
         try {
-            Pattern pattern = Pattern.compile(regexPattern, Pattern.CASE_INSENSITIVE);
-            String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
-
-            if (cellValue != null && pattern.matcher(cellValue).find()) {
-                return fileInfo.getDebitIdentifier() != null ? fileInfo.getDebitIdentifier() : "D";
-            } else {
-                return fileInfo.getCreditIdentifier() != null ? fileInfo.getCreditIdentifier() : "C";
+            // Check debit identifiers as regex patterns
+            for (String pattern : getEffectiveDebitIdentifiers(fileInfo)) {
+                if (pattern != null && !pattern.isEmpty()) {
+                    if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(cellValue).find()) {
+                        return "D";
+                    }
+                }
+            }
+            // Check credit identifiers as regex patterns
+            for (String pattern : getEffectiveCreditIdentifiers(fileInfo)) {
+                if (pattern != null && !pattern.isEmpty()) {
+                    if (Pattern.compile(pattern, Pattern.CASE_INSENSITIVE).matcher(cellValue).find()) {
+                        return "C";
+                    }
+                }
             }
         } catch (Exception e) {
-            log.error("Invalid regex pattern: {}", regexPattern, e);
-            return "N/A";
+            log.error("Invalid regex pattern for tranType matching", e);
         }
+
+        // No identifier matched — apply unmatched fallback
+        return resolveUnmatchedTranType(fileInfo);
     }
 
     /**
@@ -784,7 +1196,7 @@ public class GlobalFileTypeReaders {
             throw new FileReaderException("Invalid amount index: " + index + ". Out of bounds. Please ensure you give an index that's within the columns size");
         }
         String value = values[index];
-        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        if (value == null || value.isBlank()) return null;
 
         try {
             return new BigDecimal(value.trim());
@@ -854,11 +1266,11 @@ public class GlobalFileTypeReaders {
     }
 
     private BigDecimal toBigDecimal(String value) {
-        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        if (value == null || value.isBlank() || value.isBlank()) return null;
         try {
             return new BigDecimal(value.trim());
         } catch (NumberFormatException e) {
-            return BigDecimal.ZERO;
+            return null;
         }
     }
 

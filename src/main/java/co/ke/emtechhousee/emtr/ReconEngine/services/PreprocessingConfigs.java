@@ -37,12 +37,13 @@ public class PreprocessingConfigs {
         PreprocessingConfigurations config = PreprocessingConfigurations.builder()
                 .moduleType(moduleType)
                 .sourceType(dto.sourceType())
-                .columnName(dto.columnName().toLowerCase().trim())
+                .columnName(dto.columnName() == null ? null : dto.columnName().toLowerCase().trim())
                 .operation(dto.operation())
                 .operationValue(dto.operationValue())
                 .active(dto.active() != null ? dto.active() : true)
                 .description(dto.description())
                 .engageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : false)
+                .engageMultiPairerResolution(dto.engageMultiPairerResolution() != null ? dto.engageMultiPairerResolution() : false)
                 .build();
 
         return PreprocessingConfigurationDTO.fromEntity(repository.save(config));
@@ -65,6 +66,7 @@ public class PreprocessingConfigs {
         existing.setActive(dto.active() != null ? dto.active() : existing.getActive());
         existing.setDescription(dto.description());
         existing.setEngageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : existing.getEngageValueStreaming());
+        existing.setEngageMultiPairerResolution(dto.engageMultiPairerResolution() != null ? dto.engageMultiPairerResolution() : existing.getEngageMultiPairerResolution());
 
         return PreprocessingConfigurationDTO.fromEntity(repository.save(existing));
     }
@@ -101,34 +103,13 @@ public class PreprocessingConfigs {
         if (dto.moduleTypeId() == null) {
             throw new ResourceValidationException("ModuleType is required");
         }
-        if (dto.sourceType() == null) {
-            throw new ResourceValidationException("SourceType is required");
-        }
-        if (dto.columnName() == null || dto.columnName().isBlank()) {
-            throw new ResourceValidationException("Column name is required");
-        }
-        if (dto.operation() == null) {
-            throw new ResourceValidationException("Operation is required");
-        }
-        if (dto.operationValue() == null) {
-            throw new ResourceValidationException("Operation value is required");
-        }
-        if (dto.operation() == AmountOperation.DIVIDE
-                && dto.operationValue().compareTo(BigDecimal.ZERO) == 0) {
-            throw new ResourceValidationException("Division by zero is not allowed. Please provide a non-zero operation value.");
+        if (dto.operationValue() != null && dto.operationValue().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResourceValidationException("Operation value must be greater than or equal to zero");
         }
 
-
-        boolean duplicateExists = existingId == null
-                ? repository.existsByModuleType_IdAndSourceTypeAndColumnName(
-                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim())
-                : repository.existsByModuleType_IdAndSourceTypeAndColumnNameAndIdNot(
-                dto.moduleTypeId(), dto.sourceType(), dto.columnName().toLowerCase().trim(), existingId);
-
+        boolean duplicateExists = repository.existsDuplicate(dto.moduleTypeId(), dto.sourceType(), dto.columnName() == null ? null : dto.columnName().toLowerCase().trim(), existingId);
         if (duplicateExists) {
-            throw new ResourceValidationException(
-                    String.format("A configuration for column '%s' on %s already exists for this module.",
-                            dto.columnName(), dto.sourceType()));
+            throw new ResourceValidationException("A configuration for already exists for this module.");
         }
     }
 
@@ -157,13 +138,16 @@ public class PreprocessingConfigs {
 
     private PreprocessingConfigsResponseDTO mapToDto(PreprocessingConfigurations configurations) {
         PreprocessingConfigsResponseDTO responseDTO = new PreprocessingConfigsResponseDTO();
+        responseDTO.setId(configurations.getId());
         responseDTO.setModuleTypeName(configurations.getModuleType().getModuleName());
+        responseDTO.setSourceType(String.valueOf(configurations.getSourceType()));
         responseDTO.setDescription(configurations.getDescription());
         responseDTO.setOperation(String.valueOf(configurations.getOperation()));
         responseDTO.setOperationValue(configurations.getOperationValue());
         responseDTO.setColumnName(configurations.getColumnName());
         responseDTO.setActive(configurations.getActive());
         responseDTO.setEngageValueStreaming(configurations.getEngageValueStreaming());
+        responseDTO.setEngageMultiPairerResolution(configurations.getEngageMultiPairerResolution());
         responseDTO.setActive(configurations.getActive());
         return responseDTO;
 

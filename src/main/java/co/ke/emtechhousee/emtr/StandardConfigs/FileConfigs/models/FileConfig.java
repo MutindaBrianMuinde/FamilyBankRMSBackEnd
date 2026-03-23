@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -12,11 +11,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "file_config", indexes = {
-        @Index(name = "idx_file_config_distinct_search",
-                columnList = "file_name, gl_maintenance_id, file_type, source_type"
-        )
-})
+@Table(name = "file_config")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -29,13 +24,7 @@ public class FileConfig {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_file_config_gl_maintenance"))
     private GlMaintenance glMaintenance;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "session_id",
-            foreignKey = @ForeignKey(name = "fk_file_config_session"))
-    private ModuleSession session;
-
-
+    
     @Enumerated(EnumType.STRING)
     @Column(name = "file_type", length = 50, nullable = false)
     private FileType fileType;
@@ -46,6 +35,9 @@ public class FileConfig {
     
     @Column(name = "file_name", nullable = false)
     private String fileName;
+
+    @Column(name = "file_has_date", nullable = false, columnDefinition = "boolean default true")
+    private Boolean fileHasDate;
     
     @Column(name = "file_date_format", length = 100)
     private String fileDateFormat;
@@ -79,7 +71,8 @@ public class FileConfig {
         BRIDGE,
         SETTLEMENT,
         CHARGES,
-        COMMISSIONS
+        COMMISSIONS,
+        FLOAT
     }
     
 }

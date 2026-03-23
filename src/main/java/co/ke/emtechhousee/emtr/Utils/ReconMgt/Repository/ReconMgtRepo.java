@@ -1,0 +1,83 @@
+package co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.ReconMgtData;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
+    List<ReconMgt> findTopByModuleType_IdAndReconDateOrderByIdDesc(
+            Long moduleTypeId,
+            Date reconDate
+    );
+
+    List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
+
+    @Query("""
+    SELECT r
+    FROM ReconMgt r
+    WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
+      AND (:sessionId IS NULL OR r.session.id = :sessionId)
+      AND (:reconDate IS NULL OR r.reconDate = :reconDate)
+    """)
+        Page<ReconMgt> findByModuleTypeIdAndReconDateNullable(
+                @Param("moduleTypeId") Long moduleTypeId,
+                @Param("sessionId") Long sessionId,
+                @Param("reconDate") Date reconDate,
+                Pageable pageable
+        );
+
+
+
+    Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
+    Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
+// change status to ReconMgtStatus
+    Optional<ReconMgt> findTopByModuleTypeAndStatusTrueOrderByReconDateDesc(ModuleType moduleType);
+
+    Optional<ReconMgt> findByModuleTypeAndStatusAndReconDate(ModuleType moduleType, ReconMgtStatus status, Date reconDate);
+
+    Boolean existsByReconDateAndModuleType(Date reconDate, ModuleType moduleType);
+    Boolean existsByModuleType(ModuleType moduleType);
+    Boolean existsByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+            Long moduleTypeId,
+            ReconMgtStatus status
+    );
+
+
+    Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
+
+
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
+
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate, ModuleSession session);
+
+    ReconMgt findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(
+            Long moduleTypeId, Date reconDate);
+
+    Optional<ReconMgt> findByModuleTypeAndStatusAndReconDateAndSession(ModuleType moduleType, ReconMgtStatus reconMgtStatus, Date reconDate, ModuleSession session);
+
+    boolean existsByModuleTypeAndSession(ModuleType moduleType, ModuleSession session);
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(Long id, ReconMgtStatus reconMgtStatus, Long id1);
+
+    boolean existsByReconDateAndModuleType_IdAndSession_Id(Date reconDate, Long moduleTypeId, Long sessionId);
+
+    boolean existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
+
+    boolean existsByReconDateAndModuleTypeAndStatus(Date previousDate, ModuleType moduleType, ReconMgtStatus reconMgtStatus);
+}

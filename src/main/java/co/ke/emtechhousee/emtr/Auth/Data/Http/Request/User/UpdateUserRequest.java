@@ -11,4 +11,5 @@ import java.io.Serializable;
 public class UpdateUserRequest implements Serializable {
     private String firstName;
     private String lastName;
+    private Long roleId;
 }

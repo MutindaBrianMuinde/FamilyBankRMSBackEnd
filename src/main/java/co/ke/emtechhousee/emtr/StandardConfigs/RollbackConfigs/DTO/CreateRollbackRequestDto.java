@@ -7,7 +7,8 @@ import java.util.List;
 
 @Data
 public class CreateRollbackRequestDto {
-    private List<Long> glMaintenanceId;
+    private Long moduleTypeId;
+//    private List<Long> glMaintenanceId;
     private LocalDate reconDate;
     private String reason;
 //    private Long moduleTypeId;

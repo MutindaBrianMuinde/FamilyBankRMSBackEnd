@@ -117,6 +117,22 @@ public class ConfigurationLoader {
         trantypeFilterConfig.setColName(trantypeFilter.getColName());
         trantypeFilterConfig.setDebitIdentifier(trantypeFilter.getDebitIdentifier());
         trantypeFilterConfig.setCreditIdentifier(trantypeFilter.getCreditIdentifier());
+        // Array-based identifiers
+        trantypeFilterConfig.setDebitIdentifiers(trantypeFilter.getDebitIdentifiers() != null
+                ? trantypeFilter.getDebitIdentifiers() : new java.util.ArrayList<>());
+        trantypeFilterConfig.setCreditIdentifiers(trantypeFilter.getCreditIdentifiers() != null
+                ? trantypeFilter.getCreditIdentifiers() : new java.util.ArrayList<>());
+        // Negative amount handling
+        trantypeFilterConfig.setHasNegativeAmounts(trantypeFilter.getHasNegativeAmounts() != null
+                ? trantypeFilter.getHasNegativeAmounts() : false);
+        trantypeFilterConfig.setNegativeAmountHandling(trantypeFilter.getNegativeAmountHandling() != null
+                ? trantypeFilter.getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        trantypeFilterConfig.setUnmatchedTranType(trantypeFilter.getUnmatchedTranType() != null
+                ? trantypeFilter.getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        trantypeFilterConfig.setDebitIdentifierMethod(trantypeFilter.getDebitIdentifierMethod());
+        trantypeFilterConfig.setCreditIdentifierMethod(trantypeFilter.getCreditIdentifierMethod());
 
         fileTypeConfig.setLineFilter(lineFilterConfig);
         fileTypeConfig.setTrantypeFilter(trantypeFilterConfig);
@@ -235,6 +251,22 @@ public class ConfigurationLoader {
         trantypeFilter.setColName(request.getTrantypeFilter().getColName());
         trantypeFilter.setDebitIdentifier(request.getTrantypeFilter().getDebitIdentifier());
         trantypeFilter.setCreditIdentifier(request.getTrantypeFilter().getCreditIdentifier());
+        // Array-based identifiers
+        trantypeFilter.setDebitIdentifiers(request.getTrantypeFilter().getDebitIdentifiers() != null
+                ? request.getTrantypeFilter().getDebitIdentifiers() : new java.util.ArrayList<>());
+        trantypeFilter.setCreditIdentifiers(request.getTrantypeFilter().getCreditIdentifiers() != null
+                ? request.getTrantypeFilter().getCreditIdentifiers() : new java.util.ArrayList<>());
+        // Negative amount handling
+        trantypeFilter.setHasNegativeAmounts(request.getTrantypeFilter().getHasNegativeAmounts() != null
+                ? request.getTrantypeFilter().getHasNegativeAmounts() : false);
+        trantypeFilter.setNegativeAmountHandling(request.getTrantypeFilter().getNegativeAmountHandling() != null
+                ? request.getTrantypeFilter().getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        trantypeFilter.setUnmatchedTranType(request.getTrantypeFilter().getUnmatchedTranType() != null
+                ? request.getTrantypeFilter().getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        trantypeFilter.setDebitIdentifierMethod(request.getTrantypeFilter().getDebitIdentifierMethod());
+        trantypeFilter.setCreditIdentifierMethod(request.getTrantypeFilter().getCreditIdentifierMethod());
 
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);
@@ -333,7 +365,13 @@ public class ConfigurationLoader {
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
         balanceRule.setBalanceType(ProductsConfig.BalanceType.valueOf(request.getBalanceType().name()));
         balanceRule.setEnabled(request.getEnabled());
-        balanceRule.setExtractionMethod(ProductsConfig.BalanceExtractionMethod.valueOf(request.getExtractionMethod().name()));
+        
+        // Only set extractionMethod if it's not null (for FILE_EXTRACTION source type)
+        // For DATABASE_QUERY and CALCULATED sources, extractionMethod will be null
+        if (request.getExtractionMethod() != null) {
+            balanceRule.setExtractionMethod(ProductsConfig.BalanceExtractionMethod.valueOf(request.getExtractionMethod().name()));
+        }
+        
         //Running Balance
         balanceRule.setBalanceColumnIndex(request.getBalanceColumnIndex());
         //Static value fields
@@ -378,6 +416,14 @@ public class ConfigurationLoader {
         }
         //common fields
         balanceRule.setFallbackValue(request.getFallbackValue());
+
+        // NEW: Multi-source balance extraction fields
+        if (request.getSourceType() != null) {
+            balanceRule.setSourceType(request.getSourceType().name());
+        }
+        balanceRule.setQueryType(request.getQueryType());
+        balanceRule.setDatabaseQuery(request.getDatabaseQuery());
+        balanceRule.setQueryParameters(request.getQueryParameters());
 
         return balanceRule;
     }

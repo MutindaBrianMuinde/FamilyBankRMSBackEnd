@@ -119,6 +119,7 @@ public class ChargeIdentifierService {
                     "Charge Identifier not properly configured: invalid JSON conditions", e
             );
         }
+
         JsonNode columnNode = root.get("column");
         if (columnNode == null || columnNode.isNull() || columnNode.asText().isBlank()) {
             throw new IllegalStateException(
@@ -126,6 +127,7 @@ public class ChargeIdentifierService {
             );
         }
         String column = columnNode.asText();
+
         JsonNode operatorNode = root.get("operator");
         if (operatorNode == null || operatorNode.isNull() || operatorNode.asText().isBlank()) {
             throw new IllegalStateException(
@@ -142,14 +144,25 @@ public class ChargeIdentifierService {
                             + operatorNode.asText() + "'"
             );
         }
+
         JsonNode valueNode = root.get("value");
         Object expectedValue = (valueNode != null && !valueNode.isNull())
                 ? valueNode.asText()
                 : null;
+
+        JsonNode statusNode = root.get("status");
+        if (statusNode == null || statusNode.isNull() || statusNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing 'status'"
+            );
+        }
+        String status = statusNode.asText();
+
         for (Transactions tx : transactions) {
-            if (CONSTANTS.CHARGE.equals(tx.getStatus())) {
+            if (status.equalsIgnoreCase(tx.getStatus())) {
                 continue;
             }
+
             Object actualValue;
             try {
                 actualValue = getFieldValue(tx, column);
@@ -161,7 +174,8 @@ public class ChargeIdentifierService {
             }
 
             if (evaluateRule(actualValue, operator, expectedValue)) {
-                tx.setStatus(CONSTANTS.CHARGE);
+                tx.setStatus(status);
+                tx.setIsExcludedInRecon(true);
             }
         }
     }
@@ -185,6 +199,15 @@ public class ChargeIdentifierService {
         }
 
         String groupBy = columnNode.asText();
+
+        JsonNode statusNode = root.get("status");
+        if (statusNode == null || statusNode.isNull() || statusNode.asText().isBlank()) {
+            throw new IllegalStateException(
+                    "Charge Identifier not properly configured: missing 'status'"
+            );
+        }
+
+        String status = statusNode.asText();
 
         Map<String, List<Transactions>> grouped =
                 transactions.stream()
@@ -212,7 +235,8 @@ public class ChargeIdentifierService {
 
             for (Transactions tx : group) {
                 if (!tx.equals(main)) {
-                    tx.setStatus(CONSTANTS.CHARGE);
+                    tx.setStatus(status);
+                    tx.setIsExcludedInRecon(true);
                 }
             }
         }

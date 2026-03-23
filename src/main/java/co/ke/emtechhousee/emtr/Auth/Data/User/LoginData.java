@@ -30,7 +30,7 @@ public class LoginData implements Serializable {
     private String lastName = null;
 
     @Builder.Default
-    private List<UserRoleData> roles = null;
+    private UserRoleData roles = null;
 
     @Builder.Default
     private String token = null;

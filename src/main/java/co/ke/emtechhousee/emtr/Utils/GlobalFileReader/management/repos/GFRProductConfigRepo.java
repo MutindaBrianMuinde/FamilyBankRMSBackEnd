@@ -20,6 +20,7 @@ public interface GFRProductConfigRepo extends JpaRepository<GFRProductConfig, Lo
                    gpc.created_by                           as createdBy,
                    gpc.updated_by                           as updatedBy,
                    grc.mgt_type                             as mgtType,
+                   fc.file_type                             as fileType,
                    gfc.delimiter,
                    gfc.skip_lines                           as skipLines,
                    gfc.sheet_index                          as sheetIndex,
@@ -29,6 +30,7 @@ public interface GFRProductConfigRepo extends JpaRepository<GFRProductConfig, Lo
             from gfr_products_config gpc
                      left join gfr_recontypes_config grc on gpc.id = grc.products_config_id
                      left join gfr_filetypes_config gfc on grc.id = gfc.recontype_id
+                     left join file_config fc on fc.id = gpc.file_config_id
                      join gl_maintenance gm on gpc.gl_maintenance_id = gm.id
             """)
     Page<GFRConfig> getAllGFRConfigs(Pageable pageable);

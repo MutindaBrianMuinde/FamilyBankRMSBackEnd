@@ -12,4 +12,7 @@ public class PagedResponse<T> {
     private int currentPage;
     private long totalItems;
     private int totalPages;
+    private boolean hasNext;
+    private int pageSize;
+    private boolean hasPrevious;
 }

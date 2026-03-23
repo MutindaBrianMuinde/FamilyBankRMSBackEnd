@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -35,13 +37,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilde
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRProductConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconTypeConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.TransactionUtils;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -57,11 +60,12 @@ import org.springframework.util.StringUtils;
 import javax.annotation.processing.FilerException;
 import java.io.FileNotFoundException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static co.ke.emtechhousee.emtr.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
+import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
 
 @Slf4j
@@ -79,6 +83,7 @@ public class GFRService {
     private final PreviewCacheService previewCacheService;
     private final BalanceBuilderService balanceBuilderService;
     private final co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlFileReader;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
@@ -169,6 +174,22 @@ public class GFRService {
             trantypeFilter.setStaticTranType(req.getTrantypeFilter().getStaticTranType());
             trantypeFilter.setDebitIdentifier(req.getTrantypeFilter().getDebitIdentifier());
             trantypeFilter.setCreditIdentifier(req.getTrantypeFilter().getCreditIdentifier());
+            // Array-based identifiers
+            trantypeFilter.setDebitIdentifiers(req.getTrantypeFilter().getDebitIdentifiers() != null
+                    ? new java.util.ArrayList<>(req.getTrantypeFilter().getDebitIdentifiers()) : new java.util.ArrayList<>());
+            trantypeFilter.setCreditIdentifiers(req.getTrantypeFilter().getCreditIdentifiers() != null
+                    ? new java.util.ArrayList<>(req.getTrantypeFilter().getCreditIdentifiers()) : new java.util.ArrayList<>());
+            // Negative amount handling
+            trantypeFilter.setHasNegativeAmounts(req.getTrantypeFilter().getHasNegativeAmounts() != null
+                    ? req.getTrantypeFilter().getHasNegativeAmounts() : false);
+            trantypeFilter.setNegativeAmountHandling(req.getTrantypeFilter().getNegativeAmountHandling() != null
+                    ? req.getTrantypeFilter().getNegativeAmountHandling() : "ignore");
+            // Unmatched transaction type fallback
+            trantypeFilter.setUnmatchedTranType(req.getTrantypeFilter().getUnmatchedTranType() != null
+                    ? req.getTrantypeFilter().getUnmatchedTranType() : "unknown");
+            // Per-side identification methods
+            trantypeFilter.setDebitIdentifierMethod(req.getTrantypeFilter().getDebitIdentifierMethod());
+            trantypeFilter.setCreditIdentifierMethod(req.getTrantypeFilter().getCreditIdentifierMethod());
             trantypeFilter.setFiletypeConfig(filetypeConfig);
 
 
@@ -196,6 +217,8 @@ public class GFRService {
             GFRProductConfig productConfig = new GFRProductConfig();
             productConfig.setGlMaintenanceId(req.getGlMaintenanceId());
             productConfig.setFileConfigId(req.getFileConfigId());
+            productConfig.setSessionId(req.getSessionId());
+            productConfig.setModuleTypeId(req.getModuleTypeId());
             productConfig.setConfigName(req.getConfigName());
             productConfig.setCreatedAt(new Date());
             productConfig.setCreatedBy(getCurrentUser());
@@ -397,14 +420,20 @@ public class GFRService {
         BalanceRule rule = BalanceRule.builder()
                 .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
-                .extractionMethod(BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())))
+                // NEW: Balance source type (defaults to FILE_EXTRACTION)
+                .sourceType(ruleReq.getSourceType() != null ? ruleReq.getSourceType() : co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType.FILE_EXTRACTION)
+                // Extraction method (for FILE_EXTRACTION source type)
+                .extractionMethod(ruleReq.getExtractionMethod() != null ? 
+                        BalanceExtractionMethod.valueOf(String.valueOf(ruleReq.getExtractionMethod())) : null)
                 .balanceColumnIndex(ruleReq.getBalanceColumnIndex())
                 .staticColumnIndex(ruleReq.getStaticColumnIndex())
-                .staticRowPosition(StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())))
+                .staticRowPosition(ruleReq.getStaticRowPosition() != null ? 
+                        StaticRowPosition.valueOf(String.valueOf(ruleReq.getStaticRowPosition())) : null)
                 .staticRowNumber(ruleReq.getStaticRowNumber())
                 .identifierColumnIndex(ruleReq.getIdentifierColumnIndex())
                 .identifierValue(ruleReq.getIdentifierValue())
-                .identifierMatchType(IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())))
+                .identifierMatchType(ruleReq.getIdentifierMatchType() != null ? 
+                        IdentifierMatchType.valueOf(String.valueOf(ruleReq.getIdentifierMatchType())) : null)
                 .valueColumnIndex(ruleReq.getValueColumnIndex())
                 .calculationExpression(ruleReq.getCalculationExpression())
                 .calculationColumns(ruleReq.getCalculationColumns() != null ?
@@ -422,6 +451,10 @@ public class GFRService {
                 .useConditionalFiltering(ruleReq.getUseConditionalFiltering() != null ? ruleReq.getUseConditionalFiltering() : false)
                 .searchDirection(ruleReq.getSearchDirection())
                 .conditionLogic(ruleReq.getConditionLogic())
+                // NEW: DATABASE_QUERY source type fields
+                .queryType(ruleReq.getQueryType())
+                .databaseQuery(ruleReq.getDatabaseQuery())
+                .queryParameters(ruleReq.getQueryParameters())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
                 .build();
@@ -435,7 +468,71 @@ public class GFRService {
             rule.setConditions(conditions);
         }
 
+        // NEW: Map calculation config (for CALCULATED source type)
+        if (ruleReq.getCalculationConfig() != null) {
+            rule.setCalculationConfig(createCalculationConfig(ruleReq.getCalculationConfig()));
+        }
+
+        // NEW: Map transaction filters (for CALCULATED source type)
+        if (ruleReq.getCalculationConfig() != null && 
+                ruleReq.getCalculationConfig().getTransactionFilters() != null && 
+                !ruleReq.getCalculationConfig().getTransactionFilters().isEmpty()) {
+            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter> transactionFilters = 
+                    ruleReq.getCalculationConfig().getTransactionFilters().stream()
+                            .map(filterReq -> createTransactionFilter(filterReq, rule))
+                            .collect(java.util.stream.Collectors.toList());
+            rule.setTransactionFilters(transactionFilters);
+        }
+
         return rule;
+    }
+
+    /**
+     * Create CalculationConfig entity from DTO
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig 
+            createCalculationConfig(co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.CalculationConfigRequest configReq) {
+        var builder = co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig.builder()
+                .useOpeningBalance(configReq.getUseOpeningBalance())
+                .openingBalanceSource(configReq.getOpeningBalanceSource())
+                .staticOpeningValue(configReq.getStaticOpeningValue())
+                .tranTypeSource(configReq.getTranTypeSource() != null ? configReq.getTranTypeSource() : "use_step2_config")
+                .customTranTypeConfig(configReq.getCustomTranTypeConfig())
+                .applyTransactionFiltering(configReq.getApplyTransactionFiltering())
+                .filterLogic(configReq.getFilterLogic())
+                .debitOperation(configReq.getDebitOperation())
+                .creditOperation(configReq.getCreditOperation())
+                .includeAllTransactions(configReq.getIncludeAllTransactions());
+
+        // Handle opening balance query
+        if (configReq.getOpeningBalanceQuery() != null) {
+            builder.openingBalanceQuery(configReq.getOpeningBalanceQuery().getQuery());
+            builder.openingBalanceQueryParameters(configReq.getOpeningBalanceQuery().getParameters());
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Create TransactionFilter entity from DTO
+     */
+    private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter 
+            createTransactionFilter(co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.TransactionFilterRequest filterReq, BalanceRule rule) {
+        return co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter.builder()
+                .type(filterReq.getType())
+                .value(filterReq.getValue())
+                .applyTo(filterReq.getApplyTo() != null ? filterReq.getApplyTo() : "entire_line")
+                .columnIndex(filterReq.getColumnIndex())
+                .action(filterReq.getAction() != null ? filterReq.getAction() : "INCLUDE")
+                .regexFlags(filterReq.getRegexFlags())
+                .captureGroup(filterReq.getCaptureGroup())
+                .negate(filterReq.getNegate())
+                .priority(filterReq.getPriority())
+                .logicOperator(filterReq.getLogicOperator())
+                .caseSensitive(filterReq.getCaseSensitive())
+                .enabled(filterReq.getEnabled())
+                .balanceRule(rule)
+                .build();
     }
 
     private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition 
@@ -459,6 +556,8 @@ public class GFRService {
         // Update product config
         existingProductConfig.setGlMaintenanceId(req.getGlMaintenanceId());
         existingProductConfig.setFileConfigId(req.getFileConfigId());
+        existingProductConfig.setSessionId(req.getSessionId());
+        existingProductConfig.setModuleTypeId(req.getModuleTypeId());
         existingProductConfig.setConfigName(req.getConfigName());
         existingProductConfig.setUpdatedAt(new Date());
         existingProductConfig.setUpdatedBy(getCurrentUser());
@@ -641,6 +740,22 @@ public class GFRService {
         tranTypeFilter.setStaticTranType(tranTypeFilterRequest.getStaticTranType());
         tranTypeFilter.setDebitIdentifier(tranTypeFilterRequest.getDebitIdentifier());
         tranTypeFilter.setCreditIdentifier(tranTypeFilterRequest.getCreditIdentifier());
+        // Array-based identifiers
+        tranTypeFilter.setDebitIdentifiers(tranTypeFilterRequest.getDebitIdentifiers() != null
+                ? new java.util.ArrayList<>(tranTypeFilterRequest.getDebitIdentifiers()) : new java.util.ArrayList<>());
+        tranTypeFilter.setCreditIdentifiers(tranTypeFilterRequest.getCreditIdentifiers() != null
+                ? new java.util.ArrayList<>(tranTypeFilterRequest.getCreditIdentifiers()) : new java.util.ArrayList<>());
+        // Negative amount handling
+        tranTypeFilter.setHasNegativeAmounts(tranTypeFilterRequest.getHasNegativeAmounts() != null
+                ? tranTypeFilterRequest.getHasNegativeAmounts() : false);
+        tranTypeFilter.setNegativeAmountHandling(tranTypeFilterRequest.getNegativeAmountHandling() != null
+                ? tranTypeFilterRequest.getNegativeAmountHandling() : "ignore");
+        // Unmatched transaction type fallback
+        tranTypeFilter.setUnmatchedTranType(tranTypeFilterRequest.getUnmatchedTranType() != null
+                ? tranTypeFilterRequest.getUnmatchedTranType() : "unknown");
+        // Per-side identification methods
+        tranTypeFilter.setDebitIdentifierMethod(tranTypeFilterRequest.getDebitIdentifierMethod());
+        tranTypeFilter.setCreditIdentifierMethod(tranTypeFilterRequest.getCreditIdentifierMethod());
         tranTypeFilter.setFiletypeConfig(existingFiletype);
         tranTypeFilter.setColName(tranTypeFilterRequest.getColName());
 
@@ -781,7 +896,7 @@ public class GFRService {
 
     public List<String> getGFRFileTypes() {
         try {
-            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconType> reconTypeList = reconTypeConfigRepo.getFileTypeAndReconTypes();
             List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
             for (GFRFileReconType reconType : reconTypeList) {
                 GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
@@ -802,7 +917,7 @@ public class GFRService {
 
     public List<String> getGFRReconTypes() {
         try {
-            List<GFRFileReconType> reconTypeList = reconMgtRepo.getFileTypeAndReconTypes();
+            List<GFRFileReconType> reconTypeList = reconTypeConfigRepo.getFileTypeAndReconTypes();
             List<GFRFileReconTypeResponse> fileTypes = new ArrayList<>();
             for (GFRFileReconType reconType : reconTypeList) {
                 GFRFileReconTypeResponse response = new GFRFileReconTypeResponse();
@@ -866,8 +981,9 @@ public class GFRService {
         List<List<Object>> dataRows;
 
         if (!StringUtils.hasText(previewId)) {
+            Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(previewRequest.getGlMaintenanceId());
             Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
-                    transactionFilePreview.checkReconciliationFile(reconDate, previewRequest);
+                    transactionFilePreview.checkReconciliationFile(reconDate, previewRequest, optionalReconType);
 
             if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
                 throw new PreviewTransactionsNotFoundException("Transactions not found");
@@ -1052,8 +1168,9 @@ public class GFRService {
         log.info("Re-reading file with RRN extraction for preview ID: {}", previewId);
 
         // Step 3: Re-read the file and extract transactions (same as /preview does)
+        Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
         Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
-                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest, optionalReconType);
 
         if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
             throw new PreviewTransactionsNotFoundException("Transactions not found");
@@ -1126,8 +1243,9 @@ public class GFRService {
         log.info("Re-reading file with balance extraction for preview ID: {}", previewId);
 
         // Step 3: Re-read the file and extract transactions
+        Optional<ModuleType.ReconType> optionalReconType = glMaintenanceRepository.findReconTypeByGlMaintenanceId(configRequest.getGlMaintenanceId());
         Pair<ReconTypeFileInfo, List<TransactionRecord>> transactions =
-                transactionFilePreview.checkReconciliationFile(reconDate, configRequest);
+                transactionFilePreview.checkReconciliationFile(reconDate, configRequest, optionalReconType);
 
         if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
             throw new PreviewTransactionsNotFoundException("Transactions not found");
@@ -1140,7 +1258,6 @@ public class GFRService {
         // Step 4: Map balance configuration
         BalanceConfigMapper balanceConfigMapper = new BalanceConfigMapper();
         BalanceConfig balanceConfig = balanceConfigMapper.toEntity(balanceConfigRequest);
-        log.info("Balance config {}", balanceConfig.getOpeningBalanceRule().getRegexPattern());
 
         // Step 5: Get raw file data from fileInfo (captured during file reading for Preview action)
         List<String> rawFileLines = fileInfo.getRawFileLines();
@@ -1177,6 +1294,22 @@ public class GFRService {
             }
         }
 
+        // Resolve glAccount and reconDate for DATABASE_QUERY source type parameter binding
+        LocalDate parsedReconDate = null;
+        String glAccountForQuery = null;
+        if (configRequest.getGlMaintenanceId() != null) {
+            try {
+                parsedReconDate = LocalDate.parse(reconDate);
+                GlMaintenance glMaintenance = glMaintenanceRepository.findById(configRequest.getGlMaintenanceId())
+                        .orElse(null);
+                if (glMaintenance != null) {
+                    glAccountForQuery = glMaintenance.getGlNumber();
+                }
+            } catch (Exception e) {
+                log.warn("Could not resolve glAccount/reconDate for query binding: {}", e.getMessage());
+            }
+        }
+
         // Choose extraction method based on file type
         Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
@@ -1186,7 +1319,8 @@ public class GFRService {
         } else {
             // Standard text-based balance extraction with line filters
             extractedBalances = balanceBuilderService.extractBalances(
-                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters);
+                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters,
+                    parsedReconDate, glAccountForQuery);
         }
 
         // Step 6: Build result

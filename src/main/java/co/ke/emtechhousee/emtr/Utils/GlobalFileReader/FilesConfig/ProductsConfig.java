@@ -101,8 +101,19 @@ public class ProductsConfig {
         private String tranTypeIdentifierValue;
         private String staticTranType;
         private String colName;
-        private String debitIdentifier;
-        private String creditIdentifier;
+        private String debitIdentifier;  // Legacy single identifier
+        private String creditIdentifier; // Legacy single identifier
+        // Array-based identifiers
+        private List<String> debitIdentifiers;
+        private List<String> creditIdentifiers;
+        // Negative amount handling
+        private Boolean hasNegativeAmounts = false;
+        private String negativeAmountHandling = "ignore"; // ignore, invert_type, negatives_as_debit, negatives_as_credit
+        // Unmatched transaction type fallback
+        private String unmatchedTranType = "unknown"; // unknown, debit, credit
+        // Per-side identification methods
+        private String debitIdentifierMethod;  // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
+        private String creditIdentifierMethod; // column, contains, starts_with, ends_with, regex (null = use tranTypeIdentifier)
     }
 
     @Data
@@ -227,6 +238,12 @@ public class ProductsConfig {
         private SearchDirection searchDirection;
         private ConditionLogic conditionLogic;
         private List<BalanceCondition> conditions;
+
+        // NEW: Multi-source balance extraction (DATABASE_QUERY, CALCULATED)
+        private String sourceType; // FILE_EXTRACTION, DATABASE_QUERY, CALCULATED
+        private String queryType; // For DATABASE_QUERY
+        private String databaseQuery; // SQL query for DATABASE_QUERY
+        private java.util.Map<String, String> queryParameters; // Dynamic query parameters
     }
 
     @Data
@@ -255,8 +272,11 @@ public class ProductsConfig {
         STATIC_VALUE("STATIC_VALUE"),
         ROW_IDENTIFIER("ROW_IDENTIFIER"),
         CALCULATION("CALCULATION"),
+        CALCULATE_FROM_TRANSACTIONS("CALCULATE_FROM_TRANSACTIONS"),
+        DATABASE_QUERY_BALANCE("DATABASE_QUERY_BALANCE"),
         REGEX_EXTRACTION("REGEX_EXTRACTION"),
         XML_EXTRACTION("XML_EXTRACTION");
+
 
         private final String value;
     }

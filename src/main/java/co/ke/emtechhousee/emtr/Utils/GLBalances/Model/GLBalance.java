@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Model;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
@@ -20,7 +21,7 @@ import java.util.Date;
 @DynamicUpdate
 @Builder
 @EqualsAndHashCode(of = {"id"})
-@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate", "sourceType"})})
+@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate", "sourceType", "session_id"})})
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -40,5 +41,11 @@ public class GLBalance implements Serializable {
     @Enumerated(EnumType.STRING)
     private SourceType sourceType;
     private Date reconDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = true,
+            foreignKey = @ForeignKey(name = "fk_gl_balance_session"))
+    private ModuleSession session;
+    private String customSource;
 
 }

@@ -166,14 +166,21 @@ mm:
     port: 587
     password: Pass123$$
     subject: "YOUR LOGIN CREDENTIALS"
-    greetings: "<b>Dear User,</b><br/>"
-    signoff: "<br/><br/><b>Kindly change the credentials especially password after your first sign in.</b>"
-    body1: "Your login credentials are : <br/> <b>Username   :   <b>"
-    body2: "<br/><b>Password   :   </b>"
+    greetings: "<b>Dear User,</b>
+"
+    signoff: "
+
+<b>Kindly change the credentials especially password after your first sign in.</b>"
+    body1: "Your login credentials are : 
+ <b>Username   :   <b>"
+    body2: "
+<b>Password   :   </b>"
     body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
-    body4: "<br/><p><a href=\""
+    body4: "
+<p><a href=\""
     body5: "\">Reset Password"
-    body6: "</a></p><br/><p>If you received this email in error, you can safely ignore this email.</p>"
+    body6: "</a></p>
+<p>If you received this email in error, you can safely ignore this email.</p>"
     subject1: "PASSWORD RESET."
   token:
     url: "http://localhost:4200/reset-password"

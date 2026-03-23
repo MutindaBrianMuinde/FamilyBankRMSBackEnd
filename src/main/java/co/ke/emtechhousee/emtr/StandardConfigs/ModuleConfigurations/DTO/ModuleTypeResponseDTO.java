@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Data
+
 public class ModuleTypeResponseDTO {
     private Long id;
     private String moduleName;
@@ -25,13 +26,9 @@ public class ModuleTypeResponseDTO {
     private Boolean postingFile;
     private ProcessType processType;
     private ReconType reconType;
-
-    // flatten subsidiary
     private Long subsidiaryId;
     private String subsidiaryName;
-
     private List<ModuleResponse> glMaintenances = new ArrayList<>();
     private Boolean hasSessions;
-    private List<String> sessions = new ArrayList<>();
-
+    private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
 }

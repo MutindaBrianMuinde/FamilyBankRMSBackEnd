@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
 
@@ -14,8 +16,34 @@ public record PreprocessingConfigurationDTO(
         BigDecimal operationValue,
         Boolean active,
         String description,
-        Boolean engageValueStreaming
+        Boolean engageValueStreaming,
+        Boolean engageMultiPairerResolution
 ) {
+    @JsonCreator
+    public static PreprocessingConfigurationDTO create(
+            @JsonProperty("moduleTypeId") Long moduleTypeId,
+            @JsonProperty("sourceType") String sourceType,
+            @JsonProperty("columnName") String columnName,
+            @JsonProperty("operation") String operation,
+            @JsonProperty("operationValue") BigDecimal operationValue,
+            @JsonProperty("active") Boolean active,
+            @JsonProperty("description") String description,
+            @JsonProperty("engageValueStreaming") Boolean engageValueStreaming,
+            @JsonProperty("engageMultiPairerResolution") Boolean engageMultiPairerResolution
+    ) {
+        return new PreprocessingConfigurationDTO(
+                moduleTypeId,
+                (sourceType == null || sourceType.isBlank()) ? null : SourceType.valueOf(sourceType.trim().toUpperCase()),
+                columnName,
+                (operation == null || operation.isBlank()) ? null : AmountOperation.valueOf(operation.trim().toUpperCase()),
+                operationValue,
+                active,
+                description,
+                engageValueStreaming,
+                engageMultiPairerResolution
+        );
+    }
+
     public static PreprocessingConfigurationDTO fromEntity(PreprocessingConfigurations entity) {
         return new PreprocessingConfigurationDTO(
                 entity.getModuleType().getId(),
@@ -25,7 +53,8 @@ public record PreprocessingConfigurationDTO(
                 entity.getOperationValue(),
                 entity.getActive(),
                 entity.getDescription(),
-                entity.getEngageValueStreaming()
+                entity.getEngageValueStreaming(),
+                entity.getEngageMultiPairerResolution()
         );
     }
 }

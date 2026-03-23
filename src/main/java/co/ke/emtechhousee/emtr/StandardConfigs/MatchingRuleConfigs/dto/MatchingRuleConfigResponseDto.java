@@ -22,6 +22,7 @@ public class MatchingRuleConfigResponseDto {
     private BigDecimal tolerance;
     private Integer priority;
     private Boolean status;
+    private List<MatchConditionResponseDto> matchConditions;
 }
 
 

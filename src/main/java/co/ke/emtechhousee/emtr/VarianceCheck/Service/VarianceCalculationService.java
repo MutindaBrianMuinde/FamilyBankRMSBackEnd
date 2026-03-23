@@ -17,9 +17,11 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.Reco
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.*;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
@@ -53,12 +55,13 @@ public class VarianceCalculationService {
     private final ReconLockRegistry lockRegistry;
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconStatusRepo reconStatusRepo;
-    private final ReconHelperMethods reconHelperMethods;
+    private final NostroFileReader nostroFileReader;
     private final TransactionFilePreview transactionFilePreview;
     private final FileConfigRepository fileConfigRepository;
     private final TransactionsCacheService transactionsCacheService;
     private final AuditTrailProvider audit;
     private final GLBalanceRepository glBalanceRepository;
+    private final ReconHelperMethods reconHelperMethods;
 
     private static final DecimalFormat AMOUNT_FORMATTER = new DecimalFormat("#,##0.00");
 
@@ -68,6 +71,13 @@ public class VarianceCalculationService {
             String date
     ) throws FilerException, ParseException {
         ModuleType moduleType = validateModuleType(moduleTypeId);
+
+        //Perform date checks
+        Date parsedReconDate = reconHelperMethods.parseReconDate(date);
+        EntityResponse<List<VarianceCalculationDTO>> validationResponse = reconHelperMethods
+                .validatePreconditions(parsedReconDate, moduleType, null);
+        if (validationResponse != null) return validationResponse;
+
         LocalDate reconDate = parseDate(date);
 
         if (!lockRegistry.tryAcquire(moduleTypeId)) {
@@ -89,13 +99,22 @@ public class VarianceCalculationService {
 
             VarianceCheckConfig checkConfig = determineVarianceChecks(moduleType, glMaintenances.get(0).getId());
 
-            List<Long> glIds = glMaintenances.stream()
+            Set<Long> glIds = glMaintenances.stream()
                     .map(GlMaintenance::getId)
-                    .collect(Collectors.toList());
+                    .collect(Collectors.toSet());
 
-            Map<Long, ReconData> reconDataMap = fetchTransactionsAndBalancesBulk(
+            ReconDataDTO reconDataDTO = fetchTransactionsAndBalancesBulk(
                     glMaintenances, glIds, date, moduleType
             );
+
+            //Check if there are missing/duplicate sq numbers (Nostros only)
+            Optional<NostroStmtReaderOutput> nostroStmtReaderOutput = reconDataDTO.nostroStmtReaderOutput();
+            if (nostroStmtReaderOutput.isPresent()) {
+                NostroStmtReaderOutput readerOutput = nostroStmtReaderOutput.get();
+                checkForMissingOrDuplicateNostroStmtFiles(readerOutput);
+            }
+
+            Map<Long, ReconData> reconDataMap = reconDataDTO.reconDataMap();
 
             List<VarianceCalculation> varianceCalculationList = new ArrayList<>();
             List<VarianceCalculationDTO> varianceCalculationDTOList = new ArrayList<>();
@@ -104,7 +123,8 @@ public class VarianceCalculationService {
                 ReconData reconData = reconDataMap.get(glMaintenance.getId());
 
                 VarianceResult result = processGlVariance(
-                        glMaintenance, reconDate, moduleType, checkConfig, reconData
+                        glMaintenance, reconDate, moduleType, checkConfig,
+                        reconData, nostroStmtReaderOutput
                 );
 
                 varianceCalculationList.add(result.entity());
@@ -145,12 +165,56 @@ public class VarianceCalculationService {
         }
     }
 
-    private Map<Long, ReconData> fetchTransactionsAndBalancesBulk(
+    private static void checkForMissingOrDuplicateNostroStmtFiles(NostroStmtReaderOutput readerOutput) {
+        List<String> errors = new ArrayList<>();
+
+        //Missing files
+        readerOutput.missingFileSqNumbers().forEach((account, sqNums) -> {
+            if (!sqNums.isEmpty()) {
+                String sqNumbers = sqNums.stream()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(", "));
+
+                errors.add(
+                        "Stmt Files With Sequence Number(s) " + sqNumbers +
+                                " Not Found For Account " + account
+                );
+            }
+        });
+
+        //Duplicate files
+        readerOutput.duplicateFileSqNumbers().forEach((account, sqMap) ->
+                sqMap.forEach((sqNumber, files) -> {
+                    if (files.size() > 1) {
+                        errors.add(
+                                "Stmt Files " + String.join(", ", files) +
+                                        " For Account " + account +
+                                        " Have Duplicate Sequence Number (" + sqNumber + ")"
+                        );
+                    }
+                })
+        );
+
+        if (!errors.isEmpty()) {
+
+            String errorMessage = String.join(System.lineSeparator(), errors);
+
+            log.error(errorMessage);
+
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    errorMessage,
+                    "NOSTRO_STMT_FILE_VALIDATION_FAILED"
+            );
+        }
+    }
+
+    private ReconDataDTO fetchTransactionsAndBalancesBulk(
             List<GlMaintenance> glMaintenances,
-            List<Long> glIds,
+            Set<Long> glIds,
             String reconDateString,
             ModuleType moduleType
-    ) throws FilerException, ParseException {
+    ) throws FilerException {
 
         log.info("\n");
         log.info("---------- Fetching Transactions And Balances In Bulk ----------");
@@ -171,7 +235,7 @@ public class VarianceCalculationService {
         );
 
         // Fetch Destination Records and Balances
-        fetchDestinationRecords(
+        Optional<NostroStmtReaderOutput> nostroStmtReaderOutput = fetchDestinationRecords(
                 glMaintenances, glIds, reconDateString, isThirdPartyCombined,
                 destTransactionsByGl, balancesByGl, moduleType
         );
@@ -207,12 +271,12 @@ public class VarianceCalculationService {
 
         log.info("---------- Done Fetching Transactions And Balances In Bulk ----------");
 
-        return reconDataMap;
+        return new ReconDataDTO(reconDataMap, nostroStmtReaderOutput);
     }
 
     private void fetchSourceRecords(
             List<GlMaintenance> glMaintenances,
-            List<Long> glIds,
+            Set<Long> glIds,
             String reconDateString,
             boolean isCoreCombined,
             Map<Long, List<TransactionRecord>> sourceTransactionsByGl,
@@ -226,7 +290,9 @@ public class VarianceCalculationService {
 
             log.info("Fetching combined source records");
 
-            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(glIds, SourceType.SOURCE);
+            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(
+                    glIds, SourceType.SOURCE
+            );
             if (glIdWithConfiguredFile.isEmpty()) {
                 throw new IllegalStateException(
                         "Ensure at least one source file has been configured in this module"
@@ -234,7 +300,7 @@ public class VarianceCalculationService {
             }
 
             FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
-                    SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDateString, moduleType
+                    SourceType.SOURCE, glIdWithConfiguredFile.get(), reconDateString, null, moduleType
             );
 
             //Transactions
@@ -249,7 +315,9 @@ public class VarianceCalculationService {
             log.info("Fetching source records");
 
             for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, glId, reconDateString, moduleType);
+                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
+                        SourceType.SOURCE, glId, reconDateString, null, moduleType
+                );
 
                 //Transactions
                 List<TransactionRecord> sourceRecords = Optional.of(fileProcessingResult.getTransactions())
@@ -265,9 +333,9 @@ public class VarianceCalculationService {
         }
     }
 
-    private void fetchDestinationRecords(
+    private Optional<NostroStmtReaderOutput> fetchDestinationRecords(
             List<GlMaintenance> glMaintenances,
-            List<Long> glIds,
+            Set<Long> glIds,
             String reconDateString,
             boolean isThirdPartyCombined,
             Map<Long, List<TransactionRecord>> destTransactionsByGl,
@@ -275,20 +343,26 @@ public class VarianceCalculationService {
             ModuleType moduleType
     ) throws FilerException {
 
+        NostroStmtReaderOutput nostroStmtReaderOutput = null;
+
         if (isThirdPartyCombined) {
 
             //Todo: Get rid of this if block
 
             log.info("Fetching combined destination records");
 
-            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(glIds, SourceType.DESTINATION);
+            Optional<Long> glIdWithConfiguredFile = fileConfigRepository.findFirstGlMaintenanceIdBySourceType(
+                    glIds, SourceType.DESTINATION
+            );
             if (glIdWithConfiguredFile.isEmpty()) {
                 throw new IllegalStateException(
                         "Ensure at least one destination file has been configured in this module"
                 );
             }
 
-            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDateString, moduleType);
+            FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
+                    SourceType.DESTINATION, glIdWithConfiguredFile.get(), reconDateString, null, moduleType
+            );
 
             //Transactions
             List<TransactionRecord> combinedDestRecords = Optional.of(fileProcessingResult.getTransactions())
@@ -301,21 +375,44 @@ public class VarianceCalculationService {
 
             log.info("Fetching destination records");
 
-            for (Long glId : glIds) {
-                FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, glId, reconDateString, moduleType);
+            if (!Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
 
-                //Transactions
-                List<TransactionRecord> destRecords = Optional.of(fileProcessingResult.getTransactions())
-                        .orElse(Collections.emptyList());
-                destTransactionsByGl.put(glId, destRecords);
+                for (Long glId : glIds) {
+                    FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
+                            SourceType.DESTINATION, glId, reconDateString, null, moduleType
+                    );
 
-                //Balances
-                Balances balances = fileProcessingResult.getBalances();
-                balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
+                    //Transactions
+                    List<TransactionRecord> destRecords = Optional.of(fileProcessingResult.getTransactions())
+                            .orElse(Collections.emptyList());
+                    destTransactionsByGl.put(glId, destRecords);
+
+                    //Balances
+                    Balances balances = fileProcessingResult.getBalances();
+                    balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
+                }
+
+            } else {
+                //Nostro transactions
+                nostroStmtReaderOutput = nostroFileReader.processNostroFiles(
+                        glMaintenances, glIds, moduleType, reconDateString, "Variance Check"
+                );
+                destTransactionsByGl.putAll(nostroStmtReaderOutput.destTransactionsByGl());
+
+                //Nostro balances
+                Map<Long, Balances> balancesMap = nostroStmtReaderOutput.balancesByGl();
+                for (Map.Entry<Long, Balances> entry : balancesMap.entrySet()) {
+                    Long glId = entry.getKey();
+                    Balances balances = entry.getValue();
+                    balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
+                }
+
             }
 
             log.info("Done fetching destination records");
         }
+
+        return Optional.ofNullable(nostroStmtReaderOutput);
 
     }
 
@@ -367,7 +464,8 @@ public class VarianceCalculationService {
             LocalDate reconDate,
             ModuleType moduleType,
             VarianceCheckConfig checkConfig,
-            ReconData reconData
+            ReconData reconData,
+            Optional<NostroStmtReaderOutput> nostroStmtReaderOutput
     ) {
 
         log.info("\n");
@@ -379,7 +477,7 @@ public class VarianceCalculationService {
         VarianceCalculation entity = new VarianceCalculation();
         VarianceCalculationDTO dto = new VarianceCalculationDTO();
 
-        initializeCommonFields(entity, dto, glMaintenance, reconDate);
+        initializeCommonFields(entity, dto, glMaintenance, reconDate, nostroStmtReaderOutput);
 
         //Get current and prev balances
         VarianceCalculationBalances balances = populateBalances(glMaintenance, balanceData);
@@ -658,7 +756,8 @@ public class VarianceCalculationService {
             VarianceCalculation entity,
             VarianceCalculationDTO dto,
             GlMaintenance glMaintenance,
-            LocalDate reconDate
+            LocalDate reconDate,
+            Optional<NostroStmtReaderOutput> nostroStmtReaderOutput
     ) {
 
         entity.setReconDate(reconDate);
@@ -669,6 +768,18 @@ public class VarianceCalculationService {
         dto.setGlNumber(glMaintenance.getGlNumber());
         dto.setStatementAccountNumber(glMaintenance.getStatementAccountNumber());
         dto.setCurrency(glMaintenance.getCurrency().getCurrencyName());
+
+        if (nostroStmtReaderOutput.isPresent()) {
+            NostroStmtReaderOutput output = nostroStmtReaderOutput.get();
+
+            if (output.accountsWithoutFiles().contains(glMaintenance.getStatementAccountNumber())) {
+                entity.setHasMTs(false);
+                dto.setHasMTs(false);
+            } else {
+                entity.setHasMTs(true);
+                dto.setHasMTs(true);
+            }
+        }
     }
 
     private VarianceCalculationBalances populateBalances(
@@ -771,7 +882,7 @@ public class VarianceCalculationService {
 
     private void saveVarianceResults(
             LocalDate reconDate,
-            List<Long> glIds,
+            Set<Long> glIds,
             List<VarianceCalculation> calculations) {
 
         varianceCalculationRepo.deleteByReconDateAndGlMaintenance_IdIn(reconDate, glIds);

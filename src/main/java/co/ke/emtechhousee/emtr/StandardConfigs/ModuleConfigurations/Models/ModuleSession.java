@@ -21,9 +21,13 @@ public class ModuleSession {
     @Column(name = "session_name", nullable = false)
     private String sessionName;
 
+    @Column(name = "session_order", nullable = false, columnDefinition = "integer default 0")
+    private Integer sessionOrder;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_session_module_type"))
     private ModuleType moduleType;
+
 }
 
