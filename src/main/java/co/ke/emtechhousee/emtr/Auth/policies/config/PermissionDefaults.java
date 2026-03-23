@@ -16,7 +16,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_SUBSIDIARY","View subsidiary",PERMISSION_CATEGORY.CONFIG,"SUBSIDIARY"),
                 new Permissions(null,"DELETE_SUBSIDIARY","Delete subsidiary",PERMISSION_CATEGORY.CONFIG,"SUBSIDIARY"),
                 new Permissions(null,"APPROVE_SUBSIDIARY","Approve subsidiary",PERMISSION_CATEGORY.CONFIG,"SUBSIDIARY"),
-                new Permissions(null,"REJECT_SUBSIDIARY","Reject subsidiary",PERMISSION_CATEGORY.CONFIG,"SUBSIDIARY"),
 
                 // CURRENCY
                 new Permissions(null,"CREATE_CURRENCY","Create currency",PERMISSION_CATEGORY.CONFIG,"CURRENCY"),
@@ -24,7 +23,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_CURRENCY","View currency",PERMISSION_CATEGORY.CONFIG,"CURRENCY"),
                 new Permissions(null,"DELETE_CURRENCY","Delete currency",PERMISSION_CATEGORY.CONFIG,"CURRENCY"),
                 new Permissions(null,"APPROVE_CURRENCY","Approve currency",PERMISSION_CATEGORY.CONFIG,"CURRENCY"),
-                new Permissions(null,"REJECT_CURRENCY","Reject currency",PERMISSION_CATEGORY.CONFIG,"CURRENCY"),
 
                 // MODULE TYPE
                 new Permissions(null,"CREATE_MODULE_TYPE","Create module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
@@ -32,7 +30,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_MODULE_TYPE","View module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
                 new Permissions(null,"DELETE_MODULE_TYPE","Delete module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
                 new Permissions(null,"APPROVE_MODULE_TYPE","Approve module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
-                new Permissions(null,"REJECT_MODULE_TYPE","Reject module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
 
                 // GL MAINTENANCE
                 new Permissions(null,"CREATE_GL_MAINTENANCE","Create GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
@@ -40,7 +37,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_GL_MAINTENANCE","View GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"DELETE_GL_MAINTENANCE","Delete GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"APPROVE_GL_MAINTENANCE","Approve GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
-                new Permissions(null,"REJECT_GL_MAINTENANCE","Reject GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
 
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
@@ -48,7 +44,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_FILE_CONFIGURATION","View file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
                 new Permissions(null,"DELETE_FILE_CONFIGURATION","Delete file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
                 new Permissions(null,"APPROVE_FILE_CONFIGURATION","Approve file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
-                new Permissions(null,"REJECT_FILE_CONFIGURATION","Reject file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
 
                 // FILE SOURCE
                 new Permissions(null,"CREATE_FILE_SOURCE","Create file source",PERMISSION_CATEGORY.CONFIG,"FILE_SOURCE"),
@@ -56,7 +51,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_FILE_SOURCE","View file source",PERMISSION_CATEGORY.CONFIG,"FILE_SOURCE"),
                 new Permissions(null,"DELETE_FILE_SOURCE","Delete file source",PERMISSION_CATEGORY.CONFIG,"FILE_SOURCE"),
                 new Permissions(null,"APPROVE_FILE_SOURCE","Approve file source",PERMISSION_CATEGORY.CONFIG,"FILE_SOURCE"),
-                new Permissions(null,"REJECT_FILE_SOURCE","Reject file source",PERMISSION_CATEGORY.CONFIG,"FILE_SOURCE"),
 
                 // MATCHING CONFIGURATION
                 new Permissions(null,"CREATE_MATCHING_CONFIGURATION","Create matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
@@ -64,15 +58,13 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_MATCHING_CONFIGURATION","View matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
                 new Permissions(null,"DELETE_MATCHING_CONFIGURATION","Delete matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
                 new Permissions(null,"APPROVE_MATCHING_CONFIGURATION","Approve matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
-                new Permissions(null,"REJECT_MATCHING_CONFIGURATION","Reject matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
 
                 // STATUS CLASSIFICATION
-                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"VIEW_STATUS_CLASSIFICATION","View status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Deactivate status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"APPROVE_STATUS_CLASSIFICATION","Approve status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
 
                 // GLOBAL FILE READER
                 new Permissions(null,"CREATE_GLOBAL_FILE_READER","Create global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
@@ -80,7 +72,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_GLOBAL_FILE_READER","View global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
                 new Permissions(null,"DELETE_GLOBAL_FILE_READER","Delete global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
                 new Permissions(null,"APPROVE_GLOBAL_FILE_READER","Approve global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
-                new Permissions(null,"REJECT_GLOBAL_FILE_READER","Reject global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
 
                 // HTTUM CONFIG
                 new Permissions(null,"CREATE_HTTUM_CONFIGURATION","Create HTTUM configuration",PERMISSION_CATEGORY.CONFIG,"HTTUM_CONFIGURATION"),
@@ -88,7 +79,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_HTTUM_CONFIGURATION","View HTTUM configuration",PERMISSION_CATEGORY.CONFIG,"HTTUM_CONFIGURATION"),
                 new Permissions(null,"DELETE_HTTUM_CONFIGURATION","Delete HTTUM configuration",PERMISSION_CATEGORY.CONFIG,"HTTUM_CONFIGURATION"),
                 new Permissions(null,"APPROVE_HTTUM_CONFIGURATION","Approve HTTUM configuration",PERMISSION_CATEGORY.CONFIG,"HTTUM_CONFIGURATION"),
-                new Permissions(null,"REJECT_HTTUM_CONFIGURATION","Reject HTTUM configuration",PERMISSION_CATEGORY.CONFIG,"HTTUM_CONFIGURATION"),
 
                 // POLICY
                 new Permissions(null,"CREATE_POLICY","Create policy",PERMISSION_CATEGORY.CONFIG,"POLICY"),
@@ -96,7 +86,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_POLICY","View policy",PERMISSION_CATEGORY.CONFIG,"POLICY"),
                 new Permissions(null,"DELETE_POLICY","Delete policy",PERMISSION_CATEGORY.CONFIG,"POLICY"),
                 new Permissions(null,"APPROVE_POLICY","Approve policy",PERMISSION_CATEGORY.CONFIG,"POLICY"),
-                new Permissions(null,"REJECT_POLICY","Reject policy",PERMISSION_CATEGORY.CONFIG,"POLICY"),
 
                 // ROLE
                 new Permissions(null,"CREATE_ROLE","Create role",PERMISSION_CATEGORY.CONFIG,"ROLE"),
@@ -104,7 +93,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_ROLE","View role",PERMISSION_CATEGORY.CONFIG,"ROLE"),
                 new Permissions(null,"DELETE_ROLE","Delete role",PERMISSION_CATEGORY.CONFIG,"ROLE"),
                 new Permissions(null,"APPROVE_ROLE","Approve role",PERMISSION_CATEGORY.CONFIG,"ROLE"),
-                new Permissions(null,"REJECT_ROLE","Reject role",PERMISSION_CATEGORY.CONFIG,"ROLE"),
 
                 // USER
                 new Permissions(null,"CREATE_USER","Create user",PERMISSION_CATEGORY.CONFIG,"USER"),
@@ -123,10 +111,9 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_ENGINE_CONTEXT","View engine context",PERMISSION_CATEGORY.CONFIG,"ENGINE_CONTEXT"),
                 new Permissions(null,"DELETE_ENGINE_CONTEXT","Delete engine context",PERMISSION_CATEGORY.CONFIG,"ENGINE_CONTEXT"),
                 new Permissions(null,"APPROVE_ENGINE_CONTEXT","Approve engine context",PERMISSION_CATEGORY.CONFIG,"ENGINE_CONTEXT"),
-                new Permissions(null,"REJECT_ENGINE_CONTEXT","Reject engine context",PERMISSION_CATEGORY.CONFIG,"ENGINE_CONTEXT"),
 
                 // MODULE
-                new Permissions(null,"CREATE_SUMMARY_CONFIGURATION","Create summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
+                new Permissions(null,"CREATE_SUMMARY_CONFIGURATION","Create summary configuration", PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
                 new Permissions(null,"EDIT_SUMMARY_CONFIGURATION","Edit summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
                 new Permissions(null,"VIEW_SUMMARY_CONFIGURATION","View summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
                 new Permissions(null,"DELETE_SUMMARY_CONFIGURATION","Delete summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
@@ -134,7 +121,7 @@ public class PermissionDefaults {
                 new Permissions(null,"INITIALIZE_RECONCILIATION","Initialize reconciliation",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"DOWNLOAD_SUMMARY","Download summary",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
-                new Permissions(null,"CREATE_VARIANCE_CALCULATION","Create variance",PERMISSION_CATEGORY.CONFIG,"VARIANCE CHECK"),
+                new Permissions(null,"CREATE_VARIANCE_CALCULATION","create variance",PERMISSION_CATEGORY.CONFIG,"VARIANCE CHECK"),
 
                 new Permissions(null,"VALIDATE_HTTUM","Validate HTTUM",PERMISSION_CATEGORY.MODULE,"HTTUM"),
                 new Permissions(null,"VERIFY_HTTUM","Verify HTTUM",PERMISSION_CATEGORY.MODULE,"HTTUM"),
@@ -146,7 +133,6 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_MANUAL_MATCHING","View manual matching",PERMISSION_CATEGORY.MODULE,"MANUAL_MATCHING"),
                 new Permissions(null,"DELETE_MANUAL_MATCHING","Delete manual matching",PERMISSION_CATEGORY.MODULE,"MANUAL_MATCHING"),
                 new Permissions(null,"APPROVE_MANUAL_MATCHING","Approve manual matching",PERMISSION_CATEGORY.MODULE,"MANUAL_MATCHING"),
-                new Permissions(null,"REJECT_MANUAL_MATCHING","Reject manual matching",PERMISSION_CATEGORY.CONFIG,"MANUAL_MATCHING"),
 
                 new Permissions(null,"VIEW_RECON_MANAGEMENT_RECORDS","View recon management records",PERMISSION_CATEGORY.MODULE,"RECON_RECORDS"),
 
@@ -154,10 +140,32 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_ROLLBACK","View rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
                 new Permissions(null,"EDIT_ROLLBACK","Edit rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
                 new Permissions(null,"APPROVE_ROLLBACK","Approve rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
-                new Permissions(null,"REJECT_ROLLBACK","Reject rollback",PERMISSION_CATEGORY.CONFIG,"ROLLBACK"),
 
                 new Permissions(null,"GENERATE_REPORT","Generate report",PERMISSION_CATEGORY.MODULE,"REPORTS"),
-                new Permissions(null,"VIEW_AUDIT_TRAIL","View audit trail",PERMISSION_CATEGORY.MODULE,"AUDIT")
+                new Permissions(null,"VIEW_AUDIT_TRAIL","View audit trail",PERMISSION_CATEGORY.MODULE,"AUDIT"),
+
+                // SETTLEMENT GL CONFIG
+                new Permissions(null,"CREATE_SETTLEMENT_GL","Create settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"EDIT_SETTLEMENT_GL","Edit settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"VIEW_SETTLEMENT_GL","View settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"DELETE_SETTLEMENT_GL","Delete settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"APPROVE_SETTLEMENT_GL","Approve settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"REJECT_SETTLEMENT_GL","Reject settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+
+
+                new Permissions(null,"VIEW_SETTLEMENT_GL_DETAILS","View settlement GL config details",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"SEARCH_SETTLEMENT_GL","Search settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"FILTER_SETTLEMENT_GL","Filter settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"EXPORT_SETTLEMENT_GL","Export settlement GL config",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+                new Permissions(null,"AUDIT_SETTLEMENT_GL","View audit logs for settlement GL",PERMISSION_CATEGORY.CONFIG,"SETTLEMENT_GL"),
+
+                // RATES CONFIG
+                new Permissions(null,"CREATE_RATES_CONFIG","Create rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"EDIT_RATES_CONFIG","Edit rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"VIEW_RATES_CONFIG","View rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
+                new Permissions(null,"DELETE_RATES_CONFIG","Delete rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG")
+
+
         );
     }
 }
