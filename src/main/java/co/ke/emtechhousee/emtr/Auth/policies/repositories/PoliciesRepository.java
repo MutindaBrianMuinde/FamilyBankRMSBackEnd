@@ -17,31 +17,31 @@ import java.util.Optional;
 public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> {
     @Query(
             value = """
-                       SELECT DISTINCT p
-                       FROM PoliciesConfig p
-                       LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
-                       LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
-                       LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-                    WHERE (LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
-                                                                AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
-                       AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
-                       AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
-                       AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = :permissionSub)
-                       AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
-                    """,
+               SELECT DISTINCT p
+               FROM PoliciesConfig p
+               LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
+               LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
+               LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
+               WHERE (:policyName IS NULL OR LOWER(p.policyName) LIKE LOWER(CONCAT('%', CAST(:policyName AS string), '%')))
+               AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+               AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
+               AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
+               AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
+               AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
+            """,
             countQuery = """
-                       SELECT COUNT(DISTINCT p)
-                       FROM PoliciesConfig p
-                       LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
-                       LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
-                       LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-                    WHERE (LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
-                        AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
-                       AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
-                       AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
-                       AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = :permissionSub)
-                       AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
-                    """
+               SELECT COUNT(DISTINCT p)
+               FROM PoliciesConfig p
+               LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
+               LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
+               LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
+               WHERE (:policyName IS NULL OR LOWER(p.policyName) LIKE LOWER(CONCAT('%', CAST(:policyName AS string), '%')))
+               AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+               AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
+               AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
+               AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
+               AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
+            """
     )
     Page<PoliciesConfig> searchPolicies(
             @Param("policyName") String policyName,

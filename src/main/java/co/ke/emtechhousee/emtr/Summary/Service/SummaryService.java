@@ -68,6 +68,7 @@ public class SummaryService {
         for (GlMaintenance gl : activeGls) {
             Sheet sheet = workbook.createSheet(gl.getGlNumber());
             int rowIdx = 0;
+            Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
             Row dateRow = sheet.createRow(rowIdx++);
             dateRow.setHeightInPoints(26);
             createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
@@ -101,7 +102,7 @@ public class SummaryService {
                     rowIdx += 2;
 
                     for (ConfiguredStatusSection statusSection : configuredStatusSections) {
-                        rowIdx = renderConfiguredStatusSection(sheet, rowIdx, statusSection, gl, reconDate, styles);
+                        rowIdx = renderConfiguredStatusSection(sheet, rowIdx, statusSection, gl, reconDate, styles, chargeTotalsByReconDate);
                     }
                 } else {
                     List<String> statusKeys = extractStatusKeys(tree);
@@ -115,9 +116,15 @@ public class SummaryService {
                                 statusKey,
                                 gl,
                                 reconDate,
-                                styles
+                                styles,
+                                chargeTotalsByReconDate
                         );
                     }
+                }
+
+                if (!chargeTotalsByReconDate.isEmpty()) {
+                    rowIdx += 2;
+                    rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, styles);
                 }
             }
 
@@ -799,7 +806,8 @@ public class SummaryService {
             ConfiguredStatusSection section,
             GlMaintenance gl,
             Date reconDate,
-            SummaryExcelStyles styles
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate
     ) {
         String title = buildConfiguredStatusTitle(section);
         List<Transactions> txs = findStatusTransactions(section, gl, reconDate);
@@ -807,6 +815,7 @@ public class SummaryService {
                 ? findRelatedChargesByTransactions(gl, section.sourceType(), reconDate, txs, section.includePending())
                 : Collections.emptyList();
 
+        accumulateChargeTotals(chargeTotalsByReconDate, charges);
         return writeStatusSection(sheet, rowIdx, title, txs, charges, styles);
     }
 
@@ -868,25 +877,7 @@ public class SummaryService {
         }
 
         if (!charges.isEmpty()) {
-            Row chargesTitleRow = sheet.createRow(rowIdx++);
-            createCell(chargesTitleRow, 0, "CHARGES", styles.sectionHeader);
-            sheet.addMergedRegion(new CellRangeAddress(chargesTitleRow.getRowNum(), chargesTitleRow.getRowNum(), 0, 4));
-
-            Row chargesHeader = sheet.createRow(rowIdx++);
-            createCell(chargesHeader, 0, "Date", styles.tableHeader);
-            createCell(chargesHeader, 1, "Ref No", styles.tableHeader);
-            createCell(chargesHeader, 2, "Narration", styles.tableHeader);
-            createCell(chargesHeader, 3, "Amount", styles.tableHeader);
-            createCell(chargesHeader, 4, "Aging", styles.tableHeader);
-
-            for (Transactions charge : charges) {
-                Row chargeRow = sheet.createRow(rowIdx++);
-                createCell(chargeRow, 0, safeFormatDate(charge.getTranDate()), null);
-                createCell(chargeRow, 1, charge.getRrn(), null);
-                createCell(chargeRow, 2, buildChargeNarration(charge), null);
-                createAmount(chargeRow, 3, toSignedAmount(charge), styles.amount);
-                createCell(chargeRow, 4, getAgeInDays(charge.getTranDate()), null);
-            }
+            log.info("Collected {} charges for standalone summary section", charges.size());
         }
 
         return rowIdx + 1;
@@ -898,7 +889,8 @@ public class SummaryService {
             String statusKey,
             GlMaintenance gl,
             Date reconDate,
-            SummaryExcelStyles styles
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate
     ) {
         log.info("Rendering section for status key: {}", statusKey);
 
@@ -913,6 +905,7 @@ public class SummaryService {
                 descriptor.sourceType()
         );
         List<Transactions> charges = descriptor.includesCharges() ? findRelatedChargesByRrns(gl, descriptor.sourceType(), reconDate, txs.stream().map(Transactions::getRrn).filter(Objects::nonNull).distinct().toList()) : Collections.emptyList();
+        accumulateChargeTotals(chargeTotalsByReconDate, charges);
         return writeStatusSection(sheet, rowIdx, title, txs, charges, styles);
     }
 
@@ -937,13 +930,75 @@ public class SummaryService {
         return amount;
     }
 
-    private String buildChargeNarration(Transactions charge) {
-        String statusLabel = charge.getStatus() == null ? "Charge" : capitalize(charge.getStatus().replace("_", " "));
-        String particulars = charge.getTranParticular();
-        if (particulars == null || particulars.isBlank()) {
-            return statusLabel;
+    private double sumTransactionAmounts(List<Transactions> transactions) {
+        return transactions.stream()
+                .mapToDouble(this::toSignedAmount)
+                .sum();
+    }
+
+    private void accumulateChargeTotals(Map<Date, Double> chargeTotalsByReconDate, List<Transactions> charges) {
+        if (charges == null || charges.isEmpty()) {
+            return;
         }
-        return statusLabel + ": " + particulars;
+
+        for (Transactions charge : deduplicateTransactions(charges)) {
+            Date chargeReconDate = charge.getReconDate() != null ? charge.getReconDate() : charge.getTranDate();
+            if (chargeReconDate == null) {
+                continue;
+            }
+
+            chargeTotalsByReconDate.merge(chargeReconDate, toSignedAmount(charge), Double::sum);
+        }
+    }
+
+    private List<Transactions> deduplicateTransactions(List<Transactions> transactions) {
+        Map<String, Transactions> uniqueTransactions = new LinkedHashMap<>();
+        for (Transactions transaction : transactions) {
+            String key = transaction.getId() != null
+                    ? "ID_" + transaction.getId()
+                    : String.join(
+                    "_",
+                    Objects.toString(transaction.getRrn(), ""),
+                    Objects.toString(transaction.getStatus(), ""),
+                    Objects.toString(transaction.getReconDate(), ""),
+                    Objects.toString(transaction.getTranAmount(), "")
+            );
+            uniqueTransactions.putIfAbsent(key, transaction);
+        }
+        return new ArrayList<>(uniqueTransactions.values());
+    }
+
+    private int writeChargesSummarySection(
+            Sheet sheet,
+            int rowIdx,
+            Map<Date, Double> chargeTotalsByReconDate,
+            SummaryExcelStyles styles
+    ) {
+        Row titleRow = sheet.createRow(rowIdx++);
+        createCell(titleRow, 0, "CHARGES SUMMARY", styles.sectionHeader);
+        sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, 4));
+
+        Row header = sheet.createRow(rowIdx++);
+        createCell(header, 0, "Date", styles.tableHeader);
+        createCell(header, 1, "", styles.tableHeader);
+        createCell(header, 2, "Narration", styles.tableHeader);
+        createCell(header, 3, "Amount", styles.tableHeader);
+        createCell(header, 4, "", styles.tableHeader);
+
+        double grandTotal = 0.0;
+        for (Map.Entry<Date, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
+            Row chargeRow = sheet.createRow(rowIdx++);
+            createCell(chargeRow, 0, safeFormatDate(chargeEntry.getKey()), null);
+            createCell(chargeRow, 2, "Charges for " + safeFormatDate(chargeEntry.getKey()), null);
+            createAmount(chargeRow, 3, chargeEntry.getValue(), styles.amount);
+            grandTotal += chargeEntry.getValue();
+        }
+
+        Row totalRow = sheet.createRow(rowIdx++);
+        createCell(totalRow, 2, "Charges Total", styles.tableHeader);
+        createAmount(totalRow, 3, grandTotal, styles.amount);
+
+        return rowIdx + 1;
     }
 
     private List<Transactions> findRelatedChargesByRrns(

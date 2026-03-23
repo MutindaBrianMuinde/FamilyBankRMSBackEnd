@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 
@@ -46,7 +47,79 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
+
+                        // SETTLEMENT GL CONFIG (CORRECT & REST-ALIGNED)
+
+                                // CREATE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config")
+                                .access(p.configPolicy("CREATE_SETTLEMENT_GL"))
+
+                                // UPDATE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("EDIT_SETTLEMENT_GL"))
+
+                                    // GET BY ID
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("VIEW_SETTLEMENT_GL_DETAILS"))
+
+                                // DELETE
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("DELETE_SETTLEMENT_GL"))
+
+                                // APPROVE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/approve/*")
+                                .access(p.configPolicy("APPROVE_SETTLEMENT_GL"))
+
+                                // REJECT
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/reject/*")
+                                .access(p.configPolicy("REJECT_SETTLEMENT_GL"))
+
+                                // GET ALL (PAGINATION + SEARCH)
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config")
+                                .access(p.configPolicy("VIEW_SETTLEMENT_GL"))
+
+                                    // FILTER BY APPROVAL STATUS
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-approval-status")
+                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+
+                                    // FILTER BY STATUS
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-status")
+                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+
+                        // RATES CONFIG (REST-ALIGNED)
+
+                                    // CREATE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/rates-config")
+                                .access(p.configPolicy("CREATE_RATES_CONFIG"))
+
+                                    // UPDATE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("EDIT_RATES_CONFIG"))
+
+                                    // GET BY ID
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
+
+                                    // DELETE
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("DELETE_RATES_CONFIG"))
+
+                                    // GET ALL (PAGINATION + SEARCH)
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config")
+                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
+
+
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
+
+                                // Status Config
+                                .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
 
 //                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
 //                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
