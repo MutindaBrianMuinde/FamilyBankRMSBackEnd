@@ -120,7 +120,8 @@ public class IMTFilesReader {
     private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
     private static final int   COL_TOTAL_AMOUNT = 35;            // AJ
 
-    private static final int HEADER_ROWS_TO_SKIP = 8;
+    /** Number of leading header rows to skip. Package-private to allow test access. */
+    static final int HEADER_ROWS_TO_SKIP = 8;
 
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
 
@@ -163,10 +164,26 @@ public class IMTFilesReader {
                 if (isRowEmpty(row)) {
                     continue;
                 }
+
+                // Guard 1 – tranRef must be present (eliminates rows where H and I are both blank)
+                String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
+                if (tranRef == null || tranRef.isBlank()) {
+                    log.debug("Row {}: skipped – tranRef is null or blank", rowIdx + 1);
+                    continue;
+                }
+
+                // Guard 2 – tranType (column K) must be present.
+                String tranType = readCell(row, COL_TRAN_TYPE);
+                if (tranType == null || tranType.isBlank()) {
+                    log.debug("Row {}: skipped – tranType (col K) is blank [tranRef={}]",
+                            rowIdx + 1, tranRef);
+                    continue;
+                }
+
                 try {
-                    records.add(extractIMTRecord(row, rowIdx));
+                    records.add(extractIMTRecord(row, rowIdx, tranRef, tranType));
                 } catch (FileCorruptedException e) {
-                    throw e; // propagate with original row context intact
+                    throw e;
                 } catch (FileReaderException e) {
                     throw new FileReaderException("Row " + (rowIdx + 1) + ": " + e.getMessage());
                 }
@@ -187,12 +204,10 @@ public class IMTFilesReader {
         }
     }
 
-    private IMTTransactionRecord extractIMTRecord(Row row, int rowIdx) {
+    private IMTTransactionRecord extractIMTRecord(Row row, int rowIdx, String tranRef, String tranType) {
 
         Date       tranDate   = readDateCell(row, rowIdx, COLS_TRAN_DATE);
         String     tranId     = readFirstNonBlank(row, COLS_TRAN_ID);
-        String     tranRef    = readFirstNonBlank(row, COLS_TRAN_REF);
-        String     tranType   = readCell(row, COL_TRAN_TYPE);
 
         // legacyid / branchName / branchCode – no column specified in the layout
         BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
