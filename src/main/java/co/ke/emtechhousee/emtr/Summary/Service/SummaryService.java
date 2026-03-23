@@ -515,12 +515,7 @@ public class SummaryService {
 
             String placeholder = matcher.group();
 
-            double value = resolvePlaceholder(
-                    placeholder,
-                    gl,
-                    reconDate,
-                    customBalances
-            );
+            double value = resolvePlaceholder(placeholder, gl, reconDate, customBalances);
 
             log.info("Resolved placeholder {} -> {}", placeholder, value);
 
@@ -550,27 +545,26 @@ public class SummaryService {
         }
     }
 
-    private double resolvePlaceholder(
-            String placeholder,
-            GlMaintenance gl,
-            Date reconDate,
-            String customBalances
-    ) {
-
+    private double resolvePlaceholder(String placeholder, GlMaintenance gl, Date reconDate, String customBalances) {
         if (placeholder.contains("previous_day")) {
-
             String[] parts = placeholder.split("_");
             String sourceName = parts[parts.length - 1];
-
             Date previousDate = Date.from(reconDate.toInstant().minus(1, ChronoUnit.DAYS));
 
-            return glBalanceRepository.findByGlAccountAndReconDateAndCustomSourceIgnoreCase(gl.getGlNumber(), previousDate, sourceName).map(GLBalance::getClosingBalance).orElse(0.0);
+            return glBalanceRepository
+                    .findByGlAccountAndReconDateAndCustomSourceIgnoreCase(
+                            gl.getGlNumber(),
+                            previousDate,
+                            sourceName
+                    )
+                    .map(GLBalance::getClosingBalance)
+                    .orElse(0.0);
         }
 
-        if ("float".equalsIgnoreCase(placeholder)) {
+        if ("float_source".equalsIgnoreCase(placeholder) || "float_destination".equalsIgnoreCase(placeholder)) {
+            SourceType sourceType = "float_source".equalsIgnoreCase(placeholder) ? SourceType.SOURCE : SourceType.DESTINATION;
 
-            Double sum = transactionsRepository.sumTranAmountByStatus("float", gl, reconDate);
-
+            Double sum = transactionsRepository.sumTranAmountByStatusAndSource("float", gl, reconDate, sourceType);
             return sum != null ? sum : 0.0;
         }
 

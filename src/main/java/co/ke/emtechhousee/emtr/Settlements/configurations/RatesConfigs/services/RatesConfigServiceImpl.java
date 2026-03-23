@@ -16,6 +16,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+
 @Service
 @RequiredArgsConstructor
 public class RatesConfigServiceImpl implements RatesConfigService {
@@ -35,6 +37,8 @@ public class RatesConfigServiceImpl implements RatesConfigService {
     @Override
     @Transactional
     public RatesConfigDTO createRatesConfig(RatesConfigDTO dto) {
+
+        validatePercentage(dto.getPercentage());
 
         // DUPLICATE CHECK
         boolean exists = repository.existsByRateTypeAndModuleType_IdAndSubsidiary_Id(
@@ -66,6 +70,9 @@ public class RatesConfigServiceImpl implements RatesConfigService {
     @Override
     @Transactional
     public RatesConfigDTO updateRatesConfig(Long id, RatesConfigDTO dto) {
+
+        validatePercentage(dto.getPercentage());
+
         RatesConfig existing = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Rates config not found"));
 
@@ -141,5 +148,22 @@ public class RatesConfigServiceImpl implements RatesConfigService {
         entity.setSubsidiary(subsidiary);
 
         return entity;
+    }
+
+    /**
+     * rates percentage validation
+     */
+    private void validatePercentage(BigDecimal percentage) {
+        if (percentage == null) {
+            throw new IllegalArgumentException("Percentage cannot be null");
+        }
+
+        if (percentage.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Percentage cannot be negative");
+        }
+
+        if (percentage.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException("Percentage cannot exceed 100");
+        }
     }
 }

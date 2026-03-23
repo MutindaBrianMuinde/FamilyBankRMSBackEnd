@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.services;
 
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.dto.SettlementGlConfigDTO;
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 

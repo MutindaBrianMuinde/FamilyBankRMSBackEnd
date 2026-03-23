@@ -1,8 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.dto;
 
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig.ApprovalStatus;
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig.ConfigType;
-
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
