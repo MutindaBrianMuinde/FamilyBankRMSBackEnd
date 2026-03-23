@@ -96,6 +96,7 @@ public class SettlementService {
                     .subsidiary(s.getSubsidiary())
                     .partTranType(s.getPartTranType())
                     .transParticular(s.getTransParticular())
+                    .terminalNumber(s.getTerminalNumber())
                     .moduleTypeId(s.getModuleType().getId())
                     .glMaintenanceId(s.getGlMaintenance().getId())
                     .build()

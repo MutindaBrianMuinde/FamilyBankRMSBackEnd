@@ -23,7 +23,7 @@ public class SettlementTransactionsDTO {
     private String subsidiary;
     private String partTranType;
     private String transParticular;
-
+    private String terminalNumber;
     private Long moduleTypeId;
     private Long glMaintenanceId;
 }
