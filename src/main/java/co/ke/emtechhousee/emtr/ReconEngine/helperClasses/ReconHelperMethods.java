@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -262,11 +263,11 @@ public class ReconHelperMethods {
             }
         }
 
-        if (Objects.equals(moduleType.getReconType(), ModuleType.ReconType.PESALINK)) {
-            allCoreRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
-
-            log.info("Pesalink: allCoreRecords sliced to {} records after anchor detection.",
-                    allCoreRecords.size());
+        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
+            List<Transactions> pesalinkRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
+            allCoreRecords.clear();
+            allCoreRecords.addAll(pesalinkRecords);
+            log.info("All pesalink core records reduced {} records after cutting", allCoreRecords.size());
         }
 
         if (isThirdPartyCombined) {
@@ -300,7 +301,7 @@ public class ReconHelperMethods {
             }
 
         } else {
-            if (!Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
+            if (!Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)) {
                 for (GlMaintenance gl : validatedGls) {
                     ReconData cachedGl = cachedReconData.get(gl.getId());
 

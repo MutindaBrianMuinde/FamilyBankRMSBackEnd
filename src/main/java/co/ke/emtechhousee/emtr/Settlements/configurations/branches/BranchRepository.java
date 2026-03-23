@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches.enums;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

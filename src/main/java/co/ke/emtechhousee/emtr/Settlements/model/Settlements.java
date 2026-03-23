@@ -21,6 +21,7 @@ public class Settlements {
     private Long id;
     private String transactionType;
     private String gl_account;
+    private String cardNumber;
     private Date settlementDate;
     private String referenceNumber;
     private Double settlementAmount;

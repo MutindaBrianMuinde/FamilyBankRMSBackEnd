@@ -1,6 +1,6 @@
-package co.ke.emtechhousee.emtr.settlements.configurations.branches.dto;
+package co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto;
 
-import co.ke.emtechhousee.emtr.settlements.configurations.branches.enums.BranchType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;

@@ -31,6 +31,8 @@ public class PoliciesConfig {
     @Enumerated(EnumType.STRING)
     private PoliciesStatus policiesStatus;
 
+    private Integer numberOfPermissions;
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();

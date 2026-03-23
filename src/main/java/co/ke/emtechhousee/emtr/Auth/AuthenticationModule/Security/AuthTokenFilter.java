@@ -61,7 +61,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        log.error("request {} ",request.toString());
+        log.error("request {} ", request.toString());
         try {
             log.info("-------------------------------Authentication Entry");
             String accessToken = request.getHeader("Authorization");
@@ -111,13 +111,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                             UserData userData = userService.getUserDetails(email).getUser();
 
-                             setCustomAuthentication(user.orElse(null));
+                            setCustomAuthentication(user.orElse(null));
 
                         } else {
                             SecurityContextHolder.clearContext();
                         }
                     } else {
-                        SecurityContextHolder.clearContext();
+//                        SecurityContextHolder.clearContext();
                     }
                 }
             } catch (TokenValidationException e) {
@@ -240,6 +240,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
         return result.toString();
     }
+
     private void setCustomAuthentication(User user) {
 
 //        UserDetails userDetails = dataToUserDetails(user);
@@ -298,7 +299,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         // 4️⃣ Build module → permissions map using your optimized method
         Map<String, List<String>> modulePermissionsMap =
                 policiesService.getModulePermissionsMap(policyIds, permissions);
-log.warn("modulePermissionsMap: {}", modulePermissionsMap);
+        log.warn("modulePermissionsMap: {}", modulePermissionsMap);
         CustomAuthenticationToken authentication =
                 new CustomAuthenticationToken(
                         user,
@@ -307,7 +308,7 @@ log.warn("modulePermissionsMap: {}", modulePermissionsMap);
                         policyIds,
                         modulePermissionsMap
                 );
-log.warn("authentication map {}", authentication);
+        log.warn("authentication map {}", authentication);
 //        authentication.setAuthenticated(true);
 
         SecurityContextHolder.getContext().setAuthentication(authentication);

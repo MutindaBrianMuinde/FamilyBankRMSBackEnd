@@ -90,9 +90,6 @@ public class EmtReconMasterApplication {
         System.out.println(Arrays.deepToString(currentRoles.toArray()));
         System.out.println("After Printing roles");
 
-        List<AccessRight> accessRights = Arrays.asList(AccessRight.values());
-
-        log.log(Level.INFO, String.format("Access Rights %s : ", accessRights));
         var role = roleConfigRepository.findByName("SUPER_USER");
         log.warning(String.format("Role config found: %s", role));
         permissionSeederService.run();
