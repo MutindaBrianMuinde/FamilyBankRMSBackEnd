@@ -22,8 +22,8 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                        LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
                        LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
                        LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-                       WHERE (:policyName IS NULL OR LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
-                       AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+                    WHERE (LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
+                                                                AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
                        AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
                        AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                        AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = :permissionSub)
@@ -35,8 +35,8 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                        LEFT JOIN PolicyModule pm ON pm.policiesConfig = p
                        LEFT JOIN PolicyPermission pp ON pp.policiesConfig = p
                        LEFT JOIN PolicyRole pr ON pr.policiesConfig = p
-                       WHERE (:policyName IS NULL OR LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
-                       AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
+                    WHERE (LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
+                        AND (:moduleId IS NULL OR pm.moduleType.id = :moduleId)
                        AND (:permissionId IS NULL OR pp.permission.id = :permissionId)
                        AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                        AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = :permissionSub)
