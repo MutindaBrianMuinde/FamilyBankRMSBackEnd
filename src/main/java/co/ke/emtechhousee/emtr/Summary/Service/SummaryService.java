@@ -44,11 +44,11 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
-            new StatusDisplayColumn("reconDate", "Date"),
-            new StatusDisplayColumn("rrn", "Ref No"),
-            new StatusDisplayColumn("tranParticular", "Narration"),
-            new StatusDisplayColumn("tranAmount", "Amount"),
-            new StatusDisplayColumn("aging", "Aging")
+            new StatusDisplayColumn("reconDate", "Date", "field", ""),
+            new StatusDisplayColumn("rrn", "Ref No", "field", ""),
+            new StatusDisplayColumn("tranParticular", "Narration", "field", ""),
+            new StatusDisplayColumn("tranAmount", "Amount", "field", ""),
+            new StatusDisplayColumn("aging", "Aging", "field", "")
     );
 
     private final GlMaintenanceRepository glMaintenanceRepo;
@@ -817,13 +817,25 @@ public class SummaryService {
                 continue;
             }
 
+            String type = Objects.toString(rawColumn.get("type"), "field").trim();
             String field = Objects.toString(rawColumn.get("field"), "").trim();
-            if (field.isBlank()) {
+            String template = Objects.toString(rawColumn.get("template"), "").trim();
+
+            if ("template".equalsIgnoreCase(type) && template.isBlank()) {
+                continue;
+            }
+
+            if (!"template".equalsIgnoreCase(type) && field.isBlank()) {
                 continue;
             }
 
             String label = Objects.toString(rawColumn.get("label"), "").trim();
-            columns.add(new StatusDisplayColumn(field, label.isBlank() ? resolveStatusColumnHeader(field) : label));
+            columns.add(new StatusDisplayColumn(
+                    "template".equalsIgnoreCase(type) ? "" : field,
+                    label.isBlank() ? resolveStatusColumnHeader(field) : label,
+                    type,
+                    template
+            ));
         }
 
         return columns.isEmpty() ? DEFAULT_STATUS_COLUMNS : columns;
@@ -899,7 +911,7 @@ public class SummaryService {
         for (Transactions tx : txs) {
             Row r = sheet.createRow(rowIdx++);
             for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
-                writeStatusColumnValue(r, colIdx, resolvedColumns.get(colIdx).field(), tx, styles);
+                writeStatusColumnValue(r, colIdx, resolvedColumns.get(colIdx), tx, styles);
             }
         }
 
@@ -963,10 +975,10 @@ public class SummaryService {
                 .sum();
     }
 
-    private void writeStatusColumnValue(Row row, int colIdx, String field, Transactions tx, SummaryExcelStyles styles) {
-        Object value = extractStatusColumnValue(field, tx);
+    private void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles) {
+        Object value = extractStatusColumnValue(column, tx);
 
-        if (isAmountStatusField(field) && value instanceof Number numberValue) {
+        if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
             createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
             return;
         }
@@ -1006,7 +1018,15 @@ public class SummaryService {
         };
     }
 
-    private Object extractStatusColumnValue(String field, Transactions tx) {
+    private Object extractStatusColumnValue(StatusDisplayColumn column, Transactions tx) {
+        if (column != null && "template".equalsIgnoreCase(column.type())) {
+            return renderTemplate(column.template(), field -> rawStatusFieldValue(field, tx));
+        }
+
+        return rawStatusFieldValue(column == null ? "" : column.field(), tx);
+    }
+
+    private Object rawStatusFieldValue(String field, Transactions tx) {
         return switch (field == null ? "" : field.trim()) {
             case "reconDate" -> tx.getReconDate();
             case "tranDate" -> tx.getTranDate();
@@ -1033,10 +1053,10 @@ public class SummaryService {
         };
     }
 
-    private void writeChargeSummaryColumnValue(Row row, int colIdx, String field, ChargeSummaryRow summaryRow, SummaryExcelStyles styles) {
-        Object value = extractChargeSummaryColumnValue(field, summaryRow);
+    private void writeChargeSummaryColumnValue(Row row, int colIdx, StatusDisplayColumn column, ChargeSummaryRow summaryRow, SummaryExcelStyles styles) {
+        Object value = extractChargeSummaryColumnValue(column, summaryRow);
 
-        if (isAmountStatusField(field) && value instanceof Number numberValue) {
+        if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
             createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
             return;
         }
@@ -1054,7 +1074,15 @@ public class SummaryService {
         createCell(row, colIdx, Objects.toString(value, ""), null);
     }
 
-    private Object extractChargeSummaryColumnValue(String field, ChargeSummaryRow summaryRow) {
+    private Object extractChargeSummaryColumnValue(StatusDisplayColumn column, ChargeSummaryRow summaryRow) {
+        if (column != null && "template".equalsIgnoreCase(column.type())) {
+            return renderTemplate(column.template(), field -> rawChargeSummaryFieldValue(field, summaryRow));
+        }
+
+        return rawChargeSummaryFieldValue(column == null ? "" : column.field(), summaryRow);
+    }
+
+    private Object rawChargeSummaryFieldValue(String field, ChargeSummaryRow summaryRow) {
         return switch (field == null ? "" : field.trim()) {
             case "reconDate", "tranDate", "valueDate" -> summaryRow.reconDate();
             case "tranParticular", "tranRemarks", "status" -> summaryRow.narration();
@@ -1062,6 +1090,35 @@ public class SummaryService {
             case "aging" -> getAgeInDays(summaryRow.reconDate());
             default -> "";
         };
+    }
+
+    private String renderTemplate(String template, java.util.function.Function<String, Object> resolver) {
+        if (template == null || template.isBlank()) {
+            return "";
+        }
+
+        Matcher matcher = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*}}").matcher(template);
+        StringBuffer rendered = new StringBuffer();
+        while (matcher.find()) {
+            String field = matcher.group(1);
+            String replacement = formatTemplateValue(resolver.apply(field));
+            matcher.appendReplacement(rendered, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(rendered);
+        return rendered.toString().trim();
+    }
+
+    private String formatTemplateValue(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof Date dateValue) {
+            return safeFormatDate(dateValue);
+        }
+        if (value instanceof Number numberValue) {
+            return BigDecimal.valueOf(numberValue.doubleValue()).stripTrailingZeros().toPlainString();
+        }
+        return Objects.toString(value, "");
     }
 
     private String resolveStatusColumnHeader(String field) {
@@ -1150,7 +1207,7 @@ public class SummaryService {
                     chargeEntry.getValue()
             );
             for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
-                writeChargeSummaryColumnValue(chargeRow, colIdx, resolvedColumns.get(colIdx).field(), summaryRow, styles);
+                writeChargeSummaryColumnValue(chargeRow, colIdx, resolvedColumns.get(colIdx), summaryRow, styles);
             }
             grandTotal += chargeEntry.getValue();
         }
@@ -1158,7 +1215,7 @@ public class SummaryService {
         Row totalRow = sheet.createRow(rowIdx++);
         ChargeSummaryRow totalSummaryRow = new ChargeSummaryRow(null, "Charges Total", grandTotal);
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
-            writeChargeSummaryColumnValue(totalRow, colIdx, resolvedColumns.get(colIdx).field(), totalSummaryRow, styles);
+            writeChargeSummaryColumnValue(totalRow, colIdx, resolvedColumns.get(colIdx), totalSummaryRow, styles);
         }
 
         return rowIdx + 1;
@@ -1284,7 +1341,7 @@ public class SummaryService {
             boolean includeCharges
     ) {}
 
-    private record StatusDisplayColumn(String field, String label) {}
+    private record StatusDisplayColumn(String field, String label, String type, String template) {}
 
     private record ChargeSummaryRow(Date reconDate, String narration, double amount) {}
 
