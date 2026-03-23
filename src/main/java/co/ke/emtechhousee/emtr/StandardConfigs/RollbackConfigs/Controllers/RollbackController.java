@@ -104,7 +104,7 @@ public class RollbackController {
         }
     }
 
-    @PutMapping("update-rollback")
+    @PutMapping("/update-rollback")
     public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody UpdateRollbackRequestDto dto) {
         GlobalRollbackRequest updatedRequest = service.updateRequest(id, dto);
 

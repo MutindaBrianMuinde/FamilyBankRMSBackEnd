@@ -18,21 +18,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
         http
                 .authorizeHttpRequests(auth -> auth
 
-//                        .requestMatchers("/api/v1/subsidiary-config/**").permitAll()
-//                        .requestMatchers("/api/v1/sftp-files/**").permitAll()
-//                        .requestMatchers("/api/v1/file-configs/**").permitAll()
-//                        .requestMatchers("/api/v1/gl-maintenance/**").permitAll()
-//                        .requestMatchers("/api/v1/matching-configs/**").permitAll()
-//                        .requestMatchers("/api/v1/matching-rule-configs/**").permitAll()
-//                        .requestMatchers("/api/v1/module-type/**").permitAll()
-//                        .requestMatchers("/api/v1/currencies/**").permitAll()
-//                        .requestMatchers("/api/v1/api-attributes/**").permitAll()
-//                        .requestMatchers("/api/v1/api-headers/**").permitAll()
-//                        .requestMatchers("/api/v1/api-attributes/source-location/**").permitAll()
-//                        .requestMatchers("/api/v1/api-headers/source-location/**").permitAll()
-//                        .requestMatchers("/api/v1/source-locations/**").permitAll()
-//                        .requestMatchers("/api/v1/columns/**").permitAll()
-//                        .requestMatchers("/api/v1/matching-simulation/**").permitAll()
+//
 
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
@@ -40,6 +26,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
+
+                                // Variance Check
+                                .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
+                                .requestMatchers("/api/v1/variance-calculation/fetch-by-date").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
+                                .requestMatchers("/api/v1/variance-calculation/all").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
 
                                 // Subsidiary
                                 .requestMatchers("/api/v1/subsidiary-config/create").access(p.configPolicy("CREATE_SUBSIDIARY"))
@@ -111,6 +102,13 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
 
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
+
+                                .requestMatchers("/api/v1/rollbacks/request").access(p.modulePolicy("CREATE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.configPolicy("APPROVE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.configPolicy("EDIT_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/get-roll-backs-by-id").access(p.configPolicy("VIEW_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/process-rollback").access(p.configPolicy("APPROVE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/get-all-roolbacks").access(p.configPolicy("VIEW_ROLLBACK"))
 
 
                                 // Recon mgt
