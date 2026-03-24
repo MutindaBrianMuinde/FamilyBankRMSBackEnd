@@ -197,6 +197,7 @@ public class WesternUnionDailyActivityFileReader {
         BigDecimal baseAmount = parseAmount(row, rowIdx, "baseAmount", baseAmountCol);
         BigDecimal feeAmount  = isPay ? null : parseAmount(row, rowIdx, "feeAmount", COL_FEE_AMOUNT);
         BigDecimal taxAmount  = isPay ? null : parseAmount(row, rowIdx, "taxAmount", COL_TAX_AMOUNT);
+        String remarks = buildRemarks(mtcn, tranDate);
 
         return WesternUnionActivityRecord.builder()
                 .tranDate(tranDate)
@@ -207,7 +208,16 @@ public class WesternUnionDailyActivityFileReader {
                 .baseAmount(baseAmount)
                 .feeAmount(feeAmount)
                 .taxAmount(taxAmount)
+                .remarks(remarks)
                 .build();
+    }
+
+    private static final SimpleDateFormat REMARKS_DATE_FMT =
+            new SimpleDateFormat("dd.MM.yy", Locale.ENGLISH);
+
+    private static String buildRemarks(String mtcn, Date tranDate) {
+        String dateStr = tranDate != null ? REMARKS_DATE_FMT.format(tranDate) : "";
+        return "MTCN: " + (mtcn != null ? mtcn : "") + "  " + dateStr;
     }
 
     private BigDecimal parseAmount(Row row, int rowIdx, String fieldName, int col) {

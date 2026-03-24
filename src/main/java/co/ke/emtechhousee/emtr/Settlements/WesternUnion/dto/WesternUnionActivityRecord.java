@@ -15,8 +15,11 @@ import java.util.Date;
  *  8  – tranDate
  *  12 – terminalId
  *  14 – baseAmount (Send); col 18 used instead when tranType = "P"
- *  15 – feeAmount
- *  16 – taxAmount
+ *  15 – feeAmount  (Send only)
+ *  16 – taxAmount  (Send only)
+ *
+ * Derived fields:
+ *  remarks – "MTCN: {mtcn}  {tranDate dd.MM.yy}"
  */
 @Data
 @Builder
@@ -33,4 +36,7 @@ public class WesternUnionActivityRecord {
     private BigDecimal baseAmount;
     private BigDecimal feeAmount;
     private BigDecimal taxAmount;
+
+    /** Derived: "MTCN: {mtcn}  {tranDate formatted as dd.MM.yy}" */
+    private String     remarks;
 }
