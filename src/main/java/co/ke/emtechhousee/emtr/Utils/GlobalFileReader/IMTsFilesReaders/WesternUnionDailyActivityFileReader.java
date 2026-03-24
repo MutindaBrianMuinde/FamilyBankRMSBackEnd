@@ -191,11 +191,12 @@ public class WesternUnionDailyActivityFileReader {
 
         // baseAmount column depends on tranType:
         //   "S" (Send)  → col 14
-        //   "P" (Pay)   → col 18
-        int baseAmountCol = tranType.equalsIgnoreCase("P") ? COL_BASE_PAY : COL_BASE_SEND;
+        //   "P" (Pay)   → col 18  (fee & tax not applicable for Pay transactions)
+        boolean isPay = tranType.equalsIgnoreCase("P");
+        int baseAmountCol = isPay ? COL_BASE_PAY : COL_BASE_SEND;
         BigDecimal baseAmount = parseAmount(row, rowIdx, "baseAmount", baseAmountCol);
-        BigDecimal feeAmount = parseAmount(row, rowIdx, "feeAmount", COL_FEE_AMOUNT);
-        BigDecimal taxAmount = parseAmount(row, rowIdx, "taxAmount", COL_TAX_AMOUNT);
+        BigDecimal feeAmount  = isPay ? null : parseAmount(row, rowIdx, "feeAmount", COL_FEE_AMOUNT);
+        BigDecimal taxAmount  = isPay ? null : parseAmount(row, rowIdx, "taxAmount", COL_TAX_AMOUNT);
 
         return WesternUnionActivityRecord.builder()
                 .tranDate(tranDate)
