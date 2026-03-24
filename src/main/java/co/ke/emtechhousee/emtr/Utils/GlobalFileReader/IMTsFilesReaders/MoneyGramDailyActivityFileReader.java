@@ -4,15 +4,12 @@ import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGramTransactionRec
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileCorruptedException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -34,20 +31,37 @@ import java.util.Locale;
 @Service
 public class MoneyGramDailyActivityFileReader {
 
+    static final int HEADER_ROWS_TO_SKIP = 8;
+    // ── Transaction data columns ──────────────────────────────────────────────
+    private static final int[] COLS_TRAN_DATE = {1, 2};        // B, C
+    private static final int[] COLS_TRAN_ID = {3, 4, 5, 6};  // D, E, F, G
+    private static final int[] COLS_TRAN_REF = {7, 8};        // H, I
+    private static final int COL_TRAN_TYPE = 10;            // K
+    private static final int COL_BASE_AMOUNT = 23;            // X
+    private static final int[] COLS_FEE_AMOUNT = {24, 25, 26};  // Y, Z, AA
+    private static final int[] COLS_FX_AMOUNT = {28, 29, 30};  // AC, AD, AE
+    private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
+    private static final int COL_TOTAL_AMOUNT = 35;            // AJ
+    // "Account Number" label: B-E (1-4), value: F-N (5-13)
+    private static final int[] COLS_ACCT_LABEL = {1, 2, 3, 4};
+    private static final int[] COLS_ACCT_VALUE = {5, 6, 7, 8, 9, 10, 11, 12, 13};
+    // "Agent Name :" / "Legacy ID :" label: E-H (4-7)
+    private static final int[] COLS_CTX_LABEL = {4, 5, 6, 7};
+    private static final int[] COLS_BRANCH_VAL = {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24};
+    private static final int[] COLS_LEGACY_VAL = {8, 9, 10};
+    private static final DataFormatter CELL_FORMATTER = new DataFormatter();
+    private static final List<String> DATE_FORMATS = List.of(
+            "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy",
+            "d/M/yyyy", "d-M-yyyy", "yyyyMMdd", "dd MMM yyyy",
+            "dd MMMM yyyy"
+    );
     private final FileConfigRepository fileConfigRepository;
-    private final ModuleTypeRepo moduleTypeRepo;
-    private final GlMaintenanceRepository glMaintenanceRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final TransactionFilePreview transactionFilePreview;
-    private final GlobalFileReaderUtilities fileReaderUtilities;
-
-    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository, ModuleTypeRepo moduleTypeRepo, GlMaintenanceRepository glMaintenanceRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, GlobalFileReaderUtilities fileReaderUtilities) {
+    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview) {
         this.fileConfigRepository = fileConfigRepository;
-        this.moduleTypeRepo = moduleTypeRepo;
-        this.glMaintenanceRepository = glMaintenanceRepository;
         this.sourceLocationRepository = sourceLocationRepository;
         this.transactionFilePreview = transactionFilePreview;
-        this.fileReaderUtilities = fileReaderUtilities;
     }
 
     public void readMoneyGramActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
@@ -104,35 +118,6 @@ public class MoneyGramDailyActivityFileReader {
         }
     }
 
-    // ── Transaction data columns ──────────────────────────────────────────────
-    private static final int[] COLS_TRAN_DATE   = {1, 2};        // B, C
-    private static final int[] COLS_TRAN_ID     = {3, 4, 5, 6};  // D, E, F, G
-    private static final int[] COLS_TRAN_REF    = {7, 8};        // H, I
-    private static final int   COL_TRAN_TYPE    = 10;            // K
-    private static final int   COL_BASE_AMOUNT  = 23;            // X
-    private static final int[] COLS_FEE_AMOUNT  = {24, 25, 26};  // Y, Z, AA
-    private static final int[] COLS_FX_AMOUNT   = {28, 29, 30};  // AC, AD, AE
-    private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
-    private static final int   COL_TOTAL_AMOUNT = 35;            // AJ
-
-    // "Account Number" label: B-E (1-4), value: F-N (5-13)
-    private static final int[] COLS_ACCT_LABEL  = {1, 2, 3, 4};
-    private static final int[] COLS_ACCT_VALUE  = {5, 6, 7, 8, 9, 10, 11, 12, 13};
-
-    // "Agent Name :" / "Legacy ID :" label: E-H (4-7)
-    private static final int[] COLS_CTX_LABEL   = {4, 5, 6, 7};
-    private static final int[] COLS_BRANCH_VAL  = {8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24};
-    private static final int[] COLS_LEGACY_VAL  = {8, 9, 10};
-
-    static final int HEADER_ROWS_TO_SKIP = 8;
-    private static final DataFormatter CELL_FORMATTER = new DataFormatter();
-
-    private static final List<String> DATE_FORMATS = List.of(
-            "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy",
-            "d/M/yyyy",   "d-M-yyyy",   "yyyyMMdd",   "dd MMM yyyy",
-            "dd MMMM yyyy"
-    );
-
     List<MoneyGramTransactionRecord> processXLSXActivityFile(File file) {
 
         if (file == null || !file.exists()) {
@@ -163,8 +148,8 @@ public class MoneyGramDailyActivityFileReader {
 
             // All transactions within a section inherit these values.
             String currentAccountNumber = null;
-            String currentBranchName    = null;
-            String currentLegacyId      = null;
+            String currentBranchName = null;
+            String currentLegacyId = null;
 
             for (int rowIdx = HEADER_ROWS_TO_SKIP; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
@@ -174,8 +159,8 @@ public class MoneyGramDailyActivityFileReader {
                 String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
                 if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
                     currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
-                    currentBranchName    = null; // reset until Agent Name row appears
-                    currentLegacyId      = null; // reset until Legacy ID row appears
+                    currentBranchName = null; // reset until Agent Name row appears
+                    currentLegacyId = null; // reset until Legacy ID row appears
                     log.debug("Row {}: account-number section → '{}'", rowIdx + 1, currentAccountNumber);
                     continue;
                 }
@@ -240,13 +225,13 @@ public class MoneyGramDailyActivityFileReader {
             String tranRef, String tranType,
             String accountNumber, String branchName, String legacyId) {
 
-        Date       tranDate   = readDateCell(row, rowIdx, COLS_TRAN_DATE);
-        String     tranId     = readFirstNonBlank(row, COLS_TRAN_ID);
+        Date tranDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
+        String tranId = readFirstNonBlank(row, COLS_TRAN_ID);
 
-        BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
-        BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COLS_FEE_AMOUNT);
-        BigDecimal fxAmount    = parseAmount(row, rowIdx, "fxAmount",    COLS_FX_AMOUNT);
-        BigDecimal commAmount  = parseAmount(row, rowIdx, "commAmount",  COLS_COMM_AMOUNT);
+        BigDecimal baseAmount = parseAmount(row, rowIdx, "baseAmount", COL_BASE_AMOUNT);
+        BigDecimal feeAmount = parseAmount(row, rowIdx, "feeAmount", COLS_FEE_AMOUNT);
+        BigDecimal fxAmount = parseAmount(row, rowIdx, "fxAmount", COLS_FX_AMOUNT);
+        BigDecimal commAmount = parseAmount(row, rowIdx, "commAmount", COLS_COMM_AMOUNT);
         BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
 
         return MoneyGramTransactionRecord.builder()
