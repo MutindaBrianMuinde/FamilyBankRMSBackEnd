@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.Source
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,6 +31,7 @@ import java.util.*;
 public class NostroFolderService {
     private final SourceLocationRepository sourceLocationRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final TransactionFilePreview transactionFilePreview;
 
     @Scheduled(cron ="${folder.cron.nostro}") // Run every night at 12:01AM
 //    @Scheduled(cron ="0 */2 * * * ?") // Run every 2 minutes (for testing)
@@ -58,9 +60,25 @@ public class NostroFolderService {
 
         //Core
         for (SourceLocationConfigDTO source : distinctCoreSources) {
-            String date = formatDate(yesterday, source.getFileDateFormat());
-            Path path = Path.of(source.getLocalPath() + date);
+            Path path;
+            String localPath = source.getLocalPath();
+
+            // Resolve path with placeholders if they exist
+            if (localPath.contains("{")) {
+                String date = formatDate(yesterday, "yyyy-MM-dd");
+                localPath = transactionFilePreview.resolvePath(localPath, date, null);
+                path = Path.of(localPath);
+                log.info("Resolved path from '{}' to '{}'", source.getLocalPath(), localPath);
+
+            } else {
+                // Legacy path handling (backward compatibility) - only if no placeholders were used
+                String date = formatDate(yesterday, source.getFileDateFormat());
+                path = Path.of(localPath + date);
+                log.info("Legacy path encountered");
+            }
+
             directoriesToCreate.add(path);
+
         }
 
         for (Path path : directoriesToCreate) {
