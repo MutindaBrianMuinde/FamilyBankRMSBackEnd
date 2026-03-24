@@ -265,10 +265,10 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-            allCoreRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
-
-            log.info("Pesalink: allCoreRecords sliced to {} records after anchor detection.",
-                    allCoreRecords.size());
+            List<Transactions> pesalinkRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
+            allCoreRecords.clear();
+            allCoreRecords.addAll(pesalinkRecords);
+            log.info("All pesalink core records reduced {} records after cutting", allCoreRecords.size());
         }
 
         if (isThirdPartyCombined) {
@@ -318,7 +318,7 @@ public class ReconHelperMethods {
                         if (cachedGl.getBalanceData() != null
                                 && cachedGl.getBalanceData().getDestBalances() != null) {
                             allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getDestBalances(),
-                                    processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                                    processingDate, SourceType.DESTINATION, moduleTyqpe, gl, session));
                         }
 
                     } else {
@@ -397,6 +397,7 @@ public class ReconHelperMethods {
             log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
         }
     }
+
 
     private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
 
