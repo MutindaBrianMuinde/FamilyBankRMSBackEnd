@@ -115,18 +115,16 @@ public class IMTDailyActivityFilesReader {
     private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
     private static final int   COL_TOTAL_AMOUNT = 35;            // AJ
 
-    // ── Context / section-header columns ─────────────────────────────────────
     // "Account Number" label: B-E (1-4), value: F-N (5-13)
     private static final int[] COLS_ACCT_LABEL  = {1, 2, 3, 4};
     private static final int[] COLS_ACCT_VALUE  = {5, 6, 7, 8, 9, 10, 11, 12, 13};
+
     // "Agent Name :" / "Legacy ID :" label: E-H (4-7)
     private static final int[] COLS_CTX_LABEL   = {4, 5, 6, 7};
-    // "Agent Name" value: I-Y (8-24)
     private static final int[] COLS_BRANCH_VAL  = {8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24};
-    // "Legacy ID" value: I-K (8-10)
     private static final int[] COLS_LEGACY_VAL  = {8, 9, 10};
-    static final int HEADER_ROWS_TO_SKIP = 8;
 
+    static final int HEADER_ROWS_TO_SKIP = 8;
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
 
     private static final List<String> DATE_FORMATS = List.of(
@@ -197,8 +195,7 @@ public class IMTDailyActivityFilesReader {
                     }
                 }
 
-                // ── Guard: skip rows that are not real transactions ───────────────────
-                // tranRef (H, I) must be present
+                // ── Guard: skip rows that are not real transactions i.e tranRef (H, I) must be present ───────────
                 String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
                 if (tranRef == null || tranRef.isBlank()) {
                     log.debug("Row {}: skipped – tranRef blank", rowIdx + 1);
@@ -308,7 +305,6 @@ public class IMTDailyActivityFilesReader {
                 return cell.getDateCellValue();
             }
 
-            // String or number-as-string: fall back to pattern parsing
             String raw = CELL_FORMATTER.formatCellValue(cell).trim();
             if (!raw.isBlank()) {
                 return parseDate(raw, rowIdx, "tranDate");
@@ -360,13 +356,5 @@ public class IMTDailyActivityFilesReader {
                 "Invalid date value '" + value + "' for field '" + fieldName +
                 "' at row " + (rowIdx + 1) +
                 ". Accepted formats: dd/MM/yyyy, yyyy-MM-dd, dd-MM-yyyy, dd MMM yyyy, yyyyMMdd.");
-    }
-
-    private boolean isRowEmpty(Row row) {
-        if (row == null) return true;
-        String dateVal = readFirstNonBlank(row, COLS_TRAN_DATE);
-        String idVal   = readFirstNonBlank(row, COLS_TRAN_ID);
-        return (dateVal == null || dateVal.isBlank())
-            && (idVal   == null || idVal.isBlank());
     }
 }

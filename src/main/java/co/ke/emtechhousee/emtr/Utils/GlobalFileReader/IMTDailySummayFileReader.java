@@ -325,7 +325,6 @@ public class IMTDailySummayFileReader {
                 return cell.getDateCellValue();
             }
 
-            // String or number-as-string: fall back to pattern parsing
             String raw = CELL_FORMATTER.formatCellValue(cell).trim();
             if (!raw.isBlank()) {
                 try {
