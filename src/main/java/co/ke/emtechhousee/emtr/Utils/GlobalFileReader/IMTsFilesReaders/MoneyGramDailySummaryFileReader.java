@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.IMTDailySummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -95,8 +95,8 @@ public class MoneyGramDailySummaryFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<IMTDailySummaryRecord> summaryRecords = processXLSXDailySummaryFile(reconFile);
-                for (IMTDailySummaryRecord record : summaryRecords) {
+                List<MoneyGamDailySummaryRecord> summaryRecords = processXLSXDailySummaryFile(reconFile);
+                for (MoneyGamDailySummaryRecord record : summaryRecords) {
                     log.info("Processing {}", record.toString());
                 }
             }
@@ -125,7 +125,7 @@ public class MoneyGramDailySummaryFileReader {
             "dd MMMM yyyy"
     );
 
-    List<IMTDailySummaryRecord> processXLSXDailySummaryFile(File file) {
+    List<MoneyGamDailySummaryRecord> processXLSXDailySummaryFile(File file) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -136,7 +136,7 @@ public class MoneyGramDailySummaryFileReader {
         }
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
-        List<IMTDailySummaryRecord> records = new ArrayList<>();
+        List<MoneyGamDailySummaryRecord> records = new ArrayList<>();
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
 
@@ -195,7 +195,7 @@ public class MoneyGramDailySummaryFileReader {
         }
     }
 
-    private IMTDailySummaryRecord extractDailySummaryRecord(
+    private MoneyGamDailySummaryRecord extractDailySummaryRecord(
             Row row, int rowIdx, Date tranDate) {
 
         // tranCount: columns G / H – numeric string; null for the Settlement (USD) row.
@@ -208,7 +208,7 @@ public class MoneyGramDailySummaryFileReader {
         BigDecimal adjustments = parseAmount(row, rowIdx, "adjustments", COL_ADJUSTMENTS);
         BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
 
-        return IMTDailySummaryRecord.builder()
+        return MoneyGamDailySummaryRecord.builder()
                 .tranDate(tranDate)
                 .tranType(tranType)
                 .tranCount(tranCount)

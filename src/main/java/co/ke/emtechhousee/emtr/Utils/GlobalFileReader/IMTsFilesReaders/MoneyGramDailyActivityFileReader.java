@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.IMTTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGramTransactionRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -96,8 +96,8 @@ public class MoneyGramDailyActivityFileReader {
 
             //TODO read the transactions into TransactionData
             for (File reconFile : reconFiles) {
-                List<IMTTransactionRecord> transactionRecords = processXLSXActivityFile(reconFile);
-                for (IMTTransactionRecord transactionRecord : transactionRecords) {
+                List<MoneyGramTransactionRecord> transactionRecords = processXLSXActivityFile(reconFile);
+                for (MoneyGramTransactionRecord transactionRecord : transactionRecords) {
                     log.info("Processing {}", transactionRecord.toString());
                 }
             }
@@ -133,7 +133,7 @@ public class MoneyGramDailyActivityFileReader {
             "dd MMMM yyyy"
     );
 
-    List<IMTTransactionRecord> processXLSXActivityFile(File file) {
+    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -145,7 +145,7 @@ public class MoneyGramDailyActivityFileReader {
 
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
-        List<IMTTransactionRecord> records = new ArrayList<>();
+        List<MoneyGramTransactionRecord> records = new ArrayList<>();
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
 
@@ -235,7 +235,7 @@ public class MoneyGramDailyActivityFileReader {
         }
     }
 
-    private IMTTransactionRecord extractIMTRecord(
+    private MoneyGramTransactionRecord extractIMTRecord(
             Row row, int rowIdx,
             String tranRef, String tranType,
             String accountNumber, String branchName, String legacyId) {
@@ -249,7 +249,7 @@ public class MoneyGramDailyActivityFileReader {
         BigDecimal commAmount  = parseAmount(row, rowIdx, "commAmount",  COLS_COMM_AMOUNT);
         BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
 
-        return IMTTransactionRecord.builder()
+        return MoneyGramTransactionRecord.builder()
                 .tranDate(tranDate)
                 .tranId(tranId)
                 .tranRef(tranRef)

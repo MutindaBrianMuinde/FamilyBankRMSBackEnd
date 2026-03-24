@@ -18,7 +18,7 @@ import java.util.Date;
 @ToString
 @NoArgsConstructor
 @AllArgsConstructor
-public class IMTDailySummaryRecord {
+public class MoneyGamDailySummaryRecord {
 
     /** Settlement date shared by all four rows (from columns B / C). */
     private Date        tranDate;
