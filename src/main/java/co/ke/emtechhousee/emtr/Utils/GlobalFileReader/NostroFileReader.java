@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtFileReaderResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import com.prowidesoftware.swift.model.MtSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessage;
@@ -57,6 +58,7 @@ public class NostroFileReader {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final AuditTrailProvider audit;
+    private final TransactionFilePreview transactionFilePreview;
 
     public NostroStmtReaderOutput processNostroFiles(
             List<GlMaintenance> glMaintenances,
@@ -76,7 +78,6 @@ public class NostroFileReader {
             String folderPath2 = "";
             String folderPath3 = "";
 
-            //Todo: Remember to add folder cron jobs similar to the ones we had in the prev version
             List<FileConfig> fileConfigs = fileConfigRepository.findDistinctByFileNameAmongMatching(
                     glMaintenanceIds,
                     FileConfig.FileType.THIRDPARTY,
@@ -101,25 +102,35 @@ public class NostroFileReader {
                                 "SOURCE_LOCATION_NOT_FOUND"
                         ));
 
-                File localPathDir = new File(sourceLocation.getLocalPath());
-                if (!localPathDir.exists() || !localPathDir.isDirectory()) {
-                    throw new RuntimeException("Directory not found: " + localPathDir.getAbsolutePath());
+
+                String folderPath = sourceLocation.getLocalPath();
+
+                // Resolve path with placeholders if they exist
+                if (folderPath.contains("{")) {
+                    folderPath = transactionFilePreview.resolvePath(folderPath, reconDate, null);
+                    log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), folderPath);
+
+                } else {
+                    // Legacy path handling (backward compatibility) - only if no placeholders were used
+                    folderPath = folderPath + fileConfig.getFileName() + formatFileDate(reconDate, fileConfig.getFileDateFormat());
+                    log.info("Legacy path encountered");
                 }
 
+
                 if (i == 0) {
-                    folderPath1 = sourceLocation.getLocalPath() + fileConfig.getFileName() + formatFileDate(reconDate, fileConfig.getFileDateFormat());
+                    folderPath1 = folderPath;
                     File folder1 = new File(folderPath1);
                     if (!folder1.exists() || !folder1.isDirectory()) {
                         throw new RuntimeException("Directory not found: " + folder1.getAbsolutePath());
                     }
                 } else if (i == 1) {
-                    folderPath2 = sourceLocation.getLocalPath() + fileConfig.getFileName() + formatFileDate(reconDate, fileConfig.getFileDateFormat());
+                    folderPath2 = folderPath;
                     File folder2 = new File(folderPath2);
                     if (!folder2.exists() || !folder2.isDirectory()) {
                         throw new RuntimeException("Directory not found: " + folder2.getAbsolutePath());
                     }
                 } else {
-                    folderPath3 = sourceLocation.getLocalPath() + fileConfig.getFileName() + formatFileDate(reconDate, fileConfig.getFileDateFormat());
+                    folderPath3 = folderPath;
                     File folder3 = new File(folderPath3);
                     if (!folder3.exists() || !folder3.isDirectory()) {
                         throw new RuntimeException("Directory not found: " + folder3.getAbsolutePath());
