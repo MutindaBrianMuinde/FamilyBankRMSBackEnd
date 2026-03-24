@@ -106,6 +106,7 @@ public class IMTDailySummayFileReader {
     // ─────────────────────────────────────────────────────────────────────────
     // Column index constants (0-based): A=0 B=1 C=2 D=3 … N=13 O=14 Q=16
     // ─────────────────────────────────────────────────────────────────────────
+    private static final int   COL_PRODUCT      = 1;          // B
     private static final int[] COLS_TRAN_DATE   = {1, 2};     // B, C
     private static final int   COL_TRAN_TYPE    = 3;          // D
     private static final int[] COLS_TRAN_COUNT  = {6, 7};     // G, H
@@ -115,10 +116,7 @@ public class IMTDailySummayFileReader {
     private static final int[] COLS_COMM_AMOUNT = {12, 13};   // M, N
     private static final int   COL_ADJUSTMENTS  = 14;         // O
     private static final int   COL_TOTAL_AMOUNT = 16;         // Q
-
-    /** Number of leading header rows to skip (first data row is row 6, index 5). */
     static final int HEADER_ROWS_TO_SKIP = 5;
-
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
 
     private static final List<String> DATE_FORMATS = List.of(
@@ -126,10 +124,6 @@ public class IMTDailySummayFileReader {
             "d/M/yyyy",   "d-M-yyyy",   "yyyyMMdd",   "dd MMM yyyy",
             "dd MMMM yyyy"
     );
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // File processor
-    // ─────────────────────────────────────────────────────────────────────────
 
     List<IMTDailySummaryRecord> processXLSXDailySummaryFile(File file) {
 
@@ -165,21 +159,20 @@ public class IMTDailySummayFileReader {
                 Row row = sheet.getRow(rowIdx);
                 if (row == null) continue;
 
-                // Every real data row must have a tranType value in column D.
-                String tranType = readCell(row, COL_TRAN_TYPE);
-                if (tranType == null || tranType.isBlank()) {
-                    log.debug("Row {}: skipped – tranType blank", rowIdx + 1);
-                    continue;
-                }
-
-                // Read (and propagate) tranDate from B / C.
                 Date rowDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
                 if (rowDate != null) {
                     lastSeenDate = rowDate;
                 }
 
+                String product  = readCell(row, COL_PRODUCT);
+                String totalRaw = readCell(row, COL_TOTAL_AMOUNT);
+                if (product == null || product.isBlank() || totalRaw == null || totalRaw.isBlank()) {
+                    log.debug("Row {}: skipped – product='{}' totalAmount='{}'", rowIdx + 1, product, totalRaw);
+                    continue;
+                }
+
                 try {
-                    records.add(extractDailySummaryRecord(row, rowIdx, tranType, lastSeenDate));
+                    records.add(extractDailySummaryRecord(row, rowIdx, lastSeenDate));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -203,11 +196,11 @@ public class IMTDailySummayFileReader {
     }
 
     private IMTDailySummaryRecord extractDailySummaryRecord(
-            Row row, int rowIdx, String tranType, Date tranDate) {
+            Row row, int rowIdx, Date tranDate) {
 
         // tranCount: columns G / H – numeric string; null for the Settlement (USD) row.
         Integer tranCount = parseTranCount(row, rowIdx);
-
+        String tranType = readCell(row, COL_TRAN_TYPE);
         BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COLS_BASE_AMOUNT);
         BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COL_FEE_AMOUNT);
         BigDecimal fxRevShare  = parseAmount(row, rowIdx, "fxRevShare",  COL_FX_REV_SHARE);
@@ -335,7 +328,10 @@ public class IMTDailySummayFileReader {
             // String or number-as-string: fall back to pattern parsing
             String raw = CELL_FORMATTER.formatCellValue(cell).trim();
             if (!raw.isBlank()) {
-                return parseDate(raw, rowIdx, "tranDate");
+                try {
+                    return parseDate(raw, rowIdx, "tranDate");
+                } catch (FileReaderException ignored) {
+                }
             }
         }
         return null;
