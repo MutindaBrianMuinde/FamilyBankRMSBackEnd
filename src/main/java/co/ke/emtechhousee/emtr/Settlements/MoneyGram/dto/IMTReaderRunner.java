@@ -1,10 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.MoneyGramDailyActivityFileReader;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.MoneyGramDailySummaryFileReader;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.WesternUnionCommissionFileReader;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.WesternUnionDailyActivityFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -17,12 +14,14 @@ public class IMTReaderRunner implements CommandLineRunner {
     private final MoneyGramDailySummaryFileReader summayFileReader;
     private final WesternUnionDailyActivityFileReader westernUnionFileReader;
     private final WesternUnionCommissionFileReader westernUnionCommissionFileReader;
+    private final WesternUnionSummaryFileReader westernUnionSummaryFileReader;
 
-    public IMTReaderRunner(MoneyGramDailyActivityFileReader filesReader, MoneyGramDailySummaryFileReader summayFileReader, WesternUnionDailyActivityFileReader westernUnionFileReader, WesternUnionCommissionFileReader westernUnionCommissionFileReader) {
+    public IMTReaderRunner(MoneyGramDailyActivityFileReader filesReader, MoneyGramDailySummaryFileReader summayFileReader, WesternUnionDailyActivityFileReader westernUnionFileReader, WesternUnionCommissionFileReader westernUnionCommissionFileReader, WesternUnionSummaryFileReader westernUnionSummaryFileReader) {
         this.filesReader = filesReader;
         this.summayFileReader = summayFileReader;
         this.westernUnionFileReader = westernUnionFileReader;
         this.westernUnionCommissionFileReader = westernUnionCommissionFileReader;
+        this.westernUnionSummaryFileReader = westernUnionSummaryFileReader;
     }
 
     @Override
@@ -30,6 +29,7 @@ public class IMTReaderRunner implements CommandLineRunner {
 //        filesReader.readMoneyGramActivityFiles(SourceType.DESTINATION, 6l, "2026-03-09");
 //        summayFileReader.readMoneyGramDailySummaryFiles(SourceType.BRIDGE, 6l, "2026-03-09");
 //        westernUnionFileReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7l, "2026-03-10");
-        westernUnionCommissionFileReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, 7l, "2026-03-10");
+//        westernUnionCommissionFileReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, 7l, "2026-03-10");
+        westernUnionSummaryFileReader.readWesternUnionSummaryFiles(SourceType.BRIDGE, 7l, "2026-03-10");
     }
 }
