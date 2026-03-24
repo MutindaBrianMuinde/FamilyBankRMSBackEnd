@@ -318,7 +318,7 @@ public class ReconHelperMethods {
                         if (cachedGl.getBalanceData() != null
                                 && cachedGl.getBalanceData().getDestBalances() != null) {
                             allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getDestBalances(),
-                                    processingDate, SourceType.DESTINATION, moduleTyqpe, gl, session));
+                                    processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         }
 
                     } else {
