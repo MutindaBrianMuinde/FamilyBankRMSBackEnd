@@ -18,14 +18,17 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
         http
                 .authorizeHttpRequests(auth -> auth
 
-//
-
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
                                 .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
+
+
+                                 // Settlements  
+                                .requestMatchers("/api/v1/settlements/process").access(p.modulePolicy("INITIALIZE_SETTLEMENT"))
+                                .requestMatchers("/api/v1/settlements/posting-file").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_POSTING_FILE"))
 
                                 // Variance Check
                                 .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
