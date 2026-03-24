@@ -61,6 +61,9 @@ public class ConditionEvaluator {
             case BRIDGE -> null;
             case DESTINATION -> thirdPartyTxn;
             case OTHER -> null;
+            case SETTLEMENT -> null;
+            case COMMISSION -> null;
+            case SUMMARY -> null;
         };
     }
 
