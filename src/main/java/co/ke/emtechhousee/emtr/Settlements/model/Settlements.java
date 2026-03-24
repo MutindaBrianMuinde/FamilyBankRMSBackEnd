@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.model;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import jakarta.persistence.*;
 import lombok.*;
 import java.util.Date;
@@ -35,5 +36,8 @@ public class Settlements {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
     private ModuleType moduleType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_session_id", foreignKey = @ForeignKey(name = "fk_module_session"))
+    private ModuleSession session;
     
 }

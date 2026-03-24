@@ -35,17 +35,7 @@ public class SettlementController {
     }
 
 
-    // @PostMapping("/posting-file")
-    // public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
-           
-    //     byte[] file = settlementService.generatePostingFile(request);
-
-    //     return ResponseEntity.ok()
-    //             .header("Content-Disposition", "attachment; filename=posting_file.xlsx")
-    //             .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    //             .body(file);
-    // }
-
+    
     @PostMapping("/posting-file")
     public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
 
