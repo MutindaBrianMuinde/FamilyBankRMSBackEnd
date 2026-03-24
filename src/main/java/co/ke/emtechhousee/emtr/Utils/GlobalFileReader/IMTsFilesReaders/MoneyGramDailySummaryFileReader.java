@@ -1,6 +1,6 @@
-package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.IMTTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.IMTDailySummaryRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -32,7 +32,7 @@ import java.util.Locale;
 
 @Slf4j
 @Service
-public class IMTDailyActivityFilesReader {
+public class MoneyGramDailySummaryFileReader {
 
     private final FileConfigRepository fileConfigRepository;
     private final ModuleTypeRepo moduleTypeRepo;
@@ -41,7 +41,7 @@ public class IMTDailyActivityFilesReader {
     private final TransactionFilePreview transactionFilePreview;
     private final GlobalFileReaderUtilities fileReaderUtilities;
 
-    public IMTDailyActivityFilesReader(FileConfigRepository fileConfigRepository, ModuleTypeRepo moduleTypeRepo, GlMaintenanceRepository glMaintenanceRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, GlobalFileReaderUtilities fileReaderUtilities) {
+    public MoneyGramDailySummaryFileReader(FileConfigRepository fileConfigRepository, ModuleTypeRepo moduleTypeRepo, GlMaintenanceRepository glMaintenanceRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, GlobalFileReaderUtilities fileReaderUtilities) {
         this.fileConfigRepository = fileConfigRepository;
         this.moduleTypeRepo = moduleTypeRepo;
         this.glMaintenanceRepository = glMaintenanceRepository;
@@ -50,7 +50,7 @@ public class IMTDailyActivityFilesReader {
         this.fileReaderUtilities = fileReaderUtilities;
     }
 
-    public void readMoneyGramActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public void readMoneyGramDailySummaryFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
@@ -94,37 +94,29 @@ public class IMTDailyActivityFilesReader {
                         resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
             }
 
-            //TODO read the transactions into TransactionData
             for (File reconFile : reconFiles) {
-                List<IMTTransactionRecord> transactionRecords = processXLSXActivityFile(reconFile);
-                for (IMTTransactionRecord transactionRecord : transactionRecords) {
-                    log.info("Processing {}", transactionRecord.toString());
+                List<IMTDailySummaryRecord> summaryRecords = processXLSXDailySummaryFile(reconFile);
+                for (IMTDailySummaryRecord record : summaryRecords) {
+                    log.info("Processing {}", record.toString());
                 }
             }
         }
     }
 
-    // ── Transaction data columns ──────────────────────────────────────────────
-    private static final int[] COLS_TRAN_DATE   = {1, 2};        // B, C
-    private static final int[] COLS_TRAN_ID     = {3, 4, 5, 6};  // D, E, F, G
-    private static final int[] COLS_TRAN_REF    = {7, 8};        // H, I
-    private static final int   COL_TRAN_TYPE    = 10;            // K
-    private static final int   COL_BASE_AMOUNT  = 23;            // X
-    private static final int[] COLS_FEE_AMOUNT  = {24, 25, 26};  // Y, Z, AA
-    private static final int[] COLS_FX_AMOUNT   = {28, 29, 30};  // AC, AD, AE
-    private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
-    private static final int   COL_TOTAL_AMOUNT = 35;            // AJ
-
-    // "Account Number" label: B-E (1-4), value: F-N (5-13)
-    private static final int[] COLS_ACCT_LABEL  = {1, 2, 3, 4};
-    private static final int[] COLS_ACCT_VALUE  = {5, 6, 7, 8, 9, 10, 11, 12, 13};
-
-    // "Agent Name :" / "Legacy ID :" label: E-H (4-7)
-    private static final int[] COLS_CTX_LABEL   = {4, 5, 6, 7};
-    private static final int[] COLS_BRANCH_VAL  = {8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24};
-    private static final int[] COLS_LEGACY_VAL  = {8, 9, 10};
-
-    static final int HEADER_ROWS_TO_SKIP = 8;
+    // ─────────────────────────────────────────────────────────────────────────
+    // Column index constants (0-based): A=0 B=1 C=2 D=3 … N=13 O=14 Q=16
+    // ─────────────────────────────────────────────────────────────────────────
+    private static final int   COL_PRODUCT      = 1;          // B
+    private static final int[] COLS_TRAN_DATE   = {1, 2};     // B, C
+    private static final int   COL_TRAN_TYPE    = 3;          // D
+    private static final int[] COLS_TRAN_COUNT  = {6, 7};     // G, H
+    private static final int[] COLS_BASE_AMOUNT = {8, 9};     // I, J
+    private static final int   COL_FEE_AMOUNT   = 10;         // K
+    private static final int   COL_FX_REV_SHARE = 11;         // L
+    private static final int[] COLS_COMM_AMOUNT = {12, 13};   // M, N
+    private static final int   COL_ADJUSTMENTS  = 14;         // O
+    private static final int   COL_TOTAL_AMOUNT = 16;         // Q
+    static final int HEADER_ROWS_TO_SKIP = 5;
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
 
     private static final List<String> DATE_FORMATS = List.of(
@@ -133,7 +125,7 @@ public class IMTDailyActivityFilesReader {
             "dd MMMM yyyy"
     );
 
-    List<IMTTransactionRecord> processXLSXActivityFile(File file) {
+    List<IMTDailySummaryRecord> processXLSXDailySummaryFile(File file) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -143,9 +135,8 @@ public class IMTDailyActivityFilesReader {
             throw new FileReaderException("File is not readable: " + file.getAbsolutePath());
         }
 
-
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
-        List<IMTTransactionRecord> records = new ArrayList<>();
+        List<IMTDailySummaryRecord> records = new ArrayList<>();
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
 
@@ -156,63 +147,32 @@ public class IMTDailyActivityFilesReader {
             }
 
             int lastRow = sheet.getLastRowNum();
-            log.info("Processing XLSX '{}': {} data row(s) (skipping {} header row(s))",
+            log.info("Processing daily-summary XLSX '{}': {} data row(s) (skipping {} header row(s))",
                     file.getName(),
                     Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1),
                     HEADER_ROWS_TO_SKIP);
 
-            // All transactions within a section inherit these values.
-            String currentAccountNumber = null;
-            String currentBranchName    = null;
-            String currentLegacyId      = null;
+            // tranDate is shared across all four rows; propagate forward if a later row omits it.
+            Date lastSeenDate = null;
 
             for (int rowIdx = HEADER_ROWS_TO_SKIP; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
                 if (row == null) continue;
 
-                // ── Detect section-header rows and update context ─────────────────────
-                String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
-                if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
-                    currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
-                    currentBranchName    = null; // reset until Agent Name row appears
-                    currentLegacyId      = null; // reset until Legacy ID row appears
-                    log.debug("Row {}: account-number section → '{}'", rowIdx + 1, currentAccountNumber);
-                    continue;
+                Date rowDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
+                if (rowDate != null) {
+                    lastSeenDate = rowDate;
                 }
 
-                String ctxLabel = readFirstNonBlank(row, COLS_CTX_LABEL);
-                if (ctxLabel != null) {
-                    String ctxLower = ctxLabel.toLowerCase();
-                    if (ctxLower.contains("agent name")) {
-                        currentBranchName = readFirstNonBlank(row, COLS_BRANCH_VAL);
-                        log.debug("Row {}: branch-name → '{}'", rowIdx + 1, currentBranchName);
-                        continue;
-                    }
-                    if (ctxLower.contains("legacy id")) {
-                        currentLegacyId = readFirstNonBlank(row, COLS_LEGACY_VAL);
-                        log.debug("Row {}: legacy-id → '{}'", rowIdx + 1, currentLegacyId);
-                        continue;
-                    }
-                }
-
-                // ── Guard: skip rows that are not real transactions i.e tranRef (H, I) must be present ───────────
-                String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
-                if (tranRef == null || tranRef.isBlank()) {
-                    log.debug("Row {}: skipped – tranRef blank", rowIdx + 1);
-                    continue;
-                }
-
-                // tranType (col K) distinguishes real transactions from metadata rows
-                String tranType = readCell(row, COL_TRAN_TYPE);
-                if (tranType == null || tranType.isBlank()) {
-                    log.debug("Row {}: skipped – tranType blank [tranRef={}]", rowIdx + 1, tranRef);
+                String product  = readCell(row, COL_PRODUCT);
+                String totalRaw = readCell(row, COL_TOTAL_AMOUNT);
+                if (product == null || product.isBlank() || totalRaw == null || totalRaw.isBlank()) {
+                    log.debug("Row {}: skipped – product='{}' totalAmount='{}'", rowIdx + 1, product, totalRaw);
                     continue;
                 }
 
                 try {
-                    records.add(extractIMTRecord(
-                            row, rowIdx, tranRef, tranType,
-                            currentAccountNumber, currentBranchName, currentLegacyId));
+                    records.add(extractDailySummaryRecord(row, rowIdx, lastSeenDate));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -220,7 +180,7 @@ public class IMTDailyActivityFilesReader {
                 }
             }
 
-            log.info("Extracted {} transaction record(s) from '{}'", records.size(), file.getName());
+            log.info("Extracted {} daily-summary record(s) from '{}'", records.size(), file.getName());
             return records;
 
         } catch (FileNotFoundException | FileReaderException | FileCorruptedException e) {
@@ -235,82 +195,49 @@ public class IMTDailyActivityFilesReader {
         }
     }
 
-    private IMTTransactionRecord extractIMTRecord(
-            Row row, int rowIdx,
-            String tranRef, String tranType,
-            String accountNumber, String branchName, String legacyId) {
+    private IMTDailySummaryRecord extractDailySummaryRecord(
+            Row row, int rowIdx, Date tranDate) {
 
-        Date       tranDate   = readDateCell(row, rowIdx, COLS_TRAN_DATE);
-        String     tranId     = readFirstNonBlank(row, COLS_TRAN_ID);
-
-        BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
-        BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COLS_FEE_AMOUNT);
-        BigDecimal fxAmount    = parseAmount(row, rowIdx, "fxAmount",    COLS_FX_AMOUNT);
+        // tranCount: columns G / H – numeric string; null for the Settlement (USD) row.
+        Integer tranCount = parseTranCount(row, rowIdx);
+        String tranType = readCell(row, COL_TRAN_TYPE);
+        BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COLS_BASE_AMOUNT);
+        BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COL_FEE_AMOUNT);
+        BigDecimal fxRevShare  = parseAmount(row, rowIdx, "fxRevShare",  COL_FX_REV_SHARE);
         BigDecimal commAmount  = parseAmount(row, rowIdx, "commAmount",  COLS_COMM_AMOUNT);
+        BigDecimal adjustments = parseAmount(row, rowIdx, "adjustments", COL_ADJUSTMENTS);
         BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
 
-        return IMTTransactionRecord.builder()
+        return IMTDailySummaryRecord.builder()
                 .tranDate(tranDate)
-                .tranId(tranId)
-                .tranRef(tranRef)
-                .legacyid(legacyId)
-                .branchName(branchName)
-                .accountNumber(accountNumber)
                 .tranType(tranType)
+                .tranCount(tranCount)
                 .baseAmount(baseAmount)
                 .feeAmount(feeAmount)
-                .fxAmount(fxAmount)
+                .fxRevShare(fxRevShare)
                 .commAmount(commAmount)
+                .adjustments(adjustments)
                 .totalAmount(totalAmount)
                 .build();
     }
 
-    private String readFirstNonBlank(Row row, int... cols) {
-        for (int col : cols) {
-            String value = readCell(row, col);
-            if (value != null && !value.isBlank()) {
-                return value;
-            }
+    private Integer parseTranCount(Row row, int rowIdx) {
+        String raw = readFirstNonBlank(row, COLS_TRAN_COUNT);
+        if (raw == null || raw.isBlank()) return null;
+
+        String cleaned = raw.replaceAll("[,\\s]", "").replaceAll("[^0-9\\-]", "").trim();
+        if (cleaned.isBlank()) {
+            throw new FileCorruptedException(
+                    "File corrupted: field 'tranCount' at row " + (rowIdx + 1) +
+                    " contains a non-numeric value '" + raw + "'. Expected an integer.");
         }
-        return null;
-    }
-
-    private String readCell(Row row, int col) {
-        if (row == null || col < 0) return null;
-        Cell cell = row.getCell(col);
-        if (cell == null) return null;
-
-        CellType type = cell.getCellType() == CellType.FORMULA
-                ? cell.getCachedFormulaResultType()
-                : cell.getCellType();
-        if (type == CellType.BLANK) return null;
-
-        String value = CELL_FORMATTER.formatCellValue(cell).trim();
-        return value.isBlank() ? null : value;
-    }
-
-    private Date readDateCell(Row row, int rowIdx, int... cols) {
-        for (int col : cols) {
-            if (row == null || col < 0) continue;
-            Cell cell = row.getCell(col);
-            if (cell == null) continue;
-
-            CellType type = cell.getCellType() == CellType.FORMULA
-                    ? cell.getCachedFormulaResultType()
-                    : cell.getCellType();
-            if (type == CellType.BLANK) continue;
-
-            // Native Excel date – most reliable path
-            if (type == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
-                return cell.getDateCellValue();
-            }
-
-            String raw = CELL_FORMATTER.formatCellValue(cell).trim();
-            if (!raw.isBlank()) {
-                return parseDate(raw, rowIdx, "tranDate");
-            }
+        try {
+            return Integer.parseInt(cleaned);
+        } catch (NumberFormatException e) {
+            throw new FileCorruptedException(
+                    "File corrupted: cannot parse '" + raw + "' as an integer for field 'tranCount'" +
+                    " at row " + (rowIdx + 1) + ".");
         }
-        return null;
     }
 
     private BigDecimal parseAmount(Row row, int rowIdx, String fieldName, int... cols) {
@@ -356,5 +283,56 @@ public class IMTDailyActivityFilesReader {
                 "Invalid date value '" + value + "' for field '" + fieldName +
                 "' at row " + (rowIdx + 1) +
                 ". Accepted formats: dd/MM/yyyy, yyyy-MM-dd, dd-MM-yyyy, dd MMM yyyy, yyyyMMdd.");
+    }
+
+    private String readFirstNonBlank(Row row, int... cols) {
+        for (int col : cols) {
+            String value = readCell(row, col);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private String readCell(Row row, int col) {
+        if (row == null || col < 0) return null;
+        Cell cell = row.getCell(col);
+        if (cell == null) return null;
+
+        CellType type = cell.getCellType() == CellType.FORMULA
+                ? cell.getCachedFormulaResultType()
+                : cell.getCellType();
+        if (type == CellType.BLANK) return null;
+
+        String value = CELL_FORMATTER.formatCellValue(cell).trim();
+        return value.isBlank() ? null : value;
+    }
+
+    private Date readDateCell(Row row, int rowIdx, int... cols) {
+        for (int col : cols) {
+            if (row == null || col < 0) continue;
+            Cell cell = row.getCell(col);
+            if (cell == null) continue;
+
+            CellType type = cell.getCellType() == CellType.FORMULA
+                    ? cell.getCachedFormulaResultType()
+                    : cell.getCellType();
+            if (type == CellType.BLANK) continue;
+
+            // Native Excel date – most reliable path
+            if (type == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+                return cell.getDateCellValue();
+            }
+
+            String raw = CELL_FORMATTER.formatCellValue(cell).trim();
+            if (!raw.isBlank()) {
+                try {
+                    return parseDate(raw, rowIdx, "tranDate");
+                } catch (FileReaderException ignored) {
+                }
+            }
+        }
+        return null;
     }
 }
