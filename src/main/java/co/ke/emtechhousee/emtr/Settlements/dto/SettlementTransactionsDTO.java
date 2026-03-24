@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.Builder;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 @Data
@@ -19,7 +20,7 @@ public class SettlementTransactionsDTO {
     private String cardNumber;
     private Date settlementDate;
     private String referenceNumber;
-    private Double settlementAmount;
+    private BigDecimal settlementAmount;
     private String subsidiary;
     private String partTranType;
     private String transParticular;

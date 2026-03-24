@@ -25,6 +25,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.InputStream;
 
 import java.io.*;
+import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -131,17 +132,17 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                         String reference = safeGet(parts, 13);
                         String dateStr = request.getSettlementDate();
                         String transTime = safeGet(parts, 17);
-                        Double amount = parseAmount(safeGet(parts, 4));
+                        BigDecimal amount = parseAmount(safeGet(parts, 4));
                         String terminalNumber = safeGet(parts, 14);
 
                         // Skip zero amounts
-                        if (amount == 0.0) {
+                        if (Objects.equals(amount, BigDecimal.ZERO)) {
                             totalSkipped++;
                             continue;
                         }
 
                         // Divide amount by 100
-                        amount = amount / 100;
+                        amount = amount.divide(BigDecimal.valueOf(100));
 
                         Date settlementDate = parseDate(dateStr);
 
@@ -267,8 +268,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             String finCycle = "FY" + cal.get(Calendar.YEAR);
             String periodCode = new SimpleDateFormat("MMM").format(settlementDate);
 
-            double totalDebits = 0.0;
-            double totalCredits = 0.0;
+            BigDecimal totalDebits = BigDecimal.ZERO;
+            BigDecimal totalCredits = BigDecimal.ZERO;
 
             // ✅ WRITE DATA FROM DB
             for (Settlements s : settlements) {
@@ -285,8 +286,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(7).setCellValue("KES");
                 row.createCell(8).setCellValue(initDateFormat.format(settlementDate));
 
-                row.createCell(9).setCellValue(s.getSettlementAmount());
-                row.createCell(10).setCellValue(s.getSettlementAmount());
+                row.createCell(9).setCellValue(s.getSettlementAmount().doubleValue());
+                row.createCell(10).setCellValue(s.getSettlementAmount().doubleValue());
                 row.createCell(11).setCellValue(1);
 
                 row.createCell(12).setCellValue(s.getGl_account());
@@ -300,19 +301,19 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
 
                 // Track totals
                 if ("D".equalsIgnoreCase(s.getPartTranType())) {
-                    totalDebits += s.getSettlementAmount();
+                    totalDebits = totalDebits.add(s.getSettlementAmount());
                 } else {
-                    totalCredits += s.getSettlementAmount();
+                    totalCredits = totalCredits.add(s.getSettlementAmount());
                 }
             }
 
             // ✅ BALANCING ROW
-            double difference = totalDebits - totalCredits;
+            BigDecimal difference = totalDebits.subtract(totalCredits);
 
-            if (difference != 0) {
+            if (difference.compareTo(BigDecimal.ZERO) != 0) {
 
-                double balancingAmount = Math.abs(difference);
-                String balancingType = (difference > 0) ? "C" : "D";
+                BigDecimal balancingAmount = difference.abs();
+                String balancingType = (difference.compareTo(BigDecimal.ZERO) > 0) ? "C" : "D";
 
                 Row row = sheet.createRow(rowNum++);
 
@@ -329,8 +330,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(7).setCellValue("KES");
                 row.createCell(8).setCellValue(initDateFormat.format(settlementDate));
 
-                row.createCell(9).setCellValue(balancingAmount);
-                row.createCell(10).setCellValue(balancingAmount);
+                row.createCell(9).setCellValue(balancingAmount.doubleValue());
+                row.createCell(10).setCellValue(balancingAmount.doubleValue());
                 row.createCell(11).setCellValue(1);
 
                 row.createCell(12).setCellValue("000000000002");
@@ -379,11 +380,13 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
         return (index < parts.length) ? parts[index].trim() : "";
     }
 
-    private Double parseAmount(String value) {
-        try { return Double.parseDouble(value); }
-        catch (Exception e) { return 0.0; }
+    private BigDecimal parseAmount(String value) {
+        try {
+            return new BigDecimal(value);
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
     }
-
     private Date parseDate(String value) {
         try { return new SimpleDateFormat("yyyy-MM-dd").parse(value); }
         catch (Exception e) {

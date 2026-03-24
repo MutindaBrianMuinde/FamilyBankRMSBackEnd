@@ -248,10 +248,10 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-        SELECT COUNT(t)                                          AS totalRecords,
-               SUM(CASE WHEN t.status = 'Match'     THEN 1 ELSE 0 END) AS totalMatches,
-               SUM(CASE WHEN t.status != 'Match'    THEN 1 ELSE 0 END) AS totalNonMatched,
-               SUM(CASE WHEN t.status = 'Exception' THEN 1 ELSE 0 END) AS totalExceptions
+        SELECT COUNT(t) AS totalRecords,
+               COALESCE(SUM(CASE WHEN t.status = 'Match'     THEN 1 ELSE 0 END), 0) AS totalMatches,
+               COALESCE(SUM(CASE WHEN t.status != 'Match'    THEN 1 ELSE 0 END), 0) AS totalNonMatched,
+               COALESCE(SUM(CASE WHEN t.status = 'Exception' THEN 1 ELSE 0 END), 0) AS totalExceptions
         FROM Transactions t
         WHERE t.reconDate = :reconDate
           AND t.glMaintenance.id = :glId
