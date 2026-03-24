@@ -98,6 +98,8 @@ public class SettlementService {
                     .transParticular(s.getTransParticular())
                     .terminalNumber(s.getTerminalNumber())
                     .moduleTypeId(s.getModuleType().getId())
+                    .moduleName(s.getModuleType().getModuleName())
+                    .glName(s.getGlMaintenance().getGlName())
                     .glMaintenanceId(s.getGlMaintenance().getId())
                     .build()
             );
