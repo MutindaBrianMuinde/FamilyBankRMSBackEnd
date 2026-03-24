@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,15 +33,12 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     Page<ModuleType> findAll(@NonNull Pageable pageable);
 
     @Query("""
-            SELECT m FROM ModuleType m
-            LEFT JOIN PolicyModule pm on pm.moduleType= m
-            WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
-            
-            """)
-    Page<ModuleType> searchModulesByPolicies(
-            @Param("policyId") List<Long> policyId,
-            Pageable pageable
-    );
+    SELECT m FROM ModuleType m
+    LEFT JOIN PolicyModule pm ON pm.moduleType = m
+    WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
+    AND (:reconType IS NULL OR m.reconType = :reconType)
+""")
+    Page<ModuleType> searchModulesByPolicies(@Param("policyId") List<Long> policyId, @Param("reconType") ReconType reconType, Pageable pageable);
 
 
 }

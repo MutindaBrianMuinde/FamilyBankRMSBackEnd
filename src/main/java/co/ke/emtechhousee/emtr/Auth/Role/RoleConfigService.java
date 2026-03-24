@@ -168,6 +168,7 @@ public class RoleConfigService {
                         .status(roleConfig.getStatus())
                         .creationDate(roleConfig.getCreationDate())
                         .updateDate(roleConfig.getUpdateDate())
+                        .description(roleConfig.getRoleDescription())
                         .build();
 
                 List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
@@ -238,6 +239,7 @@ public class RoleConfigService {
                         .status(roleConfig.getStatus())
                         .creationDate(roleConfig.getCreationDate())
                         .updateDate(roleConfig.getUpdateDate())
+                        .description(roleConfig.getRoleDescription())
                         .build();
 
                 List<PolicyConfiGRequestDTO> policies = new ArrayList<>();

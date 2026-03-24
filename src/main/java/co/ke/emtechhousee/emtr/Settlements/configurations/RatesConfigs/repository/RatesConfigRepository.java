@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.RatesConfig;
-import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.RatesConfig.RateType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;

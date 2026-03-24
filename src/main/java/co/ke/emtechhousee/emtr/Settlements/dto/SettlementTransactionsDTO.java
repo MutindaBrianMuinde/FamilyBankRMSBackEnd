@@ -1,0 +1,29 @@
+package co.ke.emtechhousee.emtr.Settlements.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.Builder;
+
+import java.util.Date;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class SettlementTransactionsDTO {
+
+    private Long id;
+    private String transactionType;
+    private String glAccount;
+    private String cardNumber;
+    private Date settlementDate;
+    private String referenceNumber;
+    private Double settlementAmount;
+    private String subsidiary;
+    private String partTranType;
+    private String transParticular;
+    private String terminalNumber;
+    private Long moduleTypeId;
+    private Long glMaintenanceId;
+}

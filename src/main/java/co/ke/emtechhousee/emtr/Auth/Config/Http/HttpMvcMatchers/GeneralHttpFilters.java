@@ -1,8 +1,10 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.http.HttpMethod;
 
 public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilters, HttpSecurity> {
     private final PolicyMatchers p;
@@ -17,6 +19,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                 .authorizeHttpRequests(auth -> auth
 
 //
+
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
                                 .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
@@ -24,15 +27,123 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
 
+                                // Variance Check
+                                .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
+                                .requestMatchers("/api/v1/variance-calculation/fetch-by-date").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
+                                .requestMatchers("/api/v1/variance-calculation/all").access(p.modulePolicy("FETCH_VARIANCE_CHECKS"))
+
                                 // Subsidiary
                                 .requestMatchers("/api/v1/subsidiary-config/create").access(p.configPolicy("CREATE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/search").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
+                                .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
+
+                        // SETTLEMENT GL CONFIG (CORRECT & REST-ALIGNED)
+
+                                // CREATE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config")
+                                .access(p.configPolicy("CREATE_SETTLEMENT_GL"))
+
+                                // UPDATE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("EDIT_SETTLEMENT_GL"))
+
+                                    // GET BY ID
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("VIEW_SETTLEMENT_GL_DETAILS"))
+
+                                // DELETE
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/settlement-gl-config/*")
+                                .access(p.configPolicy("DELETE_SETTLEMENT_GL"))
+
+                                // APPROVE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/approve/*")
+                                .access(p.configPolicy("APPROVE_SETTLEMENT_GL"))
+
+                                // REJECT
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/reject/*")
+                                .access(p.configPolicy("REJECT_SETTLEMENT_GL"))
+
+                                // GET ALL (PAGINATION + SEARCH)
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config")
+                                .access(p.configPolicy("VIEW_SETTLEMENT_GL"))
+
+                                    // FILTER BY APPROVAL STATUS
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-approval-status")
+                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+
+                                    // FILTER BY STATUS
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-status")
+                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+
+                        // RATES CONFIG (REST-ALIGNED)
+
+                                    // CREATE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/rates-config")
+                                .access(p.configPolicy("CREATE_RATES_CONFIG"))
+
+                                    // UPDATE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("EDIT_RATES_CONFIG"))
+
+                                    // GET BY ID
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
+
+                                    // DELETE
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/rates-config/*")
+                                .access(p.configPolicy("DELETE_RATES_CONFIG"))
+
+                                    // GET ALL (PAGINATION + SEARCH)
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config")
+                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
+
+
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
+                                .requestMatchers("/api/v1/rollbacks/request").access(p.modulePolicy("CREATE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.configPolicy("APPROVE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.configPolicy("EDIT_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/get-roll-backs-by-id").access(p.configPolicy("VIEW_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/process-rollback").access(p.configPolicy("APPROVE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/get-all-roolbacks").access(p.configPolicy("VIEW_ROLLBACK"))
 
+
+                                // Recon mgt
+
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.modulePolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+
+                                // Summary
+                                .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.modulePolicy("VIEW_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.modulePolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                // Status Config
+                                .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
+
+//                                .requestMatchers("/api/v1/rollbacks/**").access(p.configPolicy("CREATE_SUBSIDIARY"))
+//                        .requestMatchers("/api/v1/variance-calculation/**").permitAll()
+//                        .requestMatchers("/api/v1/gl-maintenance/e/search-pair-identifiers/**").permitAll()
+//                        .requestMatchers("/api/v1/mail/**").permitAll()
+//                        .requestMatchers("/oauth2/callback/google/**").permitAll()
+//                        .requestMatchers("/api/v1/gl-maintenances/**").permitAll()
+//                        .requestMatchers("/api/v1/analytics/**").permitAll()
+//                        .requestMatchers("/actuator/**").permitAll()
+//                        .requestMatchers("/api/httum-config/**").permitAll()
+//                        .requestMatchers("/api/v1/httum/**").permitAll()
+//                        .requestMatchers("/mail/**").permitAll()
+//                        .requestMatchers("/api/v1/recon-management/**").permitAll()
+//                        .requestMatchers("/api/v1/manual-execution/**").permitAll()
+//                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
+//                        .requestMatchers("/api/v1/robot/**").permitAll()
+//                                .requestMatchers("/api/v1/authentication/**").permitAll()
                                 .anyRequest().authenticated()
 
                 );

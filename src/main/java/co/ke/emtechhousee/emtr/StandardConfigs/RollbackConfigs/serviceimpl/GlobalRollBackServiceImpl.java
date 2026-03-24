@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -64,8 +65,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
 //        var moduleType = gl.getModuleType();
 //        log.warn("module type id{}", moduleType.getId());
-        var rmgt = reconMgtService.findReconMgtByDateAndModuleType(Date.from(dto.getReconDate()
-                .atStartOfDay(ZoneId.of("Africa/Nairobi")).toInstant()), moduleType);
+        var reconDateAsDate = Date.from(dto.getReconDate().atStartOfDay(ZoneOffset.UTC).toInstant());
+
+        var rmgt = reconMgtService.findReconMgtByDateAndModuleType(reconDateAsDate, moduleType);
         log.warn("recon mgt {}", rmgt.toString());
 
         if (moduleType.getLastRollBackDate()!=null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {

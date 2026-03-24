@@ -1,10 +1,12 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
+import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PoliciesRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -24,7 +26,7 @@ public class PoliciesController {
 
     @Operation(summary = "Endpoint to create a configPolicy")
     @PostMapping("/create-policy")
-    public ResponseEntity<ApiResponse> createPolicy(@RequestBody PoliciesRequestDTO policiesRequestDTO) {
+    public ResponseEntity<ApiResponse> createPolicy(@Valid @RequestBody PoliciesRequestDTO policiesRequestDTO) {
         policesService.createPolicy(policiesRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
                 "Policy created successfully", LocalDateTime.now().toString()));
@@ -32,7 +34,7 @@ public class PoliciesController {
 
     @Operation(summary = "Endpoint to create permissions")
     @PostMapping("/create-permissions")
-    public ResponseEntity<ApiResponse> createPermission(@RequestBody List<PermissionRequestDto> permisionRequestDto) {
+    public ResponseEntity<ApiResponse> createPermission(@Valid @RequestBody List<PermissionRequestDto> permisionRequestDto) {
         policesService.createPermissions(permisionRequestDto);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
                 "Permission created successfully", LocalDateTime.now().toString()));
@@ -61,12 +63,13 @@ public class PoliciesController {
     public ResponseEntity<ApiResponse> getPolicies(@RequestParam(required = false) String policyName, @RequestParam(required = false) Long moduleId,
                                                    @RequestParam(required = false) Long permissionId, @RequestParam(required = false) PERMISSION_CATEGORY permissionCategory,
                                                    @RequestParam(required = false) Long roleId,
+                                                   @RequestParam(required = false)PoliciesStatus policiesStatus,
                                                    @RequestParam(defaultValue = "50") int pageSize,
                                                    @RequestParam(defaultValue = "0") int pageNumber,
                                                    @RequestParam(required = false) String permissionSubCategory
     ) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId,
-                permissionCategory, roleId,permissionSubCategory,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
+                permissionCategory, roleId,permissionSubCategory ,policiesStatus,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
     }
 
     @Operation(summary = "Endpoint to search permissions")
@@ -110,6 +113,14 @@ public class PoliciesController {
     public ResponseEntity<ApiResponse> getModulesByPolicyId(@RequestParam Long policyId) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true,policesService.getModulesByPolicyId(policyId),
                 200,"Modules fetched successfully",LocalDateTime.now().toString()));
+    }
+
+
+    @Operation(summary = "get policies status count")
+    @GetMapping("/get-polies-status-count")
+    public ResponseEntity<ApiResponse> getPoliciesStatusCount() {
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,
+                policesService.getPolicyStatusAnalytics(),200,"Policy analytics fetched successfully",LocalDateTime.now().toString()));
     }
 
 }

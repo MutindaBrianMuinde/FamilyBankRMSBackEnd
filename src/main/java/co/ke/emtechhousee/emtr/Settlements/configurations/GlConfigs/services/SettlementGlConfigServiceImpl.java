@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.services;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.dto.SettlementGlConfigDTO;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
@@ -81,7 +82,7 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
         entity.setCreatedBy(currentUser);
         entity.setRequestedBy(currentUser);
         entity.setStatus(false);
-        entity.setApprovalStatus(SettlementGlConfig.ApprovalStatus.PENDING);
+        entity.setApprovalStatus(ApprovalStatus.PENDING);
 
         SettlementGlConfig saved = repository.save(entity);
 
@@ -106,7 +107,7 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
         existing.setRequestedBy(currentUser);
 
         existing.setStatus(false);
-        existing.setApprovalStatus(SettlementGlConfig.ApprovalStatus.PENDING);
+        existing.setApprovalStatus(ApprovalStatus.PENDING);
         existing.setReason(null);
 
         SettlementGlConfig saved = repository.save(existing);
@@ -138,7 +139,7 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
         SettlementGlConfig entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Settlement GL Config not found"));
 
-        if (entity.getApprovalStatus() != SettlementGlConfig.ApprovalStatus.PENDING)
+        if (entity.getApprovalStatus() != ApprovalStatus.PENDING)
             throw new ResourceNotFoundException("Only pending requests can be processed");
 
         String currentUser = getCurrentUser();
@@ -146,8 +147,8 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
         if (isApprove && currentUser.equals(entity.getRequestedBy()))
             throw new ResourceNotFoundException("Maker cannot approve own request");
 
-        entity.setApprovalStatus(isApprove ? SettlementGlConfig.ApprovalStatus.APPROVED
-                : SettlementGlConfig.ApprovalStatus.REJECTED);
+        entity.setApprovalStatus(isApprove ? ApprovalStatus.APPROVED
+                : ApprovalStatus.REJECTED);
         entity.setStatus(isApprove); // status true only if approved
         entity.setReason(isApprove ? null : reason);
         entity.setVerifiedBy(currentUser);
@@ -194,7 +195,7 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
 
     /** GET BY APPROVAL STATUS */
     @Override
-    public Page<SettlementGlConfigDTO> getByApprovalStatus(SettlementGlConfig.ApprovalStatus status, Pageable pageable) {
+    public Page<SettlementGlConfigDTO> getByApprovalStatus(ApprovalStatus status, Pageable pageable) {
         return repository.findByApprovalStatus(status, pageable).map(this::mapToDTO);
     }
 
