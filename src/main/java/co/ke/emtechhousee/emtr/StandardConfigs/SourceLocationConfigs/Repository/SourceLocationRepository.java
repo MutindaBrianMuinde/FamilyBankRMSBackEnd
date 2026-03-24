@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationResponse;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationConfigDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import org.springframework.data.domain.Page;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface SourceLocationRepository extends JpaRepository<SourceLocation, Long> {
@@ -47,5 +49,37 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     Optional<SourceLocation> findByReconFileConfig_GlMaintenance_ModuleType_Id(Long moduleTypeId);
 
+    @Query("""
+        SELECT DISTINCT new co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO(
+            sl.localPath,
+            fc.fileName,
+            fc.fileDateFormat
+        )
+        FROM SourceLocation sl
+        JOIN sl.reconFileConfig fc
+        WHERE sl.status = true
+          AND fc.glMaintenance.id IN :glMaintenanceIds
+          AND fc.fileType = co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType.THIRDPARTY
+          AND fc.sourceType = co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType.DESTINATION
+          AND fc.deletedBy IS NULL
+        ORDER BY sl.localPath, fc.fileName
+        """)
+    Set<SourceLocationFileConfigDTO> findDistinctThirdParty(Set<Long> glMaintenanceIds);
+
+    @Query("""
+        SELECT DISTINCT new co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationConfigDTO(
+            sl.localPath,
+            fc.fileDateFormat
+        )
+        FROM SourceLocation sl
+        JOIN sl.reconFileConfig fc
+        WHERE sl.status = true
+          AND fc.glMaintenance.id IN :glMaintenanceIds
+          AND fc.fileType = co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType.CORE
+          AND fc.sourceType = co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType.SOURCE
+          AND fc.deletedBy IS NULL
+        ORDER BY sl.localPath
+        """)
+    Set<SourceLocationConfigDTO> findDistinctCore(Set<Long> glMaintenanceIds);
 }
 
