@@ -37,6 +37,11 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_GL_MAINTENANCE","View GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"DELETE_GL_MAINTENANCE","Delete GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"APPROVE_GL_MAINTENANCE","Approve GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"REJECT_GL_MAINTENANCE","Reject GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"SEARCH_GL_MAINTENANCE","Search GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"FILTER_GL_MAINTENANCE","Filter GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"EXPORT_GL_MAINTENANCE","Download/export GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"BULK_IMPORT_GL_MAINTENANCE","Bulk import GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
 
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
@@ -123,6 +128,10 @@ public class PermissionDefaults {
 
                 new Permissions(null,"INITIALIZE_RECONCILIATION","Initialize reconciliation",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"DOWNLOAD_SUMMARY","Download summary",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
+
+                // SETTLEMENTS
+                new Permissions(null,"INITIALIZE_SETTLEMENT","Initialize settlements", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
+                new Permissions(null,"DOWNLOAD_SETTLEMENTS_POSTING_FILE","Download settlements posting file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
 
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
                 new Permissions(null,"FETCH_VARIANCE_CHECKS","Fetch variance checks",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
