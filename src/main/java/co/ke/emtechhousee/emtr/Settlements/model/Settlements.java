@@ -1,7 +1,10 @@
 package co.ke.emtechhousee.emtr.Settlements.model;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.math.BigDecimal;
 import java.util.Date;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -24,15 +27,19 @@ public class Settlements {
     private String cardNumber;
     private Date settlementDate;
     private String referenceNumber;
-    private Double settlementAmount;
+    private BigDecimal settlementAmount;
     private String subsidiary;
     private String partTranType;
     private String transParticular;
+    private String terminalNumber;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
     private ModuleType moduleType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_session_id", foreignKey = @ForeignKey(name = "fk_module_session"))
+    private ModuleSession session;
     
 }

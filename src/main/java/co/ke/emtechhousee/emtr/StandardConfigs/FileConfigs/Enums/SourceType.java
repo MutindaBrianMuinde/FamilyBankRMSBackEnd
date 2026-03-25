@@ -4,6 +4,9 @@ public enum SourceType {
     SOURCE,
     BRIDGE,
     DESTINATION,
-    OTHER
+    OTHER,
+    SETTLEMENT,
+    COMMISSION,
+    SUMMARY
 }
 

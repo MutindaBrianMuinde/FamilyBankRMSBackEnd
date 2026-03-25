@@ -9,6 +9,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Settlements.Interface.*;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,19 @@ public class SettlementService {
 
         ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId())
         .orElseThrow(() -> new RuntimeException("Invalid moduleTypeId"));
+
+        if (!Boolean.TRUE.equals(moduleType.getStatus())) {
+            throw new ResourceValidationException("Module must be active");
+        }
+
+        if (!ModuleType.ProcessType.SETTLEMENT.equals(moduleType.getProcessType())){
+            throw new ResourceValidationException("Feature only available for modules maintained for SETTLEMENTS");
+        }
+
+        if(ReconType.PESALINK.equals(moduleType.getReconType())) {
+//            pesalinkSettlementService.process(request, moduleType);
+            return null;
+        }
 
         String moduleName = moduleType.getModuleName();
 
@@ -96,7 +111,10 @@ public class SettlementService {
                     .subsidiary(s.getSubsidiary())
                     .partTranType(s.getPartTranType())
                     .transParticular(s.getTransParticular())
+                    .terminalNumber(s.getTerminalNumber())
                     .moduleTypeId(s.getModuleType().getId())
+                    .moduleName(s.getModuleType().getModuleName())
+                    .glName(s.getGlMaintenance().getGlName())
                     .glMaintenanceId(s.getGlMaintenance().getId())
                     .build()
             );
