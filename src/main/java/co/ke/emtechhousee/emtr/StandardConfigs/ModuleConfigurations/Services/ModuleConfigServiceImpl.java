@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
@@ -22,10 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -72,26 +70,43 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
 
     @Override
     public Map<String, String> update(Long id, ModuleRequestDTO moduleRequestDTO) {
+
         ModuleType m = moduleTypeRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
-        BeanUtils.copyProperties(moduleRequestDTO, m, "id", "createdBy", "createdAt", "updatedAt");
 
-        if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
-            validateSessions(moduleRequestDTO.getSessions());
+        BeanUtils.copyProperties(moduleRequestDTO, m,
+                "id", "createdBy", "createdAt", "updatedAt", "sessions");
+        if (moduleRequestDTO.getSessions() != null) {
 
-            m.getSessions().clear();
-            moduleRequestDTO.getSessions().forEach(s -> {
-                ModuleSession session = new ModuleSession();
-                session.setSessionName(s.getSessionName());
-                session.setSessionOrder(s.getSessionOrder());
-                m.addSession(session);
-            });
-        } else {
-            m.getSessions().clear();
+            if (Boolean.TRUE.equals(moduleRequestDTO.getHasSessions())) {
+
+                validateSessions(moduleRequestDTO.getSessions());
+
+                for (ModuleSessionRequestDTO dto : moduleRequestDTO.getSessions()) {
+
+                    Optional<ModuleSession> existing = m.getSessions().stream()
+                            .filter(s -> s.getSessionName().equalsIgnoreCase(dto.getSessionName()))
+                            .findFirst();
+
+                    if (existing.isPresent()) {
+                        ModuleSession session = existing.get();
+                        session.setSessionOrder(dto.getSessionOrder());
+                    } else {
+                        ModuleSession newSession = new ModuleSession();
+                        newSession.setSessionName(dto.getSessionName());
+                        newSession.setSessionOrder(dto.getSessionOrder());
+                        m.addSession(newSession);
+                    }
+                }
+
+            } else {
+                m.setHasSessions(false);
+            }
         }
 
         m.setUpdatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         moduleTypeRepo.save(m);
+
         return Map.of("message", "Module type updated successfully");
     }
 
@@ -155,11 +170,12 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     }
 
     @Override
-    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection) {
+    public Page<ModuleTypeResponseDTO> findAll(int page, int size, String sortField, String sortDirection, List<Long> policyIds, ReconType reconType) {
         Sort sort = Sort.by(Sort.Direction.fromString(sortDirection), sortField);
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+//        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
+        Page<ModuleType> pagedData=moduleTypeRepo.searchModulesByPolicies(policyIds, reconType, pageable);
 
         if (pagedData.isEmpty()) {
             throw new ResourceNotFoundException("No modules found");
@@ -230,6 +246,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         }
 
         return dto;
+    }
+
+    @Override
+    public List<ModuleType> findAllByIds(Set<Long> ids) {
+        return moduleTypeRepo.findAllById(ids);
     }
 
     @Override

@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 
-//import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtRepo;
+//import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 
 
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
@@ -27,7 +27,7 @@ public interface GlobalRollbackRequestService {
                                                    LocalDate reconDate, String requestedBy, String verifiedBy,
                                                    LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable);
 
-    GlobalRollbackRequest getRequestById(Long id);
+    GlobalRollbackResponseDTO getRequestById(Long id);
 
     @Transactional
     GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto);

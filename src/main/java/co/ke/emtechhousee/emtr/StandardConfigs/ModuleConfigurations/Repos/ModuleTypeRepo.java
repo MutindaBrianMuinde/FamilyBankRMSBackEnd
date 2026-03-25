@@ -1,17 +1,20 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
-        Optional<ModuleType> findByModuleName(String moduleName);
+    Optional<ModuleType> findByModuleName(String moduleName);
 
     @Query("SELECT s FROM ModuleType s WHERE " +
             "LOWER(s.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
@@ -29,7 +32,13 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     @Override
     Page<ModuleType> findAll(@NonNull Pageable pageable);
 
-
+    @Query("""
+    SELECT m FROM ModuleType m
+    LEFT JOIN PolicyModule pm ON pm.moduleType = m
+    WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
+    AND (:reconType IS NULL OR m.reconType = :reconType)
+""")
+    Page<ModuleType> searchModulesByPolicies(@Param("policyId") List<Long> policyId, @Param("reconType") ReconType reconType, Pageable pageable);
 
 
 }

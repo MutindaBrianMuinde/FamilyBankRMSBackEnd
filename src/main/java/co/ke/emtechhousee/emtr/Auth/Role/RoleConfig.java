@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.Auth.Role;
 
-import co.ke.emtechhousee.emtr.Auth.Converter.AccessRightsConverter;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -13,7 +12,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 import jakarta.persistence.*;
 import java.io.Serializable;
 import java.sql.Timestamp;
-import java.util.List;
 
 @ToString
 @Getter @Setter
@@ -33,12 +31,10 @@ public class RoleConfig implements Serializable {
     @Column(name = "name")
     private String name;
 
+    private String roleDescription;
+
     @Column(name = "status")
     private Integer status;
-
-    @Convert(converter = AccessRightsConverter.class)
-    @Column(name = "access_rights", nullable = false, columnDefinition = "text")
-    private List<AccessRight> accessRights;
 
     @UpdateTimestamp
     @JsonFormat(pattern = "dd-MMM-yyyy HH:mm:ss")

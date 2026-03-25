@@ -21,7 +21,13 @@ public enum NotificationType {
             public String getSubject(){
             return "Family Bank Recon Master - Your Password Reset ";
         }
-    };
+    },
+PASSWORD_FORGOT_REQUEST{
+        @Override
+            public String getSubject(){
+            return "Family Bank Recon Master - Your Forgot Password Request OTP  ";
+        }
+};
     public abstract String getSubject();
 
 }

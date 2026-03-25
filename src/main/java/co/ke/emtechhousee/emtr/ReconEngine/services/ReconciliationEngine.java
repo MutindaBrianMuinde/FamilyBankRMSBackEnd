@@ -11,6 +11,10 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.SerialService;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.components.BoundaryHandler;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.models.SerialTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.repositories.SerialTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -25,14 +29,16 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
-import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtService;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -77,10 +83,13 @@ public class ReconciliationEngine {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
-    private final ReconStatusRepo reconStatusRepo;
     private final ModuleSessionRepository moduleSessionRepository;
     private final ConditionEvaluator conditionEvaluator;
     private final BatchPersister batchPersister;
+    private final SerialService serialService;
+    private final SerialTrackerRepository serialTrackerRepository;
+    private final GlBalanceService glBalanceService;
+    private final BoundaryHandler boundaryHandler;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -326,7 +335,7 @@ public class ReconciliationEngine {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
@@ -339,6 +348,12 @@ public class ReconciliationEngine {
             return ResponseEntity.ok(successResponse);
 
         } finally {
+            if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
+                    && session != null && processingDate != null) {
+                boundaryHandler.pushReconFailed(
+                        moduleType.getId(), session.getId(), processingDateStr,
+                        "Reconciliation failed");
+            }
             reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
@@ -379,7 +394,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords) {
+    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords, ModuleSession session) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -417,47 +432,92 @@ public class ReconciliationEngine {
 
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
-            allCoreTransactionsByDupKey.forEach((key, txn) -> {
-                if (!matchedCoreKeys.contains(key)) unmatchedCore.add(txn);
-            });
-            allThirdPartyTransactionsByDupKey.forEach((key, txn) -> {
-                if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
-            });
-
+            for (Map.Entry<String, Transactions> entry : allCoreTransactionsByDupKey.entrySet()) {
+                if (!matchedCoreKeys.contains(entry.getKey())) unmatchedCore.add(entry.getValue());
+            }
+            for (Map.Entry<String, Transactions> entry : allThirdPartyTransactionsByDupKey.entrySet()) {
+                if (!matchedThirdPartyKeys.contains(entry.getKey())) unmatchedThirdParty.add(entry.getValue());
+            }
         } else {
             matchResult = matchRecordsOneToOne(uniqueCoreTransactions, uniqueThirdPartyTransactions,
                     tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
                     isStreamEnabled, isMultiPairerResolution);
 
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
-            uniqueCoreTransactions.forEach((key, txn) -> {
-                if (!matchResult.coreToThirdParty.containsKey(key)) unmatchedCore.add(txn);
-            });
-            uniqueThirdPartyTransactions.forEach((key, txn) -> {
-                if (!matchedThirdPartyKeys.contains(key)) unmatchedThirdParty.add(txn);
-            });
+
+            for (Map.Entry<String, Transactions> entry : uniqueCoreTransactions.entrySet()) {
+                if (!matchResult.coreToThirdParty.containsKey(entry.getKey())) unmatchedCore.add(entry.getValue());
+            }
+
+            for (Map.Entry<String, Transactions> entry : uniqueThirdPartyTransactions.entrySet()) {
+                if (!matchedThirdPartyKeys.contains(entry.getKey())) unmatchedThirdParty.add(entry.getValue());
+            }
 
             unmatchedCore.addAll(coreDuplicates);
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
+            if(Objects.equals(moduleType.getReconType(), ReconType.PESALINK)){
+                unmatchedCore.sort(Comparator.comparingInt(t ->
+                        t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
+                Set<String> validTranIds = new HashSet<>(uniqueCoreTransactions.size() + coreDuplicates.size());
+                for (Transactions t : uniqueCoreTransactions.values()) {
+                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
+                }
+                for (Transactions t : coreDuplicates) {
+                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
+                }
+
+                String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session, moduleType.getId(), validTranIds);
+                if(serialTranId != null) {
+                    for (int i = 0; i < unmatchedCore.size(); i++) {
+                        if (serialTranId.equals(unmatchedCore.get(i).getTranId())) {
+                            Transactions tracker = unmatchedCore.get(i);
+                            serialTrackerRepository.findByModuleTypeAndSessionOrderAndReconDate(moduleType, session.getSessionOrder(), processingDate)
+                                    .ifPresentOrElse(
+                                            existing -> {
+                                                existing.setBoundaryTranId(tracker.getTranId());
+                                                existing.setClosingRunningBalance(tracker.getRunningBalance());
+                                                serialTrackerRepository.save(existing);
+                                            },
+                                            () -> serialTrackerRepository.save(
+                                                    SerialTracker.builder()
+                                                            .moduleType(moduleType)
+                                                            .session(session)
+                                                            .reconDate(processingDate)
+                                                            .boundaryTranId(tracker.getTranId())
+                                                            .closingRunningBalance(tracker.getRunningBalance())
+                                                            .build()
+                                            )
+                                    );
+                            if (tracker.getRunningBalance() != null && !gls.isEmpty()) {
+                                GlMaintenance gl = gls.getFirst();
+                                GLBalance closingBalance = GLBalance.builder()
+                                        .glAccount(gl.getGlNumber())
+                                        .glMaintenance(gl)
+                                        .moduleType(moduleType)
+                                        .session(session)
+                                        .reconDate(processingDate)
+                                        .sourceType(SourceType.SOURCE)
+                                        .closingBalance(tracker.getRunningBalance().doubleValue())
+                                        .build();
+                                glBalanceService.saveGlBalances(List.of(closingBalance));
+                            }
+                            unmatchedCore = new ArrayList<>(unmatchedCore.subList(0, i));
+                            break;
+                        }
+                    }
+                }
+            }
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
+
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
-        Map<String, Transactions> finalAllCoreTransactionsByDupKey1 = allCoreTransactionsByDupKey;
-        coreDuplicates.forEach(txn -> {
-            String key = coreKeyFn.apply(txn);
-            if (key != null) finalAllCoreTransactionsByDupKey1.putIfAbsent(key, txn);
-        });
+
 
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
-        Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey1 = allThirdPartyTransactionsByDupKey;
-        thirdPartyDuplicates.forEach(txn -> {
-            String key = tpKeyFn.apply(txn);
-            if (key != null) finalAllThirdPartyTransactionsByDupKey1.putIfAbsent(key, txn);
-        });
 
         audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
@@ -465,6 +525,15 @@ public class ReconciliationEngine {
 
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult,
                 unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
+
+        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
+            String reconDateStr = processingDate.toInstant()
+                    .atZone(java.time.ZoneId.of("Africa/Nairobi"))
+                    .toLocalDate().toString();
+            boundaryHandler.pushReconComplete(
+                    moduleType.getId(), session.getId(), reconDateStr);
+        }
+
     }
 
 
@@ -867,7 +936,12 @@ public class ReconciliationEngine {
 
 
     private Optional<String> ruleCheck(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules) {
+
         for (MatchingRuleConfig rule : rules) {
+
+            if (helperMethods.isAmountColumn(rule.getSourceColumn())) {
+                continue;
+            }
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 

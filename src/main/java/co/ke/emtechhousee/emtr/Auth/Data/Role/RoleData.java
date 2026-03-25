@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.Data.Role;
 
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
+import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import lombok.*;
 
 import java.io.Serializable;
@@ -26,7 +29,9 @@ public class RoleData implements Serializable {
 
     @Builder.Default
     private Timestamp updateDate = null;
+    private String description;
 
-    @Builder.Default
-    private List<RoleAccessRights> accessRights = null;
+//    @Builder.Default
+//    private List<RoleAccessRights> accessRights = null;
+    private List<PolicyConfiGRequestDTO> policyDetails;
 }

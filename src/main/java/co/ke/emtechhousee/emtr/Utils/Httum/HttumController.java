@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.Httum;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.ExceptionHandling.ExceptionLogger;
-import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;

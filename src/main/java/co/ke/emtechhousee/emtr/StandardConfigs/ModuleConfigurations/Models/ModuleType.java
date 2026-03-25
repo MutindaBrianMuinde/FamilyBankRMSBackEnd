@@ -1,9 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.ReconMgt;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
@@ -112,15 +112,6 @@ public class ModuleType {
         RECONCILIATION
     }
 
-    public enum ReconType {
-        MOBILE,
-        NOSTROS,
-        CARDS,
-        IMTS,
-        ATM,
-        PESALINK,
-        CONTROLLED
-    }
 
     public void addGlMaintenance(GlMaintenance gl) {
         glMaintenances.add(gl);

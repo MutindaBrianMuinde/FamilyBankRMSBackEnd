@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
@@ -79,8 +80,9 @@ public class VarianceCalculationService {
         if (validationResponse != null) return validationResponse;
 
         LocalDate reconDate = parseDate(date);
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
 
-        if (!lockRegistry.tryAcquire(moduleTypeId)) {
+        if (!lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException(
                     "A similar request is currently being processed. Please wait a few minutes."
             );
@@ -161,7 +163,7 @@ public class VarianceCalculationService {
                             date));
             throw e;
         } finally {
-            lockRegistry.release(moduleTypeId);
+            lockRegistry.release(lockKey);
         }
     }
 
@@ -375,7 +377,7 @@ public class VarianceCalculationService {
 
             log.info("Fetching destination records");
 
-            if (!Objects.equals(moduleType.getReconType(), ModuleType.ReconType.NOSTROS)) {
+            if (!Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)) {
 
                 for (Long glId : glIds) {
                     FileProcessingResult fileProcessingResult = transactionFilePreview.processReconciliationFileWithBalances(
@@ -849,7 +851,7 @@ public class VarianceCalculationService {
     }
 
     private BigDecimal invertSign(BigDecimal balance, ModuleType moduleType) {
-        if (ModuleType.ReconType.NOSTROS.equals(moduleType.getReconType())) {
+        if (ReconType.NOSTROS.equals(moduleType.getReconType())) {
             int comparison = balance.compareTo(BigDecimal.ZERO);
             if (comparison < 0) {
                 return balance.abs();

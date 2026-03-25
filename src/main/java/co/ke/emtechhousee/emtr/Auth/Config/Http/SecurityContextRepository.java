@@ -86,6 +86,7 @@ public class SecurityContextRepository implements org.springframework.security.w
 
 
     public Optional<User> currentUser() {
+
         return this.userService.getLoggedInUser(email);
     }
 }

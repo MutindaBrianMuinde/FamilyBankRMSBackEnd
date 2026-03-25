@@ -2,13 +2,14 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ProcessType;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType.ReconType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import lombok.Data;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Data
+
 public class ModuleTypeResponseDTO {
     private Long id;
     private String moduleName;

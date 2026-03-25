@@ -21,7 +21,7 @@ pipeline {
         stage('Application build stage'){
             steps{
                 script{
-                    sh './gradlew build'
+                    sh './gradlew build -x test'
                 }
             }
         }

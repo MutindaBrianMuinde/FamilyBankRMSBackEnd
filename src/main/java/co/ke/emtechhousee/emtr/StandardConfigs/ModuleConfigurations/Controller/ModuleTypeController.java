@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import jakarta.validation.Valid;
@@ -48,8 +49,8 @@ public class ModuleTypeController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "ASC") String direction) {
-        Page<ModuleTypeResponseDTO> data = moduleConfigService.findAll(page, size, sortBy, direction);
+    public ResponseEntity<ApiResponse<?>> getAllModules(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "id") String sortBy, @RequestParam(defaultValue = "ASC") String direction, @RequestParam(required = false) List<Long> policyIds, @RequestParam(required = false) ReconType reconType) {
+        Page<ModuleTypeResponseDTO> data = moduleConfigService.findAll(page, size, sortBy, direction,policyIds, reconType);
 
         String message = data.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";
 
@@ -62,6 +63,7 @@ public class ModuleTypeController {
     @GetMapping("/search")
     public ResponseEntity<?> getBySearch(
             @RequestParam("keyword") String keyword,
+            
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String sortBy,

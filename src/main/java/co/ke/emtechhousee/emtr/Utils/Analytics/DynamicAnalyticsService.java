@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.Analytics;
 
-import co.ke.emtechhousee.emtr.AuthenticationModule.utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -36,55 +36,70 @@ public class DynamicAnalyticsService {
     @Autowired
     private GlMaintenanceRepository glMaintenanceRepository;
 
-    /**
-     * Get GL Maintenance IDs for a module and date
-     */
-    private List<Long> getGlMaintenanceIds(String reconDate, Long moduleId) {
-        String sql = """
-            SELECT DISTINCT t.gl_maintenance_id
-            FROM transactions t
-            INNER JOIN gl_maintenance gm ON t.gl_maintenance_id = gm.id
-            WHERE CAST(t.recon_date AS DATE) = CAST(:reconDate AS DATE)
-            AND gm.module_type_id = :moduleId
-            """;
+    // ─────────────────────────────────────────────────────────────────────────
+    // GL ID RESOLUTION
+    //
+    //  moduleId   → REQUIRED.  Identifies which module to query.
+    //  glMaintenanceId → OPTIONAL.
+    //      - null        : return ALL active GLs under the given module
+    //                      (data is aggregated at module level + per-GL breakdown)
+    //      - not null    : return ONLY that GL
+    //                      (data broken down for that specific GL only)
+    //
+    //  sessionId  → OPTIONAL, orthogonal filter applied at query level.
+    //               null = all sessions included.
+    // ─────────────────────────────────────────────────────────────────────────
 
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter("reconDate", reconDate);
-        query.setParameter("moduleId", moduleId);
-
-        List<Number> results = query.getResultList();
-        return results.stream()
-                .map(Number::longValue)
-                .collect(Collectors.toList());
+    private List<Long> resolveGlIds(Long moduleId, Long glMaintenanceId) {
+        if (moduleId == null) {
+            throw new IllegalArgumentException("moduleId is required");
+        }
+        if (glMaintenanceId != null) {
+            return List.of(glMaintenanceId);
+        }
+        List<Long> ids = glMaintenanceRepository
+                .findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);
+        if (ids == null || ids.isEmpty()) {
+            throw new RuntimeException("No active GL Maintenance records found for moduleId: " + moduleId);
+        }
+        return ids;
     }
 
-    /**
-     * Get dynamic analytics summary with counts, totals, and percentages
-     */
-    public EntityResponse getAnalyticsSummary(Date date, Long moduleId) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // SUMMARY  /api/v1/analytics/summary
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
+                                              Long glMaintenanceId, Long sessionId) {
         EntityResponse response = new EntityResponse();
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            String dateStr = sdf.format(date);
+            String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-            // Get GL Maintenance IDs for this module and date
-            List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
-
-            if (glMaintenanceIds.isEmpty()) {
-                response.setStatusCode(HttpStatus.NOT_FOUND.value());
-                response.setMessage("No data found for the given date and module");
-                return response;
+            List<Map<String, Object>> perGlSummaries = new ArrayList<>();
+            for (Long glId : glIds) {
+                perGlSummaries.add(calculateSummary(dateStr, glId, sessionId));
             }
 
-            List<Map<String, Object>> summaryList = new ArrayList<>();
+            Map<String, Object> payload = new LinkedHashMap<>();
 
-            for (Long glMaintenanceId : glMaintenanceIds) {
-                Map<String, Object> summary = calculateSummary(dateStr, glMaintenanceId);
-                summaryList.add(summary);
+            if (glMaintenanceId != null) {
+                // Specific GL requested → just the per-GL detail, no aggregation
+                payload.put("mode", "per_gl");
+                payload.put("glBreakdown", perGlSummaries);
+            } else {
+                // All GLs for the module → module-level aggregate + per-GL breakdown
+                payload.put("mode", "module_aggregate");
+                payload.put("aggregate", buildCombinedSummary(perGlSummaries));
+                payload.put("glBreakdown", perGlSummaries);
             }
+
+            payload.put("moduleId", moduleId);
+            if (glMaintenanceId != null) payload.put("glMaintenanceId", glMaintenanceId);
+            if (sessionId        != null) payload.put("sessionId",        sessionId);
 
             response.setStatusCode(HttpStatus.OK.value());
-            response.setEntity(summaryList);
+            response.setEntity(payload);
             response.setMessage("Analytics summary retrieved successfully");
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);
@@ -94,125 +109,150 @@ public class DynamicAnalyticsService {
         return response;
     }
 
-    private Map<String, Object> calculateSummary(String reconDate, Long glMaintenanceId) {
-        // Get GL Maintenance details
-        String glSql = """
-            SELECT gl_name, gl_number 
-            FROM gl_maintenance 
-            WHERE id = :glMaintenanceId
-            """;
-        Query glQuery = entityManager.createNativeQuery(glSql);
-        glQuery.setParameter("glMaintenanceId", glMaintenanceId);
+    private Map<String, Object> buildCombinedSummary(List<Map<String, Object>> perGlSummaries) {
+        long totalCount = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        Map<String, Long>       statusCounts  = new LinkedHashMap<>();
+        Map<String, BigDecimal> statusAmounts = new LinkedHashMap<>();
+
+        for (Map<String, Object> gl : perGlSummaries) {
+            totalCount  += ((Number) gl.get("totalCount")).longValue();
+            totalAmount  = totalAmount.add((BigDecimal) gl.get("totalAmount"));
+
+            @SuppressWarnings("unchecked")
+            Map<String, Map<String, Object>> breakdown =
+                    (Map<String, Map<String, Object>>) gl.get("statusBreakdown");
+            if (breakdown != null) {
+                breakdown.forEach((status, data) -> {
+                    statusCounts.merge(status, ((Number) data.get("count")).longValue(), Long::sum);
+                    statusAmounts.merge(status, (BigDecimal) data.get("amount"), BigDecimal::add);
+                });
+            }
+        }
+
+        final long finalTotal = totalCount;
+        Map<String, Map<String, Object>> combinedBreakdown = new LinkedHashMap<>();
+        statusCounts.forEach((status, cnt) -> {
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count",  cnt);
+            info.put("amount", statusAmounts.get(status));
+            info.put("percentage", finalTotal > 0
+                    ? BigDecimal.valueOf((cnt * 100.0) / finalTotal)
+                               .setScale(2, RoundingMode.HALF_UP) + "%"
+                    : "0%");
+            combinedBreakdown.put(status, info);
+        });
+
+        Map<String, Object> combined = new LinkedHashMap<>();
+        combined.put("totalCount",      totalCount);
+        combined.put("totalAmount",     totalAmount);
+        combined.put("statusBreakdown", combinedBreakdown);
+        return combined;
+    }
+
+    private Map<String, Object> calculateSummary(String reconDate,
+                                                  Long glMaintenanceId,
+                                                  Long sessionId) {
+        Query glQuery = entityManager.createNativeQuery(
+                "SELECT gl_name, gl_number FROM gl_maintenance WHERE id = :id");
+        glQuery.setParameter("id", glMaintenanceId);
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
-        String sql = """
-            SELECT 
-                status,
-                COUNT(*) as count,
-                COALESCE(SUM(tran_amount), 0) as tran_amount
-            FROM transactions
-            WHERE CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
-            AND gl_maintenance_id = :glMaintenanceId
-            AND status IS NOT NULL
-            GROUP BY status
-            """;
+        String sql = (sessionId != null)
+                ? """
+                  SELECT status, COUNT(*) AS cnt, COALESCE(SUM(tran_amount), 0) AS total_amt
+                  FROM transactions
+                  WHERE CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
+                    AND gl_maintenance_id = :glId
+                    AND session_id = :sessionId
+                    AND status IS NOT NULL
+                  GROUP BY status
+                  """
+                : """
+                  SELECT status, COUNT(*) AS cnt, COALESCE(SUM(tran_amount), 0) AS total_amt
+                  FROM transactions
+                  WHERE CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
+                    AND gl_maintenance_id = :glId
+                    AND status IS NOT NULL
+                  GROUP BY status
+                  """;
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("reconDate", reconDate);
-        query.setParameter("glMaintenanceId", glMaintenanceId);
+        query.setParameter("glId", glMaintenanceId);
+        if (sessionId != null) query.setParameter("sessionId", sessionId);
 
-        List<Object[]> results = query.getResultList();
-
-        Map<String, Object> summary = new HashMap<>();
-        summary.put("glMaintenanceId", glMaintenanceId);
-        summary.put("glName", glResult[0]);
-        summary.put("glNumber", glResult[1]);
-        summary.put("reconDate", reconDate);
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = query.getResultList();
 
         long totalCount = 0;
         BigDecimal totalAmount = BigDecimal.ZERO;
+        Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
 
-        Map<String, Map<String, Object>> statusDetails = new HashMap<>();
-
-        for (Object[] row : results) {
-            String status = (String) row[0];
-            Long count = ((Number) row[1]).longValue();
+        for (Object[] row : rows) {
+            String     status = (String) row[0];
+            long       count  = ((Number) row[1]).longValue();
             BigDecimal amount = new BigDecimal(row[2].toString());
-
-            totalCount += count;
-            totalAmount = totalAmount.add(amount);
-
-            Map<String, Object> statusData = new HashMap<>();
-            statusData.put("count", count);
-            statusData.put("amount", amount);
-            statusDetails.put(status, statusData);
+            totalCount  += count;
+            totalAmount  = totalAmount.add(amount);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  count);
+            d.put("amount", amount);
+            statusDetails.put(status, d);
         }
 
-        summary.put("totalCount", totalCount);
-        summary.put("totalAmount", totalAmount);
+        final long finalTotal = totalCount;
+        Map<String, Map<String, Object>> statusSummary = new LinkedHashMap<>();
+        statusDetails.forEach((status, data) -> {
+            long cnt       = (Long) data.get("count");
+            BigDecimal amt = (BigDecimal) data.get("amount");
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count",  cnt);
+            info.put("amount", amt);
+            info.put("percentage", finalTotal > 0
+                    ? BigDecimal.valueOf((cnt * 100.0) / finalTotal)
+                               .setScale(2, RoundingMode.HALF_UP) + "%"
+                    : "0%");
+            statusSummary.put(status, info);
+        });
 
-        // Calculate percentages based on transaction count
-        Map<String, Map<String, Object>> statusSummary = new HashMap<>();
-        for (Map.Entry<String, Map<String, Object>> entry : statusDetails.entrySet()) {
-            String status = entry.getKey();
-            Map<String, Object> data = entry.getValue();
-            Long count = (Long) data.get("count");
-            BigDecimal amount = (BigDecimal) data.get("amount");
-
-            Map<String, Object> statusInfo = new HashMap<>();
-            statusInfo.put("count", count);
-            statusInfo.put("amount", amount);
-
-
-            // Percentage is based on transaction count
-            if (totalCount > 0) {
-                double percentage = (count * 100.0) / totalCount;
-                statusInfo.put("percentage",
-                        BigDecimal.valueOf(percentage).setScale(2, RoundingMode.HALF_UP) + "%");
-            } else {
-                statusInfo.put("percentage", "0%");
-            }
-
-            statusSummary.put(status, statusInfo);
-        }
-
-        summary.put("statusBreakdown", statusSummary);
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("glMaintenanceId",  glMaintenanceId);
+        summary.put("glName",           glResult[0]);
+        summary.put("glNumber",         glResult[1]);
+        summary.put("reconDate",        reconDate);
+        summary.put("totalCount",       totalCount);
+        summary.put("totalAmount",      totalAmount);
+        summary.put("statusBreakdown",  statusSummary);
         summary.put("distinctStatuses", statusDetails.keySet());
-
         return summary;
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // TRANSACTIONS  /api/v1/analytics/transactions
+    // ─────────────────────────────────────────────────────────────────────────
+
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
+                                                  Long glMaintenanceId, Long sessionId,
                                                   String status, Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            String dateStr = sdf.format(date);
+            String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-            // Get GL Maintenance IDs for this module and date
-            List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
+            Page<Transactions> page = analyticsRepository
+                    .findByReconDateAndGlIdsAndStatusAndSession(
+                            dateStr, glIds, status, sessionId, pageable);
 
-            if (glMaintenanceIds.isEmpty()) {
-                response.setStatusCode(HttpStatus.NOT_FOUND.value());
-                response.setMessage("No data found for the given date and module");
-                return response;
-            }
-
-            Page<Transactions> transactions = analyticsRepository
-                    .findByReconDateAndModuleIdAndStatus(
-                            dateStr, glMaintenanceIds, status, pageable);
-
-            // Convert to DTOs to avoid lazy loading issues
-            List<TransactionDTO> dtoList = transactions.getContent().stream()
-                    .map(this::convertToDTO)
-                    .collect(Collectors.toList());
+            List<TransactionDTO> dtoList = page.getContent().stream()
+                    .map(this::convertToDTO).collect(Collectors.toList());
 
             Map<String, Object> result = new HashMap<>();
-            result.put("content", dtoList);
-            result.put("totalElements", transactions.getTotalElements());
-            result.put("totalPages", transactions.getTotalPages());
-            result.put("currentPage", transactions.getNumber());
-            result.put("size", transactions.getSize());
+            result.put("content",       dtoList);
+            result.put("totalElements", page.getTotalElements());
+            result.put("totalPages",    page.getTotalPages());
+            result.put("currentPage",   page.getNumber());
+            result.put("size",          page.getSize());
 
             response.setStatusCode(HttpStatus.OK.value());
             response.setEntity(result);
@@ -225,139 +265,97 @@ public class DynamicAnalyticsService {
         return response;
     }
 
-    /**
-     * Get paginated transactions by status and source
-     */
-    public EntityResponse getTransactionsByStatusAndSource(Date date, Long moduleId, String status, SourceType sourceType, Pageable pageable) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // TRANSACTIONS BY SOURCE  /api/v1/analytics/transactions/by-source
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public EntityResponse getTransactionsByStatusAndSource(Date date, Long moduleId,
+                                                           Long glMaintenanceId, Long sessionId,
+                                                           String status, SourceType sourceType,
+                                                           Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            String dateStr = sdf.format(date);
+            String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-            // Get GL Maintenance IDs for this module and date
-            List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
+            Page<Transactions> page = analyticsRepository
+                    .findByReconDateAndGlIdsAndStatusAndSourceAndSession(
+                            dateStr, glIds, status, sourceType, sessionId, pageable);
 
-            if (glMaintenanceIds.isEmpty()) {
-                response.setStatusCode(HttpStatus.NOT_FOUND.value());
-                response.setMessage("No data found for the given date and module");
-                return response;
-            }
-
-            Page<Transactions> transactions = analyticsRepository.findByReconDateAndModuleIdAndStatusAndSource(dateStr, glMaintenanceIds, status, sourceType, pageable);
-
-            // Convert to DTOs to avoid lazy loading issues
-            List<TransactionDTO> dtoList = transactions.getContent().stream()
-                    .map(this::convertToDTO)
-                    .collect(Collectors.toList());
+            List<TransactionDTO> dtoList = page.getContent().stream()
+                    .map(this::convertToDTO).collect(Collectors.toList());
 
             Map<String, Object> result = new HashMap<>();
-            result.put("content", dtoList);
-            result.put("totalElements", transactions.getTotalElements());
-            result.put("totalPages", transactions.getTotalPages());
-            result.put("currentPage", transactions.getNumber());
-            result.put("size", transactions.getSize());
+            result.put("content",       dtoList);
+            result.put("totalElements", page.getTotalElements());
+            result.put("totalPages",    page.getTotalPages());
+            result.put("currentPage",   page.getNumber());
+            result.put("size",          page.getSize());
 
             response.setStatusCode(HttpStatus.OK.value());
             response.setEntity(result);
             response.setMessage("Transactions retrieved successfully");
         } catch (Exception e) {
-            log.error("Error getting transactions: {}", e.getMessage(), e);
+            log.error("Error getting transactions by source: {}", e.getMessage(), e);
             response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
             response.setMessage("Error: " + e.getMessage());
         }
         return response;
     }
 
-    /**
-     * Convert Transaction entity to DTO to avoid lazy loading issues
-     */
-    public TransactionDTO convertToDTO(Transactions transaction) {
-        return TransactionDTO.builder()
-                .id(transaction.getId())
-                .rrn(transaction.getRrn())
-                .solId(transaction.getSolId())
-                .customerAccount(transaction.getCustomerAccount())
-                .tranId(transaction.getTranId())
-                .branch(transaction.getBranch())
-                .tranDate(transaction.getTranDate())
-                .valueDate(transaction.getValueDate())
-                .commissionAmount(transaction.getCommissionAmount())
-                .fxAmount(transaction.getFxAmount())
-                .agentCode(transaction.getAgentCode())
-                .refNum(transaction.getRefNum())
-                .tranRemarks(transaction.getTranRemarks())
-                .tranParticular(transaction.getTranParticular())
-                .tranParticular2(transaction.getTranParticular2())
-                .tranType(transaction.getTranType())
-                .tranAmount(transaction.getTranAmount())
-                .totalAmount(transaction.getTotalAmount())
-                .feeAmount(transaction.getFeeAmount())
-                .refCurrency(transaction.getRefCurrency())
-                .accountCurrency(transaction.getAccountCurrency())
-                .transactionCurrency(transaction.getTransactionCurrency())
-                .rate(transaction.getRate())
-                .channel(transaction.getChannel())
-                .invoiceId(transaction.getInvoiceId())
-                .consumerId(transaction.getConsumerId())
-                .tranEventCode(transaction.getTranEventCode())
-                .paymentTrackingId(transaction.getPaymentTrackingId())
-                .tranStatus(transaction.getTranStatus())
-                .statementAccount(transaction.getStatementAccount())
-                .glAccount(transaction.getGlAccount())
-                .phoneNumber(transaction.getPhoneNumber())
-                .cardNumber(transaction.getCardNumber())
-                .reconDate(transaction.getReconDate())
-                .matchDate(transaction.getMatchDate())
-                .processedDate(transaction.getProcessedDate())
-                .source(transaction.getSource() != null ? transaction.getSource().toString() : null)
-                .status(transaction.getStatus())
-                .isVerified(transaction.getIsVerified())
-                .description(transaction.getDescription())
-                .exceptionReason(transaction.getExceptionReason())
-                .glMaintenanceId(transaction.getGlMaintenance() != null ? transaction.getGlMaintenance().getId() : null)
-                .glName(transaction.getGlMaintenance() != null ? transaction.getGlMaintenance().getGlName() : null)
-                .glNumber(transaction.getGlMaintenance() != null ? transaction.getGlMaintenance().getGlNumber() : null)
-                .createdAt(transaction.getCreatedAt())
-                .updatedAt(transaction.getUpdatedAt())
-                .createdBy(transaction.getCreatedBy())
-                .updatedBy(transaction.getUpdatedBy())
-                .ageInDays(transaction.getAgeInDays())
-                .build();
+    // ───────────────────────────────────────────────────────────────��─────────
+    // SEARCH  /api/v1/analytics/transactions/search
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId,
+                                                Long glMaintenanceId, Long sessionId,
+                                                String status, SourceType source,
+                                                String search, Pageable pageable) {
+        String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+
+        Page<Transactions> page = analyticsRepository
+                .searchByReconDateAndGlIdsAndStatusAndSourceAndSession(
+                        dateStr, glIds, status, source, search, sessionId, pageable);
+
+        List<TransactionDTO> dtoList = page.getContent().stream()
+                .map(this::convertToDTO).collect(Collectors.toList());
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content",     dtoList);
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems",  page.getTotalElements());
+        payload.put("totalPages",  page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(dtoList.isEmpty() ? "No transactions found." : "Transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+        return response;
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // EXCEL  /api/v1/analytics/download/excel
+    // ─────────────────────────────────────────────────────────────────────────
 
-    public byte[] generateExcelReport(Date date, Long moduleId, String status)
-            throws Exception {
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-        String dateStr = sdf.format(date);
-
-        List<Long> glMaintenanceIds = getGlMaintenanceIds(dateStr, moduleId);
-
-        if (glMaintenanceIds.isEmpty()) {
-            throw new RuntimeException("No data found for the given date and module");
-        }
+    public byte[] generateExcelReport(Date date, Long moduleId,
+                                      Long glMaintenanceId, Long sessionId,
+                                      String status) throws Exception {
+        String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+        List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
-
-        List<Transactions> transactions;
-
-        if (allStatuses) {
-            transactions = analyticsRepository
-                    .findByReconDateAndModuleId(dateStr, glMaintenanceIds);
-        } else {
-            transactions = analyticsRepository
-                    .findByReconDateAndModuleIdAndStatus(
-                            dateStr, glMaintenanceIds, status);
-        }
+        List<Transactions> transactions = allStatuses
+                ? analyticsRepository.findByReconDateAndGlIdsAndSession(dateStr, glIds, sessionId)
+                : analyticsRepository.findByReconDateAndGlIdsAndStatusForExcel(dateStr, glIds, status, sessionId);
 
         if (transactions == null || transactions.isEmpty()) {
             throw new RuntimeException("No data found for the specified criteria");
         }
 
         boolean includeAge = CONSTANTS.EXCEPTION.equalsIgnoreCase(status);
-
-        Workbook workbook = new XSSFWorkbook();
+        Workbook workbook  = new XSSFWorkbook();
 
         CellStyle headerStyle = workbook.createCellStyle();
         Font headerFont = workbook.createFont();
@@ -367,224 +365,209 @@ public class DynamicAnalyticsService {
         headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
         List<Transactions> sourceTransactions = transactions.stream()
-                .filter(t -> t.getSource() != null
-                        && "SOURCE".equalsIgnoreCase(t.getSource().name()))
+                .filter(t -> t.getSource() != null && "SOURCE".equalsIgnoreCase(t.getSource().name()))
                 .toList();
-
         List<Transactions> destinationTransactions = transactions.stream()
-                .filter(t -> t.getSource() != null
-                        && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
+                .filter(t -> t.getSource() != null && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
                 .toList();
 
         if (!sourceTransactions.isEmpty()) {
-
-            Sheet sourceSheet = workbook.createSheet("CORE");
-
-            List<String> sourceColumns =
-                    determineColumnsWithData(sourceTransactions, includeAge);
-
-            Row sourceHeader = sourceSheet.createRow(0);
-            createHeader(sourceHeader, headerStyle, sourceColumns);
-
-            int rowNum = 1;
-            for (Transactions t : sourceTransactions) {
-                Row row = sourceSheet.createRow(rowNum++);
-                populateRow(row, t, sourceColumns);
-                adjustColumnWidths(sourceSheet, sourceColumns);
-
-            }
+            Sheet sheet = workbook.createSheet("CORE");
+            List<String> cols = determineColumnsWithData(sourceTransactions, includeAge);
+            createHeader(sheet.createRow(0), headerStyle, cols);
+            int r = 1;
+            for (Transactions t : sourceTransactions) { populateRow(sheet.createRow(r++), t, cols); }
+            adjustColumnWidths(sheet, cols);
         }
 
         if (!destinationTransactions.isEmpty()) {
-
-            Sheet destinationSheet = workbook.createSheet("THIRDPARTY");
-
-            List<String> destinationColumns =
-                    determineColumnsWithData(destinationTransactions, includeAge);
-
-            Row destinationHeader = destinationSheet.createRow(0);
-            createHeader(destinationHeader, headerStyle, destinationColumns);
-
-            int rowNum = 1;
-            for (Transactions t : destinationTransactions) {
-                Row row = destinationSheet.createRow(rowNum++);
-                populateRow(row, t, destinationColumns);
-                adjustColumnWidths(destinationSheet, destinationColumns);
-
-            }
+            Sheet sheet = workbook.createSheet("THIRDPARTY");
+            List<String> cols = determineColumnsWithData(destinationTransactions, includeAge);
+            createHeader(sheet.createRow(0), headerStyle, cols);
+            int r = 1;
+            for (Transactions t : destinationTransactions) { populateRow(sheet.createRow(r++), t, cols); }
+            adjustColumnWidths(sheet, cols);
         }
 
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        workbook.write(outputStream);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        workbook.write(out);
         workbook.close();
-
-        return outputStream.toByteArray();
+        return out.toByteArray();
     }
 
-    private void adjustColumnWidths(Sheet sheet, List<String> columns) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // DTO Conversion
+    // ─────────────────────────────────────────────────────────────────────────
 
-        int defaultWidth = 15 * 256;
+    public TransactionDTO convertToDTO(Transactions t) {
+        return TransactionDTO.builder()
+                .id(t.getId())
+                .rrn(t.getRrn())
+                .solId(t.getSolId())
+                .customerAccount(t.getCustomerAccount())
+                .tranId(t.getTranId())
+                .branch(t.getBranch())
+                .tranDate(t.getTranDate())
+                .valueDate(t.getValueDate())
+                .commissionAmount(t.getCommissionAmount())
+                .fxAmount(t.getFxAmount())
+                .agentCode(t.getAgentCode())
+                .refNum(t.getRefNum())
+                .tranRemarks(t.getTranRemarks())
+                .tranParticular(t.getTranParticular())
+                .tranParticular2(t.getTranParticular2())
+                .tranType(t.getTranType())
+                .tranAmount(t.getTranAmount())
+                .totalAmount(t.getTotalAmount())
+                .feeAmount(t.getFeeAmount())
+                .refCurrency(t.getRefCurrency())
+                .accountCurrency(t.getAccountCurrency())
+                .transactionCurrency(t.getTransactionCurrency())
+                .rate(t.getRate())
+                .channel(t.getChannel())
+                .invoiceId(t.getInvoiceId())
+                .consumerId(t.getConsumerId())
+                .tranEventCode(t.getTranEventCode())
+                .paymentTrackingId(t.getPaymentTrackingId())
+                .tranStatus(t.getTranStatus())
+                .statementAccount(t.getStatementAccount())
+                .glAccount(t.getGlAccount())
+                .phoneNumber(t.getPhoneNumber())
+                .cardNumber(t.getCardNumber())
+                .reconDate(t.getReconDate())
+                .matchDate(t.getMatchDate())
+                .processedDate(t.getProcessedDate())
+                .source(t.getSource() != null ? t.getSource().toString() : null)
+                .status(t.getStatus())
+                .isVerified(t.getIsVerified())
+                .description(t.getDescription())
+                .exceptionReason(t.getExceptionReason())
+                .glMaintenanceId(t.getGlMaintenance() != null ? t.getGlMaintenance().getId() : null)
+                .glName(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlName() : null)
+                .glNumber(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlNumber() : null)
+                .createdAt(t.getCreatedAt())
+                .updatedAt(t.getUpdatedAt())
+                .createdBy(t.getCreatedBy())
+                .updatedBy(t.getUpdatedBy())
+                .ageInDays(t.getAgeInDays())
+                .build();
+    }
 
-        for (int i = 0; i < columns.size(); i++) {
-            sheet.setColumnWidth(i, defaultWidth);
+    // ─────────────────────────────────────────────────────────────────────────
+    // Excel helpers
+    // ─────────────────────────────────────────────────────────────────────────
 
-            String col = columns.get(i);
+    private static final Map<String, String> COLUMN_HEADERS = new LinkedHashMap<>();
 
-            if ("tranParticular".equals(col)) {
-                sheet.setColumnWidth(i, 50 * 256);
-            } else if ("tranRemarks".equals(col)) {
-                sheet.setColumnWidth(i, 30 * 256);
-            }
+    static {
+        COLUMN_HEADERS.put("tranId",          "Transaction ID");
+        COLUMN_HEADERS.put("rrn",             "RRN");
+        COLUMN_HEADERS.put("customerAccount", "Customer Account");
+        COLUMN_HEADERS.put("refNum",          "Reference Number");
+        COLUMN_HEADERS.put("tranDate",        "Transaction Date");
+        COLUMN_HEADERS.put("tranType",        "Transaction Type");
+        COLUMN_HEADERS.put("tranAmount",      "Transaction Amount");
+        COLUMN_HEADERS.put("feeAmount",       "Fee Amount");
+        COLUMN_HEADERS.put("totalAmount",     "Total Amount");
+        COLUMN_HEADERS.put("status",          "Status");
+        COLUMN_HEADERS.put("phoneNumber",     "Phone Number");
+        COLUMN_HEADERS.put("tranRemarks",     "Remarks");
+        COLUMN_HEADERS.put("tranParticular",  "Particulars");
+        COLUMN_HEADERS.put("description",     "Description");
+        COLUMN_HEADERS.put("exceptionReason", "Exception Reason");
+        COLUMN_HEADERS.put("ageInDays",       "Age (Days)");
+        COLUMN_HEADERS.put("source",          "Source");
+    }
+
+    private List<String> determineColumnsWithData(List<Transactions> txns, boolean includeAge) {
+        List<String> cols = new ArrayList<>();
+        for (String key : COLUMN_HEADERS.keySet()) {
+            if ("ageInDays".equals(key)) { if (includeAge) cols.add(key); continue; }
+            boolean hasData = txns.stream().anyMatch(t -> switch (key) {
+                case "tranId"          -> t.getTranId() != null;
+                case "rrn"             -> t.getRrn() != null;
+                case "customerAccount" -> t.getCustomerAccount() != null;
+                case "refNum"          -> t.getRefNum() != null;
+                case "tranDate"        -> t.getTranDate() != null;
+                case "tranType"        -> t.getTranType() != null;
+                case "tranAmount"      -> t.getTranAmount() != null;
+                case "feeAmount"       -> t.getFeeAmount() != null;
+                case "totalAmount"     -> t.getTotalAmount() != null;
+                case "status"          -> t.getStatus() != null;
+                case "phoneNumber"     -> t.getPhoneNumber() != null;
+                case "tranRemarks"     -> t.getTranRemarks() != null;
+                case "tranParticular"  -> t.getTranParticular() != null;
+                case "description"     -> t.getDescription() != null;
+                case "exceptionReason" -> t.getExceptionReason() != null;
+                case "source"          -> t.getSource() != null;
+                default                -> false;
+            });
+            if (hasData) cols.add(key);
         }
+        return cols;
     }
 
-
-
-    private void createHeader(Row headerRow, CellStyle style, List<String> columns) {
-        for (int i = 0; i < columns.size(); i++) {
+    private void createHeader(Row headerRow, CellStyle style, List<String> cols) {
+        for (int i = 0; i < cols.size(); i++) {
             Cell cell = headerRow.createCell(i);
-            cell.setCellValue(COLUMN_HEADERS.get(columns.get(i)));
+            cell.setCellValue(COLUMN_HEADERS.get(cols.get(i)));
             cell.setCellStyle(style);
         }
     }
 
-
-    private List<String> determineColumnsWithData(List<Transactions> transactions, boolean includeAge) {
-        List<String> columns = new ArrayList<>();
-
-        for (String key : COLUMN_HEADERS.keySet()) {
-            if ("ageInDays".equals(key)) {
-                if (includeAge) columns.add(key);
-                continue;
-            }
-
-            boolean hasData = transactions.stream().anyMatch(t -> switch (key) {
-                case "tranId" -> t.getTranId() != null;
-                case "rrn" -> t.getRrn() != null;
-                case "customerAccount" -> t.getCustomerAccount() != null;
-                case "refNum" -> t.getRefNum() != null;
-                case "tranDate" -> t.getTranDate() != null;
-                case "tranType" -> t.getTranType() != null;
-                case "tranAmount" -> t.getTranAmount() != null;
-                case "feeAmount" -> t.getFeeAmount() != null;
-                case "totalAmount" -> t.getTotalAmount() != null;
-                case "status" -> t.getStatus() != null;
-                case "phoneNumber" -> t.getPhoneNumber() != null;
-                case "tranRemarks" -> t.getTranRemarks() != null;
-                case "tranParticular" -> t.getTranParticular() != null;
-                case "description" -> t.getDescription() != null;
-                case "exceptionReason" -> t.getExceptionReason() != null;
-                case "source" -> t.getSource() != null;
-                default -> false;
-            });
-
-
-            if (hasData) {
-                columns.add(key);
-            }
+    private void adjustColumnWidths(Sheet sheet, List<String> cols) {
+        for (int i = 0; i < cols.size(); i++) {
+            String col = cols.get(i);
+            if      ("tranParticular".equals(col)) sheet.setColumnWidth(i, 50 * 256);
+            else if ("tranRemarks".equals(col))    sheet.setColumnWidth(i, 30 * 256);
+            else                                   sheet.setColumnWidth(i, 15 * 256);
         }
-        return columns;
-    }
-    private static final Map<String, String> COLUMN_HEADERS = new LinkedHashMap<>();
-
-    static {
-        COLUMN_HEADERS.put("tranId", "Transaction ID");
-        COLUMN_HEADERS.put("rrn", "RRN");
-        COLUMN_HEADERS.put("customerAccount", "Customer Account");
-        COLUMN_HEADERS.put("refNum", "Reference Number");
-        COLUMN_HEADERS.put("tranDate", "Transaction Date");
-        COLUMN_HEADERS.put("tranType", "Transaction Type");
-        COLUMN_HEADERS.put("tranAmount", "Transaction Amount");
-        COLUMN_HEADERS.put("feeAmount", "Fee Amount");
-        COLUMN_HEADERS.put("totalAmount", "Total Amount");
-        COLUMN_HEADERS.put("status", "Status");
-        COLUMN_HEADERS.put("phoneNumber", "Phone Number");
-        COLUMN_HEADERS.put("tranRemarks", "Remarks");
-        COLUMN_HEADERS.put("tranParticular", "Particulars");
-        COLUMN_HEADERS.put("description", "Description");
-        COLUMN_HEADERS.put("exceptionReason", "Exception Reason");
-        COLUMN_HEADERS.put("ageInDays", "Age (Days)");
-        COLUMN_HEADERS.put("source", "Source");
-
     }
 
-
-
-
-    private void populateRow(Row row, Transactions t, List<String> columns) {
-        for (int i = 0; i < columns.size(); i++) {
+    private void populateRow(Row row, Transactions t, List<String> cols) {
+        for (int i = 0; i < cols.size(); i++) {
             Cell cell = row.createCell(i);
-            switch (columns.get(i)) {
-                case "tranId" -> cell.setCellValue(t.getTranId());
-                case "rrn" -> cell.setCellValue(t.getRrn());
+            switch (cols.get(i)) {
+                case "tranId"          -> cell.setCellValue(t.getTranId());
+                case "rrn"             -> cell.setCellValue(t.getRrn());
                 case "customerAccount" -> cell.setCellValue(t.getCustomerAccount());
-                case "refNum" -> cell.setCellValue(t.getRefNum());
-                case "tranDate" -> {
+                case "refNum"          -> cell.setCellValue(t.getRefNum());
+                case "tranDate"        -> {
                     if (t.getTranDate() != null) {
-                        CellStyle dateStyle = row.getSheet().getWorkbook().createCellStyle();
-                        CreationHelper createHelper = row.getSheet().getWorkbook().getCreationHelper();
-                        dateStyle.setDataFormat(createHelper.createDataFormat().getFormat("yyyy-MM-dd"));
-                        cell.setCellStyle(dateStyle);
+                        CellStyle ds = row.getSheet().getWorkbook().createCellStyle();
+                        CreationHelper ch = row.getSheet().getWorkbook().getCreationHelper();
+                        ds.setDataFormat(ch.createDataFormat().getFormat("yyyy-MM-dd"));
+                        cell.setCellStyle(ds);
                         cell.setCellValue(t.getTranDate());
                     }
                 }
-                case "tranType" -> cell.setCellValue(t.getTranType());
-                case "tranAmount" -> cell.setCellValue(t.getTranAmount() != null ? t.getTranAmount().doubleValue() : 0);
-                case "feeAmount" -> cell.setCellValue(t.getFeeAmount() != null ? t.getFeeAmount().doubleValue() : 0);
-                case "totalAmount" -> cell.setCellValue(t.getTotalAmount() != null ? t.getTotalAmount().doubleValue() : 0);
-                case "status" -> cell.setCellValue(t.getStatus());
-                case "phoneNumber" -> cell.setCellValue(t.getPhoneNumber());
-                case "tranRemarks" -> cell.setCellValue(t.getTranRemarks());
-                case "tranParticular" -> cell.setCellValue(t.getTranParticular());
-                case "description" -> cell.setCellValue(t.getDescription());
+                case "tranType"        -> cell.setCellValue(t.getTranType());
+                case "tranAmount"      -> cell.setCellValue(t.getTranAmount()  != null ? t.getTranAmount().doubleValue()  : 0);
+                case "feeAmount"       -> cell.setCellValue(t.getFeeAmount()   != null ? t.getFeeAmount().doubleValue()   : 0);
+                case "totalAmount"     -> cell.setCellValue(t.getTotalAmount() != null ? t.getTotalAmount().doubleValue() : 0);
+                case "status"          -> cell.setCellValue(t.getStatus());
+                case "phoneNumber"     -> cell.setCellValue(t.getPhoneNumber());
+                case "tranRemarks"     -> cell.setCellValue(t.getTranRemarks());
+                case "tranParticular"  -> cell.setCellValue(t.getTranParticular());
+                case "description"     -> cell.setCellValue(t.getDescription());
                 case "exceptionReason" -> cell.setCellValue(t.getExceptionReason());
-                case "ageInDays" -> cell.setCellValue(t.getAgeInDays());
-                case "source" -> cell.setCellValue(
-                        t.getSource() != null ? t.getSource().name() : ""
-                );
-
-
+                case "ageInDays"       -> cell.setCellValue(t.getAgeInDays());
+                case "source"          -> cell.setCellValue(t.getSource() != null ? t.getSource().name() : "");
             }
         }
     }
 
-    public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId, String status, SourceType source, String search, Pageable pageable) {
-
-        String formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
-        List<Long> glMaintenanceIds = getGlMaintenanceIdsByModuleId(moduleId);
-
-        Page<Transactions> page = analyticsRepository.searchByReconDateAndModuleIdAndStatusAndSource(formattedDate, glMaintenanceIds,
-                status, source, search, pageable);
-
-        List<TransactionDTO> dtoList = page.getContent().stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
-
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("content", dtoList);
-        payload.put("currentPage", page.getNumber());
-        payload.put("totalItems", page.getTotalElements());
-        payload.put("totalPages", page.getTotalPages());
-
-        EntityResponse<Object> response = new EntityResponse<>();
-        response.setStatusCode(HttpStatus.OK.value());
-        response.setMessage(dtoList.isEmpty()
-                ? "No transactions found."
-                : "Transactions fetched successfully.");
-        response.setEntity(payload);
-        response.setReconDate(reconDate);
-
-        return response;
-    }
-
+    // ─────────────────────────────────────────────────────────────────────────
+    // Legacy utility — still used by other callers
+    // ─────────────────────────────────────────────────────────────────────────
 
     public List<Long> getGlMaintenanceIdsByModuleId(Long moduleId) {
-        List<Long> ids = glMaintenanceRepository.findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);
+        List<Long> ids = glMaintenanceRepository
+                .findActiveReconciliationGlIdsManagedUnderModuleType(moduleId);
         if (ids == null || ids.isEmpty()) {
             throw new RuntimeException("No GL Maintenance records found for moduleId: " + moduleId);
         }
         return ids;
     }
-
-
 }
+

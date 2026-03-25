@@ -70,7 +70,7 @@ public class RollbackController {
 
     @GetMapping("/get-roll-backs-by-id")
     public ResponseEntity<?> getRequestById(@RequestParam Long id) {
-        GlobalRollbackRequest request = service.getRequestById(id);
+        var request = service.getRequestById(id);
 
         if (request != null) {
             return ResponseEntity.ok(ResponseBuilder.success(request, "Rollback details retrieved successfully."));
@@ -104,7 +104,7 @@ public class RollbackController {
         }
     }
 
-    @PutMapping("update-rollback")
+    @PutMapping("/update-rollback")
     public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody UpdateRollbackRequestDto dto) {
         GlobalRollbackRequest updatedRequest = service.updateRequest(id, dto);
 
