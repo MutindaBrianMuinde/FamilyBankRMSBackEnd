@@ -66,10 +66,6 @@ spring:
     username: admin
     password: admin
 
-#
-#    url: jdbc:postgresql://197.155.71.138:5434/famrecon
-#    username: recon
-#    password: password
 
     driverClassName: org.postgresql.Driver
     hikari:
@@ -166,6 +162,10 @@ files:
     third: "0 50 10 * * *"
     fourth: "0 0 14 * * *"
     fifth: "0 0 15 * * *"
+
+folder:
+  cron:
+    nostro: "0 1 0 * * ?"
 
 #Email configs
 mm:

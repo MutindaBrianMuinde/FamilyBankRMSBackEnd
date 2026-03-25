@@ -44,5 +44,14 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
     @Query("SELECT gl.moduleType.reconType FROM GlMaintenance gl WHERE gl.id = :glMaintenanceId")
     Optional<ReconType> findReconTypeByGlMaintenanceId(Long glMaintenanceId);
 
+    @Query("""
+    SELECT g.id
+    FROM GlMaintenance g
+    WHERE g.moduleType.reconType = :reconType
+    AND g.moduleType.status = true
+    AND g.status = true
+    """)
+    Set<Long> findGlIdsUnderGivenReconType(ReconType reconType);
+
 
 }
