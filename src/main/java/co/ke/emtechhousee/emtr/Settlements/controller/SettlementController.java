@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.controller;
 
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.service.SettlementService;
 import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
 import lombok.RequiredArgsConstructor;
@@ -34,27 +35,26 @@ public class SettlementController {
     }
 
 
+    
     @PostMapping("/posting-file")
     public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
-           
+
         byte[] file = settlementService.generatePostingFile(request);
 
         return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=posting_file.xlsx")
-                .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .header("Content-Disposition", "attachment; filename=posting_file.xlsm")
+                .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
                 .body(file);
     }
 
 
+   
     @GetMapping("/transactions")
-    public ResponseEntity<Page<Settlements>> getSettlements(
-
+    public ResponseEntity<Page<SettlementTransactionsDTO>> getSettlements(
             @RequestParam(required = false) Long moduleTypeId,
             @RequestParam(required = false) String settlementDate,
-
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-
             @RequestParam(defaultValue = "settlementDate") String sortBy,
             @RequestParam(defaultValue = "desc") String direction
     ) {
@@ -69,7 +69,7 @@ public class SettlementController {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        Page<Settlements> result =
+        Page<SettlementTransactionsDTO> result =
                 settlementService.fetchSettlementsPaged(request, pageable);
 
         return ResponseEntity.ok(result);

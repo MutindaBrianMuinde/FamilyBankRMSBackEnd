@@ -2,12 +2,15 @@ package co.ke.emtechhousee.emtr.Settlements.service;
 
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Settlements.Interface.*;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -39,6 +42,19 @@ public class SettlementService {
         ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId())
         .orElseThrow(() -> new RuntimeException("Invalid moduleTypeId"));
 
+        if (!Boolean.TRUE.equals(moduleType.getStatus())) {
+            throw new ResourceValidationException("Module must be active");
+        }
+
+        if (!ModuleType.ProcessType.SETTLEMENT.equals(moduleType.getProcessType())){
+            throw new ResourceValidationException("Feature only available for modules maintained for SETTLEMENTS");
+        }
+
+        if(ReconType.PESALINK.equals(moduleType.getReconType())) {
+//            pesalinkSettlementService.process(request, moduleType);
+            return null;
+        }
+
         String moduleName = moduleType.getModuleName();
 
         SettlementProcessor processor = processors.get(moduleName.toUpperCase());
@@ -66,25 +82,42 @@ public class SettlementService {
         return generator.generate(request);
     }
 
+   
     @Transactional(readOnly = true)
-    public Page<Settlements> fetchSettlementsPaged(SettlementProcessRequest request, Pageable pageable)
-    {        
- 
+    public Page<SettlementTransactionsDTO> fetchSettlementsPaged(SettlementProcessRequest request, Pageable pageable) {
+
         try {
             Long moduleTypeId = request.getModuleTypeId();
             String settlementDateStr = request.getSettlementDate();
 
-           
-            // Parse date
             Date settlementDate = null;
             if (settlementDateStr != null) {
                 settlementDate = new SimpleDateFormat("yyyy-MM-dd")
                         .parse(settlementDateStr);
             }
 
-            // Both filters
-            return settlementRepository.findByModuleAndDate(
+            Page<Settlements> page = settlementRepository.findByModuleAndDate(
                     moduleTypeId, settlementDate, pageable);
+
+            // Convert to DTO
+            return page.map(s -> SettlementTransactionsDTO.builder()
+                    .id(s.getId())
+                    .transactionType(s.getTransactionType())
+                    .glAccount(s.getGl_account())
+                    .cardNumber(s.getCardNumber())
+                    .settlementDate(s.getSettlementDate())
+                    .referenceNumber(s.getReferenceNumber())
+                    .settlementAmount(s.getSettlementAmount())
+                    .subsidiary(s.getSubsidiary())
+                    .partTranType(s.getPartTranType())
+                    .transParticular(s.getTransParticular())
+                    .terminalNumber(s.getTerminalNumber())
+                    .moduleTypeId(s.getModuleType().getId())
+                    .moduleName(s.getModuleType().getModuleName())
+                    .glName(s.getGlMaintenance().getGlName())
+                    .glMaintenanceId(s.getGlMaintenance().getId())
+                    .build()
+            );
 
         } catch (Exception e) {
             throw new RuntimeException("Error fetching settlements: " + e.getMessage(), e);

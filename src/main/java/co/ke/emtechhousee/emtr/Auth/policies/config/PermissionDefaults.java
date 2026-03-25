@@ -96,6 +96,7 @@ public class PermissionDefaults {
 
                 // USER
                 new Permissions(null,"CREATE_USER","Create user",PERMISSION_CATEGORY.CONFIG,"USER"),
+                new Permissions(null,"UPDATE_USER_ROLE","Update user's Role",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"EDIT_USER","Edit user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"VIEW_USER","View user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"DELETE_USER","Delete user",PERMISSION_CATEGORY.CONFIG,"USER"),
@@ -117,6 +118,10 @@ public class PermissionDefaults {
                 new Permissions(null,"EDIT_SUMMARY_CONFIGURATION","Edit summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
                 new Permissions(null,"VIEW_SUMMARY_CONFIGURATION","View summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
                 new Permissions(null,"DELETE_SUMMARY_CONFIGURATION","Delete summary configuration",PERMISSION_CATEGORY.MODULE,"SUMMARY_CONFIGURATION"),
+
+                 // SETTLEMENTS
+                new Permissions(null,"INITIALIZE_SETTLEMENT","Initialize settlements", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
+                new Permissions(null,"DOWNLOAD_SETTLEMENTS_POSTING_FILE","Download settlements posting file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
 
                 new Permissions(null,"INITIALIZE_RECONCILIATION","Initialize reconciliation",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"DOWNLOAD_SUMMARY","Download summary",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
