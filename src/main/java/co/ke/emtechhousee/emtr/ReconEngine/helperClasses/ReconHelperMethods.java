@@ -807,8 +807,7 @@ public class ReconHelperMethods {
         txn.getOutstandingTracker().add(tracker);
     }
 
-    public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,
-                                                   ModuleSessionRepository sessionRepository) {
+    public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {
         boolean hasSessions = Boolean.TRUE.equals(moduleType.getHasSessions());
 
         if (hasSessions) {
