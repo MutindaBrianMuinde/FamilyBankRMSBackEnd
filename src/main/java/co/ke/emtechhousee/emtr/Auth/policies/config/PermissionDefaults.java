@@ -98,6 +98,7 @@ public class PermissionDefaults {
 
                 // USER
                 new Permissions(null,"CREATE_USER","Create user",PERMISSION_CATEGORY.CONFIG,"USER"),
+                new Permissions(null,"UPDATE_USER_ROLE","Update user's Role",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"EDIT_USER","Edit user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"VIEW_USER","View user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"DELETE_USER","Delete user",PERMISSION_CATEGORY.CONFIG,"USER"),
