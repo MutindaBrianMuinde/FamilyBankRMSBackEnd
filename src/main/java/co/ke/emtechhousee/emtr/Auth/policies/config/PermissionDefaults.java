@@ -64,6 +64,8 @@ public class PermissionDefaults {
                 new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"VIEW_STATUS_CLASSIFICATION","View status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Soft delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"APPROVE_STATUS_CLASSIFICATION","Approve status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
 
                 // GLOBAL FILE READER
