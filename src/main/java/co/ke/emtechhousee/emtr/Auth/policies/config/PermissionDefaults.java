@@ -37,6 +37,11 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_GL_MAINTENANCE","View GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"DELETE_GL_MAINTENANCE","Delete GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"APPROVE_GL_MAINTENANCE","Approve GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"REJECT_GL_MAINTENANCE","Reject GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"SEARCH_GL_MAINTENANCE","Search GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"FILTER_GL_MAINTENANCE","Filter GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"EXPORT_GL_MAINTENANCE","Download/export GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"BULK_IMPORT_GL_MAINTENANCE","Bulk import GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
 
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),

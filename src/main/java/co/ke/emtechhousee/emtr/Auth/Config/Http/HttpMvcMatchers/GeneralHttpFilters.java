@@ -43,7 +43,60 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 
-                        // SETTLEMENT GL CONFIG (CORRECT & REST-ALIGNED)
+                        // GL MAINTENANCE
+
+                                  // CREATE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance")
+                                .access(p.configPolicy("CREATE_GL_MAINTENANCE"))
+
+                                 // UPDATE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/gl-maintenance/*")
+                                .access(p.configPolicy("EDIT_GL_MAINTENANCE"))
+
+                                // SEARCH
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/search")
+                                .access(p.configPolicy("SEARCH_GL_MAINTENANCE"))
+
+                                // PAGINATED
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/paginated")
+                                .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
+
+                                // DOWNLOAD TEMPLATE
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/download-template")
+                                .access(p.configPolicy("EXPORT_GL_MAINTENANCE"))
+
+                                 // BULK IMPORT
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance/bulk-import")
+                                .access(p.configPolicy("BULK_IMPORT_GL_MAINTENANCE"))
+
+                                 // APPROVE
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance/approve/*")
+                                .access(p.configPolicy("APPROVE_GL_MAINTENANCE"))
+
+                                 // REJECT
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance/reject/*")
+                                .access(p.configPolicy("REJECT_GL_MAINTENANCE"))
+
+                                  // FILTERS
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/approval-status/*")
+                                .access(p.configPolicy("FILTER_GL_MAINTENANCE"))
+
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/status/*")
+                                .access(p.configPolicy("FILTER_GL_MAINTENANCE"))
+
+                                  // GET ALL
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance")
+                                .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
+
+                                // GET BY ID
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/*")
+                                .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
+
+                                 // DELETE
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-maintenance/*")
+                                .access(p.configPolicy("DELETE_GL_MAINTENANCE"))
+
+                      // SETTLEMENT GL CONFIG
 
                                 // CREATE
                                 .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config")
