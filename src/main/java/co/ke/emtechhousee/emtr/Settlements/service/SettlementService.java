@@ -70,32 +70,13 @@ public class SettlementService {
             }
 
             Page<Settlements> page = settlementRepository.findByModuleAndDate(
-                    moduleTypeId, settlementDate, pageable);
-
-            // Convert to DTO
-            return page.map(s -> SettlementTransactionsDTO.builder()
-                    .id(s.getId())
-                    .transactionType(s.getTransactionType())
-                    .glAccount(s.getGl_account())
-                    .cardNumber(s.getCardNumber())
-                    .settlementDate(s.getSettlementDate())
-                    .referenceNumber(s.getReferenceNumber())
-                    .settlementAmount(s.getSettlementAmount())
-                    .subsidiary(s.getSubsidiary())
-                    .partTranType(s.getPartTranType())
-                    .transParticular(s.getTransParticular())
-                    .terminalNumber(s.getTerminalNumber())
-                    .moduleTypeId(s.getModuleType().getId())
-                    .moduleName(s.getModuleType().getModuleName())
-                    .glName(s.getGlMaintenance().getGlName())
-                    .glMaintenanceId(s.getGlMaintenance().getId())
-                    .build()
-            );
+                    request.getModuleTypeId(), settlementDate, pageable);
 
             if (!isPesalink) {
                 return page.map(s -> toDto(s, null, null, null, null, null));
             }
 
+            // For Pesalink — compute summary across the full session then attach to every row
             Date finalSettlementDate = settlementDate;
             List<Settlements> allForSession = (request.getSessionId() != null && finalSettlementDate != null)
                     ? settlementRepository.findAllForSession(

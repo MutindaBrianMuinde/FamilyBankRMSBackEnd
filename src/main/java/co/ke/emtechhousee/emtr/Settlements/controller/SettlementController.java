@@ -5,8 +5,6 @@ import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.service.SettlementService;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors.CsvGenerator;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -18,7 +16,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.lang.module.ResolutionException;
 import java.util.List;
 
 @Slf4j
@@ -29,30 +26,12 @@ public class SettlementController {
 
     private final SettlementService settlementService;
     private final CsvGenerator csvGenerator;
-    private final ModuleSessionRepository moduleSessionRepository;
 
     @PostMapping("/process")
-    public ResponseEntity<SettlementProcessResponse> processSettlement(
-            @RequestBody SettlementProcessRequest request) {
-
-        log.info("Received settlement process request: moduleTypeId={}, date={}",
-                request.getModuleTypeId(), request.getSettlementDate());
-
-        SettlementProcessResponse response = settlementService.process(request);
-        return ResponseEntity.ok(response);
-    }
-
-
-    
-    @PostMapping("/posting-file")
-    public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
-
-        byte[] file = settlementService.generatePostingFile(request);
-
-        return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=posting_file.xlsm")
-                .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
-                .body(file);
+    public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
+        log.info("Process — moduleTypeId: {}, session: {}, date: {}",
+                request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+        return ResponseEntity.ok(settlementService.process(request));
     }
 
     @GetMapping("/transactions")
@@ -84,15 +63,13 @@ public class SettlementController {
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
 
         Object result = settlementService.generatePostingFile(request);
-        ModuleSession session = moduleSessionRepository.findById(request.getSessionId()).orElseThrow(() -> new ResolutionException("Session not found"));
-        String sessionName =  session.getSessionName();
 
         if (result instanceof List<?> rows) {
             @SuppressWarnings("unchecked")
             byte[] csv = csvGenerator.generate((List<ReviewRow>) rows);
-            String filename = "PESALINK_SETTLEMENT_"
-                    + request.getSettlementDate() + "_"
-                    + sessionName + ".csv";
+            String filename = "pesalink_posting_"
+                    + request.getSettlementDate()
+                    + "_session_" + request.getSessionId() + ".csv";
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                     .contentType(MediaType.parseMediaType("text/csv"))
