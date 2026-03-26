@@ -182,8 +182,15 @@ public class PermissionDefaults {
                 new Permissions(null,"CREATE_BRANCH_CONFIG","Create branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"EDIT_BRANCH_CONFIG","Edit branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"VIEW_BRANCH_CONFIG","View branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
-                new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG")
+                new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
 
+                // RATE MAINTENANCE PERMISSIONS
+                new Permissions(null, "CREATE_RATE_MAINTANANCE", "Create rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "EDIT_RATE_MAINTANANCE", "Edit rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "VIEW_RATE_MAINTANANCE", "View rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "DELETE_RATE_MAINTANANCE", "Delete rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "APPROVE_RATE_MAINTANANCE", "Approve rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE")
 
         );
     }
