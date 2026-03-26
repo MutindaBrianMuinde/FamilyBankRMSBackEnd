@@ -53,8 +53,23 @@ public class NostroFolderService {
 
         //Third-party
         for (SourceLocationFileConfigDTO source : distinctThirdPartySources) {
-            String date = formatDate(yesterday, source.getFileDateFormat());
-            Path path = Path.of(source.getLocalPath(), source.getFileName() + date);
+            Path path;
+            String localPath = source.getLocalPath();
+
+            // Resolve path with placeholders if they exist
+            if (localPath.contains("{")) {
+                String date = formatDate(yesterday, "yyyy-MM-dd");
+                localPath = transactionFilePreview.resolvePath(localPath, date, null);
+                path = Path.of(localPath);
+                log.info("Resolved path from '{}' to '{}'", source.getLocalPath(), localPath);
+
+            } else {
+                // Legacy path handling (backward compatibility) - only if no placeholders were used
+                String date = formatDate(yesterday, source.getFileDateFormat());
+                path = Path.of(localPath, source.getFileName() + date);
+                log.info("Legacy path encountered");
+            }
+
             directoriesToCreate.add(path);
         }
 

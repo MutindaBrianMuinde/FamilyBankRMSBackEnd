@@ -196,7 +196,17 @@ public class Transactions {
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(
             name = "transaction_outstanding_tracker",
-            joinColumns = @JoinColumn(name = "transaction_id")
+            joinColumns = @JoinColumn(name = "transaction_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_txn_date",
+                    columnNames = {"transaction_id", "recon_date"}
+            ),
+            indexes = {
+                    @Index(
+                            name = "idx_tracker_date_status_txn",
+                            columnList = "recon_date, status, transaction_id"
+                    )
+            }
     )
     @OrderBy("reconDate DESC")
     private List<OutstandingTracker> outstandingTracker;
