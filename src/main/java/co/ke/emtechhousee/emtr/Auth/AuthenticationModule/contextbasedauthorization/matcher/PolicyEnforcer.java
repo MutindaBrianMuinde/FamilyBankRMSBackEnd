@@ -50,7 +50,7 @@ log.warn("Has permission? {}", hasPermission);
 
 
 
-        if (!token.getModulePermissionsMap().containsKey(moduleKey)|| !Objects.equals(moduleKey, "-1")) {
+        if (!token.getModulePermissionsMap().containsKey(moduleKey)) {
             log.warn("ACCESS DENIED — user has no access to module: {} for permission: {}", moduleKey, requiredPermission);
 //            throw new AccessDeniedException(
 //                    HttpStatus.FORBIDDEN,
