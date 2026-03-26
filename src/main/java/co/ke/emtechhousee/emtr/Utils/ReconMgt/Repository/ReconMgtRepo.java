@@ -80,4 +80,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     boolean existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
 
     boolean existsByReconDateAndModuleTypeAndStatus(Date previousDate, ModuleType moduleType, ReconMgtStatus reconMgtStatus);
+
+    boolean existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
 }

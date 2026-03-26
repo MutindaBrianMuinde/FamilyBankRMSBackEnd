@@ -80,8 +80,9 @@ public class VarianceCalculationService {
         if (validationResponse != null) return validationResponse;
 
         LocalDate reconDate = parseDate(date);
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
 
-        if (!lockRegistry.tryAcquire(moduleTypeId)) {
+        if (!lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException(
                     "A similar request is currently being processed. Please wait a few minutes."
             );
@@ -162,7 +163,7 @@ public class VarianceCalculationService {
                             date));
             throw e;
         } finally {
-            lockRegistry.release(moduleTypeId);
+            lockRegistry.release(lockKey);
         }
     }
 
