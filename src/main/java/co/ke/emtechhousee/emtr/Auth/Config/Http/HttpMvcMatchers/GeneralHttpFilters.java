@@ -96,8 +96,20 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-maintenance/*")
                                 .access(p.configPolicy("DELETE_GL_MAINTENANCE"))
 
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/manual")
+                                .access(p.configPolicy("CREATE_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/gl-balances/*")
+                                .access(p.configPolicy("EDIT_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances")
+                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances/*")
+                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-balances/*")
-                                .access(p.configPolicy("DELETE_GL_MAINTENANCE"))
+                                .access(p.configPolicy("DELETE_MANUAL_BALANCE"))
 
                       // SETTLEMENT GL CONFIG
 
