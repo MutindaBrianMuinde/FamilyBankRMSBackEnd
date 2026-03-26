@@ -1,7 +1,10 @@
 package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
+import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.text.SimpleDateFormat;
 import java.util.Date;
 
 @CrossOrigin
@@ -24,6 +28,22 @@ public class DynamicAnalyticsController {
     @Autowired
     private DynamicAnalyticsService analyticsService;
 
+    @Autowired
+    private FloatReconService floatReconService;
+
+    @Autowired
+    private ModuleTypeRepo moduleTypeRepo;
+
+    // ── Helper ────────────────────────────────────────────────────────────
+
+    private boolean isFloatModule(Long moduleId) {
+        if (moduleId == null) return false;
+        return moduleTypeRepo.findById(moduleId)
+                .map(m -> ReconType.FLOAT == m.getReconType())
+                .orElse(false);
+    }
+
+    // ── Summary ───────────────────────────────────────────────────────────
 
     /**
      * Summary endpoint.
@@ -38,7 +58,9 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId) {
         try {
-            EntityResponse response = analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId);
+            EntityResponse response = isFloatModule(moduleId)
+                    ? floatReconService.getFloatAnalyticsSummary(moduleId, date)
+                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);
@@ -48,6 +70,10 @@ public class DynamicAnalyticsController {
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+
+    // ── Transactions by status ────────────────────────────────────────────
+    // For FLOAT modules the "status" maps to reconStatus in float_core_record.
+    // The source param determines CORE vs THIRDPARTY; if absent → core by default.
 
     /**
      * Transactions by status.
@@ -61,13 +87,15 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
-            @RequestParam String status,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         try {
             Pageable pageable = PageRequest.of(page, size);
-            EntityResponse response = analyticsService.getTransactionsByStatus(
-                    date, moduleId, glMaintenanceId, sessionId, status, pageable);
+            // For FLOAT: no source filter → returns both SOURCE and DESTINATION combined
+            EntityResponse response = isFloatModule(moduleId)
+                    ? floatReconService.getFloatRecordsByStatus(moduleId, date, status, null, pageable)
+                    : analyticsService.getTransactionsByStatus(date, moduleId, glMaintenanceId, sessionId, status, pageable);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);
@@ -78,20 +106,30 @@ public class DynamicAnalyticsController {
         }
     }
 
+    // ── Transactions by source ────────────────────────────────────────────
+    // FLOAT: SOURCE → core records only, DESTINATION → TP records only.
+
+    /**
+     * Transactions by status and source.
+     * - moduleId (optional): if omitted → all modules.
+     * - glMaintenanceId (optional): if provided → only that GL.
+     * - sessionId (optional): if provided → filter by session.
+     */
     @GetMapping("/transactions/by-source")
     public ResponseEntity<?> getTransactionsByStatusAndSource(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
-            @RequestParam String status,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
             @RequestParam SourceType sourceType,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         try {
             Pageable pageable = PageRequest.of(page, size);
-            EntityResponse response = analyticsService.getTransactionsByStatusAndSource(
-                    date, moduleId, glMaintenanceId, sessionId, status, sourceType, pageable);
+            EntityResponse response = isFloatModule(moduleId)
+                    ? floatReconService.getFloatRecordsByStatus(moduleId, date, status, sourceType, pageable)
+                    : analyticsService.getTransactionsByStatusAndSource(date, moduleId, glMaintenanceId, sessionId, status, sourceType, pageable);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);
@@ -101,6 +139,9 @@ public class DynamicAnalyticsController {
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+
+    // ── Excel download ────────────────────────────────────────────────────
+    // For FLOAT: generates a 3-sheet workbook (All summary + CORE + THIRDPARTY).
 
     /**
      * Excel download.
@@ -116,13 +157,21 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long sessionId,
             @RequestParam String status) {
         try {
+            if (isFloatModule(moduleId)) {
+                byte[] excelData = floatReconService.generateFloatAnalyticsExcel(moduleId, date, status);
+                String dateTag  = new SimpleDateFormat("yyyyMMdd").format(date);
+                String filename = "float_analytics_" + status.toLowerCase() + "_" + dateTag + ".xlsx";
+                HttpHeaders headers = new HttpHeaders();
+                headers.setContentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+                headers.setContentDispositionFormData("attachment", filename);
+                return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
+            }
             byte[] excelData = analyticsService.generateExcelReport(date, moduleId, glMaintenanceId, sessionId, status);
-
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             headers.setContentDispositionFormData("attachment",
                     String.format("transactions_%s_%s.xlsx", status, date));
-
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
         } catch (Exception e) {
             log.error("Error generating Excel report: {}", e.getMessage(), e);
@@ -130,6 +179,9 @@ public class DynamicAnalyticsController {
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+
+    // ── Search transactions ───────────────────────────────────────────────
+    // FLOAT: source drives which table, falls back to both when null.
 
     /**
      * Search transactions.
@@ -151,20 +203,20 @@ public class DynamicAnalyticsController {
     ) {
         try {
             Pageable pageable = PageRequest.of(page, size);
-
+            if (isFloatModule(moduleId)) {
+                EntityResponse response =
+                        floatReconService.getFloatRecordsByStatus(moduleId, date, status, source, pageable);
+                return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
+            }
             EntityResponse<?> response = analyticsService.searchTransactions(
                     date, moduleId, glMaintenanceId, sessionId, status, source, search, pageable);
-
             return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
-
         } catch (Exception e) {
             log.error("Error searching transactions", e);
             EntityResponse<Object> errorResponse = new EntityResponse<>();
             errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
             errorResponse.setMessage("Error searching transactions.");
-
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }
     }
-
 }

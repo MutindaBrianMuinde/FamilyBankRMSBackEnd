@@ -16,6 +16,15 @@ public interface FloatTpRecordRepository extends JpaRepository<FloatTpRecord, Lo
 
     List<FloatTpRecord> findByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
 
+    /** Date-safe query: casts both sides to DATE string to avoid timezone/temporal mismatches. */
+    @Query(nativeQuery = true, value = """
+            SELECT * FROM float_tp_record
+            WHERE module_type_id = :moduleTypeId
+              AND CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
+            """)
+    List<FloatTpRecord> findByModuleIdAndDate(@Param("moduleTypeId") Long moduleTypeId,
+                                              @Param("reconDate") String reconDate);
+
     Optional<FloatTpRecord> findByStoreShortCodeIgnoreCaseAndModuleType_IdAndReconDate(
             String storeShortCode, Long moduleTypeId, Date reconDate);
 

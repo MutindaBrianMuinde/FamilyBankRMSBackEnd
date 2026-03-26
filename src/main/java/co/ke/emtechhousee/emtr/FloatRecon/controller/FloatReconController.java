@@ -21,10 +21,12 @@ import java.util.Date;
 /**
  * REST controller for Float Reconciliation configuration and results.
  *
- * NOTE: Float reconciliation is triggered via the normal recon endpoint:
+ * Float reconciliation is triggered via the normal recon endpoint:
  *   POST /api/v1/recon/init  (same as every other module)
- * Files are read from disk using the existing file-path / file-name configs.
- * No file upload is needed here.
+ *
+ * Analytics (summary, transactions, downloads) are served by the shared
+ * DynamicAnalyticsController at /api/v1/analytics/* — it auto-routes to
+ * float-specific logic when the moduleId belongs to a FLOAT module.
  *
  * Endpoints:
  *   POST   /api/v1/float-recon/branch-config         - create branch config
@@ -32,6 +34,7 @@ import java.util.Date;
  *   DELETE /api/v1/float-recon/branch-config/{id}    - delete branch config
  *   GET    /api/v1/float-recon/branch-config         - list branch configs (paged)
  *   GET    /api/v1/float-recon/records               - query saved recon results
+ *   GET    /api/v1/float-recon/download              - branded reconciliation Excel
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -40,8 +43,8 @@ import java.util.Date;
 @CrossOrigin
 public class FloatReconController {
 
-    private final FloatReconService floatReconService;
-    private  final FloatReconExportService exportService;
+    private final FloatReconService       floatReconService;
+    private final FloatReconExportService exportService;
 
     // ── Branch Config CRUD ────────────────────────────────────────────────
 
@@ -113,6 +116,8 @@ public class FloatReconController {
                     .message("Error: " + e.getMessage()).statusCode(400).build());
         }
     }
+
+    // ── Branded Excel Export ──────────────────────────────────────────────
 
     @GetMapping("/download")
     public ResponseEntity<byte[]> downloadFloatReconReport(
