@@ -21,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 @Repository
 public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Page<GLBalance> findByManuallyInsertedTrue(Pageable pageable);
+    Page<GLBalance> findByManuallyInsertedTrueAndApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Pageable pageable);
 
     Optional<GLBalance> findByIdAndManuallyInsertedTrue(Long id);
 
