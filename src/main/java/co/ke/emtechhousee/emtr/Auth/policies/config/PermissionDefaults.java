@@ -43,6 +43,12 @@ public class PermissionDefaults {
                 new Permissions(null,"EXPORT_GL_MAINTENANCE","Download/export GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"BULK_IMPORT_GL_MAINTENANCE","Bulk import GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
 
+                // MANUAL BALANCES
+                new Permissions(null,"CREATE_MANUAL_BALANCE","Create manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"EDIT_MANUAL_BALANCE","Edit manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"VIEW_MANUAL_BALANCE","View manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"DELETE_MANUAL_BALANCE","Delete manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
                 new Permissions(null,"EDIT_FILE_CONFIGURATION","Edit file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
