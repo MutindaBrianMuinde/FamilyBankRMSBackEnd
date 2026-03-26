@@ -5,5 +5,7 @@ import java.math.BigDecimal;
 public record ReviewSummary(
         BigDecimal totalCredits,
         BigDecimal totalDebits,
-        BigDecimal netSettlement
+        BigDecimal netSettlement,
+        long totalCreditCount,
+        long totalDebitCount
 ) {}
