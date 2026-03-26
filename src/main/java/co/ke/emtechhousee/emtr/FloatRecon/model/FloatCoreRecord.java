@@ -58,9 +58,23 @@ public class FloatCoreRecord {
     @Column(name = "float_rrn", length = 100)
     private String floatRrn;
 
+    /**
+     * Comma-separated list of EXT store codes for the float side.
+     * Balances from these stores are summed with floatRrn balance when matching.
+     */
+    @Column(name = "float_ext_rrns", length = 500)
+    private String floatExtRrns;
+
     /** Super-agency RRN — super_agency_code from float_branch_config for this branch */
     @Column(name = "super_agency_rrn", length = 100)
     private String superAgencyRrn;
+
+    /**
+     * Comma-separated list of EXT store codes for the super-agency side.
+     * Balances from these stores are summed with superAgencyRrn balance when matching.
+     */
+    @Column(name = "super_agency_ext_rrns", length = 500)
+    private String superAgencyExtRrns;
 
     /** Recon status for the float side (MATCHED / EXCEPTION) */
     @Column(name = "float_recon_status", length = 20)

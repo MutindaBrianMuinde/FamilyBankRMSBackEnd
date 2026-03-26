@@ -1,8 +1,11 @@
 package co.ke.emtechhousee.emtr.FloatRecon.service;
 
 import co.ke.emtechhousee.emtr.FloatRecon.dto.BranchConfigDTO;
+import co.ke.emtechhousee.emtr.FloatRecon.dto.BranchExtEntryDTO;
 import co.ke.emtechhousee.emtr.FloatRecon.model.BranchConfig;
+import co.ke.emtechhousee.emtr.FloatRecon.model.BranchExtEntry;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.BranchConfigRepository;
+import co.ke.emtechhousee.emtr.FloatRecon.util.BranchNameNormaliser;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
@@ -16,7 +19,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -33,20 +38,22 @@ public class BranchConfigService {
         ModuleType moduleType = moduleTypeRepo.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module not found: " + dto.getModuleTypeId()));
 
-        if (branchConfigRepository.existsByBranchNameAndModuleType_Id(dto.getBranchName(), dto.getModuleTypeId())) {
+        String normalisedName = BranchNameNormaliser.normalise(dto.getBranchName());
+
+        if (branchConfigRepository.existsByBranchNameAndModuleType_Id(normalisedName, dto.getModuleTypeId())) {
             return ResponseEntity.badRequest().body(EntityResponse.builder()
-                    .message("Branch config with name '" + dto.getBranchName() + "' already exists for this module")
+                    .message("Branch config with name '" + normalisedName + "' already exists for this module")
                     .statusCode(400).build());
         }
 
         BranchConfig entity = BranchConfig.builder()
-                .branchName(dto.getBranchName())
+                .branchName(normalisedName)
                 .floatCode(dto.getFloatCode())
                 .superAgencyCode(dto.getSuperAgencyCode())
                 .floatMpesaName(dto.getFloatMpesaName())
                 .superAgencyMpesaName(dto.getSuperAgencyMpesaName())
-                .extCode(dto.getExtCode())
-                .extMpesaName(dto.getExtMpesaName())
+                .floatExtEntries(toExtEntities(dto.getFloatExtEntries()))
+                .superAgencyExtEntries(toExtEntities(dto.getSuperAgencyExtEntries()))
                 .moduleType(moduleType)
                 .status(dto.getStatus() != null ? dto.getStatus() : true)
                 .createdBy(subsidiaryConfig.getFullNameOrEmail())
@@ -67,13 +74,18 @@ public class BranchConfigService {
         BranchConfig entity = branchConfigRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch config not found: " + id));
 
-        entity.setBranchName(dto.getBranchName());
+        entity.setBranchName(BranchNameNormaliser.normalise(dto.getBranchName()));
         entity.setFloatCode(dto.getFloatCode());
         entity.setSuperAgencyCode(dto.getSuperAgencyCode());
         entity.setFloatMpesaName(dto.getFloatMpesaName());
         entity.setSuperAgencyMpesaName(dto.getSuperAgencyMpesaName());
-        entity.setExtCode(dto.getExtCode());
-        entity.setExtMpesaName(dto.getExtMpesaName());
+
+        // Replace ext lists (clear + re-add so JPA handles orphan removal correctly)
+        entity.getFloatExtEntries().clear();
+        entity.getFloatExtEntries().addAll(toExtEntities(dto.getFloatExtEntries()));
+        entity.getSuperAgencyExtEntries().clear();
+        entity.getSuperAgencyExtEntries().addAll(toExtEntities(dto.getSuperAgencyExtEntries()));
+
         if (dto.getStatus() != null) entity.setStatus(dto.getStatus());
 
         branchConfigRepository.save(entity);
@@ -112,7 +124,7 @@ public class BranchConfigService {
                 .build());
     }
 
-    // ── Mapper ────────────────────────────────────────────────────────────
+    // ── Mappers ───────────────────────────────────────────────────────────
 
     private BranchConfigDTO toDTO(BranchConfig e) {
         return BranchConfigDTO.builder()
@@ -122,13 +134,33 @@ public class BranchConfigService {
                 .superAgencyCode(e.getSuperAgencyCode())
                 .floatMpesaName(e.getFloatMpesaName())
                 .superAgencyMpesaName(e.getSuperAgencyMpesaName())
-                .extCode(e.getExtCode())
-                .extMpesaName(e.getExtMpesaName())
+                .floatExtEntries(toExtDTOs(e.getFloatExtEntries()))
+                .superAgencyExtEntries(toExtDTOs(e.getSuperAgencyExtEntries()))
                 .moduleTypeId(e.getModuleType().getId())
                 .moduleTypeName(e.getModuleType().getModuleName())
                 .status(e.getStatus())
                 .createdBy(e.getCreatedBy())
                 .build();
     }
-}
 
+    private List<BranchExtEntry> toExtEntities(List<BranchExtEntryDTO> dtos) {
+        if (dtos == null) return new ArrayList<>();
+        return dtos.stream()
+                .filter(d -> d.getExtCode() != null && !d.getExtCode().isBlank())
+                .map(d -> BranchExtEntry.builder()
+                        .extCode(d.getExtCode().trim())
+                        .extMpesaName(d.getExtMpesaName())
+                        .build())
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    private List<BranchExtEntryDTO> toExtDTOs(List<BranchExtEntry> entities) {
+        if (entities == null) return new ArrayList<>();
+        return entities.stream()
+                .map(e -> BranchExtEntryDTO.builder()
+                        .extCode(e.getExtCode())
+                        .extMpesaName(e.getExtMpesaName())
+                        .build())
+                .toList();
+    }
+}

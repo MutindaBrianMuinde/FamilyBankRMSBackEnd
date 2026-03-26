@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.FloatRecon.reader;
 
 import co.ke.emtechhousee.emtr.FloatRecon.dto.CoreFileRow;
+import co.ke.emtechhousee.emtr.FloatRecon.util.BranchNameNormaliser;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -169,7 +170,7 @@ public class FloatCoreFileReader {
                 log.info("[FloatCoreReader] Reached TOTAL column at index {} — stopping branch scan", c);
                 break;
             }
-            map.put(c, name.trim());
+            map.put(c, BranchNameNormaliser.normalise(name));
         }
         log.info("[FloatCoreReader] Found {} branch columns", map.size());
         return map;

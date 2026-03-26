@@ -7,11 +7,14 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Stores branch-level float configuration.
- * Each branch has a name, a float code (identifies the float GL/account in the core file),
- * and a superagency code (identifies the superagency GL/account in the core file).
+ * Each branch has a name, a float code, a super-agency code, plus optional
+ * EXT lists for both the float side and the super-agency side
+ * (some branches have 1-N additional extension codes on each side).
  */
 @Entity
 @Table(name = "float_branch_config")
@@ -29,45 +32,52 @@ public class BranchConfig {
     @Column(name = "branch_name", nullable = false)
     private String branchName;
 
-    /**
-     * The code/account number used in the core file to identify the float balance row
-     * for this branch.
-     */
+    /** Primary M-Pesa store code for the float/retail side. */
     @Column(name = "float_code", nullable = false)
     private String floatCode;
 
-    /**
-     * The code/account number used in the core file to identify the superagency balance row
-     * for this branch.
-     */
+    /** Primary M-Pesa store code for the super-agency side. */
     @Column(name = "super_agency_code", nullable = false)
     private String superAgencyCode;
 
-    /**
-     * The M-Pesa store/account name for the float side of this branch
-     * (matches the store name in the M-Pesa statement).
-     */
+    /** Primary M-Pesa store name for the float/retail side. */
     @Column(name = "float_mpesa_name", length = 200)
     private String floatMpesaName;
 
-    /**
-     * The M-Pesa store/account name for the super-agency side of this branch.
-     */
+    /** Primary M-Pesa store name for the super-agency side. */
     @Column(name = "super_agency_mpesa_name", length = 200)
     private String superAgencyMpesaName;
 
     /**
-     * The M-Pesa store code for the EXT (extension) account of this branch,
-     * used by branches that have three M-Pesa codes (e.g. Kiambu: retail, EXT, super-agency).
+     * Optional additional (EXT) store codes/names for the FLOAT side.
+     * Stored in a child table float_branch_float_ext.
+     * During reconciliation the balance of the main float store PLUS
+     * all float-EXT stores is summed and compared against the core float balance.
      */
-    @Column(name = "ext_code", length = 50)
-    private String extCode;
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "float_branch_float_ext",
+            joinColumns = @JoinColumn(name = "branch_config_id",
+                    foreignKey = @ForeignKey(name = "fk_float_ext_branch_config"))
+    )
+    @Builder.Default
+    private List<BranchExtEntry> floatExtEntries = new ArrayList<>();
 
     /**
-     * The M-Pesa store name for the EXT (extension) account of this branch.
+     * Optional additional (EXT) store codes/names for the SUPER-AGENCY side.
+     * Stored in a child table float_branch_superagency_ext.
+     * During reconciliation the balance of the main super-agency store PLUS
+     * all super-agency-EXT stores is summed and compared against the core
+     * super-agency balance.
      */
-    @Column(name = "ext_mpesa_name", length = 200)
-    private String extMpesaName;
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "float_branch_superagency_ext",
+            joinColumns = @JoinColumn(name = "branch_config_id",
+                    foreignKey = @ForeignKey(name = "fk_superagency_ext_branch_config"))
+    )
+    @Builder.Default
+    private List<BranchExtEntry> superAgencyExtEntries = new ArrayList<>();
 
     @Column(name = "status", nullable = false)
     @Builder.Default
@@ -89,4 +99,3 @@ public class BranchConfig {
     @Column(name = "created_by")
     private String createdBy;
 }
-

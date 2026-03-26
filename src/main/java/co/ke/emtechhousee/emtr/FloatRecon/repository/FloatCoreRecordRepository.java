@@ -21,14 +21,14 @@ public interface FloatCoreRecordRepository extends JpaRepository<FloatCoreRecord
     void deleteByModuleType_IdAndReconDate(@Param("moduleTypeId") Long moduleTypeId,
                                            @Param("reconDate") Date reconDate);
 
-    Optional<FloatCoreRecord> findTopByBranchNameAndModuleType_IdAndReconDateOrderByCreatedAtDesc(
+    Optional<FloatCoreRecord> findTopByBranchNameIgnoreCaseAndModuleType_IdAndReconDateOrderByCreatedAtDesc(
             String branchName, Long moduleTypeId, Date reconDate);
 
     /**
      * Fallback: find the latest core record ever stored for a branch
      * (used when the exact reconDate has no record).
      */
-    Optional<FloatCoreRecord> findTopByBranchNameAndModuleType_IdOrderByReconDateDescCreatedAtDesc(
+    Optional<FloatCoreRecord> findTopByBranchNameIgnoreCaseAndModuleType_IdOrderByReconDateDescCreatedAtDesc(
             String branchName, Long moduleTypeId);
 }
 

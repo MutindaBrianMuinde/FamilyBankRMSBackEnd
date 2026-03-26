@@ -7,6 +7,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,35 +21,34 @@ public class BranchConfigDTO {
     @NotBlank(message = "Branch name is required")
     private String branchName;
 
-    /**
-     * The account/code that appears in the core file for this branch's float balance.
-     * Your FloatCoreFileReader will match rows using this code.
-     */
+    /** Primary M-Pesa store code in the core file for the float/retail side. */
     @NotBlank(message = "Float code is required")
     private String floatCode;
 
-    /**
-     * The account/code that appears in the core file for this branch's super-agency balance.
-     * Your FloatCoreFileReader will match rows using this code.
-     */
+    /** Primary M-Pesa store code in the core file for the super-agency side. */
     @NotBlank(message = "Super agency code is required")
     private String superAgencyCode;
 
-    /** M-Pesa name for the float store of this branch. */
+    /** Primary M-Pesa store name for the float/retail side. */
     private String floatMpesaName;
 
-    /** M-Pesa name for the super-agency store of this branch. */
+    /** Primary M-Pesa store name for the super-agency side. */
     private String superAgencyMpesaName;
 
     /**
-     * M-Pesa store code for the EXT account (branches with 3 codes, e.g. Kiambu EXT).
+     * Optional EXT entries for the FLOAT side (0-N).
+     * Each entry has an extCode and extMpesaName.
+     * Their balances are summed with the main float balance during reconciliation.
      */
-    private String extCode;
+    @Builder.Default
+    private List<BranchExtEntryDTO> floatExtEntries = new ArrayList<>();
 
     /**
-     * M-Pesa store name for the EXT account.
+     * Optional EXT entries for the SUPER-AGENCY side (0-N).
+     * Their balances are summed with the main super-agency balance during reconciliation.
      */
-    private String extMpesaName;
+    @Builder.Default
+    private List<BranchExtEntryDTO> superAgencyExtEntries = new ArrayList<>();
 
     @NotNull(message = "Module type ID is required")
     private Long moduleTypeId;
@@ -57,4 +59,3 @@ public class BranchConfigDTO {
 
     private String createdBy;
 }
-

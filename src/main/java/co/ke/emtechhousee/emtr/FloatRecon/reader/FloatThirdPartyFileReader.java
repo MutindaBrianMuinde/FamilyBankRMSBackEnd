@@ -82,6 +82,8 @@ public class FloatThirdPartyFileReader {
 
                 String storeCode = col(cols, idx, "STORE_SHORT_CODE");
                 if (storeCode == null || storeCode.isBlank()) continue;
+                // Strip leading zeros so "032164" is treated the same as "32164"
+                storeCode = storeCode.replaceFirst("^0+(?!$)", "");
 
                 RawRow row = new RawRow(
                         col(cols, idx, "START_TIMESTAMP"),

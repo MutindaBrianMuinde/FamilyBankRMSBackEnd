@@ -138,7 +138,23 @@ public class FloatReconService {
                     String floatRrn       = cfg != null ? cfg.getFloatCode()       : null;
                     String superAgencyRrn = cfg != null ? cfg.getSuperAgencyCode() : null;
 
-                    if (cfg == null) {
+                    // Build comma-separated EXT RRN strings for audit + matching
+                    String floatExtRrns = null;
+                    String superAgencyExtRrns = null;
+                    if (cfg != null) {
+                        if (cfg.getFloatExtEntries() != null && !cfg.getFloatExtEntries().isEmpty()) {
+                            floatExtRrns = cfg.getFloatExtEntries().stream()
+                                    .map(co.ke.emtechhousee.emtr.FloatRecon.model.BranchExtEntry::getExtCode)
+                                    .filter(c -> c != null && !c.isBlank())
+                                    .collect(java.util.stream.Collectors.joining(","));
+                        }
+                        if (cfg.getSuperAgencyExtEntries() != null && !cfg.getSuperAgencyExtEntries().isEmpty()) {
+                            superAgencyExtRrns = cfg.getSuperAgencyExtEntries().stream()
+                                    .map(co.ke.emtechhousee.emtr.FloatRecon.model.BranchExtEntry::getExtCode)
+                                    .filter(c -> c != null && !c.isBlank())
+                                    .collect(java.util.stream.Collectors.joining(","));
+                        }
+                    } else {
                         log.warn("[FloatRecon] No branch config found for branch='{}' — RRNs will be null", r.getBranchName());
                     }
 
@@ -151,7 +167,9 @@ public class FloatReconService {
                             .superAgencyGlCode(r.getSuperAgencyGlCode())
                             .superAgencyBalance(r.getSuperAgencyBalance())
                             .floatRrn(floatRrn)
+                            .floatExtRrns(floatExtRrns)
                             .superAgencyRrn(superAgencyRrn)
+                            .superAgencyExtRrns(superAgencyExtRrns)
                             .createdBy(savedBy)
                             .build();
                 })
@@ -262,13 +280,18 @@ public class FloatReconService {
     /**
      * Reconciles in-memory lists before any DB write.
      *
-     * Float side   : core.floatRrn       == tp.storeShortCode  AND core.floatBalance       == tp.balance
-     * SuperAgency  : core.superAgencyRrn == tp.storeShortCode  AND core.superAgencyBalance == tp.balance
+     * Float side:
+     *   Sum balances from main floatRrn store + all floatExtRrns stores in the TP file.
+     *   Compare the sum against core.floatBalance.
+     *
+     * Super-agency side:
+     *   Sum balances from main superAgencyRrn store + all superAgencyExtRrns stores in TP.
+     *   Compare the sum against core.superAgencyBalance.
      *
      * core.floatReconStatus       → MATCHED / EXCEPTION
      * core.superAgencyReconStatus → MATCHED / EXCEPTION
      * core.reconStatus            → MATCHED only when both sides MATCHED, else EXCEPTION
-     * tp.reconStatus              → MATCHED when matched on either side, else EXCEPTION
+     * tp.reconStatus              → MATCHED when used by either side, else EXCEPTION
      */
     private void performMatching(List<FloatCoreRecord> coreRecords, List<FloatTpRecord> tpRecords) {
 
@@ -284,41 +307,77 @@ public class FloatReconService {
 
             // ── Float side ────────────────────────────────────────────────
             String floatStatus = "EXCEPTION";
-            if (core.getFloatRrn() != null) {
-                FloatTpRecord matchedTp = tpByCode.get(core.getFloatRrn().trim().toUpperCase());
-                if (matchedTp != null
-                        && core.getFloatBalance() != null
-                        && matchedTp.getBalance() != null
-                        && core.getFloatBalance().compareTo(matchedTp.getBalance()) == 0) {
+            if (core.getFloatRrn() != null && !core.getFloatRrn().isBlank()) {
+
+                // Collect all store codes: main + EXT
+                List<String> floatCodes = new ArrayList<>();
+                floatCodes.add(core.getFloatRrn().trim().toUpperCase());
+                if (core.getFloatExtRrns() != null && !core.getFloatExtRrns().isBlank()) {
+                    for (String ec : core.getFloatExtRrns().split(",")) {
+                        if (!ec.isBlank()) floatCodes.add(ec.trim().toUpperCase());
+                    }
+                }
+
+                // Sum balances from all matched TP records
+                BigDecimal tpFloatSum = BigDecimal.ZERO;
+                List<FloatTpRecord> usedTpRecords = new ArrayList<>();
+                for (String code : floatCodes) {
+                    FloatTpRecord tp = tpByCode.get(code);
+                    if (tp != null && tp.getBalance() != null) {
+                        tpFloatSum = tpFloatSum.add(tp.getBalance());
+                        usedTpRecords.add(tp);
+                    }
+                }
+
+                if (core.getFloatBalance() != null
+                        && core.getFloatBalance().compareTo(tpFloatSum) == 0
+                        && !usedTpRecords.isEmpty()) {
                     floatStatus = "MATCHED";
-                    matchedTp.setReconStatus("MATCHED");
-//                    log.info("[FloatRecon] Float MATCHED       branch='{}' rrn='{}' balance={}",
-//                            core.getBranchName(), core.getFloatRrn(), core.getFloatBalance());
+                    usedTpRecords.forEach(tp -> tp.setReconStatus("MATCHED"));
+                    log.info("[FloatRecon] Float MATCHED    branch='{}' codes={} coreBalance={} tpSum={}",
+                            core.getBranchName(), floatCodes, core.getFloatBalance(), tpFloatSum);
                 } else {
-                    log.info("[FloatRecon] Float EXCEPTION     branch='{}' rrn='{}' coreBalance={} tpBalance={}",
-                            core.getBranchName(), core.getFloatRrn(), core.getFloatBalance(),
-                            matchedTp != null ? matchedTp.getBalance() : "NO_TP_RECORD");
+                    log.info("[FloatRecon] Float EXCEPTION  branch='{}' codes={} coreBalance={} tpSum={}",
+                            core.getBranchName(), floatCodes, core.getFloatBalance(), tpFloatSum);
                 }
             } else {
-                log.warn("[FloatRecon] Float EXCEPTION     branch='{}' — floatRrn is null", core.getBranchName());
+                log.warn("[FloatRecon] Float EXCEPTION  branch='{}' — floatRrn is null", core.getBranchName());
             }
 
             // ── Super-agency side ─────────────────────────────────────────
             String superAgencyStatus = "EXCEPTION";
-            if (core.getSuperAgencyRrn() != null) {
-                FloatTpRecord matchedTp = tpByCode.get(core.getSuperAgencyRrn().trim().toUpperCase());
-                if (matchedTp != null
-                        && core.getSuperAgencyBalance() != null
-                        && matchedTp.getBalance() != null
-                        && core.getSuperAgencyBalance().compareTo(matchedTp.getBalance()) == 0) {
+            if (core.getSuperAgencyRrn() != null && !core.getSuperAgencyRrn().isBlank()) {
+
+                // Collect all store codes: main + EXT
+                List<String> saCodes = new ArrayList<>();
+                saCodes.add(core.getSuperAgencyRrn().trim().toUpperCase());
+                if (core.getSuperAgencyExtRrns() != null && !core.getSuperAgencyExtRrns().isBlank()) {
+                    for (String ec : core.getSuperAgencyExtRrns().split(",")) {
+                        if (!ec.isBlank()) saCodes.add(ec.trim().toUpperCase());
+                    }
+                }
+
+                // Sum balances from all matched TP records
+                BigDecimal tpSaSum = BigDecimal.ZERO;
+                List<FloatTpRecord> usedTpRecords = new ArrayList<>();
+                for (String code : saCodes) {
+                    FloatTpRecord tp = tpByCode.get(code);
+                    if (tp != null && tp.getBalance() != null) {
+                        tpSaSum = tpSaSum.add(tp.getBalance());
+                        usedTpRecords.add(tp);
+                    }
+                }
+
+                if (core.getSuperAgencyBalance() != null
+                        && core.getSuperAgencyBalance().compareTo(tpSaSum) == 0
+                        && !usedTpRecords.isEmpty()) {
                     superAgencyStatus = "MATCHED";
-                    matchedTp.setReconStatus("MATCHED");
-                    log.info("[FloatRecon] SuperAgency MATCHED  branch='{}' rrn='{}' balance={}",
-                            core.getBranchName(), core.getSuperAgencyRrn(), core.getSuperAgencyBalance());
+                    usedTpRecords.forEach(tp -> tp.setReconStatus("MATCHED"));
+                    log.info("[FloatRecon] SuperAgency MATCHED    branch='{}' codes={} coreBalance={} tpSum={}",
+                            core.getBranchName(), saCodes, core.getSuperAgencyBalance(), tpSaSum);
                 } else {
-                    log.info("[FloatRecon] SuperAgency EXCEPTION branch='{}' rrn='{}' coreBalance={} tpBalance={}",
-                            core.getBranchName(), core.getSuperAgencyRrn(), core.getSuperAgencyBalance(),
-                            matchedTp != null ? matchedTp.getBalance() : "NO_TP_RECORD");
+                    log.info("[FloatRecon] SuperAgency EXCEPTION  branch='{}' codes={} coreBalance={} tpSum={}",
+                            core.getBranchName(), saCodes, core.getSuperAgencyBalance(), tpSaSum);
                 }
             } else {
                 log.warn("[FloatRecon] SuperAgency EXCEPTION branch='{}' — superAgencyRrn is null", core.getBranchName());
@@ -335,7 +394,6 @@ public class FloatReconService {
         for (FloatTpRecord tp : tpRecords) {
             if (tp.getReconStatus() == null) {
                 tp.setReconStatus("EXCEPTION");
-//                log.info("[FloatRecon] TP EXCEPTION        store='{}' — no matching core record", tp.getStoreShortCode());
             }
         }
 
