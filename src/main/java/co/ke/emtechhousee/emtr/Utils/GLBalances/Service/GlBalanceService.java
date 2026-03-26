@@ -1,13 +1,30 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
+import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -16,6 +33,8 @@ import java.util.Optional;
 public class GlBalanceService {
 
     private final GLBalanceRepository glBalanceRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
+    private final ModuleSessionRepository moduleSessionRepository;
 
     @Transactional
     public void saveGlBalances(List<GLBalance> glBalances) {
@@ -42,6 +61,25 @@ public class GlBalanceService {
     }
 
     private Optional<GLBalance> findExisting(GLBalance incoming) {
+        if (incoming.getSourceType() == SourceType.OTHER) {
+            String customSource = normalizeCustomSourceValue(incoming.getCustomSource());
+            if (incoming.getSession() != null) {
+                return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(
+                        incoming.getGlAccount(),
+                        incoming.getReconDate(),
+                        incoming.getSourceType(),
+                        customSource,
+                        incoming.getSession()
+                );
+            }
+            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(
+                    incoming.getGlAccount(),
+                    incoming.getReconDate(),
+                    incoming.getSourceType(),
+                    customSource
+            );
+        }
+
         if (incoming.getSession() != null) {
             return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndSession(
                     incoming.getGlAccount(),
@@ -55,5 +93,235 @@ public class GlBalanceService {
                 incoming.getReconDate(),
                 incoming.getSourceType()
         );
+    }
+
+    @Transactional
+    public EntityResponse<ManualBalanceResponseDTO> manuallyInsertBalance(ManualBalanceRequestDTO request) throws ParseException {
+        GLBalance incoming = buildBalanceFromRequest(request);
+
+        if (findExistingForManualSource(incoming).isPresent()) {
+            throw new DuplicateKeyException(buildSourceConflictMessage(incoming));
+        }
+
+        GLBalance savedBalance = glBalanceRepository.save(incoming);
+
+        log.info("Manual balance created for gl={} reconDate={} sourceType={} session={}",
+                savedBalance.getGlAccount(),
+                request.getReconDate(),
+                request.getSourceType(),
+                savedBalance.getSession() != null ? savedBalance.getSession().getSessionName() : "none");
+
+        return EntityResponse.<ManualBalanceResponseDTO>builder()
+                .message("Balance saved successfully")
+                .entity(toManualBalanceResponse(savedBalance))
+                .statusCode(200)
+                .reconStatus(true)
+                .reconDate(savedBalance.getReconDate())
+                .build();
+    }
+
+    @Transactional
+    public ManualBalanceResponseDTO updateManualBalance(Long id, ManualBalanceRequestDTO request) throws ParseException {
+        GLBalance existing = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
+
+        GLBalance incoming = buildBalanceFromRequest(request);
+        Optional<GLBalance> duplicate = findExistingForManualSource(incoming);
+
+        if (duplicate.isPresent() && !Objects.equals(duplicate.get().getId(), existing.getId())) {
+            throw new DuplicateKeyException(buildSourceConflictMessage(incoming));
+        }
+
+        existing.setGlAccount(incoming.getGlAccount());
+        existing.setGlMaintenance(incoming.getGlMaintenance());
+        existing.setModuleType(incoming.getModuleType());
+        existing.setReconDate(incoming.getReconDate());
+        existing.setSourceType(incoming.getSourceType());
+        existing.setSession(incoming.getSession());
+        existing.setCustomSource(incoming.getCustomSource());
+        existing.setOpeningBalance(incoming.getOpeningBalance());
+        existing.setClosingBalance(incoming.getClosingBalance());
+
+        GLBalance updated = glBalanceRepository.save(existing);
+
+        log.info("Manual balance updated for id={} gl={} reconDate={} sourceType={}",
+                updated.getId(),
+                updated.getGlAccount(),
+                request.getReconDate(),
+                request.getSourceType());
+
+        return toManualBalanceResponse(updated);
+    }
+
+    @Transactional
+    public ManualBalanceResponseDTO getManualBalanceById(Long id) {
+        GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
+        return toManualBalanceResponse(balance);
+    }
+
+    @Transactional
+    public Page<ManualBalanceResponseDTO> getManualBalances(Pageable pageable) {
+        return glBalanceRepository.findByManuallyInsertedTrue(pageable)
+                .map(this::toManualBalanceResponse);
+    }
+
+    @Transactional
+    public void deleteManualBalance(Long id) {
+        GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
+
+        glBalanceRepository.delete(balance);
+        log.info("Manual balance deleted for id={} gl={} reconDate={} sourceType={}",
+                balance.getId(),
+                balance.getGlAccount(),
+                formatReconDate(balance.getReconDate()),
+                balance.getSourceType());
+    }
+
+    private String buildSourceConflictMessage(GLBalance balance) {
+        if (balance.getSourceType() == SourceType.OTHER) {
+            return String.format(
+                    "A balance already exists for GL %s with assigned balance name %s",
+                    balance.getGlAccount(),
+                    balance.getCustomSource()
+            );
+        }
+
+        return String.format(
+                "A balance already exists for GL %s with source type %s",
+                balance.getGlAccount(),
+                balance.getSourceType()
+        );
+    }
+
+    private Optional<GLBalance> findExistingForManualSource(GLBalance incoming) {
+        if (incoming.getSourceType() == SourceType.OTHER) {
+            return glBalanceRepository.findByGlAccountAndSourceTypeAndNormalizedCustomSource(
+                            incoming.getGlAccount(),
+                            incoming.getSourceType(),
+                            normalizeCustomSourceValue(incoming.getCustomSource())
+                    )
+                    .stream()
+                    .findFirst();
+        }
+
+        return glBalanceRepository.findFirstByGlAccountAndSourceType(
+                incoming.getGlAccount(),
+                incoming.getSourceType()
+        );
+    }
+
+    private GLBalance updateExistingBalance(GLBalance existing, GLBalance incoming) {
+        if (incoming.getOpeningBalance() != null) {
+            existing.setOpeningBalance(incoming.getOpeningBalance());
+        }
+        if (incoming.getClosingBalance() != null) {
+            existing.setClosingBalance(incoming.getClosingBalance());
+        }
+
+        existing.setGlMaintenance(incoming.getGlMaintenance());
+        existing.setModuleType(incoming.getModuleType());
+        existing.setCustomSource(incoming.getCustomSource());
+        existing.setManuallyInserted(true);
+        return glBalanceRepository.save(existing);
+    }
+
+    private ModuleSession resolveSession(Long sessionId, GlMaintenance glMaintenance) {
+        if (sessionId == null) {
+            return null;
+        }
+
+        ModuleSession session = moduleSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module session not found with id: " + sessionId));
+
+        if (!Objects.equals(session.getModuleType().getId(), glMaintenance.getModuleType().getId())) {
+            throw new IllegalArgumentException("Selected session does not belong to the GL's module");
+        }
+
+        return session;
+    }
+
+    private Date parseReconDate(String reconDate) throws ParseException {
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+        dateFormat.setLenient(false);
+        Date parsedDate = dateFormat.parse(reconDate);
+        if (!dateFormat.format(parsedDate).equals(reconDate)) {
+            throw new InvalidDateFormatException();
+        }
+        return parsedDate;
+    }
+
+    private GLBalance buildBalanceFromRequest(ManualBalanceRequestDTO request) throws ParseException {
+        if (request.getOpeningBalance() == null && request.getClosingBalance() == null) {
+            throw new IllegalArgumentException("At least one of openingBalance or closingBalance must be provided");
+        }
+
+        String customSource = normalizeOptionalText(request.getCustomSource());
+        if (request.getSourceType() == SourceType.OTHER && customSource == null) {
+            throw new IllegalArgumentException("customSource is required when sourceType is OTHER");
+        }
+
+        GlMaintenance glMaintenance = glMaintenanceRepository.findById(request.getGlMaintenanceId())
+                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + request.getGlMaintenanceId()));
+
+        Date reconDate = parseReconDate(request.getReconDate());
+        ModuleSession session = resolveSession(request.getSessionId(), glMaintenance);
+
+        return GLBalance.builder()
+                .glAccount(glMaintenance.getGlNumber())
+                .glMaintenance(glMaintenance)
+                .moduleType(glMaintenance.getModuleType())
+                .sourceType(request.getSourceType())
+                .reconDate(reconDate)
+                .session(session)
+                .customSource(customSource)
+                .openingBalance(request.getOpeningBalance())
+                .closingBalance(request.getClosingBalance())
+                .manuallyInserted(true)
+                .build();
+    }
+
+    private ManualBalanceResponseDTO toManualBalanceResponse(GLBalance balance) {
+        return ManualBalanceResponseDTO.builder()
+                .id(balance.getId())
+                .glAccount(balance.getGlAccount())
+                .glMaintenanceId(balance.getGlMaintenance() != null ? balance.getGlMaintenance().getId() : null)
+                .glName(balance.getGlMaintenance() != null ? balance.getGlMaintenance().getGlName() : null)
+                .moduleTypeId(balance.getModuleType() != null ? balance.getModuleType().getId() : null)
+                .moduleName(balance.getModuleType() != null ? balance.getModuleType().getModuleName() : null)
+                .openingBalance(balance.getOpeningBalance())
+                .closingBalance(balance.getClosingBalance())
+                .sourceType(balance.getSourceType())
+                .reconDate(formatReconDate(balance.getReconDate()))
+                .sessionId(balance.getSession() != null ? balance.getSession().getId() : null)
+                .sessionName(balance.getSession() != null ? balance.getSession().getSessionName() : null)
+                .customSource(balance.getCustomSource())
+                .manuallyInserted(Boolean.TRUE.equals(balance.getManuallyInserted()))
+                .build();
+    }
+
+    private String formatReconDate(Date reconDate) {
+        if (reconDate == null) {
+            return null;
+        }
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+        return dateFormat.format(reconDate);
+    }
+
+    private String normalizeOptionalText(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private String normalizeCustomSourceValue(String value) {
+        String normalized = normalizeOptionalText(value);
+        if (normalized == null) {
+            throw new IllegalArgumentException("customSource is required when sourceType is OTHER");
+        }
+        return normalized;
     }
 }
