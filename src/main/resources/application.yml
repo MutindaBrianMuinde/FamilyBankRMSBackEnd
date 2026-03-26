@@ -159,10 +159,6 @@ files:
     fourth: "0 0 14 * * *"
     fifth: "0 0 15 * * *"
 
-folder:
-  cron:
-    nostro: "0 1 0 * * ?"
-
 #Email configs
 mm:
   email:
@@ -243,7 +239,9 @@ management:
       exposure:
         include: health,info,metrics
 
-
+folder:
+  cron:
+    nostro: 1 1 0 * * *
 audit:
   log:
     time:

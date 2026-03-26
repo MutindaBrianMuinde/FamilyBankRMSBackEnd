@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface RateMaintenanceRepository extends JpaRepository<RateMaintenance, Long> {
@@ -44,4 +45,14 @@ public interface RateMaintenanceRepository extends JpaRepository<RateMaintenance
             WHERE rm.id = :id
             """)
     RateMaintenance findByIdWithRanges(@Param("id") Long id);
+
+    @Query("""
+        SELECT rm FROM RateMaintenance rm
+        LEFT JOIN FETCH rm.rmRanges
+        WHERE rm.moduleType.id = :moduleTypeId
+          AND rm.subsidiary.id = :subsidiaryId
+          AND rm.status = 'VERIFIED'
+          AND rm.rangeType = 'FIXED_VALUE'
+        """)
+    Optional<RateMaintenance> findActiveFixedRateForModule(@Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId);
 }

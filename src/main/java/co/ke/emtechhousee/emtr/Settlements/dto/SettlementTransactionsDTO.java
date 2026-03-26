@@ -29,5 +29,9 @@ public class SettlementTransactionsDTO {
     private String glName;
     private Long moduleTypeId;
     private Long glMaintenanceId;
-    
+    private BigDecimal totalCredits;
+    private BigDecimal totalDebits;
+    private BigDecimal netSettlement;
+    private Long totalCreditCount;
+    private Long totalDebitCount;
 }
