@@ -240,7 +240,9 @@ management:
       exposure:
         include: health,info,metrics
 
-
+folder:
+  cron:
+    nostro: 1 1 0 * * *
 audit:
   log:
     time:
