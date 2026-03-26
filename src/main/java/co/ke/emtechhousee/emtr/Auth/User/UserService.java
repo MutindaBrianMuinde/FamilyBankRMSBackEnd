@@ -46,6 +46,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -95,101 +96,176 @@ public class UserService extends BaseConfig {
         return userRepository.findByEmail(user.getEmail()).orElseThrow(() -> new ResourceNotFoundException("User not found")).getRoleConfig();
     }
 
+//    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
+//        AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
+//        var userDets = userRepository.findByEmail(email.trim());
+//        if (userDets.isEmpty()) {
+//            throw new ResourceNotFoundException("Incorrect username or password");
+//
+//        }
+//        log.warn(":::::: {}", userDets);
+//        userDets.ifPresentOrElse(user -> {
+//            if (Objects.equals(user.getStatus(), "Active")) {
+//                if (!otpService.validateLoginRetries(email)) {
+//                    updateUserStatus(email, "Locked");
+//                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
+//                            "retries have been reached. Your account has been locked. Contact your system admin").build());
+//                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
+//                    return;
+//                }
+//
+//                Calendar lastLogin = Calendar.getInstance();
+//                lastLogin.setTime(user.getLastLogin());
+//                Calendar now = Calendar.getInstance();
+//                now.setTime(new Date());
+//
+//                lastLogin.add(Calendar.MINUTE, 10);
+//
+//                if (user.getIsLoggedIn() == 1 && lastLogin.after(now)
+////                        &&getCookieValue(httpServletRequest,"deviceId")!= null
+//                ) {
+//                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
+//                            "login to have more than one session").build());
+//                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
+//                    return;
+//                }
+//                var storedPass = user.getPasswords();
+//                if (storedPass == null || storedPass.isEmpty()) {
+//                    throw new RuntimeException("Please reset your password first");
+//                }
+//                log.warn(":::::::::: {}", storedPass.toString());
+//                var storedPassword = storedPass.getLast().getPassword();
+//
+//                if (passwordUtil.matches(password.trim(), storedPassword
+//                )) {
+//
+//                    UserData userData = getUserDetails(user.getEmail()).getUser();
+////                    UserData userData = UserData(user);
+//
+//                    if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
+//                        response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
+//                                " Is Deactivated").build());
+//                        return;
+//                    }
+//
+//                    String token = jwtUtils.generateJwtAccessToken(userData, false);
+//                    String otp = this.otpService.generateOTP(userData.getEmail(), token);
+//                    log.info("Otp is: {}", otp);
+//                    log.warn("userDetails {}", userData);
+//
+//                    try {
+
+    /// /                        if (production)
+//                        CompletableFuture.runAsync(() ->
+//                                {
+//                                    try {
+//                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
+//                                    } catch (MessagingException e) {
+//                                        throw new RuntimeException(e);
+//                                    }
+//                                }
+//                        );
+//                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
+//                                .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
+//                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
+//                    } catch (MailServiceException e) {
+//                        log.error("Login mail service error {}", e.getMessage());
+//                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process interrupted; mail service error while sending OTP to: " + email);
+//                        throw new MailServiceException("We couldn’t complete your login at this time. Please try again later. If the issue persists, contact your system administrator.");
+//                    }
+//                } else {
+//                    log.info("Passwords do not match");
+//                    //to-do lock user if password is invalid 5 times
+//                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
+//                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
+//                }
+//            } else {
+//                log.info("Account is inactive");
+//                response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
+//                        "inactive. Please contact your system admin.").build());
+//                audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
+//            }
+//        }, () -> {
+//            log.info("Error login no user account found");
+//            response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
+//            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
+//        });
+//
+//        return response.get();
+//    }
     public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
-        AtomicReference<InitialLoginResponse> response = new AtomicReference<>();
-        var userDets = userRepository.findByEmail(email.trim());
-        if (userDets.isEmpty()) {
-            throw new ResourceNotFoundException("Incorrect username or password");
 
+        User user = userRepository.findByEmail(email.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
+
+        // Check account status
+        if (!Objects.equals(user.getStatus(), "Active")) {
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
+                    "Login attempt on inactive account for user: ", email);
+            throw new IllegalArgumentException("Account is inactive. Please contact your system admin.");
         }
-        log.warn(":::::: {}", userDets);
-        userDets.ifPresentOrElse(user -> {
-            if (Objects.equals(user.getStatus(), "Active")) {
-                if (!otpService.validateLoginRetries(email)) {
-                    updateUserStatus(email, "Locked");
-                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("Maximum login " +
-                            "retries have been reached. Your account has been locked. Contact your system admin").build());
-                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Exceeded maximum login retries; account locked for user:", email);
-                    return;
-                }
 
-                Calendar lastLogin = Calendar.getInstance();
-                lastLogin.setTime(user.getLastLogin());
-                Calendar now = Calendar.getInstance();
-                now.setTime(new Date());
+        // Check login retries
+        if (!otpService.validateLoginRetries(email)) {
+            updateUserStatus(email, "Locked");
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
+                    "Exceeded maximum login retries; account locked for user: ", email);
+            throw new IllegalArgumentException("Maximum login retries have been reached. Your account has been locked. Contact your system admin.");
+        }
 
-                lastLogin.add(Calendar.MINUTE, 10);
+        // Check concurrent session
+        Calendar lastLogin = Calendar.getInstance();
+        lastLogin.setTime(user.getLastLogin());
+        lastLogin.add(Calendar.MINUTE, 10);
 
-                if (user.getIsLoggedIn() == 1 && lastLogin.after(now)
-//                        &&getCookieValue(httpServletRequest,"deviceId")!= null
-                ) {
-                    response.set(InitialLoginResponse.builder().status(HttpStatus.FORBIDDEN.value()).message("User cannot " +
-                            "login to have more than one session").build());
-                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Attempted multiple session login for user: ", email);
-                    return;
-                }
-                var storedPass = user.getPasswords();
-                if (storedPass == null || storedPass.isEmpty()) {
-                    throw new RuntimeException("Please reset your password first");
-                }
-                log.warn(":::::::::: {}", storedPass.toString());
-                var storedPassword = storedPass.getLast().getPassword();
+        if (user.getIsLoggedIn() == 1 && lastLogin.after(Calendar.getInstance())) {
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
+                    "Attempted multiple session login for user: ", email);
+            throw new IllegalArgumentException("User cannot login to have more than one active session.");
+        }
 
-                if (passwordUtil.matches(password.trim(), storedPassword
-                )) {
+        // Check password exists
+        List<UserPassword> storedPass = user.getPasswords();
+        if (storedPass == null || storedPass.isEmpty()) {
+            throw new ResourceNotFoundException("No password found. Please reset your password first.");
+        }
 
-                    UserData userData = getUserDetails(user.getEmail()).getUser();
-//                    UserData userData = UserData(user);
+        // Validate password
+        if (!passwordUtil.matches(password.trim(), storedPass.getLast().getPassword())) {
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
+                    "Invalid credentials provided for user: ", email);
+            throw new ResourceNotFoundException("Incorrect username or password");
+        }
 
-                    if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.UNAUTHORIZED.value()).message("Account" +
-                                " Is Deactivated").build());
-                        return;
-                    }
+        // Check deactivated no-reply account
+        if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
+            throw new IllegalArgumentException("Account is deactivated.");
+        }
 
-                    String token = jwtUtils.generateJwtAccessToken(userData, false);
-                    String otp = this.otpService.generateOTP(userData.getEmail(), token);
-                    log.info("Otp is: {}", otp);
-                    log.warn("userDetails {}", userData);
+        // Generate token and send OTP
+        UserData userData = getUserDetails(user.getEmail()).getUser();
+        String token = jwtUtils.generateJwtAccessToken(userData, false);
+        String otp = otpService.generateOTP(userData.getEmail(), token);
+        log.info("OTP generated for: {}", email);
 
-                    try {
-//                        if (production)
-                        CompletableFuture.runAsync(() ->
-                                {
-                                    try {
-                                        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
-                                    } catch (MessagingException e) {
-                                        throw new RuntimeException(e);
-                                    }
-                                }
-                        );
-                        response.set(InitialLoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful")
-                                .token(token).hasAcceptedTerms(userData.getHasAcceptedTerms()).build());
-                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully: " + email);
-                    } catch (MailServiceException e) {
-                        log.error("Login mail service error {}", e.getMessage());
-                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process interrupted; mail service error while sending OTP to: " + email);
-                        throw new MailServiceException("We couldn’t complete your login at this time. Please try again later. If the issue persists, contact your system administrator.");
-                    }
-                } else {
-                    log.info("Passwords do not match");
-                    //to-do lock user if password is invalid 5 times
-                    response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
-                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login process failed; Invalid credentials provided for user: " + email);
-                }
-            } else {
-                log.info("Account is inactive");
-                response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Account is " +
-                        "inactive. Please contact your system admin.").build());
-                audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Inactive account for user: " + email);
+        CompletableFuture.runAsync(() -> {
+            try {
+                mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
+                        NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
+            } catch (MessagingException e) {
+                log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
             }
-        }, () -> {
-            log.info("Error login no user account found");
-            response.set(InitialLoginResponse.builder().status(HttpStatus.BAD_REQUEST.value()).message("Incorrect username or password").build());
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed; Invalid user account for email: " + email);
         });
 
-        return response.get();
+        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null,
+                "User logged in successfully: ", email);
+
+        return InitialLoginResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Login successful")
+                .token(token)
+                .hasAcceptedTerms(userData.getHasAcceptedTerms())
+                .build();
     }
 
     public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
@@ -388,7 +464,7 @@ public class UserService extends BaseConfig {
 
 
                 if (userEnt.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                          audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
+                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
                     throw new RuntimeException("You cannot re-assign yourself a role");
                 }
 
@@ -572,14 +648,14 @@ public class UserService extends BaseConfig {
 
 
 //            if (production)
-                try {
-                    mailService.sendEmail(email ,NotificationType.PASSWORD_RESET,NotificationType.PASSWORD_RESET.getSubject() + password, true);
-                } catch (MailServiceException e) {
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
-                    throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
-                } catch (MessagingException e) {
-                    throw new RuntimeException(e);
-                }
+            try {
+                mailService.sendEmail(email, NotificationType.PASSWORD_RESET, NotificationType.PASSWORD_RESET.getSubject() + password, true);
+            } catch (MailServiceException e) {
+                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
+                throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
+            } catch (MessagingException e) {
+                throw new RuntimeException(e);
+            }
             userRepository.save(user);
             audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
             return true;
@@ -724,14 +800,14 @@ public class UserService extends BaseConfig {
         log.info("Your OTP is: {}", otp);
 
 //        if (production)
-            try {
-                this.mailService.sendEmail(email,  NotificationType.LOGIN_OTP,NotificationType.LOGIN_OTP.getSubject() + otp,true);
-            } catch (MailServiceException e) {
-                audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
-                throw new MailServiceException("Something went wrong. Please wait and try again");
-            } catch (MessagingException e) {
-                throw new RuntimeException(e);
-            }
+        try {
+            this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.getSubject() + otp, true);
+        } catch (MailServiceException e) {
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+            throw new MailServiceException("Something went wrong. Please wait and try again");
+        } catch (MessagingException e) {
+            throw new RuntimeException(e);
+        }
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
 
@@ -808,7 +884,6 @@ public class UserService extends BaseConfig {
     }
 
 
-
     public UserData getUserById(Long id) {
         var user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
         return userResponseMapper(user);
@@ -836,7 +911,6 @@ public class UserService extends BaseConfig {
                 .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(roleConfig))
                 .build();
     }
-
 
 
 }

@@ -182,6 +182,19 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/rollbacks/get-all-roolbacks").access(p.configPolicy("VIEW_ROLLBACK"))
 
 
+                               //Branch configurations
+
+                                .requestMatchers(HttpMethod.POST,"/api/v1/branches").access(p.modulePolicy("CREATE_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}").access(p.configPolicy("EDIT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/branches").access(p.configPolicy("VIEW_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}/verify").access(p.configPolicy("APPROVE_BRANCH_CONFIG"))
+
+
+
+
+
+
+
                                 // Recon mgt
 
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.modulePolicy("VIEW_RECON_MANAGEMENT_RECORDS"))

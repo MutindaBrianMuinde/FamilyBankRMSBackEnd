@@ -26,9 +26,11 @@ public class Settlements {
     private String gl_account;
     private String cardNumber;
     private Date settlementDate;
+    private Date valueDate;
     private String referenceNumber;
     private BigDecimal settlementAmount;
     private String subsidiary;
+    private String currency;
     private String partTranType;
     private String transParticular;
     private String terminalNumber;
