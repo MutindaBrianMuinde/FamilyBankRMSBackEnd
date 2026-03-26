@@ -1,4 +1,4 @@
-project-dir: /C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
+project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_db
 
 production: false
 
@@ -56,9 +56,9 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://127.0.0.1:5432/famrecon
-    username: root
-    password: admin
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: postgres
+    password: Portmore254@
 
 
 
@@ -158,6 +158,10 @@ files:
     third: "0 50 10 * * *"
     fourth: "0 0 14 * * *"
     fifth: "0 0 15 * * *"
+
+folder:
+  cron:
+    nostro: "0 1 0 * * ?"
 
 #Email configs
 mm:

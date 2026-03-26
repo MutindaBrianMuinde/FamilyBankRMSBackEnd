@@ -32,10 +32,27 @@ public class SettlementController {
     private final ModuleSessionRepository moduleSessionRepository;
 
     @PostMapping("/process")
-    public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
-        log.info("Process — moduleTypeId: {}, session: {}, date: {}",
-                request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
-        return ResponseEntity.ok(settlementService.process(request));
+    public ResponseEntity<SettlementProcessResponse> processSettlement(
+            @RequestBody SettlementProcessRequest request) {
+
+        log.info("Received settlement process request: moduleTypeId={}, date={}",
+                request.getModuleTypeId(), request.getSettlementDate());
+
+        SettlementProcessResponse response = settlementService.process(request);
+        return ResponseEntity.ok(response);
+    }
+
+
+    
+    @PostMapping("/posting-file")
+    public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
+
+        byte[] file = settlementService.generatePostingFile(request);
+
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=posting_file.xlsm")
+                .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
+                .body(file);
     }
 
     @GetMapping("/transactions")

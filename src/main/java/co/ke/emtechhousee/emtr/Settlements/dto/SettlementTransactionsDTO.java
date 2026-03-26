@@ -25,6 +25,8 @@ public class SettlementTransactionsDTO {
     private String partTranType;
     private String transParticular;
     private String terminalNumber;
+    private String moduleName;
+    private String glName;
     private Long moduleTypeId;
     private Long glMaintenanceId;
     private BigDecimal totalCredits;

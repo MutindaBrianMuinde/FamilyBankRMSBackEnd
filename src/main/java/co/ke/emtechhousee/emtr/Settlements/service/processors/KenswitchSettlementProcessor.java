@@ -166,7 +166,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                                 .settlementDate(settlementDate)
                                 .referenceNumber(reference)
                                 .settlementAmount(amount)
-                                .subsidiary(cardNumber)
+                                .subsidiary("KEN")
                                 .partTranType(partTranType)
                                 .transParticular(transTime + " " + cardNumber + " " + reference + " Amount " + amount + " TID " + terminalNumber)
                                 .terminalNumber(terminalNumber)
