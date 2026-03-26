@@ -10,5 +10,5 @@ public class SettlementProcessRequest {
 
     private String settlementDate;
 
-    private ModuleSession moduleSession;
+    private Long sessionId;
 }
