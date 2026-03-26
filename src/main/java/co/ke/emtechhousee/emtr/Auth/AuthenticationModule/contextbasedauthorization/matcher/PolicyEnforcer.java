@@ -6,6 +6,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Component
@@ -46,7 +47,10 @@ log.warn("Has permission? {}", hasPermission);
 //            throw new AccessDeniedException("Access denied: could not resolve moduleId");
         }
 
-        if (!token.getModulePermissionsMap().containsKey(moduleKey)) {
+
+
+
+        if (!token.getModulePermissionsMap().containsKey(moduleKey)|| !Objects.equals(moduleKey, "-1")) {
             log.warn("ACCESS DENIED — user has no access to module: {} for permission: {}", moduleKey, requiredPermission);
 //            throw new AccessDeniedException(
 //                    HttpStatus.FORBIDDEN,

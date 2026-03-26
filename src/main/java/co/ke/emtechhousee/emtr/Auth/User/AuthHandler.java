@@ -72,11 +72,11 @@ public class AuthHandler  {
 
     @PostMapping("/otp")
     public ResponseEntity<?> otp(@RequestBody OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
-        try {
+//        try {
             return ResponseEntity.ok().body(this.userService.otp(otp, httpServletResponse,httpServletRequest));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new OtpResponse(null, e.getMessage()));
-        }
+//        } catch (Exception e) {
+//            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new OtpResponse(null, e.getMessage()));
+//        }
     }
 
     @PostMapping("refresh")
@@ -88,7 +88,7 @@ public class AuthHandler  {
     public ResponseEntity<?> resendOtp(@RequestBody OtpRequest otp) {
         try {
             String newJwt = this.userService.resendOtp(otp.getEmail());
-            return ResponseEntity.ok(new OtpResponse(newJwt, null));
+            return ResponseEntity.ok(new OtpResponse(newJwt, "OTP sent to your email"));
         } catch (MailServiceException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new OtpResponse(null, e.getMessage()));
         }

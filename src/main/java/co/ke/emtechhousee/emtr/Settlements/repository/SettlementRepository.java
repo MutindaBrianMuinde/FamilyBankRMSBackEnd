@@ -19,6 +19,35 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
 	@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId AND DATE(s.settlementDate) = :date")
     Page<Settlements> findByModuleAndDate(@Param("moduleTypeId") Long moduleTypeId,  @Param("date") Date date,Pageable pageable);
+
+	@Query("""
+        SELECT s FROM Settlements s
+        WHERE s.moduleType.id  = :moduleTypeId
+          AND s.session.id     = :sessionId
+          AND s.settlementDate = :settlementDate
+        ORDER BY s.id ASC
+        """)
+	Page<Settlements> findForReview(
+			@Param("moduleTypeId")   Long moduleTypeId,
+			@Param("sessionId")      Long sessionId,
+			@Param("settlementDate") Date settlementDate,
+			Pageable pageable
+	);
+
+	@Query("""
+        SELECT s FROM Settlements s
+        WHERE s.moduleType.id  = :moduleTypeId
+          AND s.session.id     = :sessionId
+          AND s.settlementDate = :settlementDate
+        ORDER BY s.id ASC
+        """)
+	List<Settlements> findAllForSession(
+			@Param("moduleTypeId")   Long moduleTypeId,
+			@Param("sessionId")      Long sessionId,
+			@Param("settlementDate") Date settlementDate
+	);
+
+	boolean existsByModuleType_IdAndSession_IdAndSettlementDate(Long moduleTypeId, Long sessionId, Date settlementDate);
                                 
   
 }

@@ -58,85 +58,167 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Autowired
     private PolicyRoleRepository policyRoleRepository;
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-            throws ServletException, IOException {
-        log.error("request {} ", request.toString());
-        try {
-            log.info("-------------------------------Authentication Entry");
-            String accessToken = request.getHeader("Authorization");
+//    @Override
+//    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+//            throws ServletException, IOException {
+//        log.error("request {} ", request.toString());
+//        try {
+//            log.info("-------------------------------Authentication Entry");
+//            String accessToken = request.getHeader("Authorization");
+//
+//            log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
+//            if (!Objects.isNull(accessToken)) {
+//                accessToken = accessToken.replaceAll("Bearer ", "");
+//            }
+//
+//            EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
+//
+//            // Bypass authentication for specific endpoints
+//            if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password)")
+//                    || request.getRequestURI().matches("/auth/(signin|signup)")
+//
+//                    || request.getRequestURI().matches("/swagger-ui/.*")) {
+//                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
+//                    UserRequestContext.setCurrentUser("Guest");
+//                    EntityRequestContext.setCurrentEntityId("001");
+//                }
+//                filterChain.doFilter(request, response); // Proceed without token validation
+//                return;
+//            }
+//
+//            String jwt = accessToken;
+//            clientinformation.getClientInformation(request);
+//
+//            try {
+//                if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
+//                    String email = jwtUtils.getUserNameFromJwtToken(jwt);
+//                    Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
+//                    Optional<User> user = usersRepository.findByEmail(email);
+//
+//                    UserRequestContext.setCurrentUser(email);
+//                    if (user.isPresent() && (
+//                            (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
+//                                    || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
+//                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp|forgot-password|confirm-forgot-password)|/users/accept-terms")
+//                            )
+//                    )) {
+//
+//                        Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
+//                        if (isOtpAuthenticated || request.getRequestURI().matches("/api/v1/authentication/(otp|resend-otp)|/users/accept-terms")) {
+//                            UserRequestContext.setCurrentUser(email);
+//                            EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
+//
+//                            UserData userData = userService.getUserDetails(email).getUser();
+//
+//                            setCustomAuthentication(user.orElse(null));
+//
+//                        } else {
+//                            SecurityContextHolder.clearContext();
+//                        }
+//                    } else {
+////                        SecurityContextHolder.clearContext();
+//                    }
+//                }
+//            } catch (TokenValidationException e) {
+//                e.printStackTrace();
+//                handleTokenException(response, e);
+//                return;
+//            }
+//        } catch (Exception e) {
+//            SecurityContextHolder.clearContext();
+//            handleGeneralException(response, e);
+//            return;
+//        } finally {
+//            try {
+//                getLogs(request);
+//            } catch (Exception ignored) {
+//            }
+//        }
+//        filterChain.doFilter(request, response);
+//    }
 
-            log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
-            if (!Objects.isNull(accessToken)) {
-                accessToken = accessToken.replaceAll("Bearer ", "");
-            }
 
-            EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
+@Override
+protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+        throws ServletException, IOException {
+    log.error("request {} ", request.toString());
+    try {
+        log.info("-------------------------------Authentication Entry");
+        String accessToken = request.getHeader("Authorization");
 
-            // Bypass authentication for specific endpoints
-            if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password)")
-                    || request.getRequestURI().matches("/auth/(signin|signup)")
-                    || request.getRequestURI().matches("/api/*")
-
-                    || request.getRequestURI().matches("/swagger-ui/.*")) {
-                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
-                    UserRequestContext.setCurrentUser("Guest");
-                    EntityRequestContext.setCurrentEntityId("001");
-                }
-                filterChain.doFilter(request, response); // Proceed without token validation
-                return;
-            }
-
-            String jwt = accessToken;
-            clientinformation.getClientInformation(request);
-
-            try {
-                if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
-                    String email = jwtUtils.getUserNameFromJwtToken(jwt);
-                    Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
-                    Optional<User> user = usersRepository.findByEmail(email);
-
-                    UserRequestContext.setCurrentUser(email);
-                    if (user.isPresent() && (
-                            (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
-                                    || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
-                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp|forgot-password|confirm-forgot-password)|/users/accept-terms")
-                            )
-                    )) {
-
-                        Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
-                        if (isOtpAuthenticated || request.getRequestURI().matches("/api/v1/authentication/(otp|resend-otp)|/users/accept-terms")) {
-                            UserRequestContext.setCurrentUser(email);
-                            EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
-
-                            UserData userData = userService.getUserDetails(email).getUser();
-
-                            setCustomAuthentication(user.orElse(null));
-
-                        } else {
-                            SecurityContextHolder.clearContext();
-                        }
-                    } else {
-//                        SecurityContextHolder.clearContext();
-                    }
-                }
-            } catch (TokenValidationException e) {
-                e.printStackTrace();
-                handleTokenException(response, e);
-                return;
-            }
-        } catch (Exception e) {
-            SecurityContextHolder.clearContext();
-            handleGeneralException(response, e);
-            return;
-        } finally {
-            try {
-                getLogs(request);
-            } catch (Exception ignored) {
-            }
+        log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
+        if (!Objects.isNull(accessToken)) {
+            accessToken = accessToken.replaceAll("Bearer ", "");
         }
-        filterChain.doFilter(request, response);
+
+        EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
+
+        /// Bypass authentication for specific endpoints
+        if (request.getRequestURI().matches("/api/v1/authentication/(login|logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password|otp|update-password)")
+                || request.getRequestURI().matches("/auth/(signin|signup)")
+                || request.getRequestURI().matches("/swagger-ui/.*")
+                || request.getRequestURI().matches("/v3/api-docs.*")) {
+
+            if (request.getRequestURI().matches("/auth/(signin|signup)")
+                    || request.getRequestURI().matches("/swagger-ui/.*")
+                    || request.getRequestURI().matches("/api/v1/authentication/login")) {
+                UserRequestContext.setCurrentUser("Guest");
+                EntityRequestContext.setCurrentEntityId("001");
+            }
+            filterChain.doFilter(request, response);
+            return;
+        }
+        String jwt = accessToken;
+        clientinformation.getClientInformation(request);
+
+        try {
+            if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
+                String email = jwtUtils.getUserNameFromJwtToken(jwt);
+                Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
+                Optional<User> user = usersRepository.findByEmail(email);
+
+                UserRequestContext.setCurrentUser(email);
+                if (user.isPresent() && (
+                        (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
+                                || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
+                                && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp|forgot-password|confirm-forgot-password)|/users/accept-terms")
+                        )
+                )) {
+                    Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
+                    if (isOtpAuthenticated || request.getRequestURI().matches("/api/v1/authentication/(otp|resend-otp)|/users/accept-terms")) {
+                        UserRequestContext.setCurrentUser(email);
+                        EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
+
+                        // ✅ FIXED: removed dead userData fetch, using user.get() directly
+                        setCustomAuthentication(user.get());
+
+                    } else {
+                        SecurityContextHolder.clearContext(); // ✅ FIXED: was commented out
+                    }
+                } else {
+                    SecurityContextHolder.clearContext(); // ✅ FIXED: was commented out
+                }
+            }else {
+                handleTokenException(response, new TokenValidationException("Invalid token"));
+                return;
+            }
+        } catch (TokenValidationException e) {
+            e.printStackTrace();
+            handleTokenException(response, e);
+            return;
+        }
+    } catch (Exception e) {
+        SecurityContextHolder.clearContext();
+        handleGeneralException(response, e);
+        return;
+    } finally {
+        try {
+            getLogs(request);
+        } catch (Exception ignored) {
+        }
     }
+    filterChain.doFilter(request, response);
+}
 
     private void handleTokenException(HttpServletResponse response, TokenValidationException e)
             throws IOException {
@@ -171,53 +253,102 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         ));
     }
 
-    public void getLogs(HttpServletRequest request) {
-        String currentUserDetails = null;
+//    public void getLogs(HttpServletRequest request) {
+//        String currentUserDetails = null;
+//
+//        try {
+//            currentUserDetails =
+//                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//            log.info("[2]:: Error is: {}", e.getMessage());
+//        }
+//
+//        if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
+//            currentUserDetails = "guest";
+//        }
+//        log.info("Remote user is: {}", request.getRemoteHost());
+//        String finalCurrentUserDetails = currentUserDetails;
+//        usersRepository.findByEmail(currentUserDetails).ifPresentOrElse(user ->
+//                        log.info("-------------------------------Saved " + maskLastHalf(user.getFirstName()) + " " + maskLastHalf(user.getLastName()) + " request logs"),
+//                () -> log.info("-------------------------------Saved " + ("guest".equals(finalCurrentUserDetails) ? finalCurrentUserDetails : maskLastHalf(finalCurrentUserDetails)) + " request logs")
+//        );
+//        String method = request.getMethod();
+//        String uri = request.getRequestURI();
+//        String queryString = request.getQueryString();
+//        String protocol = request.getProtocol();
+//        String remoteAddr = request.getRemoteAddr();
+//        int remotePort = request.getRemotePort();
+//        String userAgent = request.getHeader("User-Agent");
+//        LocalDateTime now = LocalDateTime.now();
+//        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+//        String fileName = currentUserDetails.toLowerCase() + "_" + now.format(formatter) + "_requests.log";
+//        Path path = Path.of(Paths.get(userLogs) + "/" + fileName);
+//        try {
+//            if (Files.exists(path)) {
+//                FileWriter writer = new FileWriter(path.toFile(), true); // true flag to append
+//                writer.write("\n" + "method: " + method + " uri: " + uri + " queryString: " + queryString + " " +
+//                        "protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
+//                writer.close();
+//            } else {
+//                FileWriter writer = new FileWriter(path.toFile());
+//                writer.write("method: " + method + " uri: " + uri + " queryString: " + queryString + " protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
+//                writer.close();
+//            }
+//        } catch (IOException e) {
+//            e.printStackTrace();
+//        }
+//    }
+public void getLogs(HttpServletRequest request) {
+    String currentUserDetails = null;
 
-        try {
-            currentUserDetails =
-                    ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
-        } catch (Exception e) {
-            e.printStackTrace();
-            log.info("[2]:: Error is: {}", e.getMessage());
-        }
-
-        if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
-            currentUserDetails = "guest";
-        }
-        log.info("Remote user is: {}", request.getRemoteHost());
-        String finalCurrentUserDetails = currentUserDetails;
-        usersRepository.findByEmail(currentUserDetails).ifPresentOrElse(user ->
-                        log.info("-------------------------------Saved " + maskLastHalf(user.getFirstName()) + " " + maskLastHalf(user.getLastName()) + " request logs"),
-                () -> log.info("-------------------------------Saved " + ("guest".equals(finalCurrentUserDetails) ? finalCurrentUserDetails : maskLastHalf(finalCurrentUserDetails)) + " request logs")
-        );
-        String method = request.getMethod();
-        String uri = request.getRequestURI();
-        String queryString = request.getQueryString();
-        String protocol = request.getProtocol();
-        String remoteAddr = request.getRemoteAddr();
-        int remotePort = request.getRemotePort();
-        String userAgent = request.getHeader("User-Agent");
-        LocalDateTime now = LocalDateTime.now();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        String fileName = currentUserDetails.toLowerCase() + "_" + now.format(formatter) + "_requests.log";
-        Path path = Path.of(Paths.get(userLogs) + "/" + fileName);
-        try {
-            if (Files.exists(path)) {
-                FileWriter writer = new FileWriter(path.toFile(), true); // true flag to append
-                writer.write("\n" + "method: " + method + " uri: " + uri + " queryString: " + queryString + " " +
-                        "protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
-                writer.close();
-            } else {
-                FileWriter writer = new FileWriter(path.toFile());
-                writer.write("method: " + method + " uri: " + uri + " queryString: " + queryString + " protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
-                writer.close();
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+    try {
+        currentUserDetails =
+                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+    } catch (Exception e) {
+        // ✅ FIXED: use log.error instead of printStackTrace + log.info
+        log.error("[2]:: Error retrieving user from security context: {}", e.getMessage());
     }
 
+    if (currentUserDetails == null || currentUserDetails.trim().isEmpty()) {
+        currentUserDetails = "guest";
+    }
+
+    log.info("Remote user is: {}", request.getRemoteHost());
+    String finalCurrentUserDetails = currentUserDetails;
+    usersRepository.findByEmail(currentUserDetails).ifPresentOrElse(user ->
+                    log.info("-------------------------------Saved " + maskLastHalf(user.getFirstName()) + " " + maskLastHalf(user.getLastName()) + " request logs"),
+            () -> log.info("-------------------------------Saved " + ("guest".equals(finalCurrentUserDetails) ? finalCurrentUserDetails : maskLastHalf(finalCurrentUserDetails)) + " request logs")
+    );
+
+    String method = request.getMethod();
+    String uri = request.getRequestURI();
+    String queryString = request.getQueryString();
+    String protocol = request.getProtocol();
+    String remoteAddr = request.getRemoteAddr();
+    int remotePort = request.getRemotePort();
+    String userAgent = request.getHeader("User-Agent");
+    LocalDateTime now = LocalDateTime.now();
+    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    String fileName = currentUserDetails.toLowerCase() + "_" + now.format(formatter) + "_requests.log";
+    Path path = Path.of(Paths.get(userLogs) + "/" + fileName);
+
+    try {
+        if (Files.exists(path)) {
+            FileWriter writer = new FileWriter(path.toFile(), true);
+            writer.write("\n" + "method: " + method + " uri: " + uri + " queryString: " + queryString + " " +
+                    "protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
+            writer.close();
+        } else {
+            FileWriter writer = new FileWriter(path.toFile());
+            writer.write("method: " + method + " uri: " + uri + " queryString: " + queryString + " protocol: " + protocol + " remoteAddr: " + remoteAddr + " " + " remotePort: " + remotePort + " userAgent: " + userAgent);
+            writer.close();
+        }
+    } catch (IOException e) {
+        // ✅ FIXED: use log.error instead of printStackTrace
+        log.error("Failed to write request log to file {}: {}", path, e.getMessage());
+    }
+}
     private String maskLastHalf(String input) {
         if (input == null || input.isBlank()) {
             return "";

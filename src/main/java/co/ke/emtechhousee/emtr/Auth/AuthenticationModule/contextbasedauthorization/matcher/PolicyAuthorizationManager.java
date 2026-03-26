@@ -13,7 +13,9 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
-import org.springframework.web.reactive.HandlerMapping;
+//import org.springframework.web.reactive.HandlerMapping;
+import org.springframework.web.servlet.HandlerMapping;
+
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.BufferedReader;
@@ -60,6 +62,44 @@ log.warn("CATEGORY:::: {}", category);
         }
     }
 
+//
+//    @Override
+//    public AuthorizationDecision check(Supplier<Authentication> authSupplier,
+//                                       RequestAuthorizationContext context) {
+//        Authentication authentication = authSupplier.get();
+//
+//        if (authentication == null || !authentication.isAuthenticated()) {
+//            return new AuthorizationDecision(false);
+//        }
+//        if (!(authentication instanceof CustomAuthenticationToken token)) {
+//            return new AuthorizationDecision(false);
+//        }
+//
+//        log.warn("CATEGORY:::: {}", category);
+//
+//        try {
+//            switch (category) {
+//                case CONFIG -> policyEnforcer.enforceConfig(token, requiredPermission);
+//
+//                case MODULE -> {
+//                    // Wildcard: short-circuit here, never reaches enforceModule
+//                    if ("-1".equals(moduleField)) {
+//                        log.warn("Wildcard moduleField (-1) — authority-level check only");
+//                        policyEnforcer.enforceConfig(token, requiredPermission);
+//                        break;
+//                    }
+//                    String moduleKey = extractModuleFromRequest(context.getRequest());
+//                    policyEnforcer.enforceModule(token, requiredPermission, moduleKey);
+//                }
+//
+//                default -> { return new AuthorizationDecision(false); }
+//            }
+//            return new AuthorizationDecision(true);
+//
+//        } catch (AccessDeniedException e) {
+//            throw e;
+//        }
+//    }
 //    private String extractModuleFromRequest(HttpServletRequest request) {
 //        try {
 //            String body;
