@@ -67,6 +67,19 @@ public class FloatReconExportService {
     private static final int COL_FLOAT_DIFF  = 7;   // Float Difference (Phone – GL)
     private static final int COL_REMARKS     = 8;
 
+    // ── Special GL pair constants ──────────────────────────────────────────
+    /** TP store code for Family Bank Limited (maps to H/O Main Float Account) */
+    private static final String TP_STORE_HO_MAIN        = "325000";
+    private static final String TP_NAME_HO_MAIN         = "FAMILY BANK LIMITED";
+    private static final String CORE_GL_HO_MAIN         = "A01040005";
+    private static final String CORE_NAME_HO_MAIN       = "H/O Main Float Account";
+
+    /** TP store code for Family Bank Corporate Float Purchase (maps to MPesa Float For Corporates) */
+    private static final String TP_STORE_MPESA_CORP     = "2135470";
+    private static final String TP_NAME_MPESA_CORP      = "Family Bank Corporate Float Purchase";
+    private static final String CORE_GL_MPESA_CORP      = "A01040040";
+    private static final String CORE_NAME_MPESA_CORP    = "MPesa Float For Corporates";
+
     private static final String[] HEADERS = {
             "STORE NO",
             "BRANCH",
@@ -164,6 +177,11 @@ public class FloatReconExportService {
             // Grand totals + labelled summary block
             rowNum = writeSummaryRows(sheet, rowNum, totals,
                     amountStyle, textStyle, totalsRowStyle, diffGreen, diffRed, diffOrange);
+
+            // Special GL comparison section (H/O Main Float + MPesa Corporate)
+            rowNum++;  // blank separator
+            rowNum = writeSpecialGlSection(sheet, rowNum, moduleTypeId, reconDate,
+                    amountStyle, textStyle, diffGreen, diffRed);
 
             autoSizeColumns(sheet);
 
@@ -356,6 +374,73 @@ public class FloatReconExportService {
         setText(row,   COL_REMARKS,     null,             textStyle);
 
         return rowNum + 1;
+    }
+
+    // ── Special GL comparison section ──────────────────────────────────────
+
+    /**
+     * Writes the two special GL comparison pairs at the very bottom of the sheet.
+     *
+     * Pair 1 — H/O Main Float Account:
+     *   Row A: STORE_NO=325000   BRANCH="FAMILY BANK LIMITED"         BALANCE=TP balance
+     *   Row B: STORE_NO=A01040005 BRANCH="H/O Main Float Account"    GL_FLOAT=core floatBalance  FLOAT_DIFF=variance
+     *
+     * Pair 2 — MPesa Float For Corporates:
+     *   Row A: STORE_NO=2135470  BRANCH="Family Bank Corporate Float Purchase"  BALANCE=TP balance
+     *   Row B: STORE_NO=A01040040 BRANCH="MPesa Float For Corporates"  GL_FLOAT=core floatBalance  FLOAT_DIFF=variance
+     */
+    private int writeSpecialGlSection(Sheet sheet, int rowNum,
+                                      Long moduleTypeId, Date reconDate,
+                                      CellStyle amountStyle, CellStyle textStyle,
+                                      CellStyle diffGreen, CellStyle diffRed) {
+
+        // ── Pair 1: H/O Main Float ───────────────────────────────────────
+        BigDecimal tpHoMain   = getTpBalance(TP_STORE_HO_MAIN, moduleTypeId, reconDate);
+        BigDecimal coreHoMain = getCoreFloatBalance(CORE_NAME_HO_MAIN, moduleTypeId, reconDate);
+        BigDecimal diffHoMain = subtract(tpHoMain, coreHoMain);
+
+        // TP row
+        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
+                TP_STORE_HO_MAIN, TP_NAME_HO_MAIN,
+                tpHoMain, null, null, null, null, null);
+        // Core row
+        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
+                CORE_GL_HO_MAIN, CORE_NAME_HO_MAIN,
+                null, null, coreHoMain, null, null, diffHoMain);
+
+        log.info("[FloatExport] SpecialGL H/O Main: tpBal={} coreBal={} diff={}",
+                tpHoMain, coreHoMain, diffHoMain);
+
+        // Blank separator
+        rowNum++;
+
+        // ── Pair 2: MPesa Float For Corporates ───────────────────────────
+        BigDecimal tpMpesaCorp   = getTpBalance(TP_STORE_MPESA_CORP, moduleTypeId, reconDate);
+        BigDecimal coreMpesaCorp = getCoreFloatBalance(CORE_NAME_MPESA_CORP, moduleTypeId, reconDate);
+        BigDecimal diffMpesaCorp = subtract(tpMpesaCorp, coreMpesaCorp);
+
+        // TP row
+        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
+                TP_STORE_MPESA_CORP, TP_NAME_MPESA_CORP,
+                tpMpesaCorp, null, null, null, null, null);
+        // Core row
+        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
+                CORE_GL_MPESA_CORP, CORE_NAME_MPESA_CORP,
+                null, null, coreMpesaCorp, null, null, diffMpesaCorp);
+
+        log.info("[FloatExport] SpecialGL MPesa Corp: tpBal={} coreBal={} diff={}",
+                tpMpesaCorp, coreMpesaCorp, diffMpesaCorp);
+
+        return rowNum;
+    }
+
+    /**
+     * Returns the floatBalance from the core record for a given branch name.
+     * Tries exact reconDate first; falls back to most recent record.
+     */
+    private BigDecimal getCoreFloatBalance(String branchName, Long moduleTypeId, Date reconDate) {
+        FloatCoreRecord rec = getCoreRecord(branchName, moduleTypeId, reconDate);
+        return rec != null ? rec.getFloatBalance() : null;
     }
 
     // ── Summary block ──────────────────────────────────────────────────────

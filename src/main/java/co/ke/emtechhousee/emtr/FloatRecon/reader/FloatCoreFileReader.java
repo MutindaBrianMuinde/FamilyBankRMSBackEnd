@@ -36,6 +36,12 @@ public class FloatCoreFileReader {
     private static final String FLOAT_GL_CODE       = "A01040003";
     private static final String SUPER_AGENCY_GL_CODE = "A01040007";
 
+    // ── Special GL codes — read from TOTAL column, fixed branch name ───────
+    private static final String HO_MAIN_FLOAT_GL_CODE      = "A01040005";
+    private static final String HO_MAIN_FLOAT_NAME         = "H/O Main Float Account";
+    private static final String MPESA_CORPORATE_GL_CODE    = "A01040040";
+    private static final String MPESA_CORPORATE_NAME       = "MPesa Float For Corporates";
+
     // ── Sheet / layout constants ────────────────────────────────────────────
     private static final int    SHEET_INDEX       = 0;   // "tb" sheet
     private static final int    HEADER_ROW        = 1;   // branch names row
@@ -82,11 +88,17 @@ public class FloatCoreFileReader {
             log.info("[FloatCoreReader] Sheet='{}', lastRow={}", sheet.getSheetName(), sheet.getLastRowNum());
 
             // Step 1 – build branch-name → column-index map from header row
-            Map<Integer, String> colToBranch = buildColumnMap(sheet.getRow(HEADER_ROW));
+            //          also capture the TOTAL column index
+            Row headerRow = sheet.getRow(HEADER_ROW);
+            Map<Integer, String> colToBranch = buildColumnMap(headerRow);
+            int totalColIndex = findTotalColumnIndex(headerRow);
 
-            // Step 2 – locate the two target GL rows
+            // Step 2 – locate the target GL rows
             Map<Integer, BigDecimal> floatBalances      = new LinkedHashMap<>();
             Map<Integer, BigDecimal> superAgencyBalances = new LinkedHashMap<>();
+
+            BigDecimal hoMainFloatTotal     = null;  // special: A01040005 TOTAL column
+            BigDecimal mpesaCorporateTotal  = null;  // special: A01040040 TOTAL column
 
             for (int r = DATA_START_ROW; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
@@ -103,11 +115,41 @@ public class FloatCoreFileReader {
                 } else if (SUPER_AGENCY_GL_CODE.equals(glCode)) {
                     extractBalances(row, colToBranch, superAgencyBalances);
                     log.debug("[FloatCoreReader] Found super-agency GL row at row {}", r);
+                } else if (HO_MAIN_FLOAT_GL_CODE.equals(glCode)) {
+                    hoMainFloatTotal = totalColIndex >= 0 ? cellDecimal(row.getCell(totalColIndex)) : BigDecimal.ZERO;
+                    log.debug("[FloatCoreReader] Found H/O Main Float GL row at row {}, TOTAL={}", r, hoMainFloatTotal);
+                } else if (MPESA_CORPORATE_GL_CODE.equals(glCode)) {
+                    mpesaCorporateTotal = totalColIndex >= 0 ? cellDecimal(row.getCell(totalColIndex)) : BigDecimal.ZERO;
+                    log.debug("[FloatCoreReader] Found MPesa Corporate GL row at row {}, TOTAL={}", r, mpesaCorporateTotal);
                 }
             }
 
             // Step 3 – merge into CoreFileRow list (one per branch)
-            return buildRows(colToBranch, floatBalances, superAgencyBalances);
+            List<CoreFileRow> rows = buildRows(colToBranch, floatBalances, superAgencyBalances);
+
+            // Step 4 – append special GL rows
+            if (hoMainFloatTotal != null && hoMainFloatTotal.compareTo(BigDecimal.ZERO) != 0) {
+                rows.add(CoreFileRow.builder()
+                        .branchName(HO_MAIN_FLOAT_NAME)
+                        .floatGlCode(HO_MAIN_FLOAT_GL_CODE)
+                        .floatBalance(hoMainFloatTotal)
+                        .superAgencyGlCode(null)
+                        .superAgencyBalance(BigDecimal.ZERO)
+                        .build());
+                log.info("[FloatCoreReader] Special row '{}' floatBalance={}", HO_MAIN_FLOAT_NAME, hoMainFloatTotal);
+            }
+            if (mpesaCorporateTotal != null && mpesaCorporateTotal.compareTo(BigDecimal.ZERO) != 0) {
+                rows.add(CoreFileRow.builder()
+                        .branchName(MPESA_CORPORATE_NAME)
+                        .floatGlCode(MPESA_CORPORATE_GL_CODE)
+                        .floatBalance(mpesaCorporateTotal)
+                        .superAgencyGlCode(null)
+                        .superAgencyBalance(BigDecimal.ZERO)
+                        .build());
+                log.info("[FloatCoreReader] Special row '{}' floatBalance={}", MPESA_CORPORATE_NAME, mpesaCorporateTotal);
+            }
+
+            return rows;
         }
     }
 
@@ -174,6 +216,20 @@ public class FloatCoreFileReader {
         }
         log.info("[FloatCoreReader] Found {} branch columns", map.size());
         return map;
+    }
+
+    /** Returns the column index of the "TOTAL" header cell, or -1 if not found. */
+    private int findTotalColumnIndex(Row headerRow) {
+        if (headerRow == null) return -1;
+        for (int c = BRANCH_START_COL; c <= headerRow.getLastCellNum(); c++) {
+            String name = cellStr(headerRow.getCell(c));
+            if (name != null && name.trim().equalsIgnoreCase("TOTAL")) {
+                log.info("[FloatCoreReader] TOTAL column index={}", c);
+                return c;
+            }
+        }
+        log.warn("[FloatCoreReader] TOTAL column not found in header row");
+        return -1;
     }
 
     // ── Cell helpers ───────────────────────────────────────────────────────

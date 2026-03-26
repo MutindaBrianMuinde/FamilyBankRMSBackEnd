@@ -12,7 +12,7 @@ import java.util.*;
 /**
  * Reads the M-Pesa statement CSV and, for each distinct STORE_SHORT_CODE
  * where ACCOUNT_TYPE_NAME = "Float Account", returns only the LAST transaction
- * (ordered by START_TIMESTAMP ascending).
+ * (ordered by END_TIMESTAMP ascending).
  *
  * Expected CSV columns (comma-delimited, first row = header):
  *   START_TIMESTAMP, ACCOUNT_TYPE_NAME, RECEIPT_NUMBER, END_TIMESTAMP,
@@ -101,14 +101,14 @@ public class FloatThirdPartyFileReader {
             log.info("[FloatTPReader] Processed {} lines, distinct Float Account stores: {}", lineNo, byStore.size());
         }
 
-        // For each store: sort by START_TIMESTAMP asc, take the last row
+        // For each store: sort by END_TIMESTAMP asc, take the last row
         List<ThirdPartyFileRow> result = new ArrayList<>();
 
         for (Map.Entry<String, List<RawRow>> entry : byStore.entrySet()) {
             String       storeCode = entry.getKey();
             List<RawRow> rows      = entry.getValue();
 
-            rows.sort(Comparator.comparing(r -> r.startTimestamp != null ? r.startTimestamp : ""));
+            rows.sort(Comparator.comparing(r -> r.endTimestamp != null ? r.endTimestamp : ""));
             RawRow last = rows.get(rows.size() - 1);
 
             ThirdPartyFileRow out = ThirdPartyFileRow.builder()
@@ -123,8 +123,8 @@ public class FloatThirdPartyFileReader {
                     .balance(last.balance)
                     .build();
 
-            log.debug("[FloatTPReader] Store={} lastTx={} receipt={} balance={}",
-                    storeCode, last.startTimestamp, last.receiptNumber, last.balance);
+            log.debug("[FloatTPReader] Store={} lastTx(end)={} receipt={} balance={}",
+                    storeCode, last.endTimestamp, last.receiptNumber, last.balance);
             result.add(out);
         }
 
