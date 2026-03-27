@@ -67,4 +67,41 @@ public class TransactionDTO {
     private String updatedBy;
     private Long ageInDays;
 
+    private String serialNumber;
+    private BigDecimal runningBalance;
+    private Date lastCheckedDate;
+
+    // Columns A–Z
+    private BigDecimal columnA;
+    private BigDecimal columnB;
+    private BigDecimal columnC;
+    private BigDecimal columnD;
+    private BigDecimal columnE;
+
+    private String columnF;
+    private String columnG;
+    private String columnH;
+    private String columnI;
+    private String columnJ;
+    private String columnK;
+    private String columnL;
+    private String columnM;
+    private String columnN;
+
+    private LocalDateTime columnO;
+    private LocalDateTime columnP;
+    private LocalDateTime columnQ;
+    private LocalDateTime columnR;
+
+    private Boolean columnS;
+    private Boolean columnT;
+
+    private Long columnU;
+    private Integer columnV;
+
+    private String columnW;
+    private String columnX;
+    private String columnY;
+    private String columnZ;
+
 }

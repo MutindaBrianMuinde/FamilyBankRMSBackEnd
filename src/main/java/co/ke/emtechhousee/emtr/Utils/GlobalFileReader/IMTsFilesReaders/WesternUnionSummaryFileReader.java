@@ -43,7 +43,8 @@ public class WesternUnionSummaryFileReader {
         this.transactionFilePreview = transactionFilePreview;
     }
 
-    public void readWesternUnionSummaryFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<WesternUnionSummaryRecord> readWesternUnionSummaryFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+        List<WesternUnionSummaryRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
@@ -87,12 +88,12 @@ public class WesternUnionSummaryFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<WesternUnionSummaryRecord> records = processXLSXSummaryFile(reconFile);
-                for (WesternUnionSummaryRecord record : records) {
-                    log.info("Processing {}", record.toString());
-                }
+                List<WesternUnionSummaryRecord> batch = processXLSXSummaryFile(reconFile);
+                batch.forEach(r -> log.info("Processing {}", r));
+                allRecords.addAll(batch);
             }
         }
+        return allRecords;
     }
 
     private static final int COL_SETTLEMENT_DATE      = 0;   // A

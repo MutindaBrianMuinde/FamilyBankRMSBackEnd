@@ -50,7 +50,8 @@ public class MoneyGramDailySummaryFileReader {
         this.fileReaderUtilities = fileReaderUtilities;
     }
 
-    public void readMoneyGramDailySummaryFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<MoneyGamDailySummaryRecord> readMoneyGramDailySummaryFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+        List<MoneyGamDailySummaryRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
@@ -95,12 +96,12 @@ public class MoneyGramDailySummaryFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<MoneyGamDailySummaryRecord> summaryRecords = processXLSXDailySummaryFile(reconFile);
-                for (MoneyGamDailySummaryRecord record : summaryRecords) {
-                    log.info("Processing {}", record.toString());
-                }
+                List<MoneyGamDailySummaryRecord> batch = processXLSXDailySummaryFile(reconFile);
+                batch.forEach(r -> log.info("Processing {}", r));
+                allRecords.addAll(batch);
             }
         }
+        return allRecords;
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -42,7 +42,8 @@ public class WesternUnionDailyActivityFileReader {
         this.transactionFilePreview = transactionFilePreview;
     }
 
-    public void readWesternUnionActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<WesternUnionActivityRecord> readWesternUnionActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+        List<WesternUnionActivityRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
@@ -86,12 +87,12 @@ public class WesternUnionDailyActivityFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<WesternUnionActivityRecord> records = processXLSXActivityFile(reconFile);
-                for (WesternUnionActivityRecord record : records) {
-                    log.info("Processing {}", record.toString());
-                }
+                List<WesternUnionActivityRecord> batch = processXLSXActivityFile(reconFile);
+                batch.forEach(r -> log.info("Processing {}", r));
+                allRecords.addAll(batch);
             }
         }
+        return allRecords;
     }
 
     private static final int COL_ACCOUNT     = 3;   // D
