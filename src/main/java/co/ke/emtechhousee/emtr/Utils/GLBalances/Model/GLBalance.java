@@ -7,10 +7,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import jakarta.persistence.*;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @ToString
@@ -56,5 +59,31 @@ public class GLBalance implements Serializable {
     private String customSource;
     @Builder.Default
     private Boolean manuallyInserted = false;
+    @Builder.Default
+    private Boolean status = false;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    private LocalDateTime updatedAt;
+
+    private String createdBy;
+    private String updatedBy;
+    private String deletedBy;
+    private String requestedBy;
+    private String reason;
+    private String verifiedBy;
+
+    public enum ApprovalStatus {
+        PENDING,
+        APPROVED,
+        REJECTED
+    }
 
 }

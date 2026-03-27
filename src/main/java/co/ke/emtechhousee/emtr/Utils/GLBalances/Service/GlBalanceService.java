@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.text.ParseException;
@@ -35,6 +37,14 @@ public class GlBalanceService {
     private final GLBalanceRepository glBalanceRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final UserRepository userRepository;
+
+    public String getFullNameOrEmail() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(user -> user.getFirstName() + " " + user.getLastName())
+                .orElse(email);
+    }
 
     @Transactional
     public void saveGlBalances(List<GLBalance> glBalances) {
@@ -141,6 +151,11 @@ public class GlBalanceService {
         existing.setCustomSource(incoming.getCustomSource());
         existing.setOpeningBalance(incoming.getOpeningBalance());
         existing.setClosingBalance(incoming.getClosingBalance());
+        existing.setApprovalStatus(GLBalance.ApprovalStatus.PENDING);
+        existing.setReason(null);
+        existing.setVerifiedBy(null);
+        existing.setStatus(false);
+        existing.setUpdatedBy(getFullNameOrEmail());
 
         GLBalance updated = glBalanceRepository.save(existing);
 
@@ -167,10 +182,60 @@ public class GlBalanceService {
     }
 
     @Transactional
+    public Page<ManualBalanceResponseDTO> getManualBalancesByApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Pageable pageable) {
+        return glBalanceRepository.findByManuallyInsertedTrueAndApprovalStatus(approvalStatus, pageable)
+                .map(this::toManualBalanceResponse);
+    }
+
+    @Transactional
+    public ManualBalanceResponseDTO approveManualBalance(Long id) {
+        GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
+
+        if (balance.getApprovalStatus() != GLBalance.ApprovalStatus.PENDING) {
+            throw new ResourceNotFoundException("Only pending manual balances can be approved");
+        }
+
+        String checker = getFullNameOrEmail();
+        balance.setApprovalStatus(GLBalance.ApprovalStatus.APPROVED);
+        balance.setStatus(true);
+        balance.setVerifiedBy(checker);
+        balance.setUpdatedBy(checker);
+
+        log.info("Manual balance approved for id={} by={}", balance.getId(), checker);
+        return toManualBalanceResponse(glBalanceRepository.save(balance));
+    }
+
+    @Transactional
+    public ManualBalanceResponseDTO rejectManualBalance(Long id, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required and cannot be empty");
+        }
+
+        GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
+
+        if (balance.getApprovalStatus() != GLBalance.ApprovalStatus.PENDING) {
+            throw new ResourceNotFoundException("Only pending manual balances can be rejected");
+        }
+
+        String checker = getFullNameOrEmail();
+        balance.setApprovalStatus(GLBalance.ApprovalStatus.REJECTED);
+        balance.setReason(reason.trim());
+        balance.setVerifiedBy(checker);
+        balance.setUpdatedBy(checker);
+        balance.setStatus(false);
+
+        log.info("Manual balance rejected for id={} by={}", balance.getId(), checker);
+        return toManualBalanceResponse(glBalanceRepository.save(balance));
+    }
+
+    @Transactional
     public void deleteManualBalance(Long id) {
         GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
 
+        balance.setDeletedBy(getFullNameOrEmail());
         glBalanceRepository.delete(balance);
         log.info("Manual balance deleted for id={} gl={} reconDate={} sourceType={}",
                 balance.getId(),
@@ -279,6 +344,10 @@ public class GlBalanceService {
                 .openingBalance(request.getOpeningBalance())
                 .closingBalance(request.getClosingBalance())
                 .manuallyInserted(true)
+                .status(false)
+                .approvalStatus(GLBalance.ApprovalStatus.PENDING)
+                .requestedBy(getFullNameOrEmail())
+                .createdBy(getFullNameOrEmail())
                 .build();
     }
 
@@ -298,6 +367,11 @@ public class GlBalanceService {
                 .sessionName(balance.getSession() != null ? balance.getSession().getSessionName() : null)
                 .customSource(balance.getCustomSource())
                 .manuallyInserted(Boolean.TRUE.equals(balance.getManuallyInserted()))
+                .status(Boolean.TRUE.equals(balance.getStatus()))
+                .approvalStatus(balance.getApprovalStatus())
+                .createdBy(balance.getCreatedBy())
+                .verifiedBy(balance.getVerifiedBy())
+                .reason(balance.getReason())
                 .build();
     }
 
