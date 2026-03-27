@@ -52,9 +52,9 @@ public class IMTReaderRunner implements CommandLineRunner {
 //        excelReportWriter.write(mgSummary, REPORT_DIR + "moneygram_summary.xlsx");
 
         // ── Western Union daily activity ─────────────────────────────────────
-        List<WesternUnionActivityRecord> wuActivity =
-                wuActivityReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7L, "2026-03-10");
-        excelReportWriter.write(wuActivity, REPORT_DIR + "wu_activity.xlsx");
+//        List<WesternUnionActivityRecord> wuActivity =
+//                wuActivityReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7L, "2026-03-10");
+//        excelReportWriter.write(wuActivity, REPORT_DIR + "wu_activity.xlsx");
 
         // ── Western Union commission ─────────────────────────────────────────
 //        List<WesternUnionCommissionRecord> wuCommission =
