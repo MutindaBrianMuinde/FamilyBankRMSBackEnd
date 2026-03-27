@@ -1,7 +1,7 @@
-package co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors;
+package co.ke.emtechhousee.emtr.Settlements.pesalink.processors;
 
 
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

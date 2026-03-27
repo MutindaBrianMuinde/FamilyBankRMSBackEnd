@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors.CsvGenerator;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;

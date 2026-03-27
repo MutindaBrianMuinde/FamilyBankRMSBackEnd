@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos;
+package co.ke.emtechhousee.emtr.Settlements.pesalink.dtos;
 
 import java.math.BigDecimal;
 

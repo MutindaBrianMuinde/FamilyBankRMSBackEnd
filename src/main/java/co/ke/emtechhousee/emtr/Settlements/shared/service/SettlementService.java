@@ -2,9 +2,9 @@ package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewSummary;
-import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors.PesalinkSettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
