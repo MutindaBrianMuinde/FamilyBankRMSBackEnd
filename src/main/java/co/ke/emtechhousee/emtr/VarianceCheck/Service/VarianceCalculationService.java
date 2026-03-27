@@ -24,6 +24,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.NostroFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.*;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
 import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
@@ -63,6 +64,7 @@ public class VarianceCalculationService {
     private final AuditTrailProvider audit;
     private final GLBalanceRepository glBalanceRepository;
     private final ReconHelperMethods reconHelperMethods;
+    private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
 
     private static final DecimalFormat AMOUNT_FORMATTER = new DecimalFormat("#,##0.00");
 
@@ -87,6 +89,15 @@ public class VarianceCalculationService {
                     "A similar request is currently being processed. Please wait a few minutes."
             );
         }
+
+
+        //Perform Nostro column mapping if not done yet
+        if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)
+                && nostroFileColumnConfigRepo.count() == 0
+        ) {
+            nostroFileReader.configureNostroFileColumns();
+        }
+
 
         try {
             log.info("\n");

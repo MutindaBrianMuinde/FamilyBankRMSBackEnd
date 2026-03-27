@@ -17,6 +17,9 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtFile
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.NostroFileColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.NostroFileColumnConfigRepo;
+import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ColumnDetails;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import com.prowidesoftware.swift.model.MtSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessage;
@@ -52,6 +55,8 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static java.util.Map.entry;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -60,6 +65,35 @@ public class NostroFileReader {
     private final SourceLocationRepository sourceLocationRepository;
     private final AuditTrailProvider audit;
     private final TransactionFilePreview transactionFilePreview;
+    private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
+
+    private static final Map<String, ColumnDetails> COLUMN_DETAILS = Map.ofEntries(
+
+            //Defined Columns
+            entry("statementAccount", new ColumnDetails("Statement Account", "text")),
+            entry("tranAmount", new ColumnDetails("Transaction Amount", "number")),
+            entry("rrn", new ColumnDetails("RRN", "text")),
+            entry("tranType", new ColumnDetails("Transaction Type", "text")),
+            entry("refNum", new ColumnDetails("Reference Number", "text")),
+            entry("valueDate", new ColumnDetails("Value Date", "date")),
+            entry("tranParticular", new ColumnDetails("Transaction Particular", "text")),
+            entry("glAccount", new ColumnDetails("GL Account", "text")),
+            entry("tranDate", new ColumnDetails("Transaction Date", "date")),
+            entry("tranId", new ColumnDetails("Transaction ID", "text")),
+
+            //Ambiguous Columns
+            entry("columnF", new ColumnDetails("File Name", "text")),
+            entry("columnG", new ColumnDetails("Message Type", "text")),
+            entry("columnH", new ColumnDetails("File Ref", "text")),
+            entry("columnI", new ColumnDetails("Sender", "text")),
+            entry("columnJ", new ColumnDetails("Receiver", "text")),
+            entry("columnK", new ColumnDetails("Supplementary Details", "text")),
+            entry("columnL", new ColumnDetails("Servicing Institution", "text")),
+            entry("columnA", new ColumnDetails("Sequence No.", "number")),
+            entry("columnB", new ColumnDetails("Stmt No.", "number")),
+            entry("columnN", new ColumnDetails("Transaction Code", "text")),
+            entry("columnM", new ColumnDetails("Swift Message Type", "text"))
+    );
 
     public NostroStmtReaderOutput processNostroFiles(
             List<GlMaintenance> glMaintenances,
@@ -1822,4 +1856,24 @@ public class NostroFileReader {
             throw new FileDateFormatException("Error parsing date: " + dateStr + " with format yyyy-MM-dd" + e.getMessage());
         }
     }
+
+    public void configureNostroFileColumns() {
+        log.info("----- Configuring Nostro file columns -----");
+
+        List<NostroFileColumnConfig> columnConfigs = COLUMN_DETAILS
+                .entrySet()
+                .stream()
+                .map(e -> new NostroFileColumnConfig(
+                        null,
+                        e.getKey(),
+                        e.getValue().columnHeader(),
+                        e.getValue().columnType()
+                ))
+                .toList();
+
+        nostroFileColumnConfigRepo.saveAll(columnConfigs);
+
+        log.info("----- Done configuring {} Nostro file columns -----", columnConfigs.size());
+    }
+
 }
