@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
@@ -114,6 +115,7 @@ public class MoneyGramDailyActivityFileReader {
                 for (MoneyGramTransactionRecord transactionRecord : transactionRecords) {
                     log.info("Processing {}", transactionRecord.toString());
                 }
+                generateExcelReport(transactionRecords, "/home/jamesmn/resource/bin/resources/FAM_MONEY_GRAM_SETTLEMENT/");
             }
         }
     }
@@ -341,5 +343,126 @@ public class MoneyGramDailyActivityFileReader {
                 "Invalid date value '" + value + "' for field '" + fieldName +
                 "' at row " + (rowIdx + 1) +
                 ". Accepted formats: dd/MM/yyyy, yyyy-MM-dd, dd-MM-yyyy, dd MMM yyyy, yyyyMMdd.");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Excel report generator
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private static final String[] REPORT_HEADERS = {
+            "Tran Date", "Tran ID", "Tran Ref", "Legacy ID",
+            "Branch Name", "Branch Code", "Account Number", "Tran Type",
+            "Base Amount", "Fee Amount", "FX Amount", "Commission Amount", "Total Amount"
+    };
+
+    private static final SimpleDateFormat REPORT_DATE_FMT =
+            new SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH);
+
+    /**
+     * Writes {@code records} to an XLSX file at {@code outputPath} and returns the
+     * resulting {@link File}.
+     *
+     * <p>Column order matches {@link #REPORT_HEADERS}:
+     * Tran Date | Tran ID | Tran Ref | Legacy ID | Branch Name | Branch Code |
+     * Account Number | Tran Type | Base Amount | Fee Amount | FX Amount |
+     * Commission Amount | Total Amount
+     *
+     * @param records    list of records to export (may be empty but not null)
+     * @param outputPath full path of the file to create, e.g. {@code "/tmp/moneygram_export.xlsx"}
+     * @return the written file
+     * @throws FileReaderException if the file cannot be written
+     */
+    public File generateExcelReport(List<MoneyGramTransactionRecord> records, String outputPath) {
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+
+            Sheet sheet = workbook.createSheet("MoneyGram Transactions");
+
+            // ── Cell styles ───────────────────────────────────────────────────
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+
+            CellStyle amountStyle = workbook.createCellStyle();
+            DataFormat dataFormat = workbook.createDataFormat();
+            amountStyle.setDataFormat(dataFormat.getFormat("#,##0.00"));
+
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(dataFormat.getFormat("dd/MM/yyyy"));
+
+            // ── Header row ────────────────────────────────────────────────────
+            Row headerRow = sheet.createRow(0);
+            for (int col = 0; col < REPORT_HEADERS.length; col++) {
+                Cell cell = headerRow.createCell(col);
+                cell.setCellValue(REPORT_HEADERS[col]);
+                cell.setCellStyle(headerStyle);
+            }
+
+            // ── Data rows ─────────────────────────────────────────────────────
+            int rowIdx = 1;
+            for (MoneyGramTransactionRecord r : records) {
+                Row row = sheet.createRow(rowIdx++);
+
+                // Tran Date (0)
+                Cell dateCell = row.createCell(0);
+                if (r.getTranDate() != null) {
+                    dateCell.setCellValue(r.getTranDate());
+                    dateCell.setCellStyle(dateStyle);
+                } else {
+                    dateCell.setCellValue("");
+                }
+
+                // String fields
+                setCellString(row, 1,  r.getTranId());
+                setCellString(row, 2,  r.getTranRef());
+                setCellString(row, 3,  r.getLegacyid());
+                setCellString(row, 4,  r.getBranchName());
+                setCellString(row, 5,  r.getBranchCode());
+                setCellString(row, 6,  r.getAccountNumber());
+                setCellString(row, 7,  r.getTranType());
+
+                // Amount fields
+                setCellAmount(row, 8,  r.getBaseAmount(),   amountStyle);
+                setCellAmount(row, 9,  r.getFeeAmount(),    amountStyle);
+                setCellAmount(row, 10, r.getFxAmount(),     amountStyle);
+                setCellAmount(row, 11, r.getCommAmount(),   amountStyle);
+                setCellAmount(row, 12, r.getTotalAmount(),  amountStyle);
+            }
+
+            // ── Auto-size all columns ─────────────────────────────────────────
+            for (int col = 0; col < REPORT_HEADERS.length; col++) {
+                sheet.autoSizeColumn(col);
+            }
+
+            // ── Write to disk ─────────────────────────────────────────────────
+            File outFile = new File(outputPath);
+            if (outFile.getParentFile() != null) {
+                outFile.getParentFile().mkdirs();
+            }
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                workbook.write(fos);
+            }
+
+            log.info("Excel report written to '{}' ({} record(s))", outFile.getAbsolutePath(), records.size());
+            return outFile;
+
+        } catch (IOException e) {
+            throw new FileReaderException("Failed to generate Excel report: " + e.getMessage());
+        }
+    }
+
+    private static void setCellString(Row row, int col, String value) {
+        row.createCell(col).setCellValue(value != null ? value : "");
+    }
+
+    private static void setCellAmount(Row row, int col, BigDecimal value, CellStyle style) {
+        Cell cell = row.createCell(col);
+        if (value != null) {
+            cell.setCellValue(value.doubleValue());
+            cell.setCellStyle(style);
+        } else {
+            cell.setCellValue("");
+        }
     }
 }
