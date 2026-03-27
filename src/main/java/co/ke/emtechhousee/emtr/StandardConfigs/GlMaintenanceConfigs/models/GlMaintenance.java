@@ -53,6 +53,9 @@ public class GlMaintenance {
     @Column(name = "status", nullable = false)
     private Boolean status = false;
 
+    @Column(name = "allow_file_miss", nullable = false, columnDefinition = "boolean default false")
+    private Boolean allowFileMiss = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false)
     private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;

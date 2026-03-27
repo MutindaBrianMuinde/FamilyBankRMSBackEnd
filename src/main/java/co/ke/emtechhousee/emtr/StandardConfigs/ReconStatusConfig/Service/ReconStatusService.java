@@ -60,7 +60,7 @@ public class ReconStatusService {
     private final ColumnRepository columnRepository;
     private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
-            Map.ofEntries(
+            Map.<String, Function<Transactions, Object>>ofEntries(
                     entry("rrn", Transactions::getRrn),
                     entry("solId", Transactions::getSolId),
                     entry("tranAmount", Transactions::getTranAmount),
