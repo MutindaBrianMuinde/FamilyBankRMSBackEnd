@@ -63,6 +63,8 @@ public class GlobalRollbackRequest {
 
     private LocalDate lastRollBackDate;
 
+    private  String lastRollbackrequestDateModuleId;
+
     @Column(columnDefinition = "TEXT")
     private String processingLog;
 }

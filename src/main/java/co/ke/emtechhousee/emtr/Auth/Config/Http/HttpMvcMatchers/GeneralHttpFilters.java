@@ -43,8 +43,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 
-                        // GL MAINTENANCE
-
+                                    // GL MAINTENANCE
                                   // CREATE
                                 .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance")
                                 .access(p.configPolicy("CREATE_GL_MAINTENANCE"))
@@ -160,7 +159,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
                                 .requestMatchers("/api/v1/rollbacks/request").access(p.modulePolicy("CREATE_ROLLBACK"))
-                                .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.configPolicy("APPROVE_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.modulePolicy("APPROVE_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.configPolicy("EDIT_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/get-roll-backs-by-id").access(p.configPolicy("VIEW_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/process-rollback").access(p.configPolicy("APPROVE_ROLLBACK"))
@@ -173,11 +172,6 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}").access(p.configPolicy("EDIT_BRANCH_CONFIG"))
                                 .requestMatchers(HttpMethod.GET,"/api/v1/branches").access(p.configPolicy("VIEW_BRANCH_CONFIG"))
                                 .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}/verify").access(p.configPolicy("APPROVE_BRANCH_CONFIG"))
-
-
-
-
-
 
 
                                 // Recon mgt
