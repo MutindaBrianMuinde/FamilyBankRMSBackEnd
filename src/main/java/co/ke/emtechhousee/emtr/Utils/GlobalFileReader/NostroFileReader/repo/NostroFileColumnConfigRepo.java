@@ -1,6 +1,6 @@
-package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos;
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo;
 
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.NostroFileColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.model.NostroFileColumnConfig;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

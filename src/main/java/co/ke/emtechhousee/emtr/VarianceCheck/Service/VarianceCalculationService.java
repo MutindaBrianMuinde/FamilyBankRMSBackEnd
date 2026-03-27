@@ -18,13 +18,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.Reco
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.service.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.NostroFileColumnConfigRepo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo.NostroFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.*;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
 import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
