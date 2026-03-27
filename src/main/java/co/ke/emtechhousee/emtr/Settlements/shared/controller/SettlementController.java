@@ -1,15 +1,14 @@
-package co.ke.emtechhousee.emtr.Settlements.controller;
+package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
-import co.ke.emtechhousee.emtr.Settlements.service.SettlementService;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors.CsvGenerator;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
+import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;

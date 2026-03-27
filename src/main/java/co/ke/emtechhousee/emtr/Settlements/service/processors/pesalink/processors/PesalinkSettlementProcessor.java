@@ -3,11 +3,11 @@ package co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processo
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenance;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.ranges.RmRanges;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
-import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewSummary;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;

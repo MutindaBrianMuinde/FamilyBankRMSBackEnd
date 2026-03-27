@@ -1,7 +1,7 @@
-package co.ke.emtechhousee.emtr.Settlements.repository;
+package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 
-import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;

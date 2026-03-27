@@ -1,14 +1,14 @@
-package co.ke.emtechhousee.emtr.Settlements.service;
+package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
-import co.ke.emtechhousee.emtr.Settlements.Interface.PostingFileGenerator;
-import co.ke.emtechhousee.emtr.Settlements.Interface.SettlementProcessor;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementTransactionsDTO;
-import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
-import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.dtos.ReviewSummary;
 import co.ke.emtechhousee.emtr.Settlements.service.processors.pesalink.processors.PesalinkSettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;

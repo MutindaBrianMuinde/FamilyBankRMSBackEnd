@@ -1,11 +1,11 @@
-package co.ke.emtechhousee.emtr.Settlements.service.processors;
+package co.ke.emtechhousee.emtr.Settlements.shared.service.processors;
 
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessRequest;
-import co.ke.emtechhousee.emtr.Settlements.dto.SettlementProcessResponse;
-import co.ke.emtechhousee.emtr.Settlements.model.Settlements;
-import co.ke.emtechhousee.emtr.Settlements.repository.SettlementRepository;
-import co.ke.emtechhousee.emtr.Settlements.Interface.SettlementProcessor;
-import co.ke.emtechhousee.emtr.Settlements.Interface.PostingFileGenerator;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.model;
+package co.ke.emtechhousee.emtr.Settlements.shared.model;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import jakarta.persistence.*;
