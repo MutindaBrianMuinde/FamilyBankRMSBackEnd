@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model;
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.model;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
