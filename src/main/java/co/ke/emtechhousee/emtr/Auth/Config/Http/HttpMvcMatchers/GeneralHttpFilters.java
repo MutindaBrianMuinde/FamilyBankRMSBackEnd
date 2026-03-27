@@ -92,9 +92,30 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/*")
                                 .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
 
-                                 // DELETE
+                                // DELETE
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-maintenance/*")
                                 .access(p.configPolicy("DELETE_GL_MAINTENANCE"))
+
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/manual")
+                                .access(p.configPolicy("CREATE_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/gl-balances/*")
+                                .access(p.configPolicy("EDIT_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances")
+                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances/*")
+                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-balances/*")
+                                .access(p.configPolicy("DELETE_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/approve/*")
+                                .access(p.configPolicy("APPROVE_MANUAL_BALANCE"))
+
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/reject/*")
+                                .access(p.configPolicy("REJECT_MANUAL_BALANCE"))
 
                       // SETTLEMENT GL CONFIG
 
@@ -182,11 +203,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
                                 // Recon mgt
 
-                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.modulePolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary
-                                .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.modulePolicy("VIEW_SUMMARY_CONFIGURATION"))
-                                .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.modulePolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
                                 // Status Config
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))

@@ -3,13 +3,12 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
@@ -18,6 +17,9 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtFile
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.NostroFileColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.NostroFileColumnConfigRepo;
+import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ColumnDetails;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import com.prowidesoftware.swift.model.MtSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessage;
@@ -45,11 +47,15 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static java.util.Map.entry;
 
 @Slf4j
 @Service
@@ -59,6 +65,35 @@ public class NostroFileReader {
     private final SourceLocationRepository sourceLocationRepository;
     private final AuditTrailProvider audit;
     private final TransactionFilePreview transactionFilePreview;
+    private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
+
+    private static final Map<String, ColumnDetails> COLUMN_DETAILS = Map.ofEntries(
+
+            //Defined Columns
+            entry("statementAccount", new ColumnDetails("Statement Account", "text")),
+            entry("tranAmount", new ColumnDetails("Transaction Amount", "number")),
+            entry("rrn", new ColumnDetails("RRN", "text")),
+            entry("tranType", new ColumnDetails("Transaction Type", "text")),
+            entry("refNum", new ColumnDetails("Reference Number", "text")),
+            entry("valueDate", new ColumnDetails("Value Date", "date")),
+            entry("tranParticular", new ColumnDetails("Transaction Particular", "text")),
+            entry("glAccount", new ColumnDetails("GL Account", "text")),
+            entry("tranDate", new ColumnDetails("Transaction Date", "date")),
+            entry("tranId", new ColumnDetails("Transaction ID", "text")),
+
+            //Ambiguous Columns
+            entry("columnF", new ColumnDetails("File Name", "text")),
+            entry("columnG", new ColumnDetails("Message Type", "text")),
+            entry("columnH", new ColumnDetails("File Ref", "text")),
+            entry("columnI", new ColumnDetails("Sender", "text")),
+            entry("columnJ", new ColumnDetails("Receiver", "text")),
+            entry("columnK", new ColumnDetails("Supplementary Details", "text")),
+            entry("columnL", new ColumnDetails("Servicing Institution", "text")),
+            entry("columnA", new ColumnDetails("Sequence No.", "number")),
+            entry("columnB", new ColumnDetails("Stmt No.", "number")),
+            entry("columnN", new ColumnDetails("Transaction Code", "text")),
+            entry("columnM", new ColumnDetails("Swift Message Type", "text"))
+    );
 
     public NostroStmtReaderOutput processNostroFiles(
             List<GlMaintenance> glMaintenances,
@@ -419,7 +454,7 @@ public class NostroFileReader {
                         NostroStmtFileReaderResult result = readXml(
                                 document, glIdFromStmtAcMap, file.getName(), reconDate,
                                 file.toPath(), filesToMove, minOpBalanceStmtNum, maxClBalanceStmtNum,
-                                sqNumbers, stmtNumbers, isCombinedFile, fileTransactionsByGl
+                                sqNumbers, stmtNumbers, fileTransactionsByGl
                         );
 
                         boolean isLastFile = result.isLastFile();
@@ -460,8 +495,7 @@ public class NostroFileReader {
         fileStmtNumbers.putAll(stmtNumbers);
 
         //Dump files in The right folders
-        //Todo: Update logic used to dump/fetch files
-//        dumpMTFilesCorrectly(reconDate, subsidiary, filesToMove);
+        dumpMTFilesCorrectly(reconDate, filesToMove);
 
     }
 
@@ -493,36 +527,7 @@ public class NostroFileReader {
         Date reconDate = dateFormat.parse(reconDateString);
 
 
-        //MT Date Validation
-        if (mt.getField62M() != null) {
-            if (mt.getField62M().getDate() != null) {
-                String fileDateString = mt.getField62M().getDate();
-                Date fileDate = inputFormat.parse(fileDateString);
-
-                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
-                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
-                        fileIsForTheGivenReconDate, filesToMove, false
-                );
-
-            }
-
-        } else if (mt.getField62F() != null) {
-            if (mt.getField62F().getDate() != null) {
-                String fileDateString = mt.getField62F().getDate();
-                Date fileDate = inputFormat.parse(fileDateString);
-
-                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
-                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
-                        fileIsForTheGivenReconDate, filesToMove, false
-                );
-
-            }
-
-        } else {
-            log.error("FIELD 62 (Closing Balance) NOT PRESENT IN THE MT!!");
-        }
-
-
+        //Account Number
         String statementAccount;
 
         boolean hasNoField25 = false;
@@ -541,6 +546,36 @@ public class NostroFileReader {
 
         }
         statementAccount = statementAccount.replaceAll("\\s", "");
+
+
+        //MT Date Validation
+        if (mt.getField62M() != null) {
+            if (mt.getField62M().getDate() != null) {
+                String fileDateString = mt.getField62M().getDate();
+                Date fileDate = inputFormat.parse(fileDateString);
+
+                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
+                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
+                        fileIsForTheGivenReconDate, filesToMove, glIdFromStmtAcMap.get(statementAccount)
+                );
+
+            }
+
+        } else if (mt.getField62F() != null) {
+            if (mt.getField62F().getDate() != null) {
+                String fileDateString = mt.getField62F().getDate();
+                Date fileDate = inputFormat.parse(fileDateString);
+
+                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
+                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
+                        fileIsForTheGivenReconDate, filesToMove, glIdFromStmtAcMap.get(statementAccount)
+                );
+
+            }
+
+        } else {
+            log.error("FIELD 62 (Closing Balance) NOT PRESENT IN THE MT!!");
+        }
 
 
         BigDecimal startingBalance = BigDecimal.ZERO;
@@ -761,36 +796,7 @@ public class NostroFileReader {
         Date reconDate = dateFormat.parse(reconDateString);
 
 
-        //MT Date Validation
-        if (mt.getField62M() != null) {
-            if (mt.getField62M().getDate() != null) {
-                String fileDateString = mt.getField62M().getDate();
-                Date fileDate = inputFormat.parse(fileDateString);
-
-                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
-                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
-                        fileIsForTheGivenReconDate, filesToMove, false
-                );
-
-            }
-
-        } else if (mt.getField62F() != null) {
-            if (mt.getField62F().getDate() != null) {
-                String fileDateString = mt.getField62F().getDate();
-                Date fileDate = inputFormat.parse(fileDateString);
-
-                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
-                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
-                        fileIsForTheGivenReconDate, filesToMove, false
-                );
-
-            }
-
-        } else {
-            log.error("FIELD 62 (Closing Balance) NOT PRESENT IN THE MT!!");
-        }
-
-
+        //Account Number
         String statementAccount;
 
         boolean hasNoField25 = false;
@@ -809,6 +815,36 @@ public class NostroFileReader {
 
         }
         statementAccount = statementAccount.replaceAll("\\s", "");
+
+
+        //MT Date Validation
+        if (mt.getField62M() != null) {
+            if (mt.getField62M().getDate() != null) {
+                String fileDateString = mt.getField62M().getDate();
+                Date fileDate = inputFormat.parse(fileDateString);
+
+                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
+                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
+                        fileIsForTheGivenReconDate, filesToMove, glIdFromStmtAcMap.get(statementAccount)
+                );
+
+            }
+
+        } else if (mt.getField62F() != null) {
+            if (mt.getField62F().getDate() != null) {
+                String fileDateString = mt.getField62F().getDate();
+                Date fileDate = inputFormat.parse(fileDateString);
+
+                fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
+                        filename, reconDate, sourcePath, fileDate, dateFormat.format(fileDate),
+                        fileIsForTheGivenReconDate, filesToMove, glIdFromStmtAcMap.get(statementAccount)
+                );
+
+            }
+
+        } else {
+            log.error("FIELD 62 (Closing Balance) NOT PRESENT IN THE MT!!");
+        }
 
 
         BigDecimal startingBalance = BigDecimal.ZERO;
@@ -1056,7 +1092,6 @@ public class NostroFileReader {
             Map<String, BigDecimal> maxClBalanceStmtNum,
             Map<String, Map<Integer, List<String>>> MTSqNumbers,
             Map<String, Map<Integer, List<String>>> MTStmtNumbers,
-            boolean isCombinedFile,
             Map<Long, List<TransactionRecord>> fileTransactionsByGl
     ) throws ParseException {
 
@@ -1097,6 +1132,21 @@ public class NostroFileReader {
 
             //FILE DATE VALIDATION
 
+            //accountNumber
+            Element acctElement = (Element) stmtElement.getElementsByTagName("Acct").item(0);
+            Element acctIdElement = (Element) acctElement.getElementsByTagName("Id").item(0);
+            Element acctIdOthrElement = (Element) acctIdElement.getElementsByTagName("Othr").item(0);
+            Element acctIdOthrIdElement = (Element) acctIdOthrElement.getElementsByTagName("Id").item(0);
+            accountNumber = acctIdOthrIdElement.getTextContent().split("-")[0];
+
+            if (accountNumber.contains("/")){
+                accountNumber = accountNumber.split("/")[1].replace(".", "");
+            } else {
+                accountNumber = accountNumber.replace(".", "");
+            }
+
+            accountNumber = accountNumber.replaceAll("\\s", "");
+
             //statement date
             String statementDate;
             String fileDateString = "";
@@ -1124,24 +1174,8 @@ public class NostroFileReader {
 
             fileIsForTheGivenReconDate = checkIfFileIsForTheGivenReconDate(
                     fileName, reconDate, sourcePath, dateFormat.parse(fileDateString),
-                    fileDateString, fileIsForTheGivenReconDate, filesToMove, isCombinedFile
+                    fileDateString, fileIsForTheGivenReconDate, filesToMove, glIdFromStmtAcMap.get(accountNumber)
             );
-
-
-            //accountNumber
-            Element acctElement = (Element) stmtElement.getElementsByTagName("Acct").item(0);
-            Element acctIdElement = (Element) acctElement.getElementsByTagName("Id").item(0);
-            Element acctIdOthrElement = (Element) acctIdElement.getElementsByTagName("Othr").item(0);
-            Element acctIdOthrIdElement = (Element) acctIdOthrElement.getElementsByTagName("Id").item(0);
-            accountNumber = acctIdOthrIdElement.getTextContent().split("-")[0];
-
-            if (accountNumber.contains("/")){
-                accountNumber = accountNumber.split("/")[1].replace(".", "");
-            } else {
-                accountNumber = accountNumber.replace(".", "");
-            }
-
-            accountNumber = accountNumber.replaceAll("\\s", "");
 
 
             if (fileIsForTheGivenReconDate) {
@@ -1464,15 +1498,15 @@ public class NostroFileReader {
             String fileDateString,
             boolean fileIsForTheGivenReconDate,
             Map<String, Path> filesToMove,
-            boolean isCombinedFile
+            Long glId
     ) {
         if (!fileDate.equals(reconDate)) {
             log.error("Stmt File Belongs To Recon For Date {} (yyyy-MM-dd)!", fileDateString);
             fileIsForTheGivenReconDate = false;
 
             //Add to filesToMove Map
-            if (!isCombinedFile) {
-                String key = fileDateString + "~" + filename;
+            if (!Objects.isNull(glId)) {
+                String key = fileDateString + "~" + filename + "~" + glId;
                 filesToMove.put(key, sourcePath);
             }
 
@@ -1480,73 +1514,82 @@ public class NostroFileReader {
         return fileIsForTheGivenReconDate;
     }
 
-//    private void dumpMTFilesCorrectly(String date, String subsidiary, Map<String, Path> filesToMove) {
-//        if (!filesToMove.isEmpty()){
-//
-//            log.info("\n");
-//            log.info("Dumping stmt files for other dates encountered in the {} folder into their right folders",
-//                    date
-//            );
-//
-//            for (Map.Entry<String, Path> entry : filesToMove.entrySet()) {
-//                //Key is `actualDate(yyyy-MM-dd) + "~" + filename` and Value is `sourcePath(Path)`
-//                String[] details = entry.getKey().split("~");
-//                String actualDate = details[0];
-//                String filename = details[1];
-//
-//                Path sourcePath = entry.getValue();
-//
-//                log.info("File {} belongs to recon for date {}! Dumping file in the necessary folder.....",
-//                        filename, actualDate
-//                );
-//
-//                //Dump file in the right folder
-//                String countryCode = util.convertCountryToCountryCode(subsidiary);
-//                reconFileRepository.findByReconTypeAndFileType(countryCode + "_" + mtType + "_NOSTRO_FOLDER", "MT").ifPresent(reconFileConfig -> {
-//
-//                    String folderName = reconFileConfig.getFileName() + "_" + actualDate;
-//                    String directoryPath = reconFileConfig.getLocalFilePath() + reconFileConfig.getFileName() + "/" + folderName;
-//
-//                    // Create directory and move file to the new directory
-//                    try {
-//                        Path path = Paths.get(directoryPath);
-//                        Files.createDirectories(path);
-//                        log.info("Folder Created: " + path);
-//
-//                        Path destPath = Paths.get(directoryPath, filename);
-//                        Files.move(sourcePath, destPath, StandardCopyOption.REPLACE_EXISTING);
-//                        log.info("{} file moved to: {}", filename, destPath);
-//
-//                        audit.log("NOSTRO_FILE_READER",
-//                                AuditEventType.UPDATE,
-//                                AuditEventStatus.SUCCESS,
-//                                null,
-//                                String.format("Dumping file %s in the folder for date %s and removing it from its current folder(%s)",
-//                                        filename,
-//                                        actualDate,
-//                                        date)
-//                        );
-//
-//                    } catch (Exception e) {
-//                        log.error("Error: {}", e.getMessage(), e);
-//
-//                        audit.log("NOSTRO_FILE_READER",
-//                                AuditEventType.UPDATE,
-//                                AuditEventStatus.FAILED,
-//                                null,
-//                                String.format("Failed to dump file %s in the folder for date %s and remove it from its current folder(%s)",
-//                                        filename,
-//                                        actualDate,
-//                                        date)
-//                        );
-//                    }
-//
-//                });
-//
-//            }
-//
-//        }
-//    }
+    private void dumpMTFilesCorrectly(String date, Map<String, Path> filesToMove) {
+        if (!filesToMove.isEmpty()) {
+
+            log.info("\n");
+            log.info("Dumping stmt files for other dates encountered in the {} folder into their right folders",
+                    date
+            );
+
+            for (Map.Entry<String, Path> entry : filesToMove.entrySet()) {
+                try {
+
+                    //Key is `actualDate(yyyy-MM-dd) + "~" + filename + "~" + glId` and Value is `sourcePath(Path)`
+                    String[] details = entry.getKey().split("~");
+                    String actualDate = details[0];
+                    String filename = details[1];
+                    Long glId = Long.valueOf(details[2]);
+
+                    Path sourcePath = entry.getValue();
+
+                    log.info("File {} belongs to recon for date {}! Dumping file in the necessary folder.....",
+                            filename, actualDate
+                    );
+
+                    //Fetch local path
+                    SourceLocationFileConfigDTO sourceLocation = sourceLocationRepository
+                            .findDistinctThirdParty(Set.of(glId))
+                            .stream()
+                            .findFirst()
+                            .orElse(null);
+
+                    if (Objects.isNull(sourceLocation)) continue;
+
+                    String directoryPath = sourceLocation.getLocalPath();
+
+                    // Resolve path with placeholders if they exist
+                    if (directoryPath.contains("{")) {
+                        directoryPath = transactionFilePreview.resolvePath(directoryPath, actualDate, null);
+                        log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), directoryPath);
+
+                    } else {
+                        // Legacy path handling (backward compatibility) - only if no placeholders were used
+                        String formattedDate = formatFileDate(actualDate, sourceLocation.getFileDateFormat());
+                        directoryPath = directoryPath + sourceLocation.getFileName() + formattedDate;
+                        log.info("Legacy path encountered");
+                    }
+
+                    // Create directory and move file to the new directory
+                    Path path = Paths.get(directoryPath);
+                    Files.createDirectories(path);
+                    log.info("Folder Created: " + path);
+
+                    Path destPath = Paths.get(directoryPath, filename);
+                    Files.move(sourcePath, destPath, StandardCopyOption.REPLACE_EXISTING);
+                    log.info("{} file moved to: {}", filename, destPath);
+
+                    audit.log("NOSTRO_FILE_READER",
+                            AuditEventType.UPDATE,
+                            AuditEventStatus.SUCCESS,
+                            null,
+                            String.format("Dumping file %s in the folder for date %s and removing it from its current folder(%s)",
+                                    filename,
+                                    actualDate,
+                                    date)
+                    );
+
+                } catch (Exception e) {
+                    log.error("Error encountered when handling entry with key {}: {}",
+                            entry.getKey(), e.getMessage(), e
+                    );
+                }
+
+            }
+
+        }
+
+    }
 
     public Set<String> recordBalances(
             Map<Long, List<TransactionRecord>> destTransactionsByGl,
@@ -1813,4 +1856,24 @@ public class NostroFileReader {
             throw new FileDateFormatException("Error parsing date: " + dateStr + " with format yyyy-MM-dd" + e.getMessage());
         }
     }
+
+    public void configureNostroFileColumns() {
+        log.info("----- Configuring Nostro file columns -----");
+
+        List<NostroFileColumnConfig> columnConfigs = COLUMN_DETAILS
+                .entrySet()
+                .stream()
+                .map(e -> new NostroFileColumnConfig(
+                        null,
+                        e.getKey(),
+                        e.getValue().columnHeader(),
+                        e.getValue().columnType()
+                ))
+                .toList();
+
+        nostroFileColumnConfigRepo.saveAll(columnConfigs);
+
+        log.info("----- Done configuring {} Nostro file columns -----", columnConfigs.size());
+    }
+
 }

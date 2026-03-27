@@ -8,10 +8,8 @@ import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
 import co.ke.emtechhousee.emtr.Auth.Utilities.SendCredentialsToEmail;
-import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.config.DefaultPolicySeeder;
 import co.ke.emtechhousee.emtr.Auth.policies.config.PermissionSeederService;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import com.ulisesbocchio.jasyptspringboot.annotation.EnableEncryptableProperties;
 import lombok.extern.java.Log;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,14 +23,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Level;
 
 @SpringBootApplication
 @EnableScheduling
@@ -110,6 +105,52 @@ public class EmtReconMasterApplication {
         }
     }
 
+//    private void initMaker() {
+//        initRoles();
+//
+//        roleConfigRepository.findByName("SUPER_USER").ifPresentOrElse(roleConfig -> {
+//            String configuredEmail = superUserEmail.trim();
+//            String configuredFirstName = superUserFirstName.trim();
+//            String configuredLastName = superUserLastName.trim();
+//
+//            userRepository.findByEmail(configuredEmail).ifPresentOrElse(existingSuperUser -> {
+//                existingSuperUser.setFirstName(configuredFirstName);
+//                existingSuperUser.setLastName(configuredLastName);
+//                existingSuperUser.setStatus("Active");
+//                existingSuperUser.setRoleConfig(roleConfig);
+//
+//                userRepository.save(existingSuperUser);
+//                log.info("SuperUser already exists. Profile/role updated without resetting password: " + existingSuperUser.getEmail());
+//            }, () -> {
+//                User superUser = new User();
+//                superUser.setEmail(configuredEmail);
+//                superUser.setFirstName(configuredFirstName);
+//                superUser.setLastName(configuredLastName);
+//                superUser.setStatus("Active");
+//                superUser.setFirstLogin(1);
+//                superUser.setRoleConfig(roleConfig);
+//
+//                UserPassword userPassword = new UserPassword();
+//                userPassword.setPassword(passwordUtil.encode("12345678"));
+//                superUser.setPasswords(List.of(userPassword));
+//
+//                superUser = userRepository.save(superUser);
+//
+//                log.info("SuperUser created: " + superUser.getEmail());
+//
+//                try {
+//                    new SendCredentialsToEmail()
+//                            .sendMail(superUser.getEmail(),
+//                                    superUser.getFirstName() + " " + superUser.getLastName(),
+//                                    "12345678");
+//                } catch (Exception e) {
+//                    log.warning("Failed to send email: " + e.getMessage());
+//                }
+//            });
+//
+//        }, () -> log.warning("SUPER_USER role not found"));
+//    }
+
     private void initMaker() {
         initRoles();
 
@@ -119,14 +160,27 @@ public class EmtReconMasterApplication {
             String configuredLastName = superUserLastName.trim();
 
             userRepository.findByEmail(configuredEmail).ifPresentOrElse(existingSuperUser -> {
-                existingSuperUser.setFirstName(configuredFirstName);
-                existingSuperUser.setLastName(configuredLastName);
-                existingSuperUser.setStatus("Active");
-                existingSuperUser.setRoleConfig(roleConfig);
+                // ✅ User exists — only update role/status, NOTHING else
+                boolean changed = false;
 
-                userRepository.save(existingSuperUser);
-                log.info("SuperUser already exists. Profile/role updated without resetting password: " + existingSuperUser.getEmail());
+                if (!roleConfig.equals(existingSuperUser.getRoleConfig())) {
+                    existingSuperUser.setRoleConfig(roleConfig);
+                    changed = true;
+                }
+                if (!"Active".equals(existingSuperUser.getStatus())) {
+                    existingSuperUser.setStatus("Active");
+                    changed = true;
+                }
+
+                if (changed) {
+                    userRepository.save(existingSuperUser);
+                    log.info("SuperUser role/status updated: " + existingSuperUser.getEmail());
+                } else {
+                    log.info("SuperUser already up to date, skipping save: " + existingSuperUser.getEmail());
+                }
+
             }, () -> {
+                // ✅ Only runs ONCE — when user truly doesn't exist
                 User superUser = new User();
                 superUser.setEmail(configuredEmail);
                 superUser.setFirstName(configuredFirstName);
@@ -140,7 +194,6 @@ public class EmtReconMasterApplication {
                 superUser.setPasswords(List.of(userPassword));
 
                 superUser = userRepository.save(superUser);
-
                 log.info("SuperUser created: " + superUser.getEmail());
 
                 try {

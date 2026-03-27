@@ -81,7 +81,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 throw new IllegalArgumentException("Roll back not allowed for date later than " +Date.from(rmgt.getReconDate().toInstant()));
             }
         }
-        log.warn("strting roll back ");
+        log.warn("starting roll back ");
 
         GlobalRollbackRequest request = new GlobalRollbackRequest();
 //        request.setGlMaintenanceId(dto.getGlMaintenanceId());
@@ -174,9 +174,10 @@ public Page<GlobalRollbackResponseDTO> getAllRequests(
         }
 
         if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
-            request.setVerifiedAt(LocalDateTime.now());
             processRequest(verifyRollbackRequestDto.getEntityId(), request.getReconDate());
             request.setRequestStatus(RequestStatus.APPROVED);
+            request.setVerifiedAt(LocalDateTime.now());
+
         } else {
             request.setRequestStatus(RequestStatus.REJECTED);
             request.setProcessingStatus(ProcessingStatus.COMPLETED);

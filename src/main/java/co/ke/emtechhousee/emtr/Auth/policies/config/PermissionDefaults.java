@@ -43,6 +43,14 @@ public class PermissionDefaults {
                 new Permissions(null,"EXPORT_GL_MAINTENANCE","Download/export GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"BULK_IMPORT_GL_MAINTENANCE","Bulk import GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
 
+                // MANUAL BALANCES
+                new Permissions(null,"CREATE_MANUAL_BALANCE","Create manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"EDIT_MANUAL_BALANCE","Edit manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"VIEW_MANUAL_BALANCE","View manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"DELETE_MANUAL_BALANCE","Delete manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"APPROVE_MANUAL_BALANCE","Approve manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"REJECT_MANUAL_BALANCE","Reject manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
                 new Permissions(null,"EDIT_FILE_CONFIGURATION","Edit file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
@@ -182,8 +190,15 @@ public class PermissionDefaults {
                 new Permissions(null,"CREATE_BRANCH_CONFIG","Create branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"EDIT_BRANCH_CONFIG","Edit branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"VIEW_BRANCH_CONFIG","View branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
-                new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG")
+                new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
 
+                // RATE MAINTENANCE PERMISSIONS
+                new Permissions(null, "CREATE_RATE_MAINTANANCE", "Create rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "EDIT_RATE_MAINTANANCE", "Edit rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "VIEW_RATE_MAINTANANCE", "View rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "DELETE_RATE_MAINTANANCE", "Delete rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "APPROVE_RATE_MAINTANANCE", "Approve rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE")
 
         );
     }

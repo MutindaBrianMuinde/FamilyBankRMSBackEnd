@@ -1,4 +1,4 @@
-project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_db
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
 
 production: false
 
@@ -56,8 +56,8 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: root
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: recon_user
     password: admin
 
 
@@ -159,10 +159,6 @@ files:
     fourth: "0 0 14 * * *"
     fifth: "0 0 15 * * *"
 
-folder:
-  cron:
-    nostro: "0 1 0 * * ?"
-
 #Email configs
 mm:
   email:
@@ -243,7 +239,9 @@ management:
       exposure:
         include: health,info,metrics
 
-
+folder:
+  cron:
+    nostro: 1 1 0 * * *
 audit:
   log:
     time:
