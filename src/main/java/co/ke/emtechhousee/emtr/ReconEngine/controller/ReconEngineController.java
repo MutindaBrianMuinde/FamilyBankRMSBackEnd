@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -24,6 +25,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.web.multipart.MultipartFile;
 
@@ -50,8 +53,20 @@ public class ReconEngineController {
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId());
-        } catch (Exception e) {
+            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
+        } catch (FileMissChoiceException fmce){
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("status", "FILE_MISSING_ACTION_REQUIRED");
+            body.put("message", "A required reconciliation file is missing for GL '" + fmce.getGlName() + "'.");
+            body.put("missingFile", fmce.getFileName());
+            body.put("actions", Map.of(
+                    "investigate", "Cancel reconciliation and investigate the missing file.",
+                    "proceed",     "Ignore the file."
+            ));
+
+            return ResponseEntity.accepted().body(body);
+        }
+        catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
             EntityResponse<Object> errorResponse = EntityResponse.builder()
