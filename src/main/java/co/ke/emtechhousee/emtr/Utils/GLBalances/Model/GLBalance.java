@@ -21,7 +21,14 @@ import java.util.Date;
 @DynamicUpdate
 @Builder
 @EqualsAndHashCode(of = {"id"})
-@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate", "sourceType", "session_id"})})
+@Table(
+        name = "gl_balance",
+        indexes = {
+                @Index(name = "idx_gl_balance_lookup", columnList = "glAccount, reconDate, sourceType, session_id"),
+                @Index(name = "idx_gl_balance_manual_lookup", columnList = "manuallyInserted, reconDate"),
+                @Index(name = "idx_gl_balance_custom_source", columnList = "customSource")
+        }
+)
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -47,5 +54,7 @@ public class GLBalance implements Serializable {
             foreignKey = @ForeignKey(name = "fk_gl_balance_session"))
     private ModuleSession session;
     private String customSource;
+    @Builder.Default
+    private Boolean manuallyInserted = false;
 
 }

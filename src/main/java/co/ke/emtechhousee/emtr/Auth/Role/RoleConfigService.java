@@ -30,7 +30,6 @@ import java.util.stream.Collectors;
 import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
 @Service
-@Log
 @RequiredArgsConstructor
 @Slf4j
 public class RoleConfigService {
@@ -61,7 +60,7 @@ public class RoleConfigService {
 
         createPolicyRoles(policyIds, roleConfig);
         response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
-        log.log(Level.INFO, "Role created successfully");
+        log.info("Role created successfully");
         audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
 
         return response;
@@ -80,14 +79,14 @@ public class RoleConfigService {
 //                roleConfig.get().setAccessRights(accessRights);
 
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
-                log.log(Level.INFO, "Role updated successfully");
+                log.info("Role updated successfully");
 
                 audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("updatedBy", getCurrentUser()), "Updating role: ", roleConfig.get().getName());
                 updatePolicyRoles(policyIds, role);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role updated successfully").build());
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s is not active", id)).build());
-                log.log(Level.WARNING, String.format("Role with the id %s is not active", id));
+                log.warn("Role with the id {} is not active", id);
                 audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, Map.of("updatingBy", getCurrentUser()), "Attempting to update an inactive role");
             }
         }, () -> {
@@ -113,7 +112,7 @@ public class RoleConfigService {
                 );
 
                 audit.log("ROLES", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, changes, "Activating an inactive role: ", roleConfig.get().getName());
-                log.log(Level.INFO, "Role activated successfully");
+                log.info("Role activated successfully");
 
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role activated successfully").build());
             } else {
@@ -136,13 +135,13 @@ public class RoleConfigService {
             if (roleConfig.get().getStatus().compareTo(1) == 0) {
                 roleConfig.get().setStatus(0);
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
-                log.log(Level.INFO, "Role activated successfully");
+                log.info("Role activated successfully");
                 audit.log("ROLES", AuditEventType.DEACTIVATE, AuditEventStatus.SUCCESS, Map.of("currentStatus", roleConfig.get().getStatus()), "Deactivating role: ", roleConfig.get().getName());
 
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role deactivated successfully").build());
             } else {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Selected role is already inactive").build());
-                log.log(Level.WARNING, "Selected role is already inactive");
+                log.warn("Selected role is already inactive");
                 audit.log("ROLES", AuditEventType.DEACTIVATE, AuditEventStatus.FAILED, null, "Attempting to deactivate an already inactive role");
             }
         }, () -> {
@@ -218,7 +217,7 @@ public class RoleConfigService {
             roleResponse.set(RoleResponse.builder().status(HttpStatus.OK.value()).message("Role Found").role(roleData).build());
         }, () -> {
             audit.log("ROLES", AuditEventType.READ, AuditEventStatus.FAILED, null, "Attempting to view role with invalid id: ", String.valueOf(id));
-            log.log(Level.INFO, String.format("Role with the id %s not found", id));
+            log.warn("Role with the id {} not found", id);
         });
 
         return roleResponse.get();
