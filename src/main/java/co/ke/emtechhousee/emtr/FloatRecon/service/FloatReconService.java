@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.model.FloatTpRecord;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatCoreRecordRepository;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatReconRecordRepository;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -113,7 +114,7 @@ public class  FloatReconService {
         log.info("[FloatRecon] Starting float reconciliation  module={}, date={}", moduleTypeId, processingDateStr);
 
         // ── 1. Recon-Mgt: already-done + skip-date checks ─────────────────
-        EntityResponse<?> preconditionResult = helperMethods.validatePreconditions(processingDate, moduleType, null);
+        EntityResponse<?> preconditionResult = helperMethods.validatePreconditions(processingDate, moduleType, null, PreConditionAction.RECON);
         if (preconditionResult != null) {
             log.warn("[FloatRecon] Precondition failed: {}", preconditionResult.getMessage());
             return ResponseEntity.status(preconditionResult.getStatusCode()).body(preconditionResult);

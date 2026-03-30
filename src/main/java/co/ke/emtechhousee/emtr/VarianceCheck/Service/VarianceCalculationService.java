@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.VarianceCheck.Service;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
@@ -78,7 +79,7 @@ public class VarianceCalculationService {
         //Perform date checks
         Date parsedReconDate = reconHelperMethods.parseReconDate(date);
         EntityResponse<List<VarianceCalculationDTO>> validationResponse = reconHelperMethods
-                .validatePreconditions(parsedReconDate, moduleType, null);
+                .validatePreconditions(parsedReconDate, moduleType, null, PreConditionAction.VARIANCE_CHECK);
         if (validationResponse != null) return validationResponse;
 
         LocalDate reconDate = parseDate(date);
