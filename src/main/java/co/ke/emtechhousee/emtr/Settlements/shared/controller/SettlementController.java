@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
@@ -9,13 +10,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -25,6 +29,7 @@ public class SettlementController {
 
     private final SettlementService settlementService;
     private final CsvGenerator csvGenerator;
+    private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
 
     @PostMapping("/process")
     public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
@@ -82,4 +87,34 @@ public class SettlementController {
                 .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
                 .body(file);
     }
+
+    @GetMapping("/records")
+    public ResponseEntity<?> getSettlementRecords(
+            @RequestParam Long moduleTypeId,
+            @RequestParam String settlementDate,
+            @RequestParam Long sessionId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        log.info("Records — moduleTypeId: {}, session: {}, date: {}",
+                moduleTypeId, sessionId, settlementDate);
+
+        SettlementProcessRequest request = new SettlementProcessRequest();
+        request.setModuleTypeId(moduleTypeId);
+        request.setSettlementDate(settlementDate);
+        request.setSessionId(sessionId);
+
+        Pageable pageable = PageRequest.of(page, size);
+        Page<ReviewRow> records = settlementService.getSettlementRecords(request, pageable);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("content", records.getContent());
+        response.put("page", records.getNumber());
+        response.put("size", records.getSize());
+        response.put("totalElements", records.getTotalElements());
+        response.put("totalPages", records.getTotalPages());
+
+        return ResponseEntity.ok(response);
+    }
+
 }
