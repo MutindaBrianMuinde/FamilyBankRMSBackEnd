@@ -376,7 +376,7 @@ public class TransactionFilePreview {
                 .collect(Collectors.toList());
     }
 
-    private String formatFileDate(String dateStr, String dateFormat) {
+    public String formatFileDate(String dateStr, String dateFormat) {
         try {
             SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
             SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat, Locale.ENGLISH);
@@ -397,7 +397,7 @@ public class TransactionFilePreview {
      * Resolves filename placeholders like {SESSION}
      * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
      */
-    private String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
+    public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
             return fileNamePattern; // No placeholders
         }
