@@ -1,9 +1,11 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsService;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
-import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesCount;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
@@ -26,7 +28,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -37,12 +38,11 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final PermissionsRepository permissionsRepository;
     private final ModuleConfigService moduleConfigService;
     private final PoliciesRepository policiesRepository;
-
     private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
     private final PolicyRoleRepository policyRoleRepository;
     private final PoliciesCountRepository policiesCountRepository;
-
+private final DraftsService draftsService;
 
     @Override
     @Transactional
@@ -50,8 +50,9 @@ public class PoliciesServiceImpl implements PoliciesService {
 
         var policy = PolicyConfiGRequestDTO
                 .fromPoliciesReqToEntity(dto.policyDetails());
+
         policy.setNumberOfPermissions(dto.permissionIds().size());
-        if(policy.getNumberOfPermissions() <1) {
+        if (policy.getNumberOfPermissions() < 1) {
             policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
         }
         policy = policiesRepository.save(policy);
@@ -104,7 +105,7 @@ public class PoliciesServiceImpl implements PoliciesService {
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory,policiesStatus, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, policiesStatus, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 
@@ -169,7 +170,7 @@ public class PoliciesServiceImpl implements PoliciesService {
         policy.setPolicyDescription(dto.policyDetails().policyDescription());
         updatePolicyPermissions(policy, dto.permissionIds());
         policy.setNumberOfPermissions(dto.permissionIds().size());
-        if(policy.getNumberOfPermissions() <1) {
+        if (policy.getNumberOfPermissions() < 1) {
             policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
         }
         policiesRepository.save(policy);
@@ -177,13 +178,25 @@ public class PoliciesServiceImpl implements PoliciesService {
     }
 
     @Transactional
+    @Override
+    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest){
+        draftsService.approveRecordsUpdated(approvalConfigRequest,
+                UpdateRecordsType.POLICY,null);
+    }
+    @Transactional
+    @Override
+    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest,UpdateRecordsType updateRecordsType){
+        draftsService.approveRecordsUpdated(approvalConfigRequest,
+                approvalConfigRequest.updateRecordsType(),approvalConfigRequest.userEmail());
+    }
+    @Transactional
     public void deletePolicies(Long policyId) {
-//        policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
-//        policyModuleRepository.deleteByPoliciesConfig_Id(policyId);
-//        policiesRepository.deleteById(policyId);
-        var policy=policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
-        policy.setPoliciesStatus(PoliciesStatus.DELETED);
-        policiesRepository.save(policy);
+        policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
+        policyModuleRepository.deleteByPoliciesConfig_Id(policyId);
+        policiesRepository.deleteById(policyId);
+//        var policy = policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+//        policy.setPoliciesStatus(PoliciesStatus.DELETED);
+//        policiesRepository.save(policy);
 
 
     }
@@ -417,6 +430,6 @@ public class PoliciesServiceImpl implements PoliciesService {
 
     @Override
     public PoliciesCountResponse getPolicyStatusAnalytics() {
-        return  policiesRepository.getPoliciesStatusCount();
+        return policiesRepository.getPoliciesStatusCount();
     }
 }

@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.User;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -92,6 +93,11 @@ public class User implements Serializable {
     @ManyToOne
     private RoleConfig roleConfig;
 
+    @Enumerated(EnumType.STRING)
+    private ApprovalStatus approvalStatus;
+
+    private String approvalRemarks;
+
 
 //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})
 //    @JoinTable(
@@ -101,4 +107,9 @@ public class User implements Serializable {
 //)
 //    @JsonIgnore
 //    private Set<ReconTypeEntity> assignedRecons = new HashSet<>();
+    @PrePersist
+    public void prePersist() {
+        approvalStatus = ApprovalStatus.PENDING_APPROVAL;
+        status="Inactive";
+    }
 }

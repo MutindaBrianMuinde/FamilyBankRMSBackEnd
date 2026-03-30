@@ -15,8 +15,14 @@ import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
+import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
 import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftTable;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsService;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsRepository;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
@@ -46,7 +52,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -76,6 +81,8 @@ public class UserService extends BaseConfig {
 
     private final MailService mailService;
     private final RoleConfigService roleConfigService;
+    private final DraftsRepository draftsRepository;
+    private final DraftsService draftsService;
     @Value("${production}")
     private boolean production;
 
@@ -276,49 +283,50 @@ public class UserService extends BaseConfig {
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format(
                     "User with the email %s already exists ", email)).build());
         }, () -> this.roleConfigRepository.findById(role).ifPresentOrElse(roleConfig -> {
-            if (roleConfig.getStatus().compareTo(1) == 0) {
-                User user = new User();
-                user.setEmail(email.trim());
-                user.setFirstName(firstName.trim());
-                user.setLastName(lastName.trim());
-                user.setStatus("Active");
-                user.setFirstLogin(1);
-                user.setHasAcceptedTerms(true);
-                user.setRoleConfig(roleConfig);
+                    if (roleConfig.getStatus().compareTo(1) == 0) {
+                        User user = new User();
+                        user.setEmail(email.trim());
+                        user.setFirstName(firstName.trim());
+                        user.setLastName(lastName.trim());
+                        user.setStatus("Active");
+                        user.setFirstLogin(1);
+                        user.setHasAcceptedTerms(true);
+                        user.setRoleConfig(roleConfig);
 
 
-                String password = passwordGenerator.generatePassword();
-                System.out.println(password);
-                UserPassword userPassword = new UserPassword();
-                userPassword.setPassword(passwordUtil.encode(password));
-                List<UserPassword> userPasswords = new ArrayList<>();
-                userPasswords.add(userPassword);
+                        String password = passwordGenerator.generatePassword();
+//                System.out.println(password);
+                        UserPassword userPassword = new UserPassword();
+                        userPassword.setPassword(passwordUtil.encode(password));
+                        List<UserPassword> userPasswords = new ArrayList<>();
+                        userPasswords.add(userPassword);
 
-                user.setPasswords(userPasswords);
+                        user.setPasswords(userPasswords);
 
-                try {
+                        try {
 //                    if (production)
-                    mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
-                            NotificationType.PASSWORD.getSubject() + password + "  Do not share your password with anyone"
-                            , true);
+                            mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+                                    NotificationType.PASSWORD.getSubject() + password + "  Do not share your password with anyone"
+                                    , true);
 
-                    user = userRepository.save(user);
+                            user = userRepository.save(user);
 
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
-                    res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
-                } catch (MailServiceException e) {
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
-                    throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
-                } catch (MessagingException e) {
-                    throw new RuntimeException(e);
-                }
-            } else {
-                res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                        "role is not active").build());
-                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
-            }
-        }, () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                "role is not found").build())));
+                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+                            res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
+                        } catch (MailServiceException e) {
+                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
+                            throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
+                        } catch (MessagingException e) {
+                            throw new RuntimeException(e);
+                        }
+                    } else {
+                        res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
+                                "role is not active").build());
+                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
+                    }
+                },
+                () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
+                        "role is not found").build())));
         return res.get();
     }
 
@@ -328,7 +336,21 @@ public class UserService extends BaseConfig {
         return res.get();
     }
 
+    public String updateUserMaker(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
+        var updatedData = String.join(",", firstName, lastName, roleId.toString());
+//        DraftTable userDraft = DraftTable.builder()
+//                .entityId(id)
+//                .updateRecordsType(UpdateRecordsType.USER)
+//                .updatedData(updatedData)
+//                .build();
+        var userDraft=draftsService.createDraft(id,UpdateRecordsType.USER,updatedData);
+        draftsRepository.save(userDraft);
+        return "User updated successfully";
+    }
+
     public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
+
+
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
 
         userRepository.findById(id).ifPresentOrElse(myUser -> {
@@ -444,57 +466,63 @@ public class UserService extends BaseConfig {
 
         return response.get();
     }
+public void makeUpdateUser(@NonNull Long id,@NonNull String email, @NonNull Long roleId){
+     var updateRecods=  String.join(",", email,roleId.toString());
+        draftsService.createDraft(id,UpdateRecordsType.USER, updateRecods);
 
-    public AuthEntityResponse updateUserRole(@NonNull String email, @NonNull Long roleId) throws RuntimeException {
+}
+
+    public AuthEntityResponse updateUserRole(ApprovalConfigRequest approvalConfigRequest,@NonNull String email) throws RuntimeException {
         AuthEntityResponse response = new AuthEntityResponse();
-        String adminEmail =
-                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
-        log.warn("Admin email {}", adminEmail);
-        var user = userRepository.findByEmail(email);
-        log.warn("User is .......:::::::{}", user);
-
-        roleConfigRepository.findById(roleId).ifPresentOrElse((roleConfig -> {
-            if (roleConfig.getStatus() == 0) {
-                response.setMessage("You cannot assign a locked role");
-                return;
-            }
-            user.ifPresentOrElse((userEnt -> {
-//                String oldRole = userRole.getRole().getName();
-//                userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
-
-
-                if (userEnt.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
-                    throw new RuntimeException("You cannot re-assign yourself a role");
-                }
-
-                userEnt.setRoleConfig(roleConfig);
-                userRepository.save(userEnt);
-                try {
-                    Map<String, Object> changes = Map.of(
-                            "role", Map.of("from", userEnt.getRoleConfig().getName(), "to", roleConfig.getName())
-                    );
-                    userEnt.setRoleConfig(roleConfig);
-                    userRepository.save(userEnt);
-
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.get().getEmail());
-                } catch (Exception ignored) {
-                } finally {
-                    response.setMessage("User role updated successfully");
-                    response.setStatusCode(201);
-                }
-
-            }), () -> {
-                response.setMessage("User not present");
-                response.setStatusCode(404);
-            });
-        }), () -> {
-            response.setMessage("Role not found");
-            response.setStatusCode(404);
-
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
-            throw new UserNotFoundException("Role not found");
-        });
+        draftsService.approveRecordsUpdated(approvalConfigRequest,UpdateRecordsType.USER, email);
+//        String adminEmail =
+//                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
+//        log.warn("Admin email {}", adminEmail);
+//        var user = userRepository.findByEmail(email);
+//        log.warn("User is .......:::::::{}", user);
+//
+//        roleConfigRepository.findById(roleId).ifPresentOrElse((roleConfig -> {
+//            if (roleConfig.getStatus() == 0) {
+//                response.setMessage("You cannot assign a locked role");
+//                return;
+//            }
+//            user.ifPresentOrElse((userEnt -> {
+////                String oldRole = userRole.getRole().getName();
+////                userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
+//
+//
+//                if (userEnt.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
+//                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
+//                    throw new RuntimeException("You cannot re-assign yourself a role");
+//                }
+//
+//                userEnt.setRoleConfig(roleConfig);
+//                userRepository.save(userEnt);
+//                try {
+//                    Map<String, Object> changes = Map.of(
+//                            "role", Map.of("from", userEnt.getRoleConfig().getName(), "to", roleConfig.getName())
+//                    );
+//                    userEnt.setRoleConfig(roleConfig);
+//                    userRepository.save(userEnt);
+//
+//                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.get().getEmail());
+//                } catch (Exception ignored) {
+//                } finally {
+//                    response.setMessage("User role updated successfully");
+//                    response.setStatusCode(201);
+//                }
+//
+//            }), () -> {
+//                response.setMessage("User not present");
+//                response.setStatusCode(404);
+//            });
+//        }), () -> {
+//            response.setMessage("Role not found");
+//            response.setStatusCode(404);
+//
+//            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
+//            throw new UserNotFoundException("Role not found");
+//        });
 
         return response;
     }
@@ -907,10 +935,25 @@ public class UserService extends BaseConfig {
     private UserRoleData userRoleMapper(RoleConfig roleConfig) {
 
         return UserRoleData.builder()
+                .id(roleConfig.getId())
                 .name(roleConfig.getName())
                 .policyConfiGRequestDTOS(roleConfigService.getPolicyRoles(roleConfig))
                 .build();
     }
 
 
+    public void approveUser(ApprovalConfigRequest approvalConfigRequest,UpdateRecordsType updateRecordsType) {
+        var user = userRepository.findById(approvalConfigRequest.entityId()).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED && user.getStatus().equals("Inactive")) {
+
+            user.setApprovalStatus(approvalConfigRequest.approvalStatus());
+            user.setApprovalRemarks(approvalConfigRequest.remarks());
+            user.setStatus("Active");
+
+
+            userRepository.save(user);
+        }else {
+            draftsService.approveRecordsUpdated(approvalConfigRequest, updateRecordsType,null);
+        }
+    }
 }

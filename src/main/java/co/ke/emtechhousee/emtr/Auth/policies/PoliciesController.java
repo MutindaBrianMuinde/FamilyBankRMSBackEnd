@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
+import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
@@ -48,6 +49,20 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
                 "Policy updated successfully", LocalDateTime.now().toString()));
     }
+    @Operation(summary = "Endpoint to approve policy")
+    @PostMapping("/approve-policy")
+    public ResponseEntity<ApiResponse> approvePolicy(@Valid @RequestBody ApprovalConfigRequest approvalConfigRequest){
+        policesService.approvePolicies(approvalConfigRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
+
+    }
+    @Operation(summary = "Endpoint to approve anything in the system")
+    @PostMapping("/approve")
+    public ResponseEntity<ApiResponse> approveAll(@Valid @RequestBody ApprovalConfigRequest approvalConfigRequest){
+        policesService.approvePolicies(approvalConfigRequest,approvalConfigRequest.updateRecordsType());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
+
+    }
 
     @Operation(summary = "Endpoint to update permissions")
     @PutMapping("/update-permission")
@@ -56,7 +71,6 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true, null, 201,
                 "Permission updated successfully", LocalDateTime.now().toString()));
     }
-
 
     @Operation(summary = "Endpoint to get policies")
     @GetMapping("/search-policies")
