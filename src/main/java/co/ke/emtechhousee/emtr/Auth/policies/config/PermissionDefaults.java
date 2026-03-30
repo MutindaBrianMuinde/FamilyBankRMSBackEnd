@@ -37,6 +37,19 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_GL_MAINTENANCE","View GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"DELETE_GL_MAINTENANCE","Delete GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
                 new Permissions(null,"APPROVE_GL_MAINTENANCE","Approve GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"REJECT_GL_MAINTENANCE","Reject GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"SEARCH_GL_MAINTENANCE","Search GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"FILTER_GL_MAINTENANCE","Filter GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"EXPORT_GL_MAINTENANCE","Download/export GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+                new Permissions(null,"BULK_IMPORT_GL_MAINTENANCE","Bulk import GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
+
+                // MANUAL BALANCES
+                new Permissions(null,"CREATE_MANUAL_BALANCE","Create manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"EDIT_MANUAL_BALANCE","Edit manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"VIEW_MANUAL_BALANCE","View manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"DELETE_MANUAL_BALANCE","Delete manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"APPROVE_MANUAL_BALANCE","Approve manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"REJECT_MANUAL_BALANCE","Reject manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
 
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),
@@ -64,6 +77,8 @@ public class PermissionDefaults {
                 new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"VIEW_STATUS_CLASSIFICATION","View status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Soft delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"APPROVE_STATUS_CLASSIFICATION","Approve status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
 
                 // GLOBAL FILE READER
@@ -96,6 +111,7 @@ public class PermissionDefaults {
 
                 // USER
                 new Permissions(null,"CREATE_USER","Create user",PERMISSION_CATEGORY.CONFIG,"USER"),
+                new Permissions(null,"UPDATE_USER_ROLE","Update user's Role",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"EDIT_USER","Edit user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"VIEW_USER","View user",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"DELETE_USER","Delete user",PERMISSION_CATEGORY.CONFIG,"USER"),
@@ -120,6 +136,10 @@ public class PermissionDefaults {
 
                 new Permissions(null,"INITIALIZE_RECONCILIATION","Initialize reconciliation",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
                 new Permissions(null,"DOWNLOAD_SUMMARY","Download summary",PERMISSION_CATEGORY.MODULE,"RECONCILIATION"),
+
+                // SETTLEMENTS
+                new Permissions(null,"INITIALIZE_SETTLEMENT","Initialize settlements", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
+                new Permissions(null,"DOWNLOAD_SETTLEMENTS_POSTING_FILE","Download settlements posting file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
 
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
                 new Permissions(null,"FETCH_VARIANCE_CHECKS","Fetch variance checks",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
@@ -164,8 +184,21 @@ public class PermissionDefaults {
                 new Permissions(null,"CREATE_RATES_CONFIG","Create rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
                 new Permissions(null,"EDIT_RATES_CONFIG","Edit rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
                 new Permissions(null,"VIEW_RATES_CONFIG","View rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
-                new Permissions(null,"DELETE_RATES_CONFIG","Delete rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG")
+                new Permissions(null,"DELETE_RATES_CONFIG","Delete rates config",PERMISSION_CATEGORY.CONFIG,"RATES_CONFIG"),
 
+                // BRANCH CONFIG
+                new Permissions(null,"CREATE_BRANCH_CONFIG","Create branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
+                new Permissions(null,"EDIT_BRANCH_CONFIG","Edit branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
+                new Permissions(null,"VIEW_BRANCH_CONFIG","View branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
+                new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
+
+                // RATE MAINTENANCE PERMISSIONS
+                new Permissions(null, "CREATE_RATE_MAINTANANCE", "Create rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "EDIT_RATE_MAINTANANCE", "Edit rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "VIEW_RATE_MAINTANANCE", "View rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "DELETE_RATE_MAINTANANCE", "Delete rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "APPROVE_RATE_MAINTANANCE", "Approve rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
+                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE")
 
         );
     }

@@ -23,11 +23,12 @@ import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.service.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
@@ -36,6 +37,7 @@ import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ReconData;
 import co.ke.emtechhousee.emtr.VarianceCheck.Service.TransactionsCacheService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -67,6 +69,7 @@ public class ReconHelperMethods {
     private final TransactionsCacheService transactionsCacheService;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final DataProcessor processor;
+    private final ModuleSessionRepository sessionRepository;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -118,11 +121,11 @@ public class ReconHelperMethods {
 
         String lowerColumn = columnName.toLowerCase();
         return lowerColumn.contains("amount") ||
-               lowerColumn.startsWith("columna") ||
-               lowerColumn.startsWith("columnb") ||
-               lowerColumn.startsWith("columnc") ||
-               lowerColumn.startsWith("columnd") ||
-               lowerColumn.startsWith("columne");
+                lowerColumn.startsWith("columna") ||
+                lowerColumn.startsWith("columnb") ||
+                lowerColumn.startsWith("columnc") ||
+                lowerColumn.startsWith("columnd") ||
+                lowerColumn.startsWith("columne");
     }
 
     public Date parseReconDate(String dateStr) throws InvalidDateFormatException, ParseException {
@@ -169,7 +172,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss) throws Exception {
         Long moduleTypeId = moduleType.getId();
         Long sessionId = session != null ? session.getId() : null;
 
@@ -224,7 +227,7 @@ public class ReconHelperMethods {
                 }
 
             } else {
-                FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType);
+                FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                 List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
                 allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
@@ -249,7 +252,7 @@ public class ReconHelperMethods {
                     }
 
                 } else {
-                    FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType);
+                    FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                     List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
                     allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl, session));
 
@@ -286,7 +289,7 @@ public class ReconHelperMethods {
                 }
 
             } else {
-                FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType);
+                FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                 List<Transactions> combinedTpRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
                 allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
                 mapTransactionsToGl(combinedTpRecords, glNoStatementAccMap, allThirdPartyRecords);
@@ -306,7 +309,7 @@ public class ReconHelperMethods {
                     ReconData cachedGl = cachedReconData.get(gl.getId());
 
                     if (cachedGl != null && cachedGl.getTransactionData() != null
-                        && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
+                            && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
 
 
                         List<Transactions> cachedTpTxns = transactionsMapper(
@@ -315,13 +318,13 @@ public class ReconHelperMethods {
                         allThirdPartyRecords.addAll(cachedTpTxns);
 
                         if (cachedGl.getBalanceData() != null
-                            && cachedGl.getBalanceData().getDestBalances() != null) {
+                                && cachedGl.getBalanceData().getDestBalances() != null) {
                             allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getDestBalances(),
                                     processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         }
 
                     } else {
-                        FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType);
+                        FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
 
@@ -396,6 +399,7 @@ public class ReconHelperMethods {
             log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
         }
     }
+
 
     private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords) {
 
@@ -713,24 +717,45 @@ public class ReconHelperMethods {
         if (session != null) {
             boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSession(moduleType, session);
             if (!isFirstRecon) {
-                boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(
-                        reconDate, moduleType, session.getSessionOrder(), ReconMgtStatus.COMPLETED);
+                boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
+                        reconDate, moduleType, session.getSessionOrder() - 1, ReconMgtStatus.COMPLETED);
 
                 if (!previousSessionSameDayExists) {
                     LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
                     Date previousDate = Date.from(current.minusDays(1)
                             .atStartOfDay(ZoneId.systemDefault()).toInstant());
 
-                    boolean previousDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(
-                            previousDate, moduleType, ReconMgtStatus.COMPLETED);
+                    if (session.getSessionOrder() == 1) {
+                        List<ModuleSession> allSessions = sessionRepository.findByModuleType_IdOrderBySessionOrderAsc(moduleType.getId());
 
-                    if (!previousDayExists) {
-                        String lastReconDate = getLastReconDate(moduleType, session);
-                        throw new RuntimeException(
-                                "The reconciliation for the previous session/day is not available" +
-                                " for session '" + session.getSessionName() + "'." +
-                                " Reconciliations must be performed sequentially." +
-                                " The last initiated reconciliation date is " + lastReconDate);
+                        ModuleSession lastSession = allSessions.getLast();
+
+                        boolean previousDayFullyComplete = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
+                                        previousDate, moduleType,
+                                        lastSession.getSessionOrder(),
+                                        ReconMgtStatus.COMPLETED);
+
+                        if (!previousDayFullyComplete) {
+                            String lastReconDate = getLastReconDate(moduleType, session);
+                            throw new RuntimeException(
+                                    "Cannot start reconciliation for " + reconDate +
+                                            " — the previous day (" + previousDate + ") is not fully complete. " +
+                                            "Session '" + lastSession.getSessionName() + "' (the last session) " +
+                                            "must be completed before starting a new day. " +
+                                            "The last completed reconciliation date is " + lastReconDate);
+                        }
+                    } else {
+                        boolean previousDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(
+                                previousDate, moduleType, ReconMgtStatus.COMPLETED);
+
+                        if (!previousDayExists) {
+                            String lastReconDate = getLastReconDate(moduleType, session);
+                            throw new RuntimeException(
+                                    "The reconciliation for the previous session/day is not available" +
+                                            " for session '" + session.getSessionName() + "'." +
+                                            " Reconciliations must be performed sequentially." +
+                                            " The last initiated reconciliation date is " + lastReconDate);
+                        }
                     }
                 }
             }
@@ -738,15 +763,15 @@ public class ReconHelperMethods {
             LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
             LocalDate previous = current.minusDays(1);
             Date previousDate = Date.from(previous.atStartOfDay(ZoneId.systemDefault()).toInstant());
-            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndStatus(moduleType, ReconMgtStatus.COMPLETED);
+            boolean isFirstRecon = !reconMgtRepo.existsByModuleType(moduleType);
             if (!isFirstRecon) {
-                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousDate, moduleType, ReconMgtStatus.COMPLETED);
+                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleType(previousDate, moduleType);
                 if (!previousExists) {
                     String lastReconDate = getLastReconDate(moduleType, null);
                     throw new RuntimeException(
                             "The reconciliation for the previous day is not available." +
-                            " Reconciliations must be performed sequentially." +
-                            " The last initiated reconciliation date is " + lastReconDate);
+                                    " Reconciliations must be performed sequentially." +
+                                    " The last initiated reconciliation date is " + lastReconDate);
                 }
             }
         }
@@ -784,17 +809,16 @@ public class ReconHelperMethods {
         txn.getOutstandingTracker().add(tracker);
     }
 
-    public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId,
-                                                   ModuleSessionRepository sessionRepository) {
+    public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {
         boolean hasSessions = Boolean.TRUE.equals(moduleType.getHasSessions());
 
         if (hasSessions) {
             if (sessionId == null) {
                 throw new ResourceValidationException("This module requires a session. Please provide a valid session. Available sessions: " +
-                                                      sessionRepository.findByModuleType_Id(moduleType.getId())
-                                                              .stream()
-                                                              .map(s -> s.getId() + "=" + s.getSessionName())
-                                                              .collect(Collectors.joining(", "))
+                                sessionRepository.findByModuleType_Id(moduleType.getId())
+                                        .stream()
+                                        .map(s -> s.getId() + "=" + s.getSessionName())
+                                        .collect(Collectors.joining(", "))
                 );
             }
             boolean sessionBelongsToModule = sessionRepository
@@ -814,6 +838,24 @@ public class ReconHelperMethods {
                 throw new ResourceValidationException("Module '" + moduleType.getModuleName() + "' does not support sessions. ");
             }
             return null;
+        }
+    }
+
+    private FileProcessingResult safeProcessFile(SourceType sourceType, Long glId, String reconDateStr, Long sessionId, ModuleType moduleType, GlMaintenance gl, boolean proceedOnFileMiss) throws Exception{
+        try {
+            return transactionFilePreview.processReconciliationFileWithBalances(sourceType, glId, reconDateStr, sessionId, moduleType);
+        } catch (FileNotFoundException f) {
+            if (!Boolean.TRUE.equals(gl.getAllowFileMiss())) {
+                throw f;
+            }
+
+            if (!proceedOnFileMiss) {
+                throw new FileMissChoiceException(f.getMessage(), gl.getId(), gl.getGlName());
+            }
+
+            log.warn("[FILE MISS - ALLOWED] Source={}, GL='{}' (id={}), date={} — proceeding with empty records.",
+                    sourceType, gl.getGlName(), gl.getId(), reconDateStr);
+            return FileProcessingResult.empty();
         }
     }
 

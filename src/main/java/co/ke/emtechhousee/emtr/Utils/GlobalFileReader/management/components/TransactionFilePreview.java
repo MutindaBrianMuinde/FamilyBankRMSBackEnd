@@ -183,6 +183,7 @@ public class TransactionFilePreview {
             if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 localPath += dateStr;
+                log.info("Legacy Nostro path encountered");
             }
 
             File fileDir = new File(localPath);
@@ -262,15 +263,18 @@ public class TransactionFilePreview {
                         previewRequest.getFileType() + " file for selected date not available for processing"));
 
         String localPath = sourceLocation.getLocalPath();
-        if (optionalReconType.isPresent() && Objects.equals(optionalReconType.get(), ReconType.NOSTROS)) {
-            String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
-            localPath += dateStr;
-        }
 
         // Resolve path with placeholders if they exist (handles null sessionName gracefully)
         if (localPath.contains("{")) {
             localPath = resolvePath(localPath, reconDate, sessionName);
             log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
+        }
+
+        // Legacy NOSTROS path handling (backward compatibility) - only if no placeholders were used
+        if (optionalReconType.isPresent() && Objects.equals(optionalReconType.get(), ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
+            String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+            localPath += dateStr;
+            log.info("Legacy Nostro path encountered");
         }
 
         File fileDir = new File(localPath);
@@ -372,7 +376,7 @@ public class TransactionFilePreview {
                 .collect(Collectors.toList());
     }
 
-    private String formatFileDate(String dateStr, String dateFormat) {
+    public String formatFileDate(String dateStr, String dateFormat) {
         try {
             SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
             SimpleDateFormat outputFormat = new SimpleDateFormat(dateFormat, Locale.ENGLISH);
@@ -393,7 +397,7 @@ public class TransactionFilePreview {
      * Resolves filename placeholders like {SESSION}
      * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
      */
-    private String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
+    public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
             return fileNamePattern; // No placeholders
         }
@@ -416,7 +420,7 @@ public class TransactionFilePreview {
      * - "/path/{date:yyyyMMdd:_SESSION}/" with date="2025-03-02", session="0830" → "/path/20250302_0830/"
      * - "/path/{SESSION}/" with session="0830" → "/path/0830/"
      */
-    private String resolvePath(String path, String reconDate, String sessionName) {
+    public String resolvePath(String path, String reconDate, String sessionName) {
         if (path == null || !path.contains("{")) {
             return path; // No placeholders
         }
