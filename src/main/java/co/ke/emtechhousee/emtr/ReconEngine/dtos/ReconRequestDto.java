@@ -2,9 +2,8 @@ package co.ke.emtechhousee.emtr.ReconEngine.dtos;
 
 import lombok.Builder;
 import lombok.Data;
-import lombok.experimental.SuperBuilder;
 
-@SuperBuilder
+@Builder
 @Data
 public class ReconRequestDto {
     private Long moduleTypeId;

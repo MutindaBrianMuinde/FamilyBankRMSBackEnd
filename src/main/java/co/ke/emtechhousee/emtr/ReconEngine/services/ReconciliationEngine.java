@@ -32,6 +32,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -90,6 +91,7 @@ public class ReconciliationEngine {
     private final SerialTrackerRepository serialTrackerRepository;
     private final GlBalanceService glBalanceService;
     private final BoundaryHandler boundaryHandler;
+    private final FloatReconService floatReconService;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -99,6 +101,14 @@ public class ReconciliationEngine {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         if (!moduleType.getStatus().equals(Boolean.TRUE)) {
             throw new ResourceValidationException("Activate reconciliation for this module first");
+        }
+
+        // ── FLOAT recon has its own pipeline — no transaction table involved ──
+        // Files are read from disk using the same TransactionFilePreview mechanism.
+        // Delegate entirely to FloatReconService and return immediately.
+        if (moduleType.getReconType() == ReconType.FLOAT) {
+            Date floatDate = helperMethods.parseReconDate(processingDateStr);
+            return floatReconService.executeFloatRecon(moduleType, processingDateStr, floatDate, sessionId);
         }
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
 
@@ -123,9 +133,12 @@ public class ReconciliationEngine {
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
-            if (matchingConfigOpt.isEmpty()) {
+
+            if (matchingConfigOpt.isEmpty() && moduleType.getReconType() != ReconType.FLOAT) {
                 throw new ResourceNotFoundException("No matching configurations associated to this module");
+
             }
+
 
             MatchingConfig matchingConfig = matchingConfigOpt.get();
             ValidationOutcome validationOutcome = checkEngineConfigs(matchingConfig);

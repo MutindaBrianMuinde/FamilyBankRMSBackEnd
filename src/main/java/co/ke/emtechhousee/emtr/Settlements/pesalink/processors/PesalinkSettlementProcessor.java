@@ -21,6 +21,9 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -243,6 +246,22 @@ public class PesalinkSettlementProcessor {
                 .addlText(addlText)
                 .instrumentNo(s.getReferenceNumber())
                 .build();
+    }
+
+    public Page<ReviewRow> getSettlementRows(Long moduleTypeId, Long sessionId, String settlementDate, ModuleType moduleType, Pageable pageable) {
+        Date parsedDate = parseSettlementDate(settlementDate);
+
+        List<ReviewRow> allRows = buildAllRows(moduleTypeId, sessionId,
+                settlementDate, parsedDate, moduleType);
+
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), allRows.size());
+
+        if (start > allRows.size()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, allRows.size());
+        }
+
+        return new PageImpl<>(allRows.subList(start, end), pageable, allRows.size());
     }
 
     public BigDecimal calculateChargeAmount(BigDecimal transactionAmount, ModuleType moduleType) {

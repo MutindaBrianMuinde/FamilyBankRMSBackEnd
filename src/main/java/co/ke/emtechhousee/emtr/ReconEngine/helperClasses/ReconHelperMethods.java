@@ -744,7 +744,7 @@ public class ReconHelperMethods {
 
     public void checkPreviousReconExists(Date reconDate, ModuleType moduleType, ModuleSession session) {
         if (session != null) {
-            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSession(moduleType, session);
+            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSessionAndStatus(moduleType, session, ReconMgtStatus.COMPLETED);
             if (!isFirstRecon) {
                 boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
                         reconDate, moduleType, session.getSessionOrder() - 1, ReconMgtStatus.COMPLETED);
@@ -758,6 +758,7 @@ public class ReconHelperMethods {
                         List<ModuleSession> allSessions = sessionRepository.findByModuleType_IdOrderBySessionOrderAsc(moduleType.getId());
 
                         ModuleSession lastSession = allSessions.getLast();
+
 
                         boolean previousDayFullyComplete = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
                                         previousDate, moduleType,
@@ -794,7 +795,7 @@ public class ReconHelperMethods {
             Date previousDate = Date.from(previous.atStartOfDay(ZoneId.systemDefault()).toInstant());
             boolean isFirstRecon = !reconMgtRepo.existsByModuleType(moduleType);
             if (!isFirstRecon) {
-                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleType(previousDate, moduleType);
+                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousDate, moduleType, ReconMgtStatus.COMPLETED);
                 if (!previousExists) {
                     String lastReconDate = getLastReconDate(moduleType, null);
                     throw new RuntimeException(
@@ -822,10 +823,9 @@ public class ReconHelperMethods {
     public boolean checkReconAlreadyExists(Date reconDate, Long moduleTypeId, Long sessionId) {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         if (sessionId != null) {
-            return reconMgtRepo.existsByReconDateAndModuleType_IdAndSession_Id(
-                    reconDate, moduleTypeId, sessionId);
+            return reconMgtRepo.existsByReconDateAndModuleType_IdAndSession_Id(reconDate, moduleTypeId, sessionId);
         }
-        return reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
+        return reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(reconDate, moduleType, ReconMgtStatus.COMPLETED);
     }
 
     public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
