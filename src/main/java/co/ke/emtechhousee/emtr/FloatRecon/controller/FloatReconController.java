@@ -86,13 +86,26 @@ public class FloatReconController {
     public ResponseEntity<?> getBranchConfigs(
             @RequestParam Long moduleTypeId,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "0")  int page,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+
         try {
             Pageable pageable = PageRequest.of(page, size);
-            return floatReconService.getBranchConfigs(moduleTypeId, search, pageable);
+            String normalizedSearch = (search == null || search.isBlank()) ? null : search;
+            return floatReconService.getBranchConfigs(moduleTypeId, normalizedSearch, pageable);
         } catch (Exception e) {
             log.error("[FloatRecon] Error fetching branch configs: {}", e.getMessage(), e);
+            return ResponseEntity.badRequest().body(EntityResponse.builder()
+                    .message("Error: " + e.getMessage()).statusCode(400).build());
+        }
+    }
+
+    @GetMapping("/branch-config/{id}")
+    public ResponseEntity<?> getBranchConfigById(@PathVariable Long id) {
+        try {
+            return floatReconService.getBranchConfigById(id);
+        } catch (Exception e) {
+            log.error("[FloatRecon] Error fetching branch config {}: {}", id, e.getMessage(), e);
             return ResponseEntity.badRequest().body(EntityResponse.builder()
                     .message("Error: " + e.getMessage()).statusCode(400).build());
         }

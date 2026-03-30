@@ -63,7 +63,7 @@ import java.util.regex.Pattern;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class FloatReconService {
+public class  FloatReconService {
 
     private final FloatCoreFileReader        coreFileReader;
     private final FloatThirdPartyFileReader  thirdPartyFileReader;
@@ -642,6 +642,10 @@ public class FloatReconService {
 
     public ResponseEntity<EntityResponse<?>> getBranchConfigs(Long moduleTypeId, String search, Pageable pageable) {
         return branchConfigService.getAll(moduleTypeId, search, pageable);
+    }
+
+    public ResponseEntity<EntityResponse<?>> getBranchConfigById(Long id) {
+        return branchConfigService.getById(id);
     }
 
     // ── Float Recon Records query ──────────────────────────────────────────
