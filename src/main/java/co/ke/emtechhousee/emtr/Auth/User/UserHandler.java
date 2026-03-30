@@ -73,7 +73,7 @@ public class UserHandler {
     }
     @PutMapping("/approve-user-role")
     public ResponseEntity<ApiResponse> approveUpdateUserRole(@RequestBody ApprovalConfigRequest approvalConfigRequest) {
-        this.userService.updateUserRole(approvalConfigRequest,approvalConfigRequest.userEmail());
+        this.userService.updateUserRole(approvalConfigRequest);
         return ResponseEntity.ok().body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
     }
 

@@ -47,12 +47,10 @@ public class DraftsService {
     private final ObjectMapper objectMapper;
     private final UserRepository userRepository;
     private final RoleConfigRepository roleConfigRepository;
-    private final PoliciesService policiesService;
     private final PoliciesRepository policiesRepository;
     private final AuditTrailProvider audit;
     private final PermissionsRepository permissionsRepository;
-    private final ModuleConfigService moduleConfigService;
-    private final PolicyModuleRepository policyModuleRepository;
+        private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
 
     // =========================================================================
@@ -81,11 +79,10 @@ public class DraftsService {
     }
 
     public void approveRecordsUpdated(ApprovalConfigRequest request,
-                                      UpdateRecordsType updateRecordsType,
-                                      String userEmail) {
+                                      UpdateRecordsType updateRecordsType) {
         switch (updateRecordsType) {
             case USER   -> approveUser(request);
-            case ROLE   -> approveRole(request, userEmail);
+            case ROLE   -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
     }
@@ -136,13 +133,13 @@ public class DraftsService {
     // ROLE APPROVAL
     // =========================================================================
 
-    private void approveRole(ApprovalConfigRequest request, String userEmail) {
+    private void approveRole(ApprovalConfigRequest request) {
         RoleConfig role = findRoleById(request.entityId());
         validateRoleNotLocked(role);
 
         switch (role.getApprovalStatus()) {
             case PENDING_ONBOARDING_APPROVAL -> approveRoleOnboarding(role,request.approvalStatus());
-            case PENDING_UPDATE_APPROVAL     -> approveRoleUpdate(role, userEmail,request.approvalStatus());
+            case PENDING_UPDATE_APPROVAL     -> approveRoleUpdate(role, request.approvalStatus());
             default -> throw new IllegalStateException(
                     "Role is not in a pending approval state. Current status: " + role.getApprovalStatus());
         }
@@ -157,25 +154,23 @@ public class DraftsService {
         log.info("Role onboarding approved for roleId={}", role.getId());
     }
 
-    private void approveRoleUpdate(RoleConfig role, String userEmail) {
-        String adminEmail = getAuthenticatedUserEmail();
-        User targetUser   = findUserByEmail(userEmail);
+    private void approveRoleUpdate(RoleConfig role,ApprovalStatus approvalStatus) {
 
-        validateNotSelfReassignment(targetUser, adminEmail);
+        String adminEmail = getAuthenticatedUserEmail();
+//        User targetUser   = findUserById(userEmail);
+
+//        validateNotSelfReassignment(targetUser, adminEmail);
 
         RoleConfig roleDraft   = getDraft(role.getId(), RoleConfig.class);
-        String     oldRoleName = targetUser.getRoleConfig().getName(); // capture BEFORE mutation
 
         role.setName(roleDraft.getName());
+        role.setRoleDescription(roleDraft.getRoleDescription());
         // apply any other draft fields here e.g. role.setDescription(roleDraft.getDescription());
-        role.setApprovalStatus(ApprovalStatus.APPROVED);
+        role.setApprovalStatus(approvalStatus);
         roleConfigRepository.save(role);
 
-        targetUser.setRoleConfig(role);
-        userRepository.save(targetUser);
+        auditRoleUpdate( role.getName(), role.getName());
 
-        auditRoleUpdate(targetUser, oldRoleName, role.getName());
-        log.info("Role update approved for roleId={}, assigned to userId={}", role.getId(), targetUser.getId());
     }
 
     // =========================================================================
@@ -348,13 +343,11 @@ public class DraftsService {
         }
     }
 
-    private void auditRoleUpdate(User targetUser, String oldRoleName, String newRoleName) {
+    private void auditRoleUpdate( String oldRoleName, String newRoleName) {
         Map<String, Object> changes = Map.of(
                 "role", Map.of("from", oldRoleName, "to", newRoleName)
         );
-        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE,
-                AuditEventStatus.SUCCESS, changes,
-                "Updated role for user:", targetUser.getEmail());
+
     }
 
     private Set<Long> extractPermissionIds(PoliciesResponseDTO dto) {

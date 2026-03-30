@@ -7,7 +7,6 @@ public record ApprovalConfigRequest(
         Long entityId,
         ApprovalStatus approvalStatus,
         String remarks,
-        String userEmail,
         UpdateRecordsType updateRecordsType
 ) {
 }

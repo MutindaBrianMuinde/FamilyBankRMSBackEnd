@@ -109,7 +109,7 @@ public class User implements Serializable {
 //    private Set<ReconTypeEntity> assignedRecons = new HashSet<>();
     @PrePersist
     public void prePersist() {
-        approvalStatus = ApprovalStatus.PENDING_APPROVAL;
+        approvalStatus = ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
         status="Inactive";
     }
 }

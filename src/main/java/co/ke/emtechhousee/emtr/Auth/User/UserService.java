@@ -472,9 +472,9 @@ public void makeUpdateUser(@NonNull Long id,@NonNull String email, @NonNull Long
 
 }
 
-    public AuthEntityResponse updateUserRole(ApprovalConfigRequest approvalConfigRequest,@NonNull String email) throws RuntimeException {
+    public AuthEntityResponse updateUserRole(ApprovalConfigRequest approvalConfigRequest) throws RuntimeException {
         AuthEntityResponse response = new AuthEntityResponse();
-        draftsService.approveRecordsUpdated(approvalConfigRequest,UpdateRecordsType.USER, email);
+        draftsService.approveRecordsUpdated(approvalConfigRequest,UpdateRecordsType.USER);
 //        String adminEmail =
 //                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
 //        log.warn("Admin email {}", adminEmail);
@@ -953,7 +953,7 @@ public void makeUpdateUser(@NonNull Long id,@NonNull String email, @NonNull Long
 
             userRepository.save(user);
         }else {
-            draftsService.approveRecordsUpdated(approvalConfigRequest, updateRecordsType,null);
+            draftsService.approveRecordsUpdated(approvalConfigRequest, updateRecordsType);
         }
     }
 }

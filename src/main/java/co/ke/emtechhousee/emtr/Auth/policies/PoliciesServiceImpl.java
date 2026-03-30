@@ -173,7 +173,8 @@ private final DraftsService draftsService;
         if (policy.getNumberOfPermissions() < 1) {
             policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
         }
-        policiesRepository.save(policy);
+        draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY,String.join(",",policy.toString()));
+//        policiesRepository.save(policy);
         updatePolicyModules(policy, dto.moduleIds());
     }
 
@@ -181,13 +182,13 @@ private final DraftsService draftsService;
     @Override
     public void approvePolicies(ApprovalConfigRequest approvalConfigRequest){
         draftsService.approveRecordsUpdated(approvalConfigRequest,
-                UpdateRecordsType.POLICY,null);
+                UpdateRecordsType.POLICY);
     }
     @Transactional
     @Override
     public void approvePolicies(ApprovalConfigRequest approvalConfigRequest,UpdateRecordsType updateRecordsType){
         draftsService.approveRecordsUpdated(approvalConfigRequest,
-                approvalConfigRequest.updateRecordsType(),approvalConfigRequest.userEmail());
+                approvalConfigRequest.updateRecordsType());
     }
     @Transactional
     public void deletePolicies(Long policyId) {
