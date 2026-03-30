@@ -31,6 +31,7 @@ public class SchedulerConfigMapper {
 
         dto.setId(entity.getId());
         dto.setSourceLocationId(entity.getSourceLocation().getId());
+        dto.setFileName(entity.getSourceLocation().getReconFileConfig().getFileName());
         dto.setScheduleType(entity.getScheduleType());
         dto.setInputTime(entity.getInputTime());
         dto.setFrequency(entity.getFrequency());

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.shared.service.processors;
+package co.ke.emtechhousee.emtr.Settlements.Kenswitch.processors;
 
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
