@@ -34,6 +34,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ReconData;
+import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
 import co.ke.emtechhousee.emtr.VarianceCheck.Service.TransactionsCacheService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -70,6 +71,7 @@ public class ReconHelperMethods {
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final DataProcessor processor;
     private final ModuleSessionRepository sessionRepository;
+    private final VarianceCalculationRepo varianceCalculationRepo;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -141,6 +143,17 @@ public class ReconHelperMethods {
         }
         DATE_FORMAT.setLenient(false);
         return DATE_FORMAT.format(date);
+    }
+
+    public LocalDate parseLocalDate(String dateStr) {
+        try {
+            return LocalDate.parse(dateStr);
+        } catch (Exception e) {
+            log.error("Error encountered when trying to parse {} into LocalDate object. Expected format was yyyy-MM-dd. Error: {}",
+                    dateStr, e.getMessage(), e
+            );
+            return null;
+        }
     }
 
 
@@ -699,6 +712,22 @@ public class ReconHelperMethods {
 
                 return entityResponse;
             }
+        }
+
+        if (moduleType.getVarianceCheck()) {
+            String reconDateString = formatReconDate(reconDate);
+            LocalDate date = parseLocalDate(reconDateString);
+
+            if (Objects.isNull(date) || !varianceCalculationRepo.existsByReconDateAndGlMaintenance_ModuleType_Id(date, moduleType.getId())) {
+                EntityResponse<T> entityResponse = new EntityResponse<>();
+                entityResponse.setMessage("Kindly ensure variance check has been done before proceeding to reconciliation!");
+                entityResponse.setStatusCode(400);
+                entityResponse.setReconDate(reconDate);
+                entityResponse.setReconStatus(false);
+
+                return entityResponse;
+            }
+
         }
 
         return null;
