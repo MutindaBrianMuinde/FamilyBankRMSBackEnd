@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRep
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
@@ -688,7 +689,7 @@ public class ReconHelperMethods {
         return cal.getTime();
     }
 
-    public <T> EntityResponse<T> validatePreconditions(Date reconDate, ModuleType moduleType, ModuleSession session) {
+    public <T> EntityResponse<T> validatePreconditions(Date reconDate, ModuleType moduleType, ModuleSession session, PreConditionAction action) {
         if (checkReconAlreadyDone(reconDate, moduleType, session)) {
 
             String sessionLabel = session != null ? " (session: " + session.getSessionName() + ")" : "";
@@ -714,7 +715,7 @@ public class ReconHelperMethods {
             }
         }
 
-        if (moduleType.getVarianceCheck()) {
+        if (moduleType.getVarianceCheck() && Objects.equals(action, PreConditionAction.RECON)) {
             String reconDateString = formatReconDate(reconDate);
             LocalDate date = parseLocalDate(reconDateString);
 
