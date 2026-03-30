@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/brian-muinde/Documents/reconfiles/src/main/resources/PESALINK_FAMILY/
 
 production: false
 
@@ -56,8 +56,8 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: root
     password: admin
 
 
