@@ -29,7 +29,6 @@ public class SettlementController {
 
     private final SettlementService settlementService;
     private final CsvGenerator csvGenerator;
-    private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
 
     @PostMapping("/process")
     public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
@@ -116,5 +115,21 @@ public class SettlementController {
 
         return ResponseEntity.ok(response);
     }
+
+
+    @PostMapping("/preview")
+    public ResponseEntity<?> previewSettlement(
+            @RequestBody SettlementProcessRequest request,
+            @RequestParam(defaultValue = "0")  int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        log.info("Preview — moduleTypeId: {}, session: {}, date: {}",
+                request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+
+        Pageable pageable = PageRequest.of(page, size);
+        return ResponseEntity.ok(settlementService.previewSettlement(request, pageable));
+    }
+
+
 
 }
