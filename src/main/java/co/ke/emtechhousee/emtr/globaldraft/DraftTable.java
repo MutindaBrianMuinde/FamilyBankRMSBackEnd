@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Auth.User.drafts;
+package co.ke.emtechhousee.emtr.globaldraft;
 
 
 import jakarta.persistence.*;
@@ -28,7 +28,7 @@ public class DraftTable implements Serializable {
     private Long entityId;
 
     private UpdateRecordsType updateRecordsType;
-@Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
 
     private String updatedData;
 

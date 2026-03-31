@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Auth.User.drafts;
+package co.ke.emtechhousee.emtr.globaldraft;
 
 public enum UpdateRecordsType {
     USER,

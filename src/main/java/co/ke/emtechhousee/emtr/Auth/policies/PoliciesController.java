@@ -57,13 +57,7 @@ public class PoliciesController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
 
     }
-    @Operation(summary = "Endpoint to approve anything in the system")
-    @PostMapping("/approve")
-    public ResponseEntity<ApiResponse> approveAll(@Valid @RequestBody ApprovalConfigRequest approvalConfigRequest){
-        policesService.approvePolicies(approvalConfigRequest,approvalConfigRequest.updateRecordsType());
-        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
 
-    }
 
     @Operation(summary = "Endpoint to update permissions")
     @PutMapping("/update-permission")

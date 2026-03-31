@@ -2,8 +2,8 @@ package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
-import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsService;
-import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
+import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;

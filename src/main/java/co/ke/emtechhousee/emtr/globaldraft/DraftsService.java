@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Auth.User.drafts;
+package co.ke.emtechhousee.emtr.globaldraft;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -10,7 +10,6 @@ import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
-import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
@@ -25,7 +24,6 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -34,6 +32,7 @@ import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -386,4 +385,11 @@ log.warn("Policy draft    {}",policyDraft);
                 .map(ModuleRes::id)
                 .collect(Collectors.toSet());
     }
+
+    public Object searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
+    draftsRepository.searchDrafts(entityId,updateRecordsType,pageable);
+    }
+    private Object deserialize(String updateData,UpdateRecordsType updateRecordsType) {
+
+         objectMapper.readValue(updateData, updateRecordsType)    }
 }
