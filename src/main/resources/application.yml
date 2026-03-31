@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_data
 
 production: false
 
@@ -59,6 +59,7 @@ spring:
     url: jdbc:postgresql://localhost:5432/famrecon
     username: admin
     password: admin
+
 
 
 

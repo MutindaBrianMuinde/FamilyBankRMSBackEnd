@@ -130,6 +130,17 @@ public class SettlementService {
         return generator.generate(request);
     }
 
+    public Page<ReviewRow> getSettlementRecords(SettlementProcessRequest request, Pageable pageable) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+
+        if (ReconType.PESALINK.equals(moduleType.getReconType())) {
+            Date parsedDate = pesalinkSettlementProcessor.parseSettlementDate(request.getSettlementDate());
+            return pesalinkSettlementProcessor.getSettlementRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), moduleType, pageable);
+        }
+
+        return null;
+    }
+
     public ModuleType resolveAndValidateModule(Long moduleTypeId) {
         ModuleType moduleType = moduleTypeRepository.findById(moduleTypeId)
                 .orElseThrow(() -> new ResourceValidationException("Invalid moduleTypeId"));

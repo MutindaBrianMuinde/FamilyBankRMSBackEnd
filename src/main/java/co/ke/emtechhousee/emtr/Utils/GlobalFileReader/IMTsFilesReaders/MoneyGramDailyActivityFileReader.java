@@ -64,7 +64,8 @@ public class MoneyGramDailyActivityFileReader {
         this.transactionFilePreview = transactionFilePreview;
     }
 
-    public void readMoneyGramActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<MoneyGramTransactionRecord> readMoneyGramActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+        List<MoneyGramTransactionRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
@@ -108,14 +109,13 @@ public class MoneyGramDailyActivityFileReader {
                         resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
             }
 
-            //TODO read the transactions into TransactionData
             for (File reconFile : reconFiles) {
-                List<MoneyGramTransactionRecord> transactionRecords = processXLSXActivityFile(reconFile);
-                for (MoneyGramTransactionRecord transactionRecord : transactionRecords) {
-                    log.info("Processing {}", transactionRecord.toString());
-                }
+                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile);
+                batch.forEach(r -> log.info("Processing {}", r));
+                allRecords.addAll(batch);
             }
         }
+        return allRecords;
     }
 
     List<MoneyGramTransactionRecord> processXLSXActivityFile(File file) {
@@ -342,4 +342,5 @@ public class MoneyGramDailyActivityFileReader {
                 "' at row " + (rowIdx + 1) +
                 ". Accepted formats: dd/MM/yyyy, yyyy-MM-dd, dd-MM-yyyy, dd MMM yyyy, yyyyMMdd.");
     }
+
 }
