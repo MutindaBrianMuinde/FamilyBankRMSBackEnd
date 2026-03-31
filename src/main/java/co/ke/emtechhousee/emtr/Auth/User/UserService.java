@@ -15,9 +15,7 @@ import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
-import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
-import co.ke.emtechhousee.emtr.Auth.User.Request.ConfirmForgotPasswordRequestDto;
-import co.ke.emtechhousee.emtr.Auth.User.Request.PassweordForgotRequest;
+import co.ke.emtechhousee.emtr.Auth.User.Request.*;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftTable;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsService;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
@@ -27,7 +25,6 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGReques
 import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
-import co.ke.emtechhousee.emtr.Auth.User.Request.OtpRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
@@ -496,55 +493,6 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
     public AuthEntityResponse updateUserRole(ApprovalConfigRequest approvalConfigRequest) throws RuntimeException {
         AuthEntityResponse response = new AuthEntityResponse();
         draftsService.approveRecordsUpdated(approvalConfigRequest,UpdateRecordsType.USER);
-//        String adminEmail =
-//                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
-//        log.warn("Admin email {}", adminEmail);
-//        var user = userRepository.findByEmail(email);
-//        log.warn("User is .......:::::::{}", user);
-//
-//        roleConfigRepository.findById(roleId).ifPresentOrElse((roleConfig -> {
-//            if (roleConfig.getStatus() == 0) {
-//                response.setMessage("You cannot assign a locked role");
-//                return;
-//            }
-//            user.ifPresentOrElse((userEnt -> {
-////                String oldRole = userRole.getRole().getName();
-////                userRoleRepository.updateUserRole(roleId, userRole.getUser().getId());
-//
-//
-//                if (userEnt.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
-//                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Failed attempt to update own role for user: ", email);
-//                    throw new RuntimeException("You cannot re-assign yourself a role");
-//                }
-//
-//                userEnt.setRoleConfig(roleConfig);
-//                userRepository.save(userEnt);
-//                try {
-//                    Map<String, Object> changes = Map.of(
-//                            "role", Map.of("from", userEnt.getRoleConfig().getName(), "to", roleConfig.getName())
-//                    );
-//                    userEnt.setRoleConfig(roleConfig);
-//                    userRepository.save(userEnt);
-//
-//                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user role for user:", user.get().getEmail());
-//                } catch (Exception ignored) {
-//                } finally {
-//                    response.setMessage("User role updated successfully");
-//                    response.setStatusCode(201);
-//                }
-//
-//            }), () -> {
-//                response.setMessage("User not present");
-//                response.setStatusCode(404);
-//            });
-//        }), () -> {
-//            response.setMessage("Role not found");
-//            response.setStatusCode(404);
-//
-//            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user role attempt failed for user ", email, " with invalid role Id:", String.valueOf(roleId));
-//            throw new UserNotFoundException("Role not found");
-//        });
-
         return response;
     }
 
@@ -569,6 +517,7 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
                 .creationDate(user.getCreationDate())
                 .updateDate(user.getUpdateDate())
                 .isLoggedIn(user.getIsLoggedIn())
+                .approvalStatus(user.getApprovalStatus())
                 .build());
 
         audit.log(
@@ -785,18 +734,18 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
         return response.get();
     }
 
-    public AuthResponse refreshToken(String refreshToken) throws MaximumRetriesException {
-
-        if (ObjectUtils.isEmpty(refreshToken)) {
+    public AuthResponse refreshToken(AuthRequest authRequest) throws MaximumRetriesException {
+        otpService.validateJwtToken(authRequest.getAccessToken(),"Access");
+        if (ObjectUtils.isEmpty(authRequest.getRefreshToken())) {
             throw new TokenValidationException("Session expired, Please logout and login back in");
         }
 
         // Add validation that token exists in DB BEFORE using it
-        if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
+        if (!jwtUtils.validateJwtAccessToken(authRequest.getRefreshToken(), "Refresh")) {
             throw new TokenValidationException("Session expired, Please logout and login back in");
         }
 
-        String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
+        String email = jwtUtils.getUserNameFromJwtToken(authRequest.getRefreshToken());
         UserData userData = getUserDetails(email).getUser();
         String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
         String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);

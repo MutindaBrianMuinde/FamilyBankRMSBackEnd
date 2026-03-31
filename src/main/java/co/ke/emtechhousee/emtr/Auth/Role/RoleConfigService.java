@@ -174,6 +174,7 @@ public class RoleConfigService {
                         .creationDate(roleConfig.getCreationDate())
                         .updateDate(roleConfig.getUpdateDate())
                         .description(roleConfig.getRoleDescription())
+                        .approvalStatus(roleConfig.getApprovalStatus())
                         .build();
 
                 List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();

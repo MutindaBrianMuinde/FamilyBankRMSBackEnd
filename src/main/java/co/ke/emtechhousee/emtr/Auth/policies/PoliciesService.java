@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
@@ -26,9 +27,9 @@ public interface PoliciesService {
     void createPermissions(List<PermissionRequestDto> permisionRequestDto);
 
     Page<PoliciesSearchResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
-                                                            PERMISSION_CATEGORY permissionCategory,
-                                                            Long roleId,String permissionSubCategory,
-                                                PoliciesStatus policiesStatus,
+                                                PERMISSION_CATEGORY permissionCategory,
+                                                Long roleId, String permissionSubCategory,
+                                                PoliciesStatus policiesStatus, ApprovalStatus approvalStatus,
                                                             Pageable  pageable);
 
     Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);

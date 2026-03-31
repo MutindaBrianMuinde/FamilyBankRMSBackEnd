@@ -104,10 +104,11 @@ private final DraftsService draftsService;
             PERMISSION_CATEGORY permissionCategory,
             Long roleId, String permissionSubcategory,
             PoliciesStatus policiesStatus,
+            ApprovalStatus approvalStatus,
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, policiesStatus, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, policiesStatus,approvalStatus, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 

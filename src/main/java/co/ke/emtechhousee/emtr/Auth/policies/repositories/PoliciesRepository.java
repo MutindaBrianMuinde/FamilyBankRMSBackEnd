@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
@@ -29,7 +30,9 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
                AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
-                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus)
+                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus) AND(
+                                       :approvalStatus IS NULL OR p.approvalStatus=:approvalStatus
+                                       )
             """,
             countQuery = """
                SELECT COUNT(DISTINCT p)
@@ -43,7 +46,9 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
                AND (:permissionCategory IS NULL OR pp.permission.permissionCategory = :permissionCategory)
                AND (:permissionSub IS NULL OR pp.permission.permissionSubCategory = CAST(:permissionSub AS string))
                AND (:roleId IS NULL OR pr.roleConfig.id = :roleId)
-                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus)
+                           AND (:policyStatus IS NULL OR p.policiesStatus=:policyStatus)AND(
+                                       :approvalStatus IS NULL OR p.approvalStatus=:approvalStatus
+                                       )
             """
     )
     Page<PoliciesConfig> searchPolicies(
@@ -54,6 +59,8 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
             @Param("permissionCategory") PERMISSION_CATEGORY permissionCategory,
             @Param("permissionSub") String permissionSub,
             @Param("policyStatus") PoliciesStatus policiesStatus,
+            @Param("approvalStatus") ApprovalStatus approvalStatus,
+
             Pageable pageable
     );
 

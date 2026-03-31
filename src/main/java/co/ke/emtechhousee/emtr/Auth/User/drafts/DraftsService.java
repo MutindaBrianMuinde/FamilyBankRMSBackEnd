@@ -108,8 +108,8 @@ public class DraftsService {
     // =========================================================================
 
     private void approveUser(ApprovalConfigRequest request) {
-    var draft=draftsRepository.findById(request.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
-        User user = findUserById(draft.getEntityId());
+//    var draft=draftsRepository.findById(request.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
+        User user = findUserById(request.entityId());
 
         switch (user.getApprovalStatus()) {
             case PENDING_ONBOARDING_APPROVAL -> approveUserOnboarding(request);
@@ -132,8 +132,8 @@ public class DraftsService {
     }
 
     private void approveUserUpdate(ApprovalConfigRequest approvalConfigRequest) {
-    var draft=draftsRepository.findById(approvalConfigRequest.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
-    User user = findUserById(draft.getEntityId());
+//    var draft=draftsRepository.findById(approvalConfigRequest.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
+    User user = findUserById(approvalConfigRequest.entityId());
     var  approvalStatus=approvalConfigRequest.approvalStatus();
 
 
@@ -197,10 +197,9 @@ public class DraftsService {
         auditRoleUpdate( role.getName(), role.getName());
 
     }
-
-    // =========================================================================
+    // ==================
     // POLICY APPROVAL
-    // =========================================================================
+    // ==================
 
     private void approvePolicy(ApprovalConfigRequest request) {
         PoliciesConfig policy = findPolicyById(request.entityId());
@@ -239,9 +238,9 @@ log.warn("Policy draft    {}",policyDraft);
         log.info("Policy update approved for policyId={}", policy.getId());
     }
 
-    // =========================================================================
+    // =================================
     // POLICY PERMISSION / MODULE SYNC
-    // =========================================================================
+    // =================================
 
     private void updatePolicyPermissions(PoliciesConfig policy, Set<Long> incomingPermissionIds) {
         Long policyId = policy.getId();

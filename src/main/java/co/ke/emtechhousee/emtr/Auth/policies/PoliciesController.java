@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
@@ -80,10 +81,11 @@ public class PoliciesController {
                                                    @RequestParam(required = false)PoliciesStatus policiesStatus,
                                                    @RequestParam(defaultValue = "50") int pageSize,
                                                    @RequestParam(defaultValue = "0") int pageNumber,
-                                                   @RequestParam(required = false) String permissionSubCategory
-    ) {
+                                                   @RequestParam(required = false) String permissionSubCategory,
+                                                   @RequestParam(required = false)ApprovalStatus approvalStatus
+                                                   ) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId,
-                permissionCategory, roleId,permissionSubCategory ,policiesStatus,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
+                permissionCategory, roleId,permissionSubCategory ,policiesStatus,approvalStatus,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
     }
 
     @Operation(summary = "Endpoint to search permissions")

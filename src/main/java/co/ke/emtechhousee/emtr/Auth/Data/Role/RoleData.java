@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Data.Role;
 
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PermissionRequestDto;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
@@ -30,6 +31,7 @@ public class RoleData implements Serializable {
     @Builder.Default
     private Timestamp updateDate = null;
     private String description;
+    private ApprovalStatus approvalStatus;
 
 //    @Builder.Default
 //    private List<RoleAccessRights> accessRights = null;
