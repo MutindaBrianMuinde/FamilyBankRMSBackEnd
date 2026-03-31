@@ -484,8 +484,12 @@ public class UserService extends BaseConfig {
         return response.get();
     }
 public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull Long roleId){
-     var updateRecods=  String.join(",", email,roleId.toString());
-        draftsService.createDraft(id,UpdateRecordsType.USER, updateRecods);
+     User user =userRepository.findById(id).orElseThrow(()-> new UserNotFoundException("User not found!"));
+     RoleConfig roleConfig =roleConfigRepository.findById(roleId).orElseThrow(()->new ResourceNotFoundException("Role not found"));
+     user.setEmail(email);
+     user.setRoleConfig(roleConfig);
+
+        draftsService.createDraft(id,UpdateRecordsType.USER, user);
 
 }
 
@@ -842,7 +846,7 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
 
         String jwt = jwtUtils.generateJwtAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
-        log.info("Your OTP is: {}", otp);
+//        log.info("Your OTP is: {}", otp);
 
 //        if (production)
         try {

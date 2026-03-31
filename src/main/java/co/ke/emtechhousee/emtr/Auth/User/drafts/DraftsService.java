@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyPermission;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyModulePermissions;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.ModuleRes;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
@@ -84,7 +85,7 @@ public class DraftsService {
     }
 
     public <T> T getDraft(Long entityId, Class<T> clazz) {
-        DraftTable draftTable = draftsRepository.findById(entityId)
+        DraftTable draftTable = draftsRepository.findByEntityId(entityId)
                 .orElseThrow(() -> new ResourceNotFoundException("Draft does not exist"));
         try {
             return objectMapper.readValue(draftTable.getUpdatedData(), clazz);
@@ -220,19 +221,20 @@ public class DraftsService {
     }
 
     private void approvePolicyUpdate(PoliciesConfig policy) {
-        PoliciesResponseDTO policyDraft = getDraft(policy.getId(), PoliciesResponseDTO.class);
+        var policyDraft = getDraft(policy.getId(), PolicyModulePermissions.class);
 
-        Set<Long> permissionIds = extractPermissionIds(policyDraft);
-        Set<Long> moduleIds     = extractModuleIds(policyDraft);
+log.warn("Policy draft    {}",policyDraft);
+//        Set<Long> permissionIds = extractPermissionIds(policyDraft.);
+//        Set<Long> moduleIds     = extractModuleIds(policyDraft);
 
-        policy.setPolicyName(policyDraft.policyDetails().policyName());
-        policy.setPolicyDescription(policyDraft.policyDetails().policyDescription());
-        policy.setNumberOfPermissions(permissionIds.size());
-        policy.setPoliciesStatus(permissionIds.isEmpty() ? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
+        policy.setPolicyName(policyDraft.policiesConfig().getPolicyName());
+        policy.setPolicyDescription(policyDraft.policiesConfig().getPolicyDescription());
+        policy.setNumberOfPermissions(policyDraft.permissionIds()==null?0:policyDraft.permissionIds().size());
+        policy.setPoliciesStatus( policyDraft.permissionIds()==null? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
         policy.setApprovalStatus(ApprovalStatus.APPROVED);
 
-        updatePolicyPermissions(policy, permissionIds);
-        updatePolicyModules(policy, moduleIds);
+        updatePolicyPermissions(policy, policyDraft.permissionIds());
+        updatePolicyModules(policy, policyDraft.moduleTypesIds());
         policiesRepository.save(policy);
         log.info("Policy update approved for policyId={}", policy.getId());
     }
@@ -375,13 +377,13 @@ public class DraftsService {
     }
 
     private Set<Long> extractPermissionIds(PoliciesResponseDTO dto) {
-        return dto.permissions().stream()
+        return dto.permissions()==null?Set.of():dto.permissions().stream()
                 .map(PermissionsResponseDTO::id)
                 .collect(Collectors.toSet());
     }
 
     private Set<Long> extractModuleIds(PoliciesResponseDTO dto) {
-        return dto.modules().stream()
+        return dto.modules()==null?Set.of():dto.modules().stream()
                 .map(ModuleRes::id)
                 .collect(Collectors.toSet());
     }
