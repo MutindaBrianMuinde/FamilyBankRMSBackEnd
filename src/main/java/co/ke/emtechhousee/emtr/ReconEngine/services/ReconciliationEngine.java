@@ -946,8 +946,7 @@ public class ReconciliationEngine {
             if (expectsValue(tpi.getOperator())) {
                 Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
                 if (isNullOrBlank(coreFieldValue)) {
-                    throw new ResourceValidationException(
-                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                    continue; // try next TPI
                 }
             }
             String idxId = tpiId(tpi);
@@ -1028,8 +1027,7 @@ public class ReconciliationEngine {
                             if (expectsValue(op)) {
                                 Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                                 if (isNullOrBlank(tpFieldValue)) {
-                                    throw new ResourceValidationException(
-                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                    return false;
                                 }
                             }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
@@ -1041,7 +1039,6 @@ public class ReconciliationEngine {
                 continue;
             }
 
-
             if (!Objects.isNull(candidates) && !candidates.isEmpty()) {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
@@ -1050,8 +1047,7 @@ public class ReconciliationEngine {
                     if (expectsValue(op)) {
                         Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                         if (isNullOrBlank(tpFieldValue)) {
-                            throw new ResourceValidationException(
-                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                         continue;
                         }
                     }
 
@@ -1075,8 +1071,7 @@ public class ReconciliationEngine {
             if (expectsValue(tpi.getOperator())) {
                 Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
                 if (isNullOrBlank(coreFieldValue)) {
-                    throw new ResourceValidationException(
-                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                    continue;
                 }
             }
             String idxId = tpiId(tpi);
@@ -1157,8 +1152,7 @@ public class ReconciliationEngine {
                             if (expectsValue(op)) {
                                 Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                                 if (isNullOrBlank(tpFieldValue)) {
-                                    throw new ResourceValidationException(
-                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                   return false;
                                 }
                             }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
@@ -1176,8 +1170,7 @@ public class ReconciliationEngine {
                     if (expectsValue(op)) {
                         Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                         if (isNullOrBlank(tpFieldValue)) {
-                            throw new ResourceValidationException(
-                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                            continue;
                         }
                     }
 
