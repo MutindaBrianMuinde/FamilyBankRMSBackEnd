@@ -39,6 +39,7 @@ import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -83,6 +84,7 @@ public class UserService extends BaseConfig {
     private final RoleConfigService roleConfigService;
     private final DraftsRepository draftsRepository;
     private final DraftsService draftsService;
+    private final ObjectMapper objectMapper;
     @Value("${production}")
     private boolean production;
 
@@ -336,18 +338,32 @@ public class UserService extends BaseConfig {
         return res.get();
     }
 
-    public String updateUserMaker(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
-        var updatedData = String.join(",", firstName, lastName, roleId.toString());
-//        DraftTable userDraft = DraftTable.builder()
-//                .entityId(id)
-//                .updateRecordsType(UpdateRecordsType.USER)
-//                .updatedData(updatedData)
-//                .build();
-        var userDraft=draftsService.createDraft(id,UpdateRecordsType.USER,updatedData);
-        draftsRepository.save(userDraft);
-        return "User updated successfully";
-    }
+    public String updateUserMaker(@NonNull Long id,
+                                  @NonNull String firstName,
+                                  @NonNull String lastName,
+                                  Long roleId) {
 
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        RoleConfig roleConfig = roleConfigRepository.findById(roleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+
+        // deep copy via Jackson — retains ALL fields automatically
+        User draftSnapshot = objectMapper.convertValue(user, User.class);
+
+        // apply only the incoming changes on top
+        draftSnapshot.setFirstName(firstName);
+        draftSnapshot.setLastName(lastName);
+        draftSnapshot.setRoleConfig(roleConfig);
+
+        draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
+
+        user.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
+        userRepository.save(user);
+
+        return "User update submitted for approval";
+    }
     public AuthEntityResponse updateUser(@NonNull Long id, @NonNull String firstName, @NonNull String lastName, Long roleId) {
 
 
@@ -361,7 +377,8 @@ public class UserService extends BaseConfig {
             user.get().setFirstName(firstName.trim());
             user.get().setLastName(lastName.trim());
             if (roleId != null) {
-                var role = roleConfigRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Role  not found"));
+
+                var role = roleConfigRepository.findById(roleId).orElseThrow(() -> new ResourceNotFoundException("Role  not found"));
                 user.get().setRoleConfig(role);
             }
             user.set(this.userRepository.save(user.get()));
@@ -466,7 +483,7 @@ public class UserService extends BaseConfig {
 
         return response.get();
     }
-public void makeUpdateUser(@NonNull Long id,@NonNull String email, @NonNull Long roleId){
+public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull Long roleId){
      var updateRecods=  String.join(",", email,roleId.toString());
         draftsService.createDraft(id,UpdateRecordsType.USER, updateRecods);
 

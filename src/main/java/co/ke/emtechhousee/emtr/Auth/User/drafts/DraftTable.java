@@ -28,8 +28,8 @@ public class DraftTable implements Serializable {
     private Long entityId;
 
     private UpdateRecordsType updateRecordsType;
+@Column(columnDefinition = "TEXT")
 
-    @Lob
     private String updatedData;
 
 

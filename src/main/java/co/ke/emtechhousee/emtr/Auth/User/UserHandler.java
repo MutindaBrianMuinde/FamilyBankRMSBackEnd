@@ -61,14 +61,14 @@ public class UserHandler {
     }
 
     @PutMapping("/update-user/{id}")
-    public ResponseEntity<AuthEntityResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
-        AuthEntityResponse response = this.userService.updateUser(id, body.getFirstName(), body.getLastName(), body.getRoleId());
-        return ResponseEntity.ok().body(response);
+    public ResponseEntity<ApiResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
+        String  response = this.userService.updateUserMaker(id, body.getFirstName(), body.getLastName(), body.getRoleId());
+        return ResponseEntity.ok().body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
     }
 
     @PutMapping("/update-user-role")
     public ResponseEntity<ApiResponse> makeupdateUserRole(@RequestBody UpdateUserRoleRequest body) {
-        this.userService.makeUpdateUser(body.getRoleId(),body.getEmail(), body.getRoleId());
+        this.userService.makeUpdateUserRole(body.getRoleId(),body.getEmail(), body.getRoleId());
         return ResponseEntity.ok().body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
     }
     @PutMapping("/approve-user-role")

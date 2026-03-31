@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.DraftsService;
 import co.ke.emtechhousee.emtr.Auth.User.drafts.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
@@ -166,18 +167,38 @@ private final DraftsService draftsService;
 
         PoliciesConfig policy = policiesRepository.findById(policyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
-        policy.setPolicyName(dto.policyDetails().policyName());
-        policy.setPolicyDescription(dto.policyDetails().policyDescription());
-        updatePolicyPermissions(policy, dto.permissionIds());
-        policy.setNumberOfPermissions(dto.permissionIds().size());
-        if (policy.getNumberOfPermissions() < 1) {
-            policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
-        }
-        draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY,String.join(",",policy.toString()));
-//        policiesRepository.save(policy);
-        updatePolicyModules(policy, dto.moduleIds());
+
+        PoliciesResponseDTO draftSnapshot = buildPolicyDraftSnapshot(policy, dto);
+
+        draftsService.createDraft(policyId, UpdateRecordsType.POLICY, draftSnapshot);
+
+        policy.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
+        policiesRepository.save(policy);
     }
 
+    private PoliciesResponseDTO buildPolicyDraftSnapshot(PoliciesConfig policy, PoliciesRequestDTO dto) {
+
+        PolicyConfiGRequestDTO   proposedDetails = new PolicyConfiGRequestDTO(
+                policy.getId(),
+                dto.policyDetails().policyName(),
+                dto.policyDetails().policyDescription(),
+                dto.policyDetails().policyStatus()
+        );
+
+        // resolve incoming permission IDs into full PermissionsResponseDTO list
+        List<PermissionsResponseDTO> permissions = permissionsRepository.findAllById(dto.permissionIds())
+                .stream()
+                .map(p -> new PermissionsResponseDTO(p.getId(), p.getPermissionName()))
+                .toList();
+
+        // resolve incoming module IDs into full ModuleRes list
+        List<ModuleRes> modules = moduleConfigService.findAllById(dto.moduleIds())
+                .stream()
+                .map(m -> new ModuleRes(m.getId(), m.getName()))
+                .toList();
+
+        return new PoliciesResponseDTO(proposedDetails, permissions, modules);
+    }
     @Transactional
     @Override
     public void approvePolicies(ApprovalConfigRequest approvalConfigRequest){

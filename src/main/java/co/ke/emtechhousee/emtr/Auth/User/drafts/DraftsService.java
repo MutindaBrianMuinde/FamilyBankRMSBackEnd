@@ -29,6 +29,7 @@ import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,16 +57,30 @@ public class DraftsService {
     // =========================================================================
     // PUBLIC API
     // =========================================================================
-
+@Transactional
     public DraftTable createDraft(@NonNull Long entityId,
                                   @NonNull UpdateRecordsType updateRecordsType,
-                                  String updatedData) {
-        DraftTable userDraft = DraftTable.builder()
-                .entityId(entityId)
-                .updateRecordsType(updateRecordsType)
-                .updatedData(updatedData)
-                .build();
-        return draftsRepository.save(userDraft);
+                                  @NonNull Object entity) {
+        String serializedData;
+        try {
+            serializedData = objectMapper.writeValueAsString(entity);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize draft entity for entityId=" + entityId, e);
+        }
+
+        DraftTable draft = draftsRepository.findByEntityId(entityId)
+                .map(existing -> {
+                    existing.setUpdatedData(serializedData);
+                    existing.setUpdateRecordsType(updateRecordsType);
+                    return existing;
+                })
+                .orElseGet(() -> DraftTable.builder()
+                        .entityId(entityId)
+                        .updateRecordsType(updateRecordsType)
+                        .updatedData(serializedData)
+                        .build());
+
+        return draftsRepository.save(draft);
     }
 
     public <T> T getDraft(Long entityId, Class<T> clazz) {
@@ -92,17 +107,21 @@ public class DraftsService {
     // =========================================================================
 
     private void approveUser(ApprovalConfigRequest request) {
-        User user = findUserById(request.entityId());
+    var draft=draftsRepository.findById(request.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
+        User user = findUserById(draft.getEntityId());
 
         switch (user.getApprovalStatus()) {
-            case PENDING_ONBOARDING_APPROVAL -> approveUserOnboarding(user,request.approvalStatus());
-            case PENDING_UPDATE_APPROVAL     -> approveUserUpdate(user,request.approvalStatus());
+            case PENDING_ONBOARDING_APPROVAL -> approveUserOnboarding(request);
+            case PENDING_UPDATE_APPROVAL     -> approveUserUpdate(request);
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
     }
 
-    private void approveUserOnboarding(User user,ApprovalStatus approvalStatus) {
+    private void approveUserOnboarding(ApprovalConfigRequest approvalConfigRequest) {
+        User user = findUserById(approvalConfigRequest.entityId());
+        var approvalStatus=approvalConfigRequest.approvalStatus();
+
         if (approvalStatus == ApprovalStatus.APPROVED) {
         user.setStatus("Active");
         }
@@ -111,9 +130,14 @@ public class DraftsService {
         log.info("User onboarding approval is {}for userId={}",approvalStatus, user.getId());
     }
 
-    private void approveUserUpdate(User user,ApprovalStatus approvalStatus) {
+    private void approveUserUpdate(ApprovalConfigRequest approvalConfigRequest) {
+    var draft=draftsRepository.findById(approvalConfigRequest.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
+    User user = findUserById(draft.getEntityId());
+    var  approvalStatus=approvalConfigRequest.approvalStatus();
+
+
         if (approvalStatus == ApprovalStatus.APPROVED) {
-            User userDraft = getDraft(user.getId(), User.class);
+            User userDraft = getDraft(approvalConfigRequest.entityId(), User.class);
 
             RoleConfig roleConfig = roleConfigRepository.findById(userDraft.getRoleConfig().getId())
                     .orElseThrow(() -> new UserNotFoundException("Role not found for draft userId=" + user.getId()));
