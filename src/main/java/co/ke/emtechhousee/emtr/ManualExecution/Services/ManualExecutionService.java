@@ -18,8 +18,12 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepositor
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsService;
+import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -41,6 +45,8 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static ch.qos.logback.core.joran.JoranConstants.NULL;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -53,7 +59,66 @@ public class ManualExecutionService {
     private final VarianceTrackerRepository varianceTrackerRepository;
     private final ManualExecutionRequestRepository manualMatchRequestRepository;
     private final DynamicAnalyticsService dynamicAnalyticsService;
+    private final DynamicAnalyticsRepository analyticsRepository;
+    private final ReconStatusRepo reconStatusRepo;
 
+
+    public EntityResponse<?> getTransactionsForManualMatching(
+            Date reconDate,
+            Long moduleId,
+            Long glMaintenanceId,
+            Long sessionId,
+            Pageable pageable
+    ) {
+
+        String formattedDate = null;
+        if (reconDate != null) {
+            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        }
+
+        List<Long> glIds = null;
+        if (moduleId != null || glMaintenanceId != null) {
+            glIds = dynamicAnalyticsService.resolveGlIds(moduleId, glMaintenanceId);
+        }
+
+        List<String> statuses = null;
+        if (moduleId != null) {
+            List<ReconStatus> reconStatuses = reconStatusRepo.findManualMatchingStatusesByModuleTypeId(moduleId);
+
+            statuses = reconStatuses.stream()
+                    .map(ReconStatus::getStatusName)
+                    .toList();
+
+            if (statuses.isEmpty()) {
+                statuses = null;
+            }
+        }
+
+        log.info("Recon statuses {}", statuses);
+        log.info("GL IDS {}", glIds);
+
+        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable                );
+
+        List<TransactionDTO> dtoList = page.getContent().stream()
+                .map(dynamicAnalyticsService::convertToDTO)
+                .toList();
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content", dtoList);
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(dtoList.isEmpty()
+                ? "No transactions found."
+                : "Transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+
+        return response;
+    }
 
     @Transactional
     public void createManualMatchRequest(ManualMatchRequestDTO request) {
@@ -74,8 +139,11 @@ public class ManualExecutionService {
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + pair.getRightTransactionId()));
 
+            validateSameGlMaintenance(left, right);
+            validateWithinGlTolerance(left, right);
             validateNotAlreadyInManualMatch(left);
             validateNotAlreadyInManualMatch(right);
+
 
             applyManualMatchRequest(
                     left,
@@ -102,6 +170,51 @@ public class ManualExecutionService {
                 tx.getManualMatchStatus() != ManualMatchStatus.REJECTED) {
             throw new IllegalStateException(
                     "Transaction already has a manual match request: " + tx.getId());
+        }
+    }
+
+    private void validateSameGlMaintenance(Transactions left, Transactions right) {
+        Long leftGlId = left.getGlMaintenance() != null ? left.getGlMaintenance().getId() : null;
+        Long rightGlId = right.getGlMaintenance() != null ? right.getGlMaintenance().getId() : null;
+
+        if (!Objects.equals(leftGlId, rightGlId)) {
+            throw new IllegalArgumentException(
+                    String.format(
+                            "Transactions must belong to the same GL maintenance. Left transaction GL=%s, right transaction GL=%s",
+                            leftGlId, rightGlId
+                    )
+            );
+        }
+    }
+
+    private void validateWithinGlTolerance(Transactions left, Transactions right) {
+        if (left.getTranAmount() == null || right.getTranAmount() == null) {
+            throw new IllegalArgumentException(
+                    String.format(
+                            "Both transactions must have amounts for tolerance validation. Left amount=%s, right amount=%s",
+                            left.getTranAmount(), right.getTranAmount()
+                    )
+            );
+        }
+
+        BigDecimal tolerance = left.getGlMaintenance() != null && left.getGlMaintenance().getTolerance() != null
+                ? left.getGlMaintenance().getTolerance()
+                : BigDecimal.ZERO;
+
+        BigDecimal difference = left.getTranAmount()
+                .subtract(right.getTranAmount())
+                .abs();
+
+        if (difference.compareTo(tolerance) > 0) {
+            throw new IllegalArgumentException(
+                    String.format(
+                            "Transaction amounts exceed GL tolerance. Left amount=%s, right amount=%s, difference=%s, tolerance=%s",
+                            left.getTranAmount(),
+                            right.getTranAmount(),
+                            difference,
+                            tolerance
+                    )
+            );
         }
     }
 
