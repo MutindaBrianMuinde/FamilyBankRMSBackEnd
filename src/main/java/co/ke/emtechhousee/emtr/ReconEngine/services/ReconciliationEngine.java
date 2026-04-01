@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
@@ -32,6 +33,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
+import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -90,15 +92,24 @@ public class ReconciliationEngine {
     private final SerialTrackerRepository serialTrackerRepository;
     private final GlBalanceService glBalanceService;
     private final BoundaryHandler boundaryHandler;
+    private final FloatReconService floatReconService;
     @PersistenceContext
     private EntityManager entityManager;
 
-    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId) throws Exception {
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         Instant executionStartTime = Instant.now();
 
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         if (!moduleType.getStatus().equals(Boolean.TRUE)) {
             throw new ResourceValidationException("Activate reconciliation for this module first");
+        }
+
+        // ── FLOAT recon has its own pipeline — no transaction table involved ──
+        // Files are read from disk using the same TransactionFilePreview mechanism.
+        // Delegate entirely to FloatReconService and return immediately.
+        if (moduleType.getReconType() == ReconType.FLOAT) {
+            Date floatDate = helperMethods.parseReconDate(processingDateStr);
+            return floatReconService.executeFloatRecon(moduleType, processingDateStr, floatDate, sessionId);
         }
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
 
@@ -110,7 +121,7 @@ public class ReconciliationEngine {
         boolean success = false;
 
         try (var ignored = lockRegistry.acquire(lockKey)) {
-            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session);
+            EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session, PreConditionAction.RECON);
             if (preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
@@ -123,9 +134,12 @@ public class ReconciliationEngine {
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
 
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
-            if (matchingConfigOpt.isEmpty()) {
+
+            if (matchingConfigOpt.isEmpty() && moduleType.getReconType() != ReconType.FLOAT) {
                 throw new ResourceNotFoundException("No matching configurations associated to this module");
+
             }
+
 
             MatchingConfig matchingConfig = matchingConfigOpt.get();
             ValidationOutcome validationOutcome = checkEngineConfigs(matchingConfig);
@@ -151,7 +165,18 @@ public class ReconciliationEngine {
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss);
+
+            if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
+                allCoreRecords = allCoreRecords.stream()
+                        .filter(txn -> {
+                            String gl = txn.getGlAccount();
+                            return gl == null || gl.trim().isEmpty();
+                        })
+                        .collect(Collectors.toList());
+
+                log.info("PESALINK filter applied - Core records with null/empty GL account: {}", allCoreRecords.size());
+            }
 
             allCoreRecords.forEach(this::normalizeAmount);
             allThirdPartyRecords.forEach(this::normalizeAmount);
@@ -458,58 +483,6 @@ public class ReconciliationEngine {
         }
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-            if(Objects.equals(moduleType.getReconType(), ReconType.PESALINK)){
-                unmatchedCore.sort(Comparator.comparingInt(t ->
-                        t.getSequenceNumber() != null ? t.getSequenceNumber() : Integer.MAX_VALUE));
-                Set<String> validTranIds = new HashSet<>(uniqueCoreTransactions.size() + coreDuplicates.size());
-                for (Transactions t : uniqueCoreTransactions.values()) {
-                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
-                }
-                for (Transactions t : coreDuplicates) {
-                    if (t.getTranId() != null) validTranIds.add(t.getTranId());
-                }
-
-                String serialTranId = serialService.findSerialNumber(unmatchedCore, processingDate, session, moduleType.getId(), validTranIds);
-                if(serialTranId != null) {
-                    for (int i = 0; i < unmatchedCore.size(); i++) {
-                        if (serialTranId.equals(unmatchedCore.get(i).getTranId())) {
-                            Transactions tracker = unmatchedCore.get(i);
-                            serialTrackerRepository.findByModuleTypeAndSessionOrderAndReconDate(moduleType, session.getSessionOrder(), processingDate)
-                                    .ifPresentOrElse(
-                                            existing -> {
-                                                existing.setBoundaryTranId(tracker.getTranId());
-                                                existing.setClosingRunningBalance(tracker.getRunningBalance());
-                                                serialTrackerRepository.save(existing);
-                                            },
-                                            () -> serialTrackerRepository.save(
-                                                    SerialTracker.builder()
-                                                            .moduleType(moduleType)
-                                                            .session(session)
-                                                            .reconDate(processingDate)
-                                                            .boundaryTranId(tracker.getTranId())
-                                                            .closingRunningBalance(tracker.getRunningBalance())
-                                                            .build()
-                                            )
-                                    );
-                            if (tracker.getRunningBalance() != null && !gls.isEmpty()) {
-                                GlMaintenance gl = gls.getFirst();
-                                GLBalance closingBalance = GLBalance.builder()
-                                        .glAccount(gl.getGlNumber())
-                                        .glMaintenance(gl)
-                                        .moduleType(moduleType)
-                                        .session(session)
-                                        .reconDate(processingDate)
-                                        .sourceType(SourceType.SOURCE)
-                                        .closingBalance(tracker.getRunningBalance().doubleValue())
-                                        .build();
-                                glBalanceService.saveGlBalances(List.of(closingBalance));
-                            }
-                            unmatchedCore = new ArrayList<>(unmatchedCore.subList(0, i));
-                            break;
-                        }
-                    }
-                }
-            }
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
 
         }
@@ -987,8 +960,7 @@ public class ReconciliationEngine {
             if (expectsValue(tpi.getOperator())) {
                 Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
                 if (isNullOrBlank(coreFieldValue)) {
-                    throw new ResourceValidationException(
-                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                    continue; // try next TPI
                 }
             }
             String idxId = tpiId(tpi);
@@ -1069,8 +1041,7 @@ public class ReconciliationEngine {
                             if (expectsValue(op)) {
                                 Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                                 if (isNullOrBlank(tpFieldValue)) {
-                                    throw new ResourceValidationException(
-                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                    return false;
                                 }
                             }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
@@ -1082,7 +1053,6 @@ public class ReconciliationEngine {
                 continue;
             }
 
-
             if (!Objects.isNull(candidates) && !candidates.isEmpty()) {
                 for (Transactions third : candidates) {
                     String thirdKey = thirdToKey.get(third);
@@ -1091,8 +1061,7 @@ public class ReconciliationEngine {
                     if (expectsValue(op)) {
                         Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                         if (isNullOrBlank(tpFieldValue)) {
-                            throw new ResourceValidationException(
-                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                         continue;
                         }
                     }
 
@@ -1116,8 +1085,7 @@ public class ReconciliationEngine {
             if (expectsValue(tpi.getOperator())) {
                 Object coreFieldValue = getFieldValue(coreTxn, tpi.getSourceColumn());
                 if (isNullOrBlank(coreFieldValue)) {
-                    throw new ResourceValidationException(
-                            buildEmptyFieldMessage("CORE", tpi.getSourceColumn(), coreTxn));
+                    continue;
                 }
             }
             String idxId = tpiId(tpi);
@@ -1198,8 +1166,7 @@ public class ReconciliationEngine {
                             if (expectsValue(op)) {
                                 Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                                 if (isNullOrBlank(tpFieldValue)) {
-                                    throw new ResourceValidationException(
-                                            buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                                   return false;
                                 }
                             }
                             Object cv = getFieldValue(coreTxn, tpi.getSourceColumn());
@@ -1217,8 +1184,7 @@ public class ReconciliationEngine {
                     if (expectsValue(op)) {
                         Object tpFieldValue = getFieldValue(third, tpi.getDestinationColumn());
                         if (isNullOrBlank(tpFieldValue)) {
-                            throw new ResourceValidationException(
-                                    buildEmptyFieldMessage("THIRD PARTY", tpi.getDestinationColumn(), third));
+                            continue;
                         }
                     }
 

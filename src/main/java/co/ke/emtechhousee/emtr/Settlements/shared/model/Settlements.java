@@ -1,0 +1,49 @@
+package co.ke.emtechhousee.emtr.Settlements.shared.model;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.util.Date;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+
+
+@AllArgsConstructor
+@NoArgsConstructor
+@Setter
+@Getter
+@Builder
+@ToString
+@Entity
+public class Settlements {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String transactionType;
+    private String gl_account;
+    private String accountNumber;
+    private String cardNumber;
+    private Date settlementDate;
+    private String settlementTimeStamp;
+    private Date valueDate;
+    private String referenceNumber;
+    private BigDecimal settlementAmount;
+    private String subsidiary;
+    private String currency;
+    private String partTranType;
+    private String transParticular;
+    private String terminalNumber;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
+    private GlMaintenance glMaintenance;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_module_type"), nullable = false)
+    private ModuleType moduleType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "module_session_id", foreignKey = @ForeignKey(name = "fk_module_session"))
+    private ModuleSession session;
+    
+}

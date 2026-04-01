@@ -84,6 +84,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setGlNumber(dto.getGlNumber());
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
         existing.setModuleType(moduleType);
+        existing.setAllowFileMiss(dto.getAllowFileMiss());
         existing.setCurrency(currency);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
@@ -217,6 +218,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());
         dto.setModuleTypeId(entity.getModuleType().getId());
         dto.setCurrencyId(entity.getCurrency().getId());
+        dto.setAllowFileMiss(entity.getAllowFileMiss());
         dto.setCurrencyName(entity.getCurrency().getCurrencyName());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setTolerance(entity.getTolerance());
@@ -234,6 +236,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         GlMaintenance entity = new GlMaintenance();
         entity.setGlName(dto.getGlName());
         entity.setGlNumber(dto.getGlNumber());
+        entity.setAllowFileMiss(dto.getAllowFileMiss());
         entity.setStatementAccountNumber(dto.getStatementAccountNumber());
         entity.setModuleType(moduleType);
         entity.setCurrency(currency);

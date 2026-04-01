@@ -8,6 +8,8 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
  import org.springframework.data.repository.query.Param;
  import org.springframework.stereotype.Repository;
 
@@ -18,6 +20,13 @@ import org.springframework.data.jpa.repository.Query;
 
 @Repository
 public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
+    Page<GLBalance> findByManuallyInsertedTrue(Pageable pageable);
+    Page<GLBalance> findByManuallyInsertedTrueAndApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Pageable pageable);
+
+    Optional<GLBalance> findByIdAndManuallyInsertedTrue(Long id);
+
+    Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
+
     @Modifying
     @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
     void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
@@ -32,12 +41,56 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
        SELECT g FROM GLBalance g
        WHERE g.glAccount = :glAccount
        AND DATE(g.reconDate) = DATE(:reconDate)
-       AND LOWER(g.customSource) = LOWER(:customSource)
+       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
        """)
     Optional<GLBalance> findByGlAccountAndReconDateAndCustomSourceIgnoreCase(
             @Param("glAccount") String glAccount,
             @Param("reconDate") Date reconDate,
             @Param("customSource") String customSource
+    );
+
+    @Query("""
+       SELECT g FROM GLBalance g
+       WHERE g.glAccount = :glAccount
+       AND g.sourceType = :sourceType
+       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+       ORDER BY g.reconDate DESC
+       """)
+    List<GLBalance> findByGlAccountAndSourceTypeAndNormalizedCustomSource(
+            @Param("glAccount") String glAccount,
+            @Param("sourceType") SourceType sourceType,
+            @Param("customSource") String customSource
+    );
+
+    @Query("""
+       SELECT g FROM GLBalance g
+       WHERE g.glAccount = :glAccount
+       AND DATE(g.reconDate) = DATE(:reconDate)
+       AND g.sourceType = :sourceType
+       AND g.session IS NULL
+       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+       """)
+    Optional<GLBalance> findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(
+            @Param("glAccount") String glAccount,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("customSource") String customSource
+    );
+
+    @Query("""
+       SELECT g FROM GLBalance g
+       WHERE g.glAccount = :glAccount
+       AND DATE(g.reconDate) = DATE(:reconDate)
+       AND g.sourceType = :sourceType
+       AND g.session = :session
+       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+       """)
+    Optional<GLBalance> findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(
+            @Param("glAccount") String glAccount,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("customSource") String customSource,
+            @Param("session") ModuleSession session
     );
 
     Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);

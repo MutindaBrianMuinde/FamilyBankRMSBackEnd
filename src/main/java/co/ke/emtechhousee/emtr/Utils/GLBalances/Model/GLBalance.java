@@ -7,10 +7,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import jakarta.persistence.*;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @ToString
@@ -21,7 +24,14 @@ import java.util.Date;
 @DynamicUpdate
 @Builder
 @EqualsAndHashCode(of = {"id"})
-@Table(name = "gl_balance", uniqueConstraints = {@UniqueConstraint(columnNames = {"glAccount", "reconDate", "sourceType", "session_id"})})
+@Table(
+        name = "gl_balance",
+        indexes = {
+                @Index(name = "idx_gl_balance_lookup", columnList = "glAccount, reconDate, sourceType, session_id"),
+                @Index(name = "idx_gl_balance_manual_lookup", columnList = "manuallyInserted, reconDate"),
+                @Index(name = "idx_gl_balance_custom_source", columnList = "customSource")
+        }
+)
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -47,5 +57,33 @@ public class GLBalance implements Serializable {
             foreignKey = @ForeignKey(name = "fk_gl_balance_session"))
     private ModuleSession session;
     private String customSource;
+    @Builder.Default
+    private Boolean manuallyInserted = false;
+    @Builder.Default
+    private Boolean status = false;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    private LocalDateTime updatedAt;
+
+    private String createdBy;
+    private String updatedBy;
+    private String deletedBy;
+    private String requestedBy;
+    private String reason;
+    private String verifiedBy;
+
+    public enum ApprovalStatus {
+        PENDING,
+        APPROVED,
+        REJECTED
+    }
 
 }

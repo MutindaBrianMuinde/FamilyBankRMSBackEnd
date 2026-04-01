@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.serviceimpl;
 
+import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatCoreRecordRepository;
+import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
@@ -8,6 +10,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlobalRollbackResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
@@ -53,6 +56,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleConfigService moduleConfigService;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final FloatTpRecordRepository floatTpRecordRepository;
+    private final FloatCoreRecordRepository floatCoreRecordRepository;
 
 
     @Transactional
@@ -62,7 +67,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         // Validation: Check if the GL Maintenance ID actually exists
         var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
         var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
-        //        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
+
+//        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
 //        var moduleType = gl.getModuleType();
 //        log.warn("module type id{}", moduleType.getId());
         var reconDateAsDate = Date.from(dto.getReconDate().atStartOfDay(ZoneOffset.UTC).toInstant());
@@ -220,6 +226,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 performTransactionDeletion(glInfo, targetDate, logBuilder);
                 performReconMgtDeletion(glInfo.getModuleType(), targetDate, logBuilder);
                 performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
+
+                if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
+                    performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
+                    performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
+                }
             }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
@@ -299,6 +310,22 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         String logMsg = String.format("SUCCESS: Deleted from 'gl_balance' for GL_ACC: %s and Date: %s.%n",
                 glId, targetDate);
+        log.info(logMsg);
+        logBuilder.append(logMsg);
+    }
+
+    private void performFloatTpDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
+        floatTpRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        String logMsg = String.format("SUCCESS: Deleted from 'float_tp_record' for module_type_id: %s and Date: %s.%n",
+                moduleTypeId, targetDate);
+        log.info(logMsg);
+        logBuilder.append(logMsg);
+    }
+
+    private void performFloatCoreDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
+        floatCoreRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        String logMsg = String.format("SUCCESS: Deleted from 'float_core_record' for module_type_id: %s and Date: %s.%n",
+                moduleTypeId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
     }
