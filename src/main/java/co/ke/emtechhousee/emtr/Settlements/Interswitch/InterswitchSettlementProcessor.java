@@ -350,7 +350,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 String balancingType = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
 
                 Row row = sheet.createRow(rowNum++);
-                String label = "INTERSWITCH Net Settlement "
+                String label = "Pesa Point Net Settlement "
                         + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
 
                 populateBaseColumns(row, currNo++, finCycle, periodCode,

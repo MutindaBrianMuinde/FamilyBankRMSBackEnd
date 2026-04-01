@@ -49,96 +49,48 @@ public class InterswitchReversalRefundReader {
             Pattern.compile("\\b(\\d{1})\\s+\\d{12}\\s*$");
 
 
-    public List<Settlements> readTransactionFile(File refundFile, Date settlementDate) {
+   public List<Settlements> readTransactionFile(File refundFile, Date settlementDate) {
         List<Settlements> settlements = new ArrayList<>();
 
         try (PdfDocument pdf = new PdfDocument(new PdfReader(refundFile))) {
 
             for (int p = 1; p <= pdf.getNumberOfPages(); p++) {
                 String pageText = PdfTextExtractor.getTextFromPage(pdf.getPage(p));
+                String[] rawLines = pageText.split("\\r?\\n");
 
-                for (String rawLine : pageText.split("\\r?\\n")) {
+                String pendingPan   = null;
+                String pendingRefNum = null;
+
+                for (String rawLine : rawLines) {
                     String line = rawLine.trim();
                     if (line.isEmpty()) continue;
 
-                    // ── Step 1: anchor — must end with a 12-digit REFNUM 
-                    Matcher refMatcher = REFNUM_PATTERN.matcher(line);
-                    if (!refMatcher.find()) continue;
-                    String refNum    = refMatcher.group(1);
-                    int    refStart  = refMatcher.start();
+                    // ── Detect a PAN-only split line: has PAN + REFNUM but NO date ──
+                    Matcher panCheck  = PAN_PATTERN.matcher(line);
+                    Matcher refCheck  = REFNUM_PATTERN.matcher(line);
+                    Matcher dateCheck = DATETIME_PATTERN.matcher(line);
 
-                    // ── Step 2: PAN must be present 
-                    Matcher panMatcher = PAN_PATTERN.matcher(line);
-                    if (!panMatcher.find()) continue;
-                    String pan = panMatcher.group(1);
-                    int panEnd = panMatcher.end();
-
-                    String bin = extractBin(pan);
-                    if (bin.isEmpty()) continue;
-
-                    // ── Step 3: DATE & TIME
-                    Matcher dateMatcher = DATETIME_PATTERN.matcher(line);
-                    if (!dateMatcher.find()) continue;
-                    String dateTimeStr = dateMatcher.group(1).replaceAll("\\s+", " ");
-                    int dateStart = dateMatcher.start();
-                    int dateEnd = dateMatcher.end();
-
-                    // ── Step 4: ACCTNUM — segment between PAN end and DATE start 
-                    // "0" means no account on record; long numerics are real account numbers
-                    String acctRaw = line.substring(panEnd, dateStart).trim();
-                    String acctNum = (acctRaw.isEmpty() || acctRaw.equals("0")) ? null : acctRaw;
-
-                    // ── Step 5: REV_AMOUNT — first decimal token after DATE end 
-                    String postDate = line.substring(dateEnd);
-                    Matcher amtMatcher = AMOUNT_PATTERN.matcher(postDate);
-                    if (!amtMatcher.find()) continue;
-                    String amountStr = amtMatcher.group(1).replace(",", "");
-                    // Absolute value — reversal amounts are negative in the PDF
-                    BigDecimal settlementAmount = new BigDecimal(amountStr).abs();
-
-                    // ── Step 6: TERMID — first 8-digit token on the line
-                    Matcher termIdMatcher = TERMID_PATTERN.matcher(line);
-                    if (!termIdMatcher.find()) continue;
-                    String termId = termIdMatcher.group(1);
-                    int termIdEnd = termIdMatcher.end();
-
-                    // ── Step 7: TERMLOC — between TERMID end and Resp code before REFNUM
-                    // Resp is a single digit sitting just before the 12-digit REFNUM
-                    Matcher respMatcher = RESP_PATTERN.matcher(line);
-                    int termLocEnd = refStart; // fallback: everything up to REFNUM
-                    if (respMatcher.find()) {
-                        termLocEnd = respMatcher.start();
+                    if (panCheck.find() && refCheck.find() && !dateCheck.find()) {
+                        // Buffer PAN and REFNUM; the rest of the data is on the next line
+                        pendingPan    = panCheck.group(1);
+                        pendingRefNum = refCheck.group(1);
+                        continue;
                     }
-                    String termLoc = (termIdEnd < termLocEnd)
-                            ? line.substring(termIdEnd, termLocEnd).trim()
-                            : "";
 
-                    // Full terminal label stored in terminalNumber field
-                    String terminal = (termId + " " + termLoc).trim();
+                    // ── If we have a buffered PAN, try to parse this line as the data half ──
+                    if (pendingPan != null) {
+                        Settlements txn = parseSplitDataLine(
+                                line, pendingPan, pendingRefNum, settlementDate);
+                        if (txn != null) settlements.add(txn);
+                        // Always clear buffer whether parse succeeded or not
+                        pendingPan    = null;
+                        pendingRefNum = null;
+                        continue;
+                    }
 
-                    // ── Build settlement 
-                    String partTranType = resolvePartTranType(bin);
-                    
-                    String transParticular = "Reversal Refund Details " + dateTimeStr
-                            + " " + pan + " " + refNum
-                            + " Amount " + amountStr
-                            + " TID " + terminal;
-
-                    settlements.add(Settlements.builder()
-                            .transactionType("INTERSWITCH_REVERSAL_TRANSACTIONS")
-                            .cardNumber(pan)
-                            .accountNumber(acctNum)
-                            .gl_account("L50210049")
-                            .terminalNumber(terminal)
-                            .settlementDate(settlementDate)
-                            .settlementTimeStamp(dateTimeStr)
-                            .referenceNumber(refNum)
-                            .settlementAmount(settlementAmount)
-                            .subsidiary("KEN")
-                            .currency("KES")
-                            .partTranType(partTranType)
-                            .transParticular(transParticular)
-                            .build());
+                    // ── Normal single-line row (future-proofing for other PDF layouts) ──
+                    Settlements txn = parseSingleLine(line, settlementDate);
+                    if (txn != null) settlements.add(txn);
                 }
             }
 
@@ -148,6 +100,141 @@ public class InterswitchReversalRefundReader {
 
         logBoundaryTransactions(settlements);
         return settlements;
+    }
+
+
+    /**
+     * Parses the "data half" of a split row.
+     * line  = "01243001553800 08/03/2026  08:53:17 2000554 -40,000.00 15010120 NAROK 2 0"
+     * pan   = "445971****1609"
+     * refNum = "000188427241"
+     */
+    private Settlements parseSplitDataLine(String line, String pan,
+                                           String refNum, Date settlementDate) {
+        // ── DATE & TIME ──
+        Matcher dateMatcher = DATETIME_PATTERN.matcher(line);
+        if (!dateMatcher.find()) {
+            log.warn("No date found in data-half line: [{}]", line);
+            return null;
+        }
+        String dateTimeStr = dateMatcher.group(1).replaceAll("\\s+", " ");
+        int dateEnd = dateMatcher.end();
+
+        // ── ACCTNUM — everything before the date ──
+        String acctRaw = line.substring(0, dateMatcher.start()).trim();
+        String acctNum = (acctRaw.isEmpty() || acctRaw.equals("0")) ? null : acctRaw;
+
+        // ── REV_AMOUNT — first decimal token after date ──
+        String postDate = line.substring(dateEnd);
+        Matcher amtMatcher = AMOUNT_PATTERN.matcher(postDate);
+        if (!amtMatcher.find()) {
+            log.warn("No amount found in data-half line: [{}]", line);
+            return null;
+        }
+        String amountStr = amtMatcher.group(1).replace(",", "");
+        BigDecimal settlementAmount = new BigDecimal(amountStr).abs();
+
+        // ── TERMID — first 8-digit token in data line ──
+        Matcher termIdMatcher = TERMID_PATTERN.matcher(line);
+        if (!termIdMatcher.find()) {
+            log.warn("No terminal ID found in data-half line: [{}]", line);
+            return null;
+        }
+        String termId    = termIdMatcher.group(1);
+        int    termIdEnd = termIdMatcher.end();
+
+        // ── TERMLOC — everything after TERMID, strip trailing single digit (Resp) ──
+        String afterTermId = line.substring(termIdEnd).trim();
+        // Remove trailing "0" or single-digit resp code
+        String termLoc = afterTermId.replaceAll("\\s+\\d\\s*$", "").trim();
+        String terminal = (termId + " " + termLoc).trim();
+
+        String bin = extractBin(pan);
+        String partTranType = resolvePartTranType(bin);
+
+        String transParticular = "Reversal Refund Details " + dateTimeStr
+                + " " + pan + " " + refNum
+                + " Amount " + amountStr
+                + " TID " + terminal;
+
+        return Settlements.builder()
+                .transactionType("INTERSWITCH_REVERSAL_TRANSACTIONS")
+                .cardNumber(pan)
+                .accountNumber(acctNum)
+                .gl_account("L50210049")
+                .terminalNumber(terminal)
+                .settlementDate(settlementDate)
+                .settlementTimeStamp(dateTimeStr)
+                .referenceNumber(refNum)
+                .settlementAmount(settlementAmount)
+                .subsidiary("KEN")
+                .currency("KES")
+                .partTranType(partTranType)
+                .transParticular(transParticular)
+                .build();
+    }
+
+
+    /**
+     * Future-proof: handles a single-line row where PAN, date, amount,
+     * and REFNUM all appear on one line (other PDF variants).
+     */
+    private Settlements parseSingleLine(String line, Date settlementDate) {
+        Matcher refMatcher = REFNUM_PATTERN.matcher(line);
+        if (!refMatcher.find()) return null;
+
+        Matcher panMatcher = PAN_PATTERN.matcher(line);
+        if (!panMatcher.find()) return null;
+
+        Matcher dateMatcher = DATETIME_PATTERN.matcher(line);
+        if (!dateMatcher.find()) return null;
+
+        String refNum      = refMatcher.group(1);
+        String pan         = panMatcher.group(1);
+        int    panEnd      = panMatcher.end();
+        String dateTimeStr = dateMatcher.group(1).replaceAll("\\s+", " ");
+        int    dateStart   = dateMatcher.start();
+        int    dateEnd     = dateMatcher.end();
+
+        String acctRaw = line.substring(panEnd, dateStart).trim();
+        String acctNum = (acctRaw.isEmpty() || acctRaw.equals("0")) ? null : acctRaw;
+
+        String postDate = line.substring(dateEnd);
+        Matcher amtMatcher = AMOUNT_PATTERN.matcher(postDate);
+        if (!amtMatcher.find()) return null;
+        String     amountStr        = amtMatcher.group(1).replace(",", "");
+        BigDecimal settlementAmount = new BigDecimal(amountStr).abs();
+
+        Matcher termIdMatcher = TERMID_PATTERN.matcher(line);
+        if (!termIdMatcher.find()) return null;
+        String termId    = termIdMatcher.group(1);
+        int    termIdEnd = termIdMatcher.end();
+
+        Matcher respMatcher = RESP_PATTERN.matcher(line);
+        int termLocEnd = refMatcher.start();
+        if (respMatcher.find()) termLocEnd = respMatcher.start();
+
+        String termLoc = (termIdEnd < termLocEnd)
+                ? line.substring(termIdEnd, termLocEnd).trim() : "";
+        String terminal = (termId + " " + termLoc).trim();
+
+        String bin          = extractBin(pan);
+        String partTranType = resolvePartTranType(bin);
+
+        String transParticular = "Reversal Refund Details " + dateTimeStr
+                + " " + pan + " " + refNum
+                + " Amount " + amountStr
+                + " TID " + terminal;
+
+        return Settlements.builder()
+                .transactionType("INTERSWITCH_REVERSAL_TRANSACTIONS")
+                .cardNumber(pan).accountNumber(acctNum)
+                .gl_account("L50210049").terminalNumber(terminal)
+                .settlementDate(settlementDate).settlementTimeStamp(dateTimeStr)
+                .referenceNumber(refNum).settlementAmount(settlementAmount)
+                .subsidiary("KEN").currency("KES")
+                .partTranType(partTranType).transParticular(transParticular)
+                .build();
     }
 
 
