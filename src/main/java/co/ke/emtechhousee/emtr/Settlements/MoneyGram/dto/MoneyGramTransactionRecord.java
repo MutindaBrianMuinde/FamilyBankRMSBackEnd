@@ -23,4 +23,10 @@ import java.util.Date;
     private BigDecimal feeAmount;
     private BigDecimal commAmount;
     private BigDecimal totalAmount;
+
+    /**
+     * Derived at settlement time: "REF: {tranRef}  dd.MM.yyyy"
+     * Populated by {@code IMTSettlementEngine}, not by the file reader.
+     */
+    private String remarks;
 }

@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.IMTSettlementEngine;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.ExcelReportWriter;
@@ -23,33 +24,46 @@ public class IMTReaderRunner implements CommandLineRunner {
     private final WesternUnionCommissionFileReader wuCommissionReader;
     private final WesternUnionSummaryFileReader wuSummaryReader;
     private final ExcelReportWriter excelReportWriter;
+    private final IMTSettlementEngine settlementEngine;
 
     public IMTReaderRunner(MoneyGramDailyActivityFileReader mgActivityReader,
                            MoneyGramDailySummaryFileReader mgSummaryReader,
                            WesternUnionDailyActivityFileReader wuActivityReader,
                            WesternUnionCommissionFileReader wuCommissionReader,
                            WesternUnionSummaryFileReader wuSummaryReader,
-                           ExcelReportWriter excelReportWriter) {
+                           ExcelReportWriter excelReportWriter,
+                           IMTSettlementEngine settlementEngine) {
         this.mgActivityReader     = mgActivityReader;
         this.mgSummaryReader      = mgSummaryReader;
         this.wuActivityReader     = wuActivityReader;
         this.wuCommissionReader   = wuCommissionReader;
         this.wuSummaryReader      = wuSummaryReader;
         this.excelReportWriter    = excelReportWriter;
+        this.settlementEngine     = settlementEngine;
     }
 
     @Override
     public void run(String... args) throws Exception {
 
-        // ── MoneyGram activity ───────────────────────────────────────────────
-        List<MoneyGramTransactionRecord> mgActivity =
-                mgActivityReader.readMoneyGramActivityFiles(SourceType.DESTINATION, 6L, "2026-03-09");
-        excelReportWriter.write(mgActivity, REPORT_DIR + "moneygram_activity.xlsx");
+        // ── MoneyGram settlement ─────────────────────────────────────────────
+        String mgReconDate = "2026-03-09";
 
-        // ── MoneyGram daily summary ──────────────────────────────────────────
+        List<MoneyGramTransactionRecord> mgActivity =
+                mgActivityReader.readMoneyGramActivityFiles(SourceType.DESTINATION, 6L, mgReconDate);
+
         List<MoneyGamDailySummaryRecord> mgSummary =
-                mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.BRIDGE, 6L, "2026-03-09");
-        excelReportWriter.write(mgSummary, REPORT_DIR + "moneygram_summary.xlsx");
+                mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.BRIDGE, 6L, mgReconDate);
+
+        // Raw reports (optional — for inspection)
+//        excelReportWriter.write(mgActivity, REPORT_DIR + "moneygram_activity.xlsx");
+//        excelReportWriter.write(mgSummary,  REPORT_DIR + "moneygram_summary.xlsx");
+
+        // Reconcile totals → generate validated settlement report
+        settlementEngine.settleMoneygram(
+                mgActivity,
+                mgSummary,
+                mgReconDate,
+                REPORT_DIR + "moneygram_settlement.xlsx");
 
         // ── Western Union daily activity ─────────────────────────────────────
 //        List<WesternUnionActivityRecord> wuActivity =

@@ -201,7 +201,12 @@ public class MoneyGramDailySummaryFileReader {
 
         // tranCount: columns G / H – numeric string; null for the Settlement (USD) row.
         Integer tranCount = parseTranCount(row, rowIdx);
+        // Column D holds "Send"/"Receive"; for the "Net Total" / "Settlement Amount" rows
+        // column D is blank — fall back to column B (product) so the engine can identify them.
         String tranType = readCell(row, COL_TRAN_TYPE);
+        if (tranType == null || tranType.isBlank()) {
+            tranType = readCell(row, COL_PRODUCT);
+        }
         BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COLS_BASE_AMOUNT);
         BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COL_FEE_AMOUNT);
         BigDecimal fxRevShare  = parseAmount(row, rowIdx, "fxRevShare",  COL_FX_REV_SHARE);
