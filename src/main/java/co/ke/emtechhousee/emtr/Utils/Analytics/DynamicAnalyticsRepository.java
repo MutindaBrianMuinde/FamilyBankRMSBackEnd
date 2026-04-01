@@ -15,7 +15,229 @@ import java.util.List;
 @Repository
 public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, Long> {
 
-    // ─── New session-aware queries used by analytics endpoints ───────────────
+    // ─── Tracker-aware queries (historical status via outstandingTracker) ──────
+    //
+    // These queries return a transaction as it appeared on :date by reading its
+    // outstandingTracker entry for that date.  A transaction is "visible" on :date
+    // when:
+    //   - it was loaded on or before :date          (t.reconDate <= :date)
+    //   - it was still being tracked on :date        (t.lastCheckedDate >= :date)
+    //   - it had NOT been matched yet as of :date    (matchDate IS NULL OR matchDate > :date)
+    //   - its tracker entry for :date carries status (ot.reconDate = :date)
+    //
+    // The MATCH status is intentionally left on the live t.status path (unchanged).
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    /** Count of tracker entries by date + status, scoped to given GL IDs and optional session. */
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countTrackerByStatusAndDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("status")    String status,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Count of ALL tracker entries by date, scoped to given GL IDs and optional session. */
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countTrackerByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Distinct statuses recorded in tracker entries on :date for the given GL IDs. */
+    @Query("""
+        SELECT DISTINCT ot.status
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    List<String> findDistinctTrackerStatusesByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Sum of tran_amount for tracker entries matching a specific status on :date. */
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    java.math.BigDecimal sumTrackerAmountByStatusAndDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("status")    String status,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Paginated – transactions by historical status on :date, scoped to GL IDs and optional session.
+     * Uses outstandingTracker to reflect the status a transaction held on that date.
+     */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /**
+     * Paginated – transactions by historical status AND source on :date.
+     */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:source IS NULL OR t.source = :source)
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranAmount DESC
+    """)
+    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            @Param("source")    SourceType source,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /**
+     * Full list for Excel – all tracker entries on :date (no status filter).
+     */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findByTrackerDateAndGlIdsAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Full list for Excel – tracker entries with a specific status on :date.
+     */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findByTrackerDateAndGlIdsAndStatusForExcel(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Search with keyword – uses historical tracker status on :date.
+     */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND t.glMaintenance.id IN :glIds
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            @Param("source")    SourceType source,
+            @Param("search")    String search,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    // ─── Session-aware queries (kept for matched/current-status use-cases) ────
 
     /** Paginated transactions filtered by GL IDs, status, and optionally session. */
     @Query("""
