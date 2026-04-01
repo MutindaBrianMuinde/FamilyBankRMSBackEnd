@@ -247,21 +247,30 @@ public class MoneyGramDailySummaryFileReader {
             return null;
         }
 
-        // Strip thousand separators and whitespace; keep digits, decimal point,
-        // and a leading minus sign only.
-        String cleaned = raw
+        String trimmed = raw.trim();
+
+        // Detect negative in all common formats:
+        //   leading minus:          -1,234.56
+        //   trailing minus:          1,234.56-
+        //   parenthetical negative: (1,234.56)
+        boolean negative = trimmed.startsWith("-")
+                || trimmed.endsWith("-")
+                || (trimmed.startsWith("(") && trimmed.endsWith(")"));
+
+        String digitsOnly = trimmed
                 .replaceAll("[,\\s]", "")
-                .replaceAll("[^0-9.\\-]", "")
+                .replaceAll("[^0-9.]", "")
                 .trim();
 
-        if (cleaned.isBlank()) {
+        if (digitsOnly.isBlank()) {
             throw new FileCorruptedException(
                     "File corrupted: field '" + fieldName + "' at row " + (rowIdx + 1) +
                     " contains a non-numeric value '" + raw + "'. Expected a numeric amount.");
         }
 
         try {
-            return new BigDecimal(cleaned);
+            BigDecimal value = new BigDecimal(digitsOnly);
+            return negative ? value.negate() : value;
         } catch (NumberFormatException e) {
             throw new FileCorruptedException(
                     "File corrupted: cannot parse '" + raw + "' as a number for field '" +

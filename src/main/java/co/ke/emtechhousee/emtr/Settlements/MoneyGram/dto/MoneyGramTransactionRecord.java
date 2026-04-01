@@ -21,7 +21,6 @@ import java.util.Date;
     private String tranType;
     private BigDecimal baseAmount;
     private BigDecimal feeAmount;
-    private BigDecimal fxAmount;
     private BigDecimal commAmount;
     private BigDecimal totalAmount;
 }
