@@ -225,26 +225,23 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     private List<Settlements> dispatchToReader(File file, Date settlementDate) {
         String name = file.getName().toLowerCase();
 
+        // ── Most-specific prefixes first ──────────────────────────────────────────
+        if (name.startsWith(PREFIX_MPESA_REFUND)) {           // "mpesa refund details_family mpesa_"
+            return mpesaRefundReader.readTransactionFile(file, settlementDate);
+        }
+        if (name.startsWith(PREFIX_MPESA)) {                  // "mpesa transaction details_family mpesa_"
+            return mpesaReader.readTransactionFile(file, settlementDate);
+        }
         if (name.startsWith(PREFIX_PESACONNECT)) {
             return pesaConnectReader.readTransactionFile(file, settlementDate);
         }
         if (name.startsWith(PREFIX_AGENCY)) {
             return agencyReader.readTransactionFile(file, settlementDate);
         }
-
-        if (name.startsWith(PREFIX_REFUND) || name.contains("refund details")) {
+        if (name.startsWith(PREFIX_REFUND)) {                 // "refund details v2_family_"
             return reversalReader.readTransactionFile(file, settlementDate);
         }
 
-        if (name.startsWith(PREFIX_MPESA)) {
-            return mpesaReader.readTransactionFile(file, settlementDate);
-        }
-
-        if (name.startsWith(PREFIX_MPESA_REFUND)) {
-            // Check MPESA_REFUND before plain MPESA — more specific prefix first
-            return mpesaRefundReader.readTransactionFile(file, settlementDate);
-        }
-        
         throw new ResourceNotFoundException(
                 "No reader matched file (unrecognised name pattern): " + file.getAbsolutePath());
     }

@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 public class MpesaReversalRefundReader {
 
 
+
     /** Terminal header: e.g. "15010144 - LITEIN 1" */
     private static final Pattern TERMINAL_HEADER_PATTERN =
             Pattern.compile("^(\\d{8}\\s*-\\s*.+)$", Pattern.MULTILINE);
@@ -51,6 +52,8 @@ public class MpesaReversalRefundReader {
 
             for (int p = 1; p <= pdf.getNumberOfPages(); p++) {
                 String pageText = PdfTextExtractor.getTextFromPage(pdf.getPage(p));
+
+
                 String currentTerminal = "";
 
                 for (String rawLine : pageText.split("\\r?\\n")) {
