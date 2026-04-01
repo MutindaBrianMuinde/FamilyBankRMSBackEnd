@@ -11,7 +11,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -20,7 +22,27 @@ import java.util.Locale;
 @Service
 public class IMTSettlementEngine {
 
-    /** Date format used for sheet names and remarks. */
+    // ─────────────────────────────────────────────────────────────────────────
+    // Rate constants — update here to adjust settlement computation rules
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Portion of {@code feeAmount} included in the send transaction's posted total.
+     * Formula: sendTotal = baseAmount + (SEND_FEE_INCLUSION_RATE × feeAmount)
+     */
+    private static final BigDecimal SEND_FEE_INCLUSION_RATE = new BigDecimal("0.40");
+
+    /**
+     * Portion of {@code feeAmount} used for the standalone Commission settlement row.
+     * Formula: commissionTotal = SEND_COMMISSION_RATE × feeAmount
+     */
+    private static final BigDecimal SEND_COMMISSION_RATE = new BigDecimal("0.20");
+
+    /** Decimal scale applied to all derived amounts (2 d.p., HALF_UP). */
+    private static final int          AMOUNT_SCALE = 2;
+    private static final RoundingMode ROUNDING     = RoundingMode.HALF_UP;
+
+    /** Date format used for Excel sheet names and narration strings. */
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -30,18 +52,21 @@ public class IMTSettlementEngine {
     /**
      * Runs the MoneyGram settlement process:
      * <ol>
-     *   <li>Sums {@code totalAmount} across all activity records.</li>
-     *   <li>Locates the <em>Net Total (LOC)</em> row in the daily summary
-     *       (the row whose {@code tranType} contains "net", case-insensitive).</li>
-     *   <li>Asserts the two totals are equal — throws
-     *       {@link ReconciliationMismatchException} if they differ.</li>
-     *   <li>Derives {@code remarks} for every activity record and writes the
-     *       settlement Excel report.</li>
+     *   <li>Reconciles the sum of activity {@code totalAmount} values against the
+     *       Net Total (LOC) row in the daily summary.</li>
+     *   <li>Expands each Send record ("D") into three settlement rows:
+     *       <ul>
+     *         <li>Modified Send  — totalAmount = baseAmount + 20% × feeAmount</li>
+     *         <li>Excise Duty    — totalAmount = commAmount</li>
+     *         <li>Commission     — totalAmount = 40% × feeAmount</li>
+     *       </ul></li>
+     *   <li>Writes the settlement XLSX in the order:
+     *       Receive → Excise Duty → Commission → Send.</li>
      * </ol>
      *
      * @param activity   records from {@code MoneyGramDailyActivityFileReader}
      * @param summary    records from {@code MoneyGramDailySummaryFileReader}
-     * @param reconDate  settlement date string, e.g. {@code "2026-03-09"}
+     * @param reconDate  settlement date, e.g. {@code "2026-03-09"}
      * @param outputPath absolute path of the XLSX file to create
      * @return the written {@link File}
      */
@@ -51,14 +76,12 @@ public class IMTSettlementEngine {
             String reconDate,
             String outputPath) {
 
-        if (activity == null || activity.isEmpty()) {
+        if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("Activity records must not be null or empty.");
-        }
-        if (summary == null || summary.isEmpty()) {
+        if (summary == null || summary.isEmpty())
             throw new IllegalArgumentException("Summary records must not be null or empty.");
-        }
 
-        // ── Step 1: sum activity totalAmounts ─────────────────────────────────
+        // ── Step 1: sum original totalAmounts for reconciliation ──────────────
         BigDecimal activityTotal = activity.stream()
                 .map(r -> r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -74,51 +97,157 @@ public class IMTSettlementEngine {
                         ". Verify the summary file is correct."));
 
         BigDecimal summaryLocTotal = netTotalRow.getTotalAmount();
-        if (summaryLocTotal == null) {
+        if (summaryLocTotal == null)
             throw new IllegalStateException(
                     "Net Total row has a null totalAmount in the summary for " + reconDate + ".");
-        }
         log.info("MoneyGram summary Net Total (LOC) ({}): {}", reconDate, summaryLocTotal);
 
         // ── Step 3: reconciliation check ──────────────────────────────────────
         if (activityTotal.compareTo(summaryLocTotal) != 0) {
-            String message = String.format(
+            String msg = String.format(
                     "MoneyGram reconciliation FAILED for %s: " +
                     "activity total = %s, summary Net Total (LOC) = %s, difference = %s",
                     reconDate,
                     activityTotal.toPlainString(),
                     summaryLocTotal.toPlainString(),
                     activityTotal.subtract(summaryLocTotal).toPlainString());
-            log.error(message);
-            throw new ReconciliationMismatchException(message);
+            log.error(msg);
+            throw new ReconciliationMismatchException(msg);
         }
         log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
 
-        // ── Step 4: derive remarks and write settlement report ────────────────
+        // ── Step 4: build ordered settlement rows and write report ────────────
         String formattedDate = formatSettlementDate(reconDate);
-        List<MoneyGramTransactionRecord> enriched = activity.stream()
-                .map(r -> {
-                    String remarks = "REF: " + (r.getTranRef() != null ? r.getTranRef() : "") +
-                                     "  " + formattedDate;
-                    return MoneyGramTransactionRecord.builder()
-                            .tranDate(r.getTranDate())
-                            .tranId(r.getTranId())
-                            .tranRef(r.getTranRef())
-                            .legacyid(r.getLegacyid())
-                            .branchName(r.getBranchName())
-                            .branchCode(r.getBranchCode())
-                            .accountNumber(r.getAccountNumber())
-                            .tranType(r.getTranType())
-                            .baseAmount(r.getBaseAmount())
-                            .feeAmount(r.getFeeAmount())
-                            .commAmount(r.getCommAmount())
-                            .totalAmount(r.getTotalAmount())
-                            .remarks(remarks)
-                            .build();
-                })
-                .toList();
+        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate);
 
-        return generateSettlementReport(enriched, formattedDate, outputPath);
+        long sendCount    = activity.stream().filter(r -> "D".equals(r.getTranType())).count();
+        long receiveCount = activity.stream().filter(r -> "C".equals(r.getTranType())).count();
+        log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send = {} total rows",
+                receiveCount, sendCount, sendCount, sendCount, settlementRows.size());
+
+        return generateSettlementReport(settlementRows, formattedDate, outputPath);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Settlement row construction
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Builds the final ordered list of settlement rows.
+     *
+     * <p>Output order:
+     * <ol>
+     *   <li>Receive rows ("C") — passed through unchanged, REF narration.</li>
+     *   <li>Excise Duty rows  — one per Send; totalAmount = commAmount.</li>
+     *   <li>Commission rows   — one per Send; totalAmount = 40% × feeAmount.</li>
+     *   <li>Modified Send rows — one per Send; totalAmount = baseAmount + 20% × feeAmount.</li>
+     * </ol>
+     */
+    private List<MoneyGramTransactionRecord> buildSettlementRows(
+            List<MoneyGramTransactionRecord> activity, String formattedDate) {
+
+        List<MoneyGramTransactionRecord> receiveRows     = new ArrayList<>();
+        List<MoneyGramTransactionRecord> exciseDutyRows  = new ArrayList<>();
+        List<MoneyGramTransactionRecord> commissionRows  = new ArrayList<>();
+        List<MoneyGramTransactionRecord> sendRows        = new ArrayList<>();
+
+        for (MoneyGramTransactionRecord r : activity) {
+            String type = r.getTranType();
+
+            if ("C".equals(type)) {
+                // ── Receive ──────────────────────────────────────────────────
+                // File amount  : raw totalAmount from the activity file
+                // Posting amount: absolute value — always a positive credit
+                BigDecimal fileAmt    = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal postingAmt = fileAmt.abs();
+                receiveRows.add(settlementRow(r, fileAmt, postingAmt, "C",
+                        "REF: " + ref(r) + "  " + formattedDate));
+
+            } else if ("D".equals(type)) {
+                BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
+                BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
+                BigDecimal comm = r.getCommAmount() != null ? r.getCommAmount() : BigDecimal.ZERO;
+
+                // ── Excise Duty row ──────────────────────────────────────────
+                // File amount  : ZERO (this row is derived; it has no direct file column)
+                // Posting amount: |commAmount| — positive credit
+                exciseDutyRows.add(settlementRow(r, BigDecimal.ZERO, comm.abs(), "C",
+                        "EXCISE DUTY " + ref(r) + " " + formattedDate));
+
+                // ── Commission row ───────────────────────────────────────────
+                // File amount  : ZERO (derived row)
+                // Posting amount: |20% × feeAmount| — positive credit
+                BigDecimal commPosting = fee.multiply(SEND_COMMISSION_RATE)
+                                            .setScale(AMOUNT_SCALE, ROUNDING)
+                                            .abs();
+                commissionRows.add(settlementRow(r, BigDecimal.ZERO, commPosting, "C",
+                        "COMMISSION " + ref(r) + " " + formattedDate));
+
+                // ── Modified Send row ────────────────────────────────────────
+                // File amount  : raw totalAmount from the activity file
+                // Posting amount: -(|baseAmount + 40% × feeAmount|) — negative debit
+                BigDecimal rawFileAmt  = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal sendPosting = base.add(
+                        fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(AMOUNT_SCALE, ROUNDING))
+                        .abs().negate();  // always a negative debit
+                sendRows.add(settlementRow(r, rawFileAmt, sendPosting, "D",
+                        "REF: " + ref(r) + "  " + formattedDate));
+
+            } else {
+                // ── Unknown type: include as-is, warn ────────────────────────
+                log.warn("Unexpected tranType '{}' for tranRef '{}' — included unchanged", type, r.getTranRef());
+                BigDecimal fileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                receiveRows.add(settlementRow(r, fileAmt, fileAmt.abs(), type,
+                        "REF: " + ref(r) + "  " + formattedDate));
+            }
+        }
+
+        List<MoneyGramTransactionRecord> ordered = new ArrayList<>();
+        ordered.addAll(receiveRows);
+        ordered.addAll(exciseDutyRows);
+        ordered.addAll(commissionRows);
+        ordered.addAll(sendRows);
+        return ordered;
+    }
+
+    // ── Builder helper ────────────────────────────────────────────────────────
+
+    /**
+     * Builds one settlement row from a source activity record, overriding:
+     * <ul>
+     *   <li>{@code totalAmount}   — raw file amount (zero for derived rows)</li>
+     *   <li>{@code postingAmount} — core-banking posting value (credits +ve, debits -ve)</li>
+     *   <li>{@code tranType}      — final posting type ("C" or "D")</li>
+     *   <li>{@code remarks}       — narration string</li>
+     * </ul>
+     * All other fields are carried over unchanged from the source record.
+     */
+    private static MoneyGramTransactionRecord settlementRow(
+            MoneyGramTransactionRecord r,
+            BigDecimal fileAmount,
+            BigDecimal postingAmount,
+            String tranType,
+            String remarks) {
+        return MoneyGramTransactionRecord.builder()
+                .tranDate(r.getTranDate())
+                .tranId(r.getTranId())
+                .tranRef(r.getTranRef())
+                .legacyid(r.getLegacyid())
+                .branchName(r.getBranchName())
+                .branchCode(r.getBranchCode())
+                .accountNumber(r.getAccountNumber())
+                .tranType(tranType)
+                .baseAmount(r.getBaseAmount())
+                .feeAmount(r.getFeeAmount())
+                .commAmount(r.getCommAmount())
+                .totalAmount(fileAmount)
+                .postingAmount(postingAmount)
+                .remarks(remarks)
+                .build();
+    }
+
+    private static String ref(MoneyGramTransactionRecord r) {
+        return r.getTranRef() != null ? r.getTranRef() : "";
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -131,16 +260,19 @@ public class IMTSettlementEngine {
      * <p>Sheet name = {@code formattedDate} (dd.MM.yyyy).
      * Column order:
      * <pre>
-     *  1  Ref            (tranRef)
-     *  2  Branch Name    (branchName)
-     *  3  Tran Amount    (totalAmount  — #,##0.00)
-     *  4  Tran Type      (tranType)
-     *  5  Account        (empty for now)
-     *  6  Branch Code    (empty for now)
-     *  7  Remarks        (REF: {ref}  dd.MM.yyyy)
+     *  A  Ref            (tranRef)
+     *  B  Branch Name    (branchName)
+     *  C  Tran Amount    (totalAmount — #,##0.00)
+     *  D  Tran Type      (tranType)
+     *  E  Account        (accountNumber)
+     *  F  Branch Code    (branchCode)
+     *  G  Remarks        (narration)
      * </pre>
      */
-    private File generateSettlementReport(List<MoneyGramTransactionRecord> records, String formattedDate, String outputPath) {
+    private File generateSettlementReport(
+            List<MoneyGramTransactionRecord> records,
+            String formattedDate,
+            String outputPath) {
 
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
 
@@ -153,12 +285,20 @@ public class IMTSettlementEngine {
             headerStyle.setFont(font);
 
             DataFormat df = workbook.createDataFormat();
-            CellStyle amountStyle = workbook.createCellStyle();
-            amountStyle.setDataFormat(df.getFormat("#,##0.00"));
+
+            // Standard amount format for the raw file amounts column
+            CellStyle fileAmountStyle = workbook.createCellStyle();
+            fileAmountStyle.setDataFormat(df.getFormat("#,##0.00"));
+
+            // Accounting format: positives as-is, negatives in parentheses (Excel convention)
+            // e.g.  1,234.56  →  1,234.56
+            //      -1,234.56  →  (1,234.56)
+            CellStyle postingAmountStyle = workbook.createCellStyle();
+            postingAmountStyle.setDataFormat(df.getFormat("#,##0.00_);(#,##0.00)"));
 
             // ── Header row ────────────────────────────────────────────────────
-            String[] headers = {"Ref", "Branch Name", "Tran Amount", "Tran Type",
-                                 "Account", "Branch Code", "Remarks"};
+            String[] headers = {"Ref", "Branch Name", "File Amount", "Posting Amount",
+                                 "Tran Type", "Account", "Branch Code", "Remarks"};
             Row headerRow = sheet.createRow(0);
             for (int i = 0; i < headers.length; i++) {
                 Cell cell = headerRow.createCell(i);
@@ -167,25 +307,30 @@ public class IMTSettlementEngine {
             }
 
             // ── Data rows ─────────────────────────────────────────────────────
+            // Column layout:
+            //  A  Ref             B  Branch Name
+            //  C  File Amount     (raw activity-file value; 0 for derived rows)
+            //  D  Posting Amount  (core-banking value; credits +ve, debits shown as (x))
+            //  E  Tran Type       F  Account   G  Branch Code   H  Remarks
             int rowIdx = 1;
             for (MoneyGramTransactionRecord r : records) {
                 Row row = sheet.createRow(rowIdx++);
-
                 setString(row, 0, r.getTranRef());
                 setString(row, 1, r.getBranchName());
-                setAmount(row, 2, r.getTotalAmount(), amountStyle);
-                setString(row, 3, r.getTranType());
-                setString(row, 4, "");   // Account — empty for now
-                setString(row, 5, "");   // Branch Code — empty for now
-                setString(row, 6, r.getRemarks());
+                setAmount(row, 2, r.getTotalAmount(),   fileAmountStyle);
+                setAmount(row, 3, r.getPostingAmount(), postingAmountStyle);
+                setString(row, 4, r.getTranType());
+                setString(row, 5, r.getAccountNumber());
+                setString(row, 6, r.getBranchCode());
+                setString(row, 7, r.getRemarks());
             }
 
-            // ── Auto-size ─────────────────────────────────────────────────────
+            // ── Auto-size all columns ─────────────────────────────────────────
             for (int i = 0; i < headers.length; i++) {
                 sheet.autoSizeColumn(i);
             }
 
-            // ── Write ─────────────────────────────────────────────────────────
+            // ── Write file ────────────────────────────────────────────────────
             File out = new File(outputPath);
             if (out.getParentFile() != null) out.getParentFile().mkdirs();
             try (FileOutputStream fos = new FileOutputStream(out)) {
@@ -201,20 +346,20 @@ public class IMTSettlementEngine {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Helpers
+    // Generic helpers
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Converts an ISO-style reconDate ({@code yyyy-MM-dd}) to {@code dd.MM.yyyy}.
-     * Falls back to the raw string if parsing fails so the engine never crashes on date format.
+     * Converts an ISO reconDate ({@code yyyy-MM-dd}) to the settlement display format
+     * ({@code dd.MM.yyyy}).  Falls back to the raw string on parse failure so the
+     * engine never crashes due to date formatting.
      */
     private String formatSettlementDate(String reconDate) {
         try {
             SimpleDateFormat in  = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
             SimpleDateFormat out = new SimpleDateFormat(SETTLEMENT_DATE_PATTERN, Locale.ENGLISH);
             in.setLenient(false);
-            Date d = in.parse(reconDate);
-            return out.format(d);
+            return out.format(in.parse(reconDate));
         } catch (Exception e) {
             log.warn("Could not reformat reconDate '{}' — using as-is", reconDate);
             return reconDate;
@@ -236,7 +381,7 @@ public class IMTSettlementEngine {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Exceptions
+    // Exception
     // ─────────────────────────────────────────────────────────────────────────
 
     /** Thrown when the activity total does not match the summary Net Total (LOC). */
