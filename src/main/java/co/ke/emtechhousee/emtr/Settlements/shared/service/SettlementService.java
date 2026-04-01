@@ -142,6 +142,51 @@ public class SettlementService {
         }
     }
 
+
+    @Transactional(readOnly = true)
+    public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search,  Pageable pageable) {
+
+        try {
+            ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId()).orElse(null);
+
+            boolean isPesalink = moduleType != null
+                    && ReconType.PESALINK.equals(moduleType.getReconType());
+
+            Date settlementDate = null;
+            if (request.getSettlementDate() != null) {
+                settlementDate = new SimpleDateFormat("yyyy-MM-dd")
+                        .parse(request.getSettlementDate());
+            }
+
+            Page<Settlements> page = settlementRepository.searchSettlements(request.getModuleTypeId(), request.getSessionId(), settlementDate, search, pageable);
+
+            if (!isPesalink) {
+                return page.map(s -> toDto(s, null, null, null, null, null));
+            }
+
+            Date finalSettlementDate = settlementDate;
+
+            List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), finalSettlementDate, moduleType);
+
+            ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+
+            List<SettlementTransactionsDTO> dtos = page.getContent().stream()
+                    .map(s -> toDto(
+                            s,
+                            summary.totalCredits(),
+                            summary.totalDebits(),
+                            summary.netSettlement(),
+                            summary.totalCreditCount(),
+                            summary.totalDebitCount()))
+                    .toList();
+
+            return new PageImpl<>(dtos, pageable, page.getTotalElements());
+
+        } catch (Exception e) {
+            throw new RuntimeException("Error searching settlements: " + e.getMessage(), e);
+        }
+    }
+
     public Object generatePostingFile(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
@@ -212,4 +257,7 @@ public class SettlementService {
                 .totalDebitCount(totalDebitCount)
                 .build();
     }
+
+
+
 }

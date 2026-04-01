@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_db
-=======
-project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_data
->>>>>>> main
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -60,13 +56,10 @@ spring:
       platform: all
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: admin
-    password: admin
-<<<<<<< HEAD
-=======
 
->>>>>>> main
+    url: jdbc:postgresql://197.155.71.138:5434/famrecon
+    username: recon
+    password: password
 
 
 
@@ -157,6 +150,11 @@ app:
     allowed-origins:
       - "http://192.168.250.137:4200"
       - "http://localhost:4200"
+      - "http://172.16.1.44:4200"
+      - "http://192.168.1.185:4200"
+      - "http://197.155.71.138:3040"
+      - "http://localhost:3040"
+      - "https:reconmaster.emtechhouse.co.ke:3040"
 
 #Cron Jobs
 files:
@@ -166,10 +164,6 @@ files:
     third: "0 50 10 * * *"
     fourth: "0 0 14 * * *"
     fifth: "0 0 15 * * *"
-
-folder:
-  cron:
-    nostro: "0 1 0 * * ?"
 
 #Email configs
 mm:
@@ -251,7 +245,9 @@ management:
       exposure:
         include: health,info,metrics
 
-
+folder:
+  cron:
+    nostro: 1 1 0 * * *
 audit:
   log:
     time:
