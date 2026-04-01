@@ -158,7 +158,7 @@ public class InterswitchReversalRefundReader {
                 + " TID " + terminal;
 
         return Settlements.builder()
-                .transactionType("INTERSWITCH_REVERSAL_TRANSACTIONS")
+                .transactionType("INTERSWITCH_PESAPOINT_REVERSAL_TRANSACTIONS")
                 .cardNumber(pan)
                 .accountNumber(acctNum)
                 .gl_account("L50210049")
@@ -227,7 +227,7 @@ public class InterswitchReversalRefundReader {
                 + " TID " + terminal;
 
         return Settlements.builder()
-                .transactionType("INTERSWITCH_REVERSAL_TRANSACTIONS")
+                .transactionType("INTERSWITCH_PESAPOINT_REVERSAL_TRANSACTIONS")
                 .cardNumber(pan).accountNumber(acctNum)
                 .gl_account("L50210049").terminalNumber(terminal)
                 .settlementDate(settlementDate).settlementTimeStamp(dateTimeStr)
@@ -253,8 +253,8 @@ public class InterswitchReversalRefundReader {
 
     private void logBoundaryTransactions(List<Settlements> settlements) {
         int total = settlements.size();
-        log.info("Total INTERSWITCH_REVERSAL_TRANSACTIONS parsed: {}", total);
-        if (total == 0) { log.warn("No INTERSWITCH_REVERSAL_TRANSACTIONS were parsed."); return; }
+        log.info("Total PESAPOINT_REVERSAL_TRANSACTIONS parsed: {}", total);
+        if (total == 0) { log.warn("No PESAPOINT_REVERSAL_TRANSACTIONS were parsed."); return; }
 
         int firstCount = Math.min(3, total);
         log.info("--- First {} transaction(s) ---", firstCount);
