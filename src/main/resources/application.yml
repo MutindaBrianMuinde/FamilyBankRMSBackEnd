@@ -152,6 +152,9 @@ app:
       - "http://localhost:4200"
       - "http://172.16.1.44:4200"
       - "http://192.168.1.185:4200"
+      - "http://197.155.71.138:3040"
+      - "http://localhost:3040"
+      - "https:reconmaster.emtechhouse.co.ke:3040"
 
 #Cron Jobs
 files:
