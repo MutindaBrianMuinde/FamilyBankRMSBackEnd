@@ -48,6 +48,8 @@ public class PermissionDefaults {
                 new Permissions(null,"EDIT_MANUAL_BALANCE","Edit manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
                 new Permissions(null,"VIEW_MANUAL_BALANCE","View manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
                 new Permissions(null,"DELETE_MANUAL_BALANCE","Delete manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"APPROVE_MANUAL_BALANCE","Approve manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
+                new Permissions(null,"REJECT_MANUAL_BALANCE","Reject manual balance",PERMISSION_CATEGORY.CONFIG,"MANUAL_BALANCE"),
 
                 // FILE CONFIGURATION
                 new Permissions(null,"CREATE_FILE_CONFIGURATION","Create file configuration",PERMISSION_CATEGORY.CONFIG,"FILE_CONFIGURATION"),

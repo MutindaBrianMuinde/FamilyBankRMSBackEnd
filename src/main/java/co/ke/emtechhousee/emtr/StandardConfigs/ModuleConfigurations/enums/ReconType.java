@@ -7,5 +7,6 @@ public enum ReconType {
     IMTS,
     ATM,
     PESALINK,
-    CONTROLLED
+    CONTROLLED,
+    FLOAT
 }

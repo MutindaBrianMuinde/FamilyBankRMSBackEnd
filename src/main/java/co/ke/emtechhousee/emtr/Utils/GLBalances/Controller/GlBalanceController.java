@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Controller;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
@@ -57,6 +58,31 @@ public class GlBalanceController {
         return ResponseEntity.ok(ResponseBuilder.paged(balancePage));
     }
 
+    @GetMapping("/approval-status/{approvalStatus}")
+    public ResponseEntity<ApiResponse<PagedResponse<ManualBalanceResponseDTO>>> getManualBalancesByApprovalStatus(
+            @PathVariable String approvalStatus,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction
+    ) {
+        GLBalance.ApprovalStatus status;
+        try {
+            status = GLBalance.ApprovalStatus.valueOf(approvalStatus.toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid approval status. Allowed values: PENDING, APPROVED, REJECTED");
+        }
+
+        Sort sort = direction.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+        Page<ManualBalanceResponseDTO> balancePage = glBalanceService.getManualBalancesByApprovalStatus(status, pageable);
+
+        return ResponseEntity.ok(ResponseBuilder.paged(balancePage));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ManualBalanceResponseDTO>> getManualBalanceById(@PathVariable Long id) {
         ManualBalanceResponseDTO response = glBalanceService.getManualBalanceById(id);
@@ -76,5 +102,20 @@ public class GlBalanceController {
     public ResponseEntity<ApiResponse<Void>> deleteManualBalance(@PathVariable Long id) {
         glBalanceService.deleteManualBalance(id);
         return ResponseEntity.ok(ResponseBuilder.success(null, "Balance deleted successfully"));
+    }
+
+    @PostMapping("/approve/{id}")
+    public ResponseEntity<ApiResponse<ManualBalanceResponseDTO>> approveManualBalance(@PathVariable Long id) {
+        ManualBalanceResponseDTO response = glBalanceService.approveManualBalance(id);
+        return ResponseEntity.ok(ResponseBuilder.success(response, "Balance approved successfully"));
+    }
+
+    @PostMapping("/reject/{id}")
+    public ResponseEntity<ApiResponse<ManualBalanceResponseDTO>> rejectManualBalance(
+            @PathVariable Long id,
+            @RequestParam String reason
+    ) {
+        ManualBalanceResponseDTO response = glBalanceService.rejectManualBalance(id, reason);
+        return ResponseEntity.ok(ResponseBuilder.success(response, "Balance rejected successfully"));
     }
 }

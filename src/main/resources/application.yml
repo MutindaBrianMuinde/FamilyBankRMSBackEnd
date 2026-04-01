@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_db
+=======
+project-dir: /home/kennyweche/DevApps/Springboot/fam_recon_data
+>>>>>>> main
 
 production: false
 
@@ -59,6 +63,10 @@ spring:
     url: jdbc:postgresql://localhost:5432/famrecon
     username: admin
     password: admin
+<<<<<<< HEAD
+=======
+
+>>>>>>> main
 
 
 
