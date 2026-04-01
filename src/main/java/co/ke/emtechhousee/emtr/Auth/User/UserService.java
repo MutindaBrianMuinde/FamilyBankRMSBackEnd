@@ -401,6 +401,7 @@ public class UserService extends BaseConfig {
             AtomicReference<User> user = new AtomicReference<>(userData);
             user.get().setStatus(status);
 
+
             user.set(this.userRepository.save(user.get()));
 
             switch (status) {
@@ -924,5 +925,12 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
         }else {
             draftsService.approveRecordsUpdated(approvalConfigRequest, updateRecordsType);
         }
+    }
+
+    public void deleteUser(String email) {
+        var user=userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found"));
+        user.setApprovalStatus(ApprovalStatus.PENDING_DELETE_APPROVAL);
+        userRepository.save(user);
+
     }
 }

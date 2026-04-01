@@ -39,6 +39,13 @@ public class ApprovalController {
                                                     @RequestParam(defaultValue = "50") int pageSize,
                                                     @RequestParam(defaultValue = "0") int pageNumber){
       Object draft=  draftsService.searchDrafts(entityId,updateRecordsType, PageRequest.of(pageNumber,pageSize));
-        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,draft,201,"Success",LocalDateTime.now().toString()));
+    }
+
+
+    @Operation(summary = "Endpoint to Get draft by Id")
+    @GetMapping("/get-draft-by-id")
+    public ResponseEntity<ApiResponse> getDraftById(@Param("id") Long id){
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,draftsService.getDraftById(id),200,"Success",LocalDateTime.now().toString()));
     }
 }

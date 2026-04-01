@@ -51,14 +51,13 @@ public class DraftsService {
     private final RoleConfigRepository roleConfigRepository;
     private final PoliciesRepository policiesRepository;
     private final AuditTrailProvider audit;
-    private final PermissionsRepository permissionsRepository;
-        private final PolicyModuleRepository policyModuleRepository;
+    private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
 
     // =========================================================================
     // PUBLIC API
     // =========================================================================
-@Transactional
+    @Transactional
     public DraftTable createDraft(@NonNull Long entityId,
                                   @NonNull UpdateRecordsType updateRecordsType,
                                   @NonNull Object entity) {
@@ -97,8 +96,8 @@ public class DraftsService {
     public void approveRecordsUpdated(ApprovalConfigRequest request,
                                       UpdateRecordsType updateRecordsType) {
         switch (updateRecordsType) {
-            case USER   -> approveUser(request);
-            case ROLE   -> approveRole(request);
+            case USER -> approveUser(request);
+            case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
     }
@@ -113,28 +112,41 @@ public class DraftsService {
 
         switch (user.getApprovalStatus()) {
             case PENDING_ONBOARDING_APPROVAL -> approveUserOnboarding(request);
-            case PENDING_UPDATE_APPROVAL     -> approveUserUpdate(request);
+            case PENDING_UPDATE_APPROVAL -> approveUserUpdate(request);
+            case PENDING_DELETE_APPROVAL -> approveUserDelete(user, request);
+
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
     }
 
+    private void approveUserDelete(User user, ApprovalConfigRequest request) {
+        if (request.approvalStatus().equals(ApprovalStatus.APPROVED)) {
+            userRepository.deleteById(request.entityId());
+
+        } else {
+            user.setApprovalRemarks(request.remarks());
+            user.setApprovalStatus(ApprovalStatus.REJECTED);
+            userRepository.save(user);
+        }
+    }
+
     private void approveUserOnboarding(ApprovalConfigRequest approvalConfigRequest) {
         User user = findUserById(approvalConfigRequest.entityId());
-        var approvalStatus=approvalConfigRequest.approvalStatus();
+        var approvalStatus = approvalConfigRequest.approvalStatus();
 
         if (approvalStatus == ApprovalStatus.APPROVED) {
-        user.setStatus("Active");
+            user.setStatus("Active");
         }
         user.setApprovalStatus(approvalStatus);
         userRepository.save(user);
-        log.info("User onboarding approval is {}for userId={}",approvalStatus, user.getId());
+        log.info("User onboarding approval is {}for userId={}", approvalStatus, user.getId());
     }
 
     private void approveUserUpdate(ApprovalConfigRequest approvalConfigRequest) {
 //    var draft=draftsRepository.findById(approvalConfigRequest.entityId()).orElseThrow(()-> new ResourceNotFoundException("Draft does not exist"));
-    User user = findUserById(approvalConfigRequest.entityId());
-    var  approvalStatus=approvalConfigRequest.approvalStatus();
+        User user = findUserById(approvalConfigRequest.entityId());
+        var approvalStatus = approvalConfigRequest.approvalStatus();
 
 
         if (approvalStatus == ApprovalStatus.APPROVED) {
@@ -148,9 +160,9 @@ public class DraftsService {
             user.setApprovalRemarks(userDraft.getApprovalRemarks());
             user.setRoleConfig(roleConfig);
         }
-            user.setApprovalStatus(approvalStatus);
-            userRepository.save(user);
-            log.info("User update approved for userId={}", user.getId());
+        user.setApprovalStatus(approvalStatus);
+        userRepository.save(user);
+        log.info("User update approved for userId={}", user.getId());
 
     }
 
@@ -163,15 +175,16 @@ public class DraftsService {
         validateRoleNotLocked(role);
 
         switch (role.getApprovalStatus()) {
-            case PENDING_ONBOARDING_APPROVAL -> approveRoleOnboarding(role,request.approvalStatus());
-            case PENDING_UPDATE_APPROVAL     -> approveRoleUpdate(role, request.approvalStatus());
+            case PENDING_ONBOARDING_APPROVAL -> approveRoleOnboarding(role, request.approvalStatus());
+            case PENDING_UPDATE_APPROVAL -> approveRoleUpdate(role, request.approvalStatus());
+            case PENDING_DELETE_APPROVAL -> approveRoleDelete(role, request.approvalStatus());
             default -> throw new IllegalStateException(
                     "Role is not in a pending approval state. Current status: " + role.getApprovalStatus());
         }
     }
 
-    private void approveRoleOnboarding(RoleConfig role,ApprovalStatus approvalStatus) {
-        if(approvalStatus == ApprovalStatus.APPROVED) {
+    private void approveRoleOnboarding(RoleConfig role, ApprovalStatus approvalStatus) {
+        if (approvalStatus == ApprovalStatus.APPROVED) {
             role.setStatus(1);
         }
         role.setApprovalStatus(approvalStatus);
@@ -179,14 +192,24 @@ public class DraftsService {
         log.info("Role onboarding approved for roleId={}", role.getId());
     }
 
-    private void approveRoleUpdate(RoleConfig role,ApprovalStatus approvalStatus) {
+    private void approveRoleDelete(RoleConfig role, ApprovalStatus approvalStatus) {
+        if (approvalStatus == ApprovalStatus.APPROVED) {
+            roleConfigRepository.deleteById(role.getId());
+        }
+        if (approvalStatus == ApprovalStatus.REJECTED) {
+            role.setApprovalStatus(ApprovalStatus.REJECTED);
+            roleConfigRepository.save(role);
+        }
+    }
+
+    private void approveRoleUpdate(RoleConfig role, ApprovalStatus approvalStatus) {
 
         String adminEmail = getAuthenticatedUserEmail();
 //        User targetUser   = findUserById(userEmail);
 
 //        validateNotSelfReassignment(targetUser, adminEmail);
 
-        RoleConfig roleDraft   = getDraft(role.getId(), RoleConfig.class);
+        RoleConfig roleDraft = getDraft(role.getId(), RoleConfig.class);
 
         role.setName(roleDraft.getName());
         role.setRoleDescription(roleDraft.getRoleDescription());
@@ -194,7 +217,7 @@ public class DraftsService {
         role.setApprovalStatus(approvalStatus);
         roleConfigRepository.save(role);
 
-        auditRoleUpdate( role.getName(), role.getName());
+        auditRoleUpdate(role.getName(), role.getName());
 
     }
     // ==================
@@ -205,37 +228,62 @@ public class DraftsService {
         PoliciesConfig policy = findPolicyById(request.entityId());
 
         switch (policy.getApprovalStatus()) {
-            case PENDING_ONBOARDING_APPROVAL -> approvePolicyOnboarding(policy);
-            case PENDING_UPDATE_APPROVAL     -> approvePolicyUpdate(policy);
+            case PENDING_ONBOARDING_APPROVAL -> approvePolicyOnboarding(policy, request);
+            case PENDING_UPDATE_APPROVAL -> approvePolicyUpdate(policy, request);
+            case PENDING_DELETE_APPROVAL -> approvePolicyDelete(policy, request);
             default -> throw new IllegalStateException(
                     "Policy is not in a pending approval state. Current status: " + policy.getApprovalStatus());
         }
     }
 
-    private void approvePolicyOnboarding(PoliciesConfig policy) {
-        policy.setApprovalStatus(ApprovalStatus.APPROVED);
-        policy.setPoliciesStatus(PoliciesStatus.ACTIVE);
-        policiesRepository.save(policy);
-        log.info("Policy onboarding approved for policyId={}", policy.getId());
+    private void approvePolicyDelete(PoliciesConfig policy, ApprovalConfigRequest approvalConfigRequest) {
+        if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED) {
+            policiesRepository.findById(policy.getId());
+        } else if (approvalConfigRequest.approvalStatus() == ApprovalStatus.REJECTED) {
+            policy.setApprovalStatus(ApprovalStatus.REJECTED);
+            policiesRepository.save(policy);
+
+        }
     }
 
-    private void approvePolicyUpdate(PoliciesConfig policy) {
+    private void approvePolicyOnboarding(PoliciesConfig policy, ApprovalConfigRequest approvalConfigRequest) {
+        if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED) {
+            policy.setApprovalStatus(ApprovalStatus.APPROVED);
+            policy.setPoliciesStatus(PoliciesStatus.ACTIVE);
+            policiesRepository.save(policy);
+            log.info("Policy onboarding approved for policyId={}", policy.getId());
+        } else if (approvalConfigRequest.approvalStatus() == ApprovalStatus.REJECTED) {
+            policy.setApprovalStatus(ApprovalStatus.REJECTED);
+            policiesRepository.save(policy);
+        }
+
+    }
+
+    private void approvePolicyUpdate(PoliciesConfig policy, ApprovalConfigRequest approvalConfigRequest) {
         var policyDraft = getDraft(policy.getId(), PolicyModulePermissions.class);
 
-log.warn("Policy draft    {}",policyDraft);
+        log.warn("Policy draft    {}", policyDraft);
 //        Set<Long> permissionIds = extractPermissionIds(policyDraft.);
 //        Set<Long> moduleIds     = extractModuleIds(policyDraft);
+        if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED) {
+
+
 
         policy.setPolicyName(policyDraft.policiesConfig().getPolicyName());
         policy.setPolicyDescription(policyDraft.policiesConfig().getPolicyDescription());
-        policy.setNumberOfPermissions(policyDraft.permissionIds()==null?0:policyDraft.permissionIds().size());
-        policy.setPoliciesStatus( policyDraft.permissionIds()==null? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
+        policy.setNumberOfPermissions(policyDraft.permissionIds() == null ? 0 : policyDraft.permissionIds().size());
+        policy.setPoliciesStatus(policyDraft.permissionIds() == null ? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
         policy.setApprovalStatus(ApprovalStatus.APPROVED);
 
         updatePolicyPermissions(policy, policyDraft.permissionIds());
         updatePolicyModules(policy, policyDraft.moduleTypesIds());
         policiesRepository.save(policy);
         log.info("Policy update approved for policyId={}", policy.getId());
+        } else if (approvalConfigRequest.approvalStatus()==ApprovalStatus.REJECTED) {
+            policy.setApprovalStatus(ApprovalStatus.REJECTED);
+            policiesRepository.save(policy);
+
+        }
     }
 
     // =================================
@@ -368,7 +416,7 @@ log.warn("Policy draft    {}",policyDraft);
         }
     }
 
-    private void auditRoleUpdate( String oldRoleName, String newRoleName) {
+    private void auditRoleUpdate(String oldRoleName, String newRoleName) {
         Map<String, Object> changes = Map.of(
                 "role", Map.of("from", oldRoleName, "to", newRoleName)
         );
@@ -376,20 +424,25 @@ log.warn("Policy draft    {}",policyDraft);
     }
 
     private Set<Long> extractPermissionIds(PoliciesResponseDTO dto) {
-        return dto.permissions()==null?Set.of():dto.permissions().stream()
+        return dto.permissions() == null ? Set.of() : dto.permissions().stream()
                 .map(PermissionsResponseDTO::id)
                 .collect(Collectors.toSet());
     }
 
     private Set<Long> extractModuleIds(PoliciesResponseDTO dto) {
-        return dto.modules()==null?Set.of():dto.modules().stream()
+        return dto.modules() == null ? Set.of() : dto.modules().stream()
                 .map(ModuleRes::id)
                 .collect(Collectors.toSet());
     }
 
     public Page<Object> searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
-    Page<Object> data=draftsRepository.searchDrafts(entityId,updateRecordsType,pageable).map(dsp->deserialize(dsp.getUpdatedData(),dsp.getUpdateRecordsType()));
-    return data;
+        Page<Object> data = draftsRepository.searchDrafts(entityId, updateRecordsType, pageable).map(dsp -> deserialize(dsp.getUpdatedData(), dsp.getUpdateRecordsType()));
+        return data;
+    }
+
+    public Object getDraftById(Long id) {
+        var draft = draftsRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Draft not found for id=" + id));
+        return deserialize(draft.getUpdatedData(), draft.getUpdateRecordsType());
     }
 
 

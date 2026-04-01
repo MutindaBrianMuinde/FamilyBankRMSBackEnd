@@ -84,9 +84,9 @@ public class UserHandler {
     }
 
     @PutMapping("/delete-user/{email}")
-    public ResponseEntity<AuthEntityResponse> deleteUser(@PathVariable String email) {
-        AuthEntityResponse response = this.userService.updateUserStatus(email, "Deleted");
-        return ResponseEntity.ok().body(response);
+    public ResponseEntity<ApiResponse> deleteUser(@PathVariable String email) {
+         this.userService.deleteUser(email);
+        return ResponseEntity.ok().body(new ApiResponse(true,null,201,"Success",LocalDateTime.now().toString()));
     }
 
     @PutMapping("/restore-user/{email}")
