@@ -150,6 +150,7 @@ app:
     allowed-origins:
       - "http://192.168.250.137:4200"
       - "http://localhost:4200"
+      - "http://172.16.1.44:4200"
 
 #Cron Jobs
 files:

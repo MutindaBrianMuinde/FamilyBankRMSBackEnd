@@ -32,6 +32,7 @@ import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -386,10 +387,27 @@ log.warn("Policy draft    {}",policyDraft);
                 .collect(Collectors.toSet());
     }
 
-    public Object searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
-    draftsRepository.searchDrafts(entityId,updateRecordsType,pageable);
+    public Page<Object> searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
+    Page<Object> data=draftsRepository.searchDrafts(entityId,updateRecordsType,pageable).map(dsp->deserialize(dsp.getUpdatedData(),dsp.getUpdateRecordsType()));
+    return data;
     }
-    private Object deserialize(String updateData,UpdateRecordsType updateRecordsType) {
 
-         objectMapper.readValue(updateData, updateRecordsType)    }
+
+    private Object deserialize(String updateData, UpdateRecordsType updateRecordsType) {
+        try {
+            Class<?> clazz = resolveClass(updateRecordsType);
+            return objectMapper.readValue(updateData, clazz);
+        } catch (Exception e) {
+            throw new ResourceNotFoundException("Failed to deserialize draft data");
+        }
+    }
+
+    private Class<?> resolveClass(UpdateRecordsType type) {
+        return switch (type) {
+            case USER -> User.class;
+            case ROLE -> RoleConfig.class;
+            case POLICY -> PoliciesConfig.class;
+            default -> throw new IllegalArgumentException("Unsupported type: " + type);
+        };
+    }
 }

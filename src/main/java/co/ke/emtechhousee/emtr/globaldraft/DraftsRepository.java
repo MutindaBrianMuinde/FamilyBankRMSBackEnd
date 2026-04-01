@@ -14,10 +14,10 @@ public interface DraftsRepository extends JpaRepository<DraftTable, Long> {
 
     @Query("""
             SELECT df FROM DraftTable df WHERE(:entityId IS NULL OR df.entityId=:entityId)
-            AND (:updatedData IS NULL OR df.updatedData =:updatedData)
+            AND (:updateRecordsType IS NULL OR df.updateRecordsType =:updateRecordsType)
             """)
      Page<DraftTable> searchDrafts(@Param("entityId") String entityId,
-                                   @Param("updatedData") UpdateRecordsType updatedData,
+                                   @Param("updateRecordsType") UpdateRecordsType updateRecordsType,
                                    Pageable pageable);
 
     Page<DraftTable> findByEntityId(@NonNull Long entityId, Pageable pageable);
