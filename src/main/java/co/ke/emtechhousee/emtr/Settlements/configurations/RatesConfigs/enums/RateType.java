@@ -6,5 +6,6 @@ public enum RateType {
     EXCHANGE,
     WITHHOLDING,
     HEAD_OFFICE,
-    MARKET_SHARE
+    MARKET_SHARE,
+    SETTLEMENT
 }
