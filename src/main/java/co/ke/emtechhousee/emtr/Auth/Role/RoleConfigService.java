@@ -161,9 +161,9 @@ public class RoleConfigService {
         return res.get();
     }
 
-    public RolesResponse getRolesPaginated(ApprovalStatus approvalStatus,Integer status,Pageable pageable) {
+    public RolesResponse getRolesPaginated(ApprovalStatus approvalStatus,Integer status,String searchTerm,Pageable pageable) {
 
-        Page<RoleData> rolesData = this.roleConfigRepository.searchRoleConfig(status,approvalStatus,pageable)
+        Page<RoleData> rolesData = this.roleConfigRepository.searchRoleConfig(status,approvalStatus,searchTerm,pageable)
                 .map(roleConfig -> {
                     RoleData roleData = RoleData.builder()
                             .id(roleConfig.getId())

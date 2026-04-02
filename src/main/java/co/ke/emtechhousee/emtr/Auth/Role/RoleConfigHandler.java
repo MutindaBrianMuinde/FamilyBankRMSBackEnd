@@ -60,9 +60,10 @@ public class RoleConfigHandler {
     @GetMapping("/all-roles")
     public ResponseEntity<RolesResponse> fetchAllRoles(@RequestParam(required = false)ApprovalStatus approvalStatus,
                                                        @RequestParam(required = false) Integer status,
+                                                       @RequestParam(required = false) String searchTerm,
                                                        @RequestParam(defaultValue = "0") int pageNumber,
                                                        @RequestParam(defaultValue = "10")  int pageSize){
-        return ResponseEntity.ok().body(this.roleConfigService.getRolesPaginated(approvalStatus,status,PageRequest.of(pageNumber, pageSize)));
+        return ResponseEntity.ok().body(this.roleConfigService.getRolesPaginated(approvalStatus,status,searchTerm,PageRequest.of(pageNumber, pageSize)));
     }
 
     @GetMapping("/{id}")

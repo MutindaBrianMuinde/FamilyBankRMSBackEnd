@@ -19,15 +19,19 @@ public interface RoleConfigRepository extends JpaRepository<RoleConfig, Long> {
     Page<RoleConfig> findByStatus(@NonNull Integer status, Pageable pageable);
 
     @Query("""
-SELECT r FROM RoleConfig r WHERE (:status IS NULL OR r.status=:status ) AND(:approvalStatus IS NULL OR r.approvalStatus=:approvalStatus)
+SELECT r FROM RoleConfig r 
+WHERE (:status IS NULL OR r.status = :status) 
+  AND (:approvalStatus IS NULL OR r.approvalStatus = :approvalStatus)
+  AND (:searchTerm IS NULL OR :searchTerm = '' OR
+       LOWER(r.name) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR
+       LOWER(r.roleDescription) LIKE LOWER(CONCAT('%', :searchTerm, '%')))
 """)
-
     Page<RoleConfig> searchRoleConfig(
             @Param("status") Integer status,
-            @Param("approvalStatus")ApprovalStatus approvalStatus,
+            @Param("approvalStatus") ApprovalStatus approvalStatus,
+            @Param("searchTerm") String searchTerm,
             Pageable pageable
-            );
-
+    );
     @Query(nativeQuery = true, value = "select * from role_config where name = :name limit 1")
     Optional<RoleConfig> findByName(@NonNull String name);
 
