@@ -498,9 +498,10 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
         return response;
     }
 
-    public UsersResponse getAllUsers(Pageable pageable) {
+    public UsersResponse getAllUsers(String status,ApprovalStatus approvalStatus,Pageable pageable) {
 
-        Page<User> usersPage = userRepository.findAll(pageable);
+//        Page<User> usersPage = userRepository.findAll(pageable);
+        Page<User> usersPage = userRepository.searchUser(approvalStatus,status,pageable);
 
         if (usersPage.isEmpty()) {
             return UsersResponse.builder()

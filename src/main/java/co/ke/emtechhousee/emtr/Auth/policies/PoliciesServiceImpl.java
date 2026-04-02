@@ -43,7 +43,6 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
     private final PolicyRoleRepository policyRoleRepository;
-    private final PoliciesCountRepository policiesCountRepository;
 private final DraftsService draftsService;
 
     @Override

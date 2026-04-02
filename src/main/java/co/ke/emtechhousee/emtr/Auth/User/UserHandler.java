@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -96,8 +97,8 @@ public class UserHandler {
     }
 
     @GetMapping("/all-accounts")
-    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
-        UsersResponse users = this.userService.getAllUsers(PageRequest.of(pageNumber, pageSize));
+    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(required = false)ApprovalStatus approvalStatus, @RequestParam(required = false) String  status,@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
+        UsersResponse users = this.userService.getAllUsers(status,approvalStatus,PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);
