@@ -144,14 +144,47 @@ AND t.reconDate < :nextDay
     @Query("""
     SELECT t
     FROM Transactions t
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+""")
+    Page<Transactions> findMatchesWithRefs(Pageable pageable);
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND FUNCTION('DATE', t.reconDate) = :reconDate
+""")
+    Page<Transactions> findMatchesWithRefsByReconDate(
+            @Param("reconDate") Date reconDate,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
     JOIN t.glMaintenance gm
     WHERE t.uniqueRef IS NOT NULL
       AND t.correspondingRef IS NOT NULL
-      AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
-      AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
+      AND gm.id IN :glMaintenanceIds
 """)
-    Page<Transactions> findMatchesWithRefs(
-            @Param("reconDate") String reconDate,
+    Page<Transactions> findMatchesWithRefsByGlMaintenanceIds(
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN t.glMaintenance gm
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND FUNCTION('DATE', t.reconDate) = :reconDate
+      AND gm.id IN :glMaintenanceIds
+""")
+    Page<Transactions> findMatchesWithRefsByReconDateAndGlMaintenanceIds(
+            @Param("reconDate") Date reconDate,
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );

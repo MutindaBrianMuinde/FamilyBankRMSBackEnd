@@ -346,12 +346,19 @@ public class ManualExecutionService {
         if (moduleTypeId != null) {
             glMaintenanceIds = dynamicAnalyticsService.getGlMaintenanceIdsByModuleId(moduleTypeId);
         }
-        String formattedDate = null;
-        if (reconDate != null) {
-            formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
-        }
+        Page<Transactions> page;
 
-        Page<Transactions> page = transactionsRepository.findMatchesWithRefs(formattedDate, glMaintenanceIds, pageable);
+        if (reconDate != null && glMaintenanceIds != null && !glMaintenanceIds.isEmpty()) {
+            page = transactionsRepository.findMatchesWithRefsByReconDateAndGlMaintenanceIds(
+                    reconDate, glMaintenanceIds, pageable
+            );
+        } else if (reconDate != null) {
+            page = transactionsRepository.findMatchesWithRefsByReconDate(reconDate, pageable);
+        } else if (glMaintenanceIds != null && !glMaintenanceIds.isEmpty()) {
+            page = transactionsRepository.findMatchesWithRefsByGlMaintenanceIds(glMaintenanceIds, pageable);
+        } else {
+            page = transactionsRepository.findMatchesWithRefs(pageable);
+        }
 
         Map<String, List<Transactions>> grouped = page.getContent()
                 .stream()
