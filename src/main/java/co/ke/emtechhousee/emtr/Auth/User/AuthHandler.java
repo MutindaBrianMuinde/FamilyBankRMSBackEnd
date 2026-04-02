@@ -62,9 +62,9 @@ public class AuthHandler  {
         if (!Objects.isNull(body.getPassword()) && passwordPattern.matcher(body.getPassword()).find()) {
             response = this.userService.updateUserPassword(body.getEmail(), body.getPreviousPassword(), body.getPassword());
         } else {
-            response = new AuthEntityResponse();
-            response.setMessage("Password requirements: Minimum 12 characters, at least one uppercase letter, one lowercase letter, one number and one special character");
-            response.setStatusCode(403);
+//            response = new AuthEntityResponse();
+           throw new IllegalArgumentException("Password requirements: Minimum 12 characters, at least one uppercase letter, one lowercase letter, one number and one special character");
+//            response.setStatusCode(403);
         }
 
         return ResponseEntity.ok().body(response);

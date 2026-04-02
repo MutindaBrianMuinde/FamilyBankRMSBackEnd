@@ -12,11 +12,16 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -31,6 +36,8 @@ public class SourceLocationService {
     private final ApiAttributeRepository apiAttributeRepository;
     private final ApiHeaderRepository apiHeaderRepository;
     private final FileConfigRepository fileConfigRepository;
+    @Value("${secret.key}")
+    private  String secretHashKey;
 
 
     public String getFullNameOrEmail() {
@@ -60,7 +67,7 @@ public class SourceLocationService {
                 .hostname(request.getHostname())
                 .port(request.getPort())
                 .username(request.getUsername())
-                .password(request.getPassword())
+                .password(encryptPassword(request.getPassword(),true))
                 .apiKey(request.getApiKey())
                 .query(request.getQuery())
                 .bodyType(request.getBodyType())
@@ -133,7 +140,7 @@ public class SourceLocationService {
         sourceLocation.setHostname(request.getHostname());
         sourceLocation.setPort(request.getPort());
         sourceLocation.setUsername(request.getUsername());
-        sourceLocation.setPassword(request.getPassword());
+        sourceLocation.setPassword(encryptPassword(request.getPassword(),false));
         sourceLocation.setApiKey(request.getApiKey());
         sourceLocation.setQuery(request.getQuery());
         sourceLocation.setBodyType(request.getBodyType());
@@ -296,6 +303,25 @@ public class SourceLocationService {
                 .status(gl.getStatus())
                 .build();
     }
+    private String encryptPassword(String password, Boolean encrypt) {
+        try {
+            String secretKey = secretHashKey;
+            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "AES");
 
+            Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
 
+            if (encrypt) {
+                cipher.init(Cipher.ENCRYPT_MODE, keySpec);
+                byte[] encryptedBytes = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+                return Base64.getEncoder().encodeToString(encryptedBytes);
+            } else {
+                cipher.init(Cipher.DECRYPT_MODE, keySpec);
+                byte[] decodedBytes = Base64.getDecoder().decode(password);
+                return new String(cipher.doFinal(decodedBytes), StandardCharsets.UTF_8);
+            }
+
+        } catch (Exception e) {
+            throw new RuntimeException("Encryption/Decryption failed", e);
+        }
+    }
 }

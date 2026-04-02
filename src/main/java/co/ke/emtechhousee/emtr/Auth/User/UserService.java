@@ -251,7 +251,7 @@ public class UserService extends BaseConfig {
         UserData userData = getUserDetails(user.getEmail()).getUser();
         String token = jwtUtils.generateJwtAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), token);
-        log.info("OTP generated for: {}", email);
+        log.info("OTP generated for: {} OTP IS ::::   {}", email,otp);
 
         CompletableFuture.runAsync(() -> {
             try {

@@ -15,9 +15,7 @@ import java.io.Serializable;
 @DynamicUpdate
 @Entity
 @Builder
-@Table(name = "user_config_draft", uniqueConstraints = {
-        @UniqueConstraint(name = "user_email", columnNames = {"email"}),
-})
+@Table(name = "user_config_draft")
 
 public class DraftTable implements Serializable {
     @Id
