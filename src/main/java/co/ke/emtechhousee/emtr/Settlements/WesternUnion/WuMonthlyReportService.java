@@ -75,9 +75,10 @@ public class WuMonthlyReportService {
 
     // Rate constants — must stay in sync with WesternUnionSettlementEngine
     private static final BigDecimal COMMS_RATE     = new BigDecimal("0.90");
-    private static final BigDecimal MKT_SHARE_RATE = new BigDecimal("0.10");
+    // MKT_SHARE_RATE (0.10) is not declared; derived as remainder = total - COMMS portion
     private static final BigDecimal RATE_FX_GAIN   = new BigDecimal("0.45");
     private static final BigDecimal RATE_COMM_ACCT = new BigDecimal("0.45");
+    // Note: the remaining 10% market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
 
     private static final int          SCALE    = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
@@ -208,17 +209,13 @@ public class WuMonthlyReportService {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal commsTotal = commission.stream()
-                .map(r -> r.getTotalCommission() != null
-                        ? r.getTotalCommission().multiply(COMMS_RATE).setScale(SCALE, ROUNDING).abs()
-                        : BigDecimal.ZERO)
+        // Sum all commission totals first, then split once with remainder approach.
+        // Splitting per-record and rounding independently causes small cumulative variances.
+        BigDecimal totalCommAbs = commission.stream()
+                .map(r -> r.getTotalCommission() != null ? r.getTotalCommission().abs() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal mktShare = commission.stream()
-                .map(r -> r.getTotalCommission() != null
-                        ? r.getTotalCommission().multiply(MKT_SHARE_RATE).setScale(SCALE, ROUNDING).abs()
-                        : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal commsTotal = totalCommAbs.multiply(COMMS_RATE).setScale(SCALE, ROUNDING);
+        BigDecimal mktShare   = totalCommAbs.subtract(commsTotal); // remainder — exact, zero rounding loss
 
         BigDecimal locTotal = summary.stream()
                 .map(r -> safeAdd(safeAdd(r.getPrincipleAmountLoc(), r.getChargesAmountLoc()),
@@ -427,16 +424,18 @@ public class WuMonthlyReportService {
                 BigDecimal total   = c.getTotalCommission() != null ? c.getTotalCommission() : BigDecimal.ZERO;
                 String     account = c.getAccount() != null ? c.getAccount() : "";
 
-                BigDecimal fxGain = total.multiply(RATE_FX_GAIN).setScale(SCALE, ROUNDING).abs();
+                // Remainder approach: fxGain + commAmt + mktShareThis == totalAbs exactly
+                BigDecimal totalAbs    = total.abs();
+                BigDecimal fxGain      = totalAbs.multiply(RATE_FX_GAIN).setScale(SCALE, ROUNDING);
+                BigDecimal commAmt     = totalAbs.multiply(RATE_COMM_ACCT).setScale(SCALE, ROUNDING);
+                BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
+
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO, fxGain,
                         "C", account, "COMM FXGAIN " + sheetName, s);
-
-                BigDecimal commAmt = total.multiply(RATE_COMM_ACCT).setScale(SCALE, ROUNDING).abs();
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO, commAmt,
                         "C", account, "COMM " + sheetName, s);
 
-                mktAccumulator = mktAccumulator
-                        .add(total.multiply(MKT_SHARE_RATE).setScale(SCALE, ROUNDING));
+                mktAccumulator = mktAccumulator.add(mktShareThis);
             }
             // Market Share lump sum
             if (!commission.isEmpty()) {

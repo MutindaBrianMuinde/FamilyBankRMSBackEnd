@@ -61,9 +61,7 @@ public class WesternUnionSettlementEngine {
 
     /** Portion of {@code totalCommission} booked as Comm Account per commission record. */
     private static final BigDecimal COMM_ACCOUNT_RATE   = new BigDecimal("0.45");
-
-    /** Portion of {@code totalCommission} accumulated into the Market Share lump sum. */
-    private static final BigDecimal COMM_MKT_SHARE_RATE = new BigDecimal("0.10");
+    // Note: the remaining 10% market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
 
     /** Decimal scale for all derived amounts (2 d.p., HALF_UP). */
     private static final int          AMOUNT_SCALE = 2;
@@ -293,10 +291,12 @@ public class WesternUnionSettlementEngine {
             BigDecimal total   = c.getTotalCommission() != null ? c.getTotalCommission() : BigDecimal.ZERO;
             String     account = c.getAccount() != null ? c.getAccount() : "";
 
+            // Use remainder approach so fxGain + commAmt + mktShareThis == totalAbs exactly,
+            // eliminating any per-record rounding variance in the totals.
+            BigDecimal totalAbs = total.abs();
+
             // FX Gain: 45% of totalCommission [absolute, credit]
-            BigDecimal fxGain = total.multiply(COMM_FX_GAIN_RATE)
-                                     .setScale(AMOUNT_SCALE, ROUNDING)
-                                     .abs();
+            BigDecimal fxGain  = totalAbs.multiply(COMM_FX_GAIN_RATE).setScale(AMOUNT_SCALE, ROUNDING);
             fxGainRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
@@ -305,9 +305,7 @@ public class WesternUnionSettlementEngine {
                     "COMM FXGAIN " + formattedDate));
 
             // Comm Account: 45% of totalCommission [absolute, credit]
-            BigDecimal commAmt = total.multiply(COMM_ACCOUNT_RATE)
-                                      .setScale(AMOUNT_SCALE, ROUNDING)
-                                      .abs();
+            BigDecimal commAmt = totalAbs.multiply(COMM_ACCOUNT_RATE).setScale(AMOUNT_SCALE, ROUNDING);
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
@@ -315,9 +313,9 @@ public class WesternUnionSettlementEngine {
                     "C", account,
                     "COMM " + formattedDate));
 
-            // Accumulate 10% for Market Share lump sum
-            mktShareAccumulator = mktShareAccumulator
-                    .add(total.multiply(COMM_MKT_SHARE_RATE).setScale(AMOUNT_SCALE, ROUNDING));
+            // Market Share: remainder = totalAbs - fxGain - commAmt  (no rounding — guaranteed exact)
+            BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
+            mktShareAccumulator = mktShareAccumulator.add(mktShareThis);
         }
 
         // Market Share lump sum: one row for the full accumulated amount [absolute, credit]
