@@ -54,103 +54,41 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance/reject/*").access(p.configPolicy("REJECT_GL_MAINTENANCE"))
                                 .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/approval-status/*").access(p.configPolicy("FILTER_GL_MAINTENANCE"))
                                 .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/status/*").access(p.configPolicy("FILTER_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance").access(p.configPolicy("VIEW_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/*").access(p.configPolicy("VIEW_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-maintenance/*").access(p.configPolicy("DELETE_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/manual").access(p.configPolicy("CREATE_MANUAL_BALANCE"))
 
-                                  // GET ALL
-                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance")
-                                .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
-
-                                // GET BY ID
-                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-maintenance/*")
-                                .access(p.configPolicy("VIEW_GL_MAINTENANCE"))
-
-                                // DELETE
-                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-maintenance/*")
-                                .access(p.configPolicy("DELETE_GL_MAINTENANCE"))
-
-                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/manual")
-                                .access(p.configPolicy("CREATE_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.PUT, "/api/v1/gl-balances/*")
-                                .access(p.configPolicy("EDIT_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances")
-                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances/*")
-                                .access(p.configPolicy("VIEW_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-balances/*")
-                                .access(p.configPolicy("DELETE_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/approve/*")
-                                .access(p.configPolicy("APPROVE_MANUAL_BALANCE"))
-
-                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/reject/*")
-                                .access(p.configPolicy("REJECT_MANUAL_BALANCE"))
+                                // MANUAL_BALANCE
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/gl-balances/*").access(p.configPolicy("EDIT_MANUAL_BALANCE"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances").access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/gl-balances/*").access(p.configPolicy("VIEW_MANUAL_BALANCE"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gl-balances/*").access(p.configPolicy("DELETE_MANUAL_BALANCE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/approve/*").access(p.configPolicy("APPROVE_MANUAL_BALANCE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/reject/*").access(p.configPolicy("REJECT_MANUAL_BALANCE"))
 
                       // SETTLEMENT GL CONFIG
-
-                                // CREATE
-                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config")
-                                .access(p.configPolicy("CREATE_SETTLEMENT_GL"))
-
-                                // UPDATE
-                                .requestMatchers(HttpMethod.PUT, "/api/v1/settlement-gl-config/*")
-                                .access(p.configPolicy("EDIT_SETTLEMENT_GL"))
-
-                                    // GET BY ID
-                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/*")
-                                .access(p.configPolicy("VIEW_SETTLEMENT_GL_DETAILS"))
-
-                                // DELETE
-                                .requestMatchers(HttpMethod.DELETE, "/api/v1/settlement-gl-config/*")
-                                .access(p.configPolicy("DELETE_SETTLEMENT_GL"))
-
-                                // APPROVE
-                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/approve/*")
-                                .access(p.configPolicy("APPROVE_SETTLEMENT_GL"))
-
-                                // REJECT
-                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/reject/*")
-                                .access(p.configPolicy("REJECT_SETTLEMENT_GL"))
-
-                                // GET ALL (PAGINATION + SEARCH)
-                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config")
-                                .access(p.configPolicy("VIEW_SETTLEMENT_GL"))
-
-                                    // FILTER BY APPROVAL STATUS
-                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-approval-status")
-                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
-
-                                    // FILTER BY STATUS
-                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-status")
-                                .access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config").access(p.configPolicy("CREATE_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/settlement-gl-config/*").access(p.configPolicy("EDIT_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/*").access(p.configPolicy("VIEW_SETTLEMENT_GL_DETAILS"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/settlement-gl-config/*").access(p.configPolicy("DELETE_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/approve/*").access(p.configPolicy("APPROVE_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config/reject/*").access(p.configPolicy("REJECT_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config").access(p.configPolicy("VIEW_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-approval-status").access(p.configPolicy("FILTER_SETTLEMENT_GL"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/by-status").access(p.configPolicy("FILTER_SETTLEMENT_GL"))
 
                         // RATES CONFIG (REST-ALIGNED)
-
-                                    // CREATE
-                                .requestMatchers(HttpMethod.POST, "/api/v1/rates-config")
-                                .access(p.configPolicy("CREATE_RATES_CONFIG"))
-
-                                    // UPDATE
-                                .requestMatchers(HttpMethod.PUT, "/api/v1/rates-config/*")
-                                .access(p.configPolicy("EDIT_RATES_CONFIG"))
-
-                                    // GET BY ID
-                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config/*")
-                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
-
-                                    // DELETE
-                                .requestMatchers(HttpMethod.DELETE, "/api/v1/rates-config/*")
-                                .access(p.configPolicy("DELETE_RATES_CONFIG"))
-
-                                    // GET ALL (PAGINATION + SEARCH)
-                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config")
-                                .access(p.configPolicy("VIEW_RATES_CONFIG"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/rates-config").access(p.configPolicy("CREATE_RATES_CONFIG"))
+                                .requestMatchers(HttpMethod.PUT, "/api/v1/rates-config/*").access(p.configPolicy("EDIT_RATES_CONFIG"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config/*").access(p.configPolicy("VIEW_RATES_CONFIG"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/rates-config/*").access(p.configPolicy("DELETE_RATES_CONFIG"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/rates-config").access(p.configPolicy("VIEW_RATES_CONFIG"))
 
 
 //                                .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("'APPROVE_SUBSIDIARY"))
 
+                                //ROLL BACK
                                 .requestMatchers("/api/v1/rollbacks/request").access(p.modulePolicy("CREATE_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.modulePolicy("APPROVE_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.configPolicy("EDIT_ROLLBACK"))
@@ -166,9 +104,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET,"/api/v1/branches").access(p.configPolicy("VIEW_BRANCH_CONFIG"))
                                 .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}/verify").access(p.configPolicy("APPROVE_BRANCH_CONFIG"))
 
-
                                 // Recon mgt
-
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary

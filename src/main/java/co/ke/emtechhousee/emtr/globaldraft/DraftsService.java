@@ -272,7 +272,7 @@ public class DraftsService {
         policy.setPolicyName(policyDraft.policiesConfig().getPolicyName());
         policy.setPolicyDescription(policyDraft.policiesConfig().getPolicyDescription());
         policy.setNumberOfPermissions(policyDraft.permissionIds() == null ? 0 : policyDraft.permissionIds().size());
-        policy.setPoliciesStatus(policyDraft.permissionIds() == null ? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
+//        policy.setPoliciesStatus(policyDraft.permissionIds() == null ? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
         policy.setApprovalStatus(ApprovalStatus.APPROVED);
 
         updatePolicyPermissions(policy, policyDraft.permissionIds());
