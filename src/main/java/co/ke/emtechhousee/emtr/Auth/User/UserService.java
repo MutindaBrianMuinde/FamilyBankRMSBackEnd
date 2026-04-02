@@ -795,7 +795,7 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
 
         String jwt = jwtUtils.generateJwtAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
-//        log.info("Your OTP is: {}", otp);
+        log.info("Your OTP is: {}", otp);
 
 //        if (production)
         try {
