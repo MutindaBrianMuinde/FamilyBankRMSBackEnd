@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
 import co.ke.emtechhousee.emtr.Settlements.MoneyGram.MoneyGramSettlementEngine;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.WesternUnionSettlementEngine;
+import co.ke.emtechhousee.emtr.Settlements.WesternUnion.WuMonthlyReportService;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.ExcelReportWriter;
@@ -27,6 +28,7 @@ public class IMTReaderRunner implements CommandLineRunner {
     private final ExcelReportWriter excelReportWriter;
     private final MoneyGramSettlementEngine settlementEngine;
     private final WesternUnionSettlementEngine wuSettlementEngine;
+    private final WuMonthlyReportService wuMonthlyReportService;
 
     public IMTReaderRunner(MoneyGramDailyActivityFileReader mgActivityReader,
                            MoneyGramDailySummaryFileReader mgSummaryReader,
@@ -35,15 +37,17 @@ public class IMTReaderRunner implements CommandLineRunner {
                            WesternUnionSummaryFileReader wuSummaryReader,
                            ExcelReportWriter excelReportWriter,
                            MoneyGramSettlementEngine settlementEngine,
-                           WesternUnionSettlementEngine wuSettlementEngine) {
-        this.mgActivityReader     = mgActivityReader;
-        this.mgSummaryReader      = mgSummaryReader;
-        this.wuActivityReader     = wuActivityReader;
-        this.wuCommissionReader   = wuCommissionReader;
-        this.wuSummaryReader      = wuSummaryReader;
-        this.excelReportWriter    = excelReportWriter;
-        this.settlementEngine     = settlementEngine;
-        this.wuSettlementEngine   = wuSettlementEngine;
+                           WesternUnionSettlementEngine wuSettlementEngine,
+                           WuMonthlyReportService wuMonthlyReportService) {
+        this.mgActivityReader       = mgActivityReader;
+        this.mgSummaryReader        = mgSummaryReader;
+        this.wuActivityReader       = wuActivityReader;
+        this.wuCommissionReader     = wuCommissionReader;
+        this.wuSummaryReader        = wuSummaryReader;
+        this.excelReportWriter      = excelReportWriter;
+        this.settlementEngine       = settlementEngine;
+        this.wuSettlementEngine     = wuSettlementEngine;
+        this.wuMonthlyReportService = wuMonthlyReportService;
     }
 
     @Override
@@ -93,5 +97,13 @@ public class IMTReaderRunner implements CommandLineRunner {
                 wuSummary,
                 wuReconDate,
                 REPORT_DIR + "wu_settlement.xlsx");
+
+        // Update the monthly accumulated workbook (Summary + per-day sheet)
+        wuMonthlyReportService.updateMonthlyReport(
+                wuActivity,
+                wuCommission,
+                wuSummary,
+                wuReconDate,
+                REPORT_DIR);
     }
 }
