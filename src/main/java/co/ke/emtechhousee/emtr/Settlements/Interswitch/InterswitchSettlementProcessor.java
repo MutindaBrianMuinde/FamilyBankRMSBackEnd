@@ -47,11 +47,19 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     private final MpesaReversalRefundReader mpesaRefundReader;
 
     // File name prefixes — single source of truth, avoids repeated toLowerCase() scatter
-    private static final String PREFIX_PESACONNECT = "pesaconnect transaction details_family_";
-    private static final String PREFIX_AGENCY      = "interswitch agency transaction details_family_";
-    private static final String PREFIX_MPESA       = "mpesa transaction details_family mpesa_";
-    private static final String PREFIX_REFUND      = "refund details v2_family_";
+    private static final String PREFIX_PESACONNECT  = "pesaconnect transaction details_family_";
+    private static final String PREFIX_AGENCY       = "interswitch agency transaction details_family_";
+    private static final String PREFIX_MPESA        = "mpesa transaction details_family mpesa_";
+    private static final String PREFIX_REFUND       = "refund details v2_family_";
     private static final String PREFIX_MPESA_REFUND = "mpesa refund details_family mpesa_";
+
+    private static final String TX_TYPE_CASH_WITHDRAWAL = "INTERSWITCH_CASH_WITHDRAWAL";
+
+    /** KES 30 credit commission charged to the issuing bank per cash withdrawal */
+    private static final BigDecimal CWD_COMMISSION_CREDIT = new BigDecimal("30");
+
+    /** KES 50 debit commission charged to the customer per cash withdrawal */
+    private static final BigDecimal CWD_COMMISSION_DEBIT  = new BigDecimal("50");
 
     private static final String DATE_FOLDER_FORMAT = "yyyyMMdd";
 
@@ -65,7 +73,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         List<Settlements> batch = new ArrayList<>();
 
         try {
-            
+
             ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new RuntimeException(
                             "ModuleType not found for id: " + request.getModuleTypeId()));
@@ -94,8 +102,8 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                                 "SourceLocation not found for FileConfig id: " + config.getId()
                                         + " (fileName: " + config.getFileName() + ")"));
 
-                String basePath = normaliseTrailingSlash(sourceLocation.getLocalPath());
-                String subFolder = determineSubFolder(config.getFileName());
+                String basePath    = normaliseTrailingSlash(sourceLocation.getLocalPath());
+                String subFolder   = determineSubFolder(config.getFileName());
                 String fullFolderPath = basePath + subFolder + "/" + dateFolderSegment + "/";
 
                 int read = processFolder(fullFolderPath, config, moduleType, glMaintenance, batch, settlementDate);
@@ -119,39 +127,36 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                     .build();
 
         } catch (ResourceNotFoundException ex) {
-            // Re-throw as-is so the caller gets the exact missing-path message
             log.error("Resource not found during INTERSWITCH processing: {}", ex.getMessage());
             throw ex;
-
-            } catch (Exception ex) {
-                log.error("INTERSWITCH processing failed", ex);
-                return SettlementProcessResponse.builder()
-                        .status("FAILED")
-                        .message(ex.getMessage())
-                        .totalLinesRead(totalRead)
-                        .totalInserted(totalInserted)
-                        .totalSkipped(0)
-                        .build();
-            }
+        } catch (Exception ex) {
+            log.error("INTERSWITCH processing failed", ex);
+            return SettlementProcessResponse.builder()
+                    .status("FAILED")
+                    .message(ex.getMessage())
+                    .totalLinesRead(totalRead)
+                    .totalInserted(totalInserted)
+                    .totalSkipped(0)
+                    .build();
         }
+    }
 
 
-    private int processFolder(String folderPath, FileConfig config, ModuleType moduleType, GlMaintenance glMaintenance, List<Settlements> batch, Date settlementDate) {
+    private int processFolder(String folderPath, FileConfig config, ModuleType moduleType,
+                               GlMaintenance glMaintenance, List<Settlements> batch, Date settlementDate) {
 
         File folder = new File(folderPath);
         if (!folder.exists()) {
             throw new ResourceNotFoundException(
-                "Settlement folder does not exist: " + folder.getAbsolutePath());
+                    "Settlement folder does not exist: " + folder.getAbsolutePath());
         }
         if (!folder.isDirectory()) {
             throw new ResourceNotFoundException(
-                "Expected a directory but found a file: " + folder.getAbsolutePath());
+                    "Expected a directory but found a file: " + folder.getAbsolutePath());
         }
 
-        String extension = (config.getFileExtension() != null
+        String extension     = (config.getFileExtension() != null
                 ? config.getFileExtension() : ".pdf").toLowerCase();
-
-        // Each config owns exactly one prefix — no more fan-out over all prefixes
         String requiredPrefix = resolvePrefix(config.getFileName());
 
         File[] matched = folder.listFiles(f -> {
@@ -161,12 +166,12 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
 
         if (matched == null || matched.length == 0) {
             throw new ResourceNotFoundException(
-                "Required settlement file missing — prefix '" + requiredPrefix + extension
-                + "' not found in: " + folder.getAbsolutePath());
+                    "Required settlement file missing — prefix '" + requiredPrefix + extension
+                    + "' not found in: " + folder.getAbsolutePath());
         }
 
         log.info("Found {} file(s) with prefix '{}' in {}", matched.length,
-                 requiredPrefix, folder.getAbsolutePath());
+                requiredPrefix, folder.getAbsolutePath());
 
         int transactionsRead = 0;
 
@@ -198,7 +203,6 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         return transactionsRead;
     }
 
-  
 
     private String resolvePrefix(String configFileName) {
         if (configFileName == null) {
@@ -206,46 +210,29 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         }
         String lower = configFileName.toLowerCase();
 
-        if (lower.contains("mpesa refund"))   return PREFIX_MPESA_REFUND;
-        if (lower.contains("mpesa"))          return PREFIX_MPESA;
-        if (lower.contains("refund"))         return PREFIX_REFUND;
-        if (lower.contains("pesaconnect"))    return PREFIX_PESACONNECT;
-        if (lower.contains("agency"))         return PREFIX_AGENCY;
+        if (lower.contains("mpesa refund")) return PREFIX_MPESA_REFUND;
+        if (lower.contains("mpesa"))        return PREFIX_MPESA;
+        if (lower.contains("refund"))       return PREFIX_REFUND;
+        if (lower.contains("pesaconnect")) return PREFIX_PESACONNECT;
+        if (lower.contains("agency"))       return PREFIX_AGENCY;
 
         throw new RuntimeException(
-            "Cannot resolve file prefix for FileConfig fileName: " + configFileName);
+                "Cannot resolve file prefix for FileConfig fileName: " + configFileName);
     }
 
 
-    /**
-     * Maps a file by its lower-cased name prefix to the correct reader.
-     * when no reader matches,
-     * so the caller gets the exact file path in the error message.
-     */
     private List<Settlements> dispatchToReader(File file, Date settlementDate) {
         String name = file.getName().toLowerCase();
 
-        // ── Most-specific prefixes first ──────────────────────────────────────────
-        if (name.startsWith(PREFIX_MPESA_REFUND)) {           // "mpesa refund details_family mpesa_"
-            return mpesaRefundReader.readTransactionFile(file, settlementDate);
-        }
-        if (name.startsWith(PREFIX_MPESA)) {                  // "mpesa transaction details_family mpesa_"
-            return mpesaReader.readTransactionFile(file, settlementDate);
-        }
-        if (name.startsWith(PREFIX_PESACONNECT)) {
-            return pesaConnectReader.readTransactionFile(file, settlementDate);
-        }
-        if (name.startsWith(PREFIX_AGENCY)) {
-            return agencyReader.readTransactionFile(file, settlementDate);
-        }
-        if (name.startsWith(PREFIX_REFUND)) {                 // "refund details v2_family_"
-            return reversalReader.readTransactionFile(file, settlementDate);
-        }
+        if (name.startsWith(PREFIX_MPESA_REFUND)) return mpesaRefundReader.readTransactionFile(file, settlementDate);
+        if (name.startsWith(PREFIX_MPESA))        return mpesaReader.readTransactionFile(file, settlementDate);
+        if (name.startsWith(PREFIX_PESACONNECT))  return pesaConnectReader.readTransactionFile(file, settlementDate);
+        if (name.startsWith(PREFIX_AGENCY))       return agencyReader.readTransactionFile(file, settlementDate);
+        if (name.startsWith(PREFIX_REFUND))       return reversalReader.readTransactionFile(file, settlementDate);
 
         throw new ResourceNotFoundException(
                 "No reader matched file (unrecognised name pattern): " + file.getAbsolutePath());
     }
-
 
 
     private String determineSubFolder(String fileName) {
@@ -266,7 +253,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     }
 
 
-
+   
     @Transactional(readOnly = true)
     @Override
     public byte[] generate(SettlementProcessRequest request) {
@@ -299,14 +286,14 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 throw new RuntimeException("Template row (row 1) not found in posting template");
             }
 
-            int lastColIndex = templateRow.getLastCellNum() - 1;
+            int  lastColIndex    = templateRow.getLastCellNum() - 1;
             Cell templateEndCell = templateRow.getCell(lastColIndex);
             if (templateEndCell == null) {
                 throw new RuntimeException("END column not found in template row 1");
             }
 
             CellStyle endCellStyle = templateEndCell.getCellStyle();
-            String endCellValue = templateEndCell.getCellType() == CellType.STRING
+            String endCellValue    = templateEndCell.getCellType() == CellType.STRING
                     ? templateEndCell.getStringCellValue()
                     : "~~END~~";
 
@@ -328,30 +315,50 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             int currNo = 1;
 
             for (Settlements s : settlements) {
-                Row row = sheet.createRow(rowNum++);
-                writeDataRow(row, s, currNo++, finCycle, periodCode,
-                             displayDateFmt, settlementDate, lastColIndex,
-                             endCellValue, endCellStyle);
+
+                //  1. Write the main settlement row 
+                Row mainRow = sheet.createRow(rowNum++);
+                writeDataRow(mainRow, s, currNo++, finCycle, periodCode,
+                        displayDateFmt, settlementDate, lastColIndex, endCellValue, endCellStyle);
 
                 if ("D".equalsIgnoreCase(s.getPartTranType())) {
                     totalDebits  = totalDebits.add(s.getSettlementAmount());
                 } else {
                     totalCredits = totalCredits.add(s.getSettlementAmount());
                 }
+
+                //  2. Commission row for cash-withdrawal transactions 
+                //  C transaction → KES 30 credit commission only
+                //  D transaction → KES 50 debit  commission only
+                if (TX_TYPE_CASH_WITHDRAWAL.equals(s.getTransactionType())) {
+                    if ("C".equalsIgnoreCase(s.getPartTranType())) {
+                        Row commCreditRow = sheet.createRow(rowNum++);
+                        writeCommissionRow(commCreditRow, s, currNo++, finCycle, periodCode,
+                                displayDateFmt, settlementDate, lastColIndex, endCellValue,
+                                endCellStyle, CWD_COMMISSION_CREDIT, "C");
+                        totalCredits = totalCredits.add(CWD_COMMISSION_CREDIT);
+
+                    } else if ("D".equalsIgnoreCase(s.getPartTranType())) {
+                        Row commDebitRow = sheet.createRow(rowNum++);
+                        writeCommissionRow(commDebitRow, s, currNo++, finCycle, periodCode,
+                                displayDateFmt, settlementDate, lastColIndex, endCellValue,
+                                endCellStyle, CWD_COMMISSION_DEBIT, "D");
+                        totalDebits = totalDebits.add(CWD_COMMISSION_DEBIT);
+                    }
+                }
             }
 
-            // Balancing row when debits ≠ credits
+            //  3. Balancing row when debits ≠ credits 
             BigDecimal difference = totalDebits.subtract(totalCredits);
             if (difference.compareTo(BigDecimal.ZERO) != 0) {
                 BigDecimal balancingAmount = difference.abs();
-                String balancingType = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
+                String     balancingType   = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
 
                 Row row = sheet.createRow(rowNum++);
                 String label = "Pesa Point Net Settlement "
                         + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
 
-                populateBaseColumns(row, currNo++, finCycle, periodCode,
-                                    displayDateFmt, settlementDate);
+                populateBaseColumns(row, currNo++, finCycle, periodCode, displayDateFmt, settlementDate);
                 row.createCell(9).setCellValue(balancingAmount.doubleValue());
                 row.createCell(10).setCellValue(balancingAmount.doubleValue());
                 row.createCell(11).setCellValue(1);
@@ -380,7 +387,10 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         }
     }
 
-    /** Writes a full settlement data row into the sheet. */
+
+    /**
+     * Writes the main settlement data row.
+     */
     private void writeDataRow(Row row, Settlements s, int currNo,
                               String finCycle, String periodCode,
                               SimpleDateFormat dateFmt, Date settlementDate,
@@ -401,7 +411,42 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         endCell.setCellStyle(endCellStyle);
     }
 
-    /** Populates the fixed leading columns shared by both data and balancing rows. */
+    /**
+     * Writes a commission row immediately after a cash-withdrawal settlement row.
+     *
+     * <p>The commission row inherits the parent transaction's reference number and
+     * prefixes "Commission " to its transParticular so it is clearly identifiable
+     * in the posting file.
+     *
+     * @param commissionAmount KES 30 (credit) or KES 50 (debit)
+     * @param partTranType     "C" for the KES 30 row, "D" for the KES 50 row
+     */
+    private void writeCommissionRow(Row row, Settlements parent, int currNo,
+                                    String finCycle, String periodCode,
+                                    SimpleDateFormat dateFmt, Date settlementDate,
+                                    int lastColIndex, String endCellValue, CellStyle endCellStyle,
+                                    BigDecimal commissionAmount, String partTranType) {
+        populateBaseColumns(row, currNo, finCycle, periodCode, dateFmt, settlementDate);
+        row.createCell(9).setCellValue(commissionAmount.doubleValue());
+        row.createCell(10).setCellValue(commissionAmount.doubleValue());
+        row.createCell(11).setCellValue(1);
+        row.createCell(12).setCellValue(parent.getGl_account() != null ? parent.getGl_account() : "L50210049");
+        row.createCell(13).setCellValue("000");
+        row.createCell(14).setCellValue("ATA");
+        row.createCell(15).setCellValue(partTranType);
+        row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+        // Prefix "Commission " to the parent's transParticular
+        row.createCell(17).setCellValue("Commission " + parent.getTransParticular());
+        // Same reference number as the originating withdrawal
+        row.createCell(lastColIndex - 1).setCellValue(parent.getReferenceNumber());
+        Cell endCell = row.createCell(lastColIndex);
+        endCell.setCellValue(endCellValue);
+        endCell.setCellStyle(endCellStyle);
+    }
+
+    /**
+     * Populates the fixed leading columns shared by every row (data, commission, balancing).
+     */
     private void populateBaseColumns(Row row, int currNo,
                                      String finCycle, String periodCode,
                                      SimpleDateFormat dateFmt, Date settlementDate) {
