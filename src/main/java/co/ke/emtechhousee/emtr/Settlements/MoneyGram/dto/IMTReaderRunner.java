@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.IMTSettlementEngine;
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.MoneyGramSettlementEngine;
+import co.ke.emtechhousee.emtr.Settlements.WesternUnion.WesternUnionSettlementEngine;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders.ExcelReportWriter;
@@ -24,7 +25,8 @@ public class IMTReaderRunner implements CommandLineRunner {
     private final WesternUnionCommissionFileReader wuCommissionReader;
     private final WesternUnionSummaryFileReader wuSummaryReader;
     private final ExcelReportWriter excelReportWriter;
-    private final IMTSettlementEngine settlementEngine;
+    private final MoneyGramSettlementEngine settlementEngine;
+    private final WesternUnionSettlementEngine wuSettlementEngine;
 
     public IMTReaderRunner(MoneyGramDailyActivityFileReader mgActivityReader,
                            MoneyGramDailySummaryFileReader mgSummaryReader,
@@ -32,7 +34,8 @@ public class IMTReaderRunner implements CommandLineRunner {
                            WesternUnionCommissionFileReader wuCommissionReader,
                            WesternUnionSummaryFileReader wuSummaryReader,
                            ExcelReportWriter excelReportWriter,
-                           IMTSettlementEngine settlementEngine) {
+                           MoneyGramSettlementEngine settlementEngine,
+                           WesternUnionSettlementEngine wuSettlementEngine) {
         this.mgActivityReader     = mgActivityReader;
         this.mgSummaryReader      = mgSummaryReader;
         this.wuActivityReader     = wuActivityReader;
@@ -40,6 +43,7 @@ public class IMTReaderRunner implements CommandLineRunner {
         this.wuSummaryReader      = wuSummaryReader;
         this.excelReportWriter    = excelReportWriter;
         this.settlementEngine     = settlementEngine;
+        this.wuSettlementEngine   = wuSettlementEngine;
     }
 
     @Override
@@ -65,19 +69,29 @@ public class IMTReaderRunner implements CommandLineRunner {
                 mgReconDate,
                 REPORT_DIR + "moneygram_settlement.xlsx");
 
-        // ── Western Union daily activity ─────────────────────────────────────
-//        List<WesternUnionActivityRecord> wuActivity =
-//                wuActivityReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7L, "2026-03-10");
-//        excelReportWriter.write(wuActivity, REPORT_DIR + "wu_activity.xlsx");
+        // ── Western Union settlement ──────────────────────────────────────────
+        String wuReconDate = "2026-03-10";
 
-        // ── Western Union commission ─────────────────────────────────────────
-//        List<WesternUnionCommissionRecord> wuCommission =
-//                wuCommissionReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, 7L, "2026-03-10");
-//        excelReportWriter.write(wuCommission, REPORT_DIR + "wu_commission.xlsx");
+        List<WesternUnionActivityRecord> wuActivity =
+                wuActivityReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7L, wuReconDate);
 
-        // ── Western Union summary ────────────────────────────────────────────
-//        List<WesternUnionSummaryRecord> wuSummary =
-//                wuSummaryReader.readWesternUnionSummaryFiles(SourceType.BRIDGE, 7L, "2026-03-10");
-//        excelReportWriter.write(wuSummary, REPORT_DIR + "wu_summary.xlsx");
+        List<co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionCommissionRecord> wuCommission =
+                wuCommissionReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, 7L, wuReconDate);
+
+        List<co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionSummaryRecord> wuSummary =
+                wuSummaryReader.readWesternUnionSummaryFiles(SourceType.BRIDGE, 7L, wuReconDate);
+
+        // Raw reports (optional — for inspection)
+//        excelReportWriter.write(wuActivity,    REPORT_DIR + "wu_activity.xlsx");
+//        excelReportWriter.write(wuCommission,  REPORT_DIR + "wu_commission.xlsx");
+//        excelReportWriter.write(wuSummary,     REPORT_DIR + "wu_summary.xlsx");
+
+        // Reconcile totals → generate validated WU settlement report
+        wuSettlementEngine.settleWesternUnion(
+                wuActivity,
+                wuCommission,
+                wuSummary,
+                wuReconDate,
+                REPORT_DIR + "wu_settlement.xlsx");
     }
 }

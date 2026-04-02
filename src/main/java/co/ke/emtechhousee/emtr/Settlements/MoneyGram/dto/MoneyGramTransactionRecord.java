@@ -38,7 +38,7 @@ import java.util.Date;
     private BigDecimal postingAmount;
 
     /**
-     * Derived at settlement time: narration string set by {@code IMTSettlementEngine}.
+     * Derived at settlement time: narration string set by {@code MoneyGramSettlementEngine}.
      */
     private String remarks;
 }

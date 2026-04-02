@@ -20,7 +20,7 @@ import java.util.Locale;
 
 @Slf4j
 @Service
-public class IMTSettlementEngine {
+public class MoneyGramSettlementEngine {
 
     // ─────────────────────────────────────────────────────────────────────────
     // Rate constants — update here to adjust settlement computation rules
