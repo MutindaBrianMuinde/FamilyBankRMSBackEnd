@@ -145,21 +145,9 @@ public class ManualExecutionService {
             validateNotAlreadyInManualMatch(right);
 
 
-            applyManualMatchRequest(
-                    left,
-                    right.getId(),
-                    request,
-                    requestedBy,
-                    now
-            );
+            applyManualMatchRequest(left, right.getId(), request, requestedBy, now);
 
-            applyManualMatchRequest(
-                    right,
-                    left.getId(),
-                    request,
-                    requestedBy,
-                    now
-            );
+            applyManualMatchRequest(right, left.getId(), request, requestedBy, now);
 
             transactionsRepository.save(left);
             transactionsRepository.save(right);
