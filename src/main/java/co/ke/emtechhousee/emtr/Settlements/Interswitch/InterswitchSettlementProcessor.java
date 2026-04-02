@@ -1,0 +1,418 @@
+package co.ke.emtechhousee.emtr.Settlements.Interswitch;
+
+import co.ke.emtechhousee.emtr.Settlements.Interswitch.processors.*;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.shared.service.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+import java.io.*;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+
+@Service("INTERSWITCH")
+@RequiredArgsConstructor
+@Slf4j
+public class InterswitchSettlementProcessor implements SettlementProcessor, PostingFileGenerator {
+
+    private final SettlementRepository settlementsRepository;
+    private final ModuleTypeRepo moduleRepository;
+    private final SourceLocationRepository sourceLocationRepository;
+    private final FileConfigRepository fileConfigRepository;
+
+    private final AgencyTransactionsReader agencyReader;
+    private final PesaConnectTransactionsReader pesaConnectReader;
+    private final MpesaTransactionsReader mpesaReader;
+    private final InterswitchReversalRefundReader reversalReader;
+    private final MpesaReversalRefundReader mpesaRefundReader;
+
+    // File name prefixes — single source of truth, avoids repeated toLowerCase() scatter
+    private static final String PREFIX_PESACONNECT = "pesaconnect transaction details_family_";
+    private static final String PREFIX_AGENCY      = "interswitch agency transaction details_family_";
+    private static final String PREFIX_MPESA       = "mpesa transaction details_family mpesa_";
+    private static final String PREFIX_REFUND      = "refund details v2_family_";
+    private static final String PREFIX_MPESA_REFUND = "mpesa refund details_family mpesa_";
+
+    private static final String DATE_FOLDER_FORMAT = "yyyyMMdd";
+
+
+    @Override
+    public SettlementProcessResponse process(SettlementProcessRequest request) {
+
+        int totalRead     = 0;
+        int totalInserted = 0;
+
+        List<Settlements> batch = new ArrayList<>();
+
+        try {
+            
+            ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
+                    .orElseThrow(() -> new RuntimeException(
+                            "ModuleType not found for id: " + request.getModuleTypeId()));
+
+            GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException(
+                            "No GL Maintenance linked to ModuleType id: " + request.getModuleTypeId()));
+
+            List<FileConfig> fileConfigs = fileConfigRepository
+                    .findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.DESTINATION);
+
+            if (fileConfigs.isEmpty()) {
+                throw new RuntimeException(
+                        "No FileConfig records found for GL Maintenance id: " + glMaintenance.getId());
+            }
+
+            Date settlementDate = parseSettlementDate(request.getSettlementDate());
+            String dateFolderSegment = new SimpleDateFormat(DATE_FOLDER_FORMAT).format(settlementDate);
+
+            for (FileConfig config : fileConfigs) {
+
+                SourceLocation sourceLocation = sourceLocationRepository
+                        .findByReconFileConfigId(config.getId())
+                        .orElseThrow(() -> new RuntimeException(
+                                "SourceLocation not found for FileConfig id: " + config.getId()
+                                        + " (fileName: " + config.getFileName() + ")"));
+
+                String basePath = normaliseTrailingSlash(sourceLocation.getLocalPath());
+                String subFolder = determineSubFolder(config.getFileName());
+                String fullFolderPath = basePath + subFolder + "/" + dateFolderSegment + "/";
+
+                int read = processFolder(fullFolderPath, config, moduleType, glMaintenance, batch, settlementDate);
+                totalRead += read;
+            }
+
+            if (!batch.isEmpty()) {
+                settlementsRepository.saveAll(batch);
+                totalInserted = batch.size();
+                log.info("Successfully inserted {} transactions", totalInserted);
+            } else {
+                log.warn("No transactions found across all configured folders");
+            }
+
+            return SettlementProcessResponse.builder()
+                    .status("SUCCESS")
+                    .message("INTERSWITCH PDFs processed successfully")
+                    .totalLinesRead(totalRead)
+                    .totalInserted(totalInserted)
+                    .totalSkipped(totalRead - totalInserted)
+                    .build();
+
+        } catch (ResourceNotFoundException ex) {
+            // Re-throw as-is so the caller gets the exact missing-path message
+            log.error("Resource not found during INTERSWITCH processing: {}", ex.getMessage());
+            throw ex;
+
+            } catch (Exception ex) {
+                log.error("INTERSWITCH processing failed", ex);
+                return SettlementProcessResponse.builder()
+                        .status("FAILED")
+                        .message(ex.getMessage())
+                        .totalLinesRead(totalRead)
+                        .totalInserted(totalInserted)
+                        .totalSkipped(0)
+                        .build();
+            }
+        }
+
+
+    private int processFolder(String folderPath, FileConfig config, ModuleType moduleType, GlMaintenance glMaintenance, List<Settlements> batch, Date settlementDate) {
+
+        File folder = new File(folderPath);
+        if (!folder.exists()) {
+            throw new ResourceNotFoundException(
+                "Settlement folder does not exist: " + folder.getAbsolutePath());
+        }
+        if (!folder.isDirectory()) {
+            throw new ResourceNotFoundException(
+                "Expected a directory but found a file: " + folder.getAbsolutePath());
+        }
+
+        String extension = (config.getFileExtension() != null
+                ? config.getFileExtension() : ".pdf").toLowerCase();
+
+        // Each config owns exactly one prefix — no more fan-out over all prefixes
+        String requiredPrefix = resolvePrefix(config.getFileName());
+
+        File[] matched = folder.listFiles(f -> {
+            String name = f.getName().toLowerCase();
+            return f.isFile() && name.startsWith(requiredPrefix) && name.endsWith(extension);
+        });
+
+        if (matched == null || matched.length == 0) {
+            throw new ResourceNotFoundException(
+                "Required settlement file missing — prefix '" + requiredPrefix + extension
+                + "' not found in: " + folder.getAbsolutePath());
+        }
+
+        log.info("Found {} file(s) with prefix '{}' in {}", matched.length,
+                 requiredPrefix, folder.getAbsolutePath());
+
+        int transactionsRead = 0;
+
+        for (File file : matched) {
+            try {
+                List<Settlements> transactions = dispatchToReader(file, settlementDate);
+
+                if (transactions == null || transactions.isEmpty()) {
+                    log.warn("Reader returned no transactions for: {}", file.getAbsolutePath());
+                    continue;
+                }
+
+                for (Settlements s : transactions) {
+                    s.setModuleType(moduleType);
+                    s.setGlMaintenance(glMaintenance);
+                    batch.add(s);
+                }
+
+                transactionsRead += transactions.size();
+                log.info("Read {} transaction(s) from: {}", transactions.size(), file.getName());
+
+            } catch (ResourceNotFoundException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                log.error("Failed to process file: {} — {}", file.getAbsolutePath(), ex.getMessage(), ex);
+            }
+        }
+
+        return transactionsRead;
+    }
+
+  
+
+    private String resolvePrefix(String configFileName) {
+        if (configFileName == null) {
+            throw new RuntimeException("FileConfig fileName must not be null");
+        }
+        String lower = configFileName.toLowerCase();
+
+        if (lower.contains("mpesa refund"))   return PREFIX_MPESA_REFUND;
+        if (lower.contains("mpesa"))          return PREFIX_MPESA;
+        if (lower.contains("refund"))         return PREFIX_REFUND;
+        if (lower.contains("pesaconnect"))    return PREFIX_PESACONNECT;
+        if (lower.contains("agency"))         return PREFIX_AGENCY;
+
+        throw new RuntimeException(
+            "Cannot resolve file prefix for FileConfig fileName: " + configFileName);
+    }
+
+
+    /**
+     * Maps a file by its lower-cased name prefix to the correct reader.
+     * when no reader matches,
+     * so the caller gets the exact file path in the error message.
+     */
+    private List<Settlements> dispatchToReader(File file, Date settlementDate) {
+        String name = file.getName().toLowerCase();
+
+        // ── Most-specific prefixes first ──────────────────────────────────────────
+        if (name.startsWith(PREFIX_MPESA_REFUND)) {           // "mpesa refund details_family mpesa_"
+            return mpesaRefundReader.readTransactionFile(file, settlementDate);
+        }
+        if (name.startsWith(PREFIX_MPESA)) {                  // "mpesa transaction details_family mpesa_"
+            return mpesaReader.readTransactionFile(file, settlementDate);
+        }
+        if (name.startsWith(PREFIX_PESACONNECT)) {
+            return pesaConnectReader.readTransactionFile(file, settlementDate);
+        }
+        if (name.startsWith(PREFIX_AGENCY)) {
+            return agencyReader.readTransactionFile(file, settlementDate);
+        }
+        if (name.startsWith(PREFIX_REFUND)) {                 // "refund details v2_family_"
+            return reversalReader.readTransactionFile(file, settlementDate);
+        }
+
+        throw new ResourceNotFoundException(
+                "No reader matched file (unrecognised name pattern): " + file.getAbsolutePath());
+    }
+
+
+
+    private String determineSubFolder(String fileName) {
+        if (fileName != null && fileName.toLowerCase().contains("mpesa")) return "MPESA";
+        return "CWD_POS_AGENCY";
+    }
+
+    private String normaliseTrailingSlash(String path) {
+        return (path != null && !path.endsWith("/")) ? path + "/" : path;
+    }
+
+    private Date parseSettlementDate(String dateStr) {
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd").parse(dateStr);
+        } catch (Exception ex) {
+            throw new RuntimeException("Invalid settlement date format (expected yyyy-MM-dd): " + dateStr, ex);
+        }
+    }
+
+
+
+    @Transactional(readOnly = true)
+    @Override
+    public byte[] generate(SettlementProcessRequest request) {
+        try {
+            Date settlementDate = new SimpleDateFormat("yyyy-MM-dd")
+                    .parse(request.getSettlementDate());
+
+            List<Settlements> settlements = settlementsRepository
+                    .findByModuleAndDate(request.getModuleTypeId(), settlementDate);
+
+            if (settlements.isEmpty()) {
+                throw new RuntimeException(
+                        "No settlements found for moduleTypeId=" + request.getModuleTypeId()
+                                + " date=" + request.getSettlementDate());
+            }
+
+            InputStream templateStream = getClass().getClassLoader()
+                    .getResourceAsStream("templates/sample_posting_batch.xlsm");
+
+            if (templateStream == null) {
+                throw new ResourceNotFoundException(
+                        "Template not found on path: templates/sample_posting_batch.xlsm");
+            }
+
+            XSSFWorkbook workbook = new XSSFWorkbook(templateStream);
+            Sheet sheet = workbook.getSheetAt(0);
+
+            Row templateRow = sheet.getRow(1);
+            if (templateRow == null) {
+                throw new RuntimeException("Template row (row 1) not found in posting template");
+            }
+
+            int lastColIndex = templateRow.getLastCellNum() - 1;
+            Cell templateEndCell = templateRow.getCell(lastColIndex);
+            if (templateEndCell == null) {
+                throw new RuntimeException("END column not found in template row 1");
+            }
+
+            CellStyle endCellStyle = templateEndCell.getCellStyle();
+            String endCellValue = templateEndCell.getCellType() == CellType.STRING
+                    ? templateEndCell.getStringCellValue()
+                    : "~~END~~";
+
+            // Clear old data rows
+            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+                Row r = sheet.getRow(i);
+                if (r != null) sheet.removeRow(r);
+            }
+
+            SimpleDateFormat displayDateFmt = new SimpleDateFormat("dd/MM/yyyy");
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(settlementDate);
+            String finCycle   = "FY" + cal.get(Calendar.YEAR);
+            String periodCode = new SimpleDateFormat("MMM").format(settlementDate);
+
+            BigDecimal totalDebits  = BigDecimal.ZERO;
+            BigDecimal totalCredits = BigDecimal.ZERO;
+            int rowNum = 1;
+            int currNo = 1;
+
+            for (Settlements s : settlements) {
+                Row row = sheet.createRow(rowNum++);
+                writeDataRow(row, s, currNo++, finCycle, periodCode,
+                             displayDateFmt, settlementDate, lastColIndex,
+                             endCellValue, endCellStyle);
+
+                if ("D".equalsIgnoreCase(s.getPartTranType())) {
+                    totalDebits  = totalDebits.add(s.getSettlementAmount());
+                } else {
+                    totalCredits = totalCredits.add(s.getSettlementAmount());
+                }
+            }
+
+            // Balancing row when debits ≠ credits
+            BigDecimal difference = totalDebits.subtract(totalCredits);
+            if (difference.compareTo(BigDecimal.ZERO) != 0) {
+                BigDecimal balancingAmount = difference.abs();
+                String balancingType = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
+
+                Row row = sheet.createRow(rowNum++);
+                String label = "Pesa Point Net Settlement "
+                        + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
+
+                populateBaseColumns(row, currNo++, finCycle, periodCode,
+                                    displayDateFmt, settlementDate);
+                row.createCell(9).setCellValue(balancingAmount.doubleValue());
+                row.createCell(10).setCellValue(balancingAmount.doubleValue());
+                row.createCell(11).setCellValue(1);
+                row.createCell(12).setCellValue("000000000002");
+                row.createCell(13).setCellValue("000");
+                row.createCell(14).setCellValue("ATA");
+                row.createCell(15).setCellValue(balancingType);
+                row.createCell(16).setCellValue(displayDateFmt.format(settlementDate));
+                row.createCell(17).setCellValue(label);
+                row.createCell(lastColIndex - 1).setCellValue("");
+                Cell endCell = row.createCell(lastColIndex);
+                endCell.setCellValue(endCellValue);
+                endCell.setCellStyle(endCellStyle);
+            }
+
+            for (int i = 0; i <= lastColIndex; i++) sheet.autoSizeColumn(i);
+
+            workbook.setForceFormulaRecalculation(true);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            workbook.write(bos);
+            workbook.close();
+            return bos.toByteArray();
+
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to generate posting file: " + ex.getMessage(), ex);
+        }
+    }
+
+    /** Writes a full settlement data row into the sheet. */
+    private void writeDataRow(Row row, Settlements s, int currNo,
+                              String finCycle, String periodCode,
+                              SimpleDateFormat dateFmt, Date settlementDate,
+                              int lastColIndex, String endCellValue, CellStyle endCellStyle) {
+        populateBaseColumns(row, currNo, finCycle, periodCode, dateFmt, settlementDate);
+        row.createCell(9).setCellValue(s.getSettlementAmount().doubleValue());
+        row.createCell(10).setCellValue(s.getSettlementAmount().doubleValue());
+        row.createCell(11).setCellValue(1);
+        row.createCell(12).setCellValue(s.getGl_account() != null ? s.getGl_account() : "L50210049");
+        row.createCell(13).setCellValue("000");
+        row.createCell(14).setCellValue("ATA");
+        row.createCell(15).setCellValue(s.getPartTranType());
+        row.createCell(16).setCellValue(dateFmt.format(s.getSettlementDate()));
+        row.createCell(17).setCellValue(s.getTransParticular());
+        row.createCell(lastColIndex - 1).setCellValue(s.getReferenceNumber());
+        Cell endCell = row.createCell(lastColIndex);
+        endCell.setCellValue(endCellValue);
+        endCell.setCellStyle(endCellStyle);
+    }
+
+    /** Populates the fixed leading columns shared by both data and balancing rows. */
+    private void populateBaseColumns(Row row, int currNo,
+                                     String finCycle, String periodCode,
+                                     SimpleDateFormat dateFmt, Date settlementDate) {
+        row.createCell(0).setCellValue("EXTSYS");
+        row.createCell(1).setCellValue("0050");
+        row.createCell(2).setCellValue("000");
+        row.createCell(3).setCellValue(currNo);
+        row.createCell(4).setCellValue("O");
+        row.createCell(5).setCellValue(finCycle);
+        row.createCell(6).setCellValue(periodCode);
+        row.createCell(7).setCellValue("KES");
+        row.createCell(8).setCellValue(dateFmt.format(settlementDate));
+    }
+}

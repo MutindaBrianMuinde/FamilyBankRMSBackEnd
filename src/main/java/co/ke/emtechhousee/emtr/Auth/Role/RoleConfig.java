@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Role;
 
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -36,6 +37,8 @@ public class RoleConfig implements Serializable {
     @Column(name = "status")
     private Integer status;
 
+    private ApprovalStatus approvalStatus;
+
     @UpdateTimestamp
     @JsonFormat(pattern = "dd-MMM-yyyy HH:mm:ss")
     @Column(name = "create_date", nullable = false)
@@ -49,5 +52,10 @@ public class RoleConfig implements Serializable {
     @PostLoad
     void fillTransient() {
 //        log.info("Access rights are: {}", accessRights);
+    }
+    @PrePersist
+    private void prePersist() {
+        status=0;
+        approvalStatus=ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
     }
 }

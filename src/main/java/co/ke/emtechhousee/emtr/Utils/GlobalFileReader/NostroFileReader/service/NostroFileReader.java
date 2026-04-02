@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
+package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.service;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -11,15 +11,15 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.dto.ColumnDetails;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.model.NostroFileColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo.NostroFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtFileReaderResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.NostroFileColumnConfig;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.NostroFileColumnConfigRepo;
-import co.ke.emtechhousee.emtr.VarianceCheck.DTO.ColumnDetails;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import com.prowidesoftware.swift.model.MtSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessage;

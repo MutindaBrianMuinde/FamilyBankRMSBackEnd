@@ -21,6 +21,9 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -245,6 +248,22 @@ public class PesalinkSettlementProcessor {
                 .build();
     }
 
+    public Page<ReviewRow> getSettlementRows(Long moduleTypeId, Long sessionId, String settlementDate, ModuleType moduleType, Pageable pageable) {
+        Date parsedDate = parseSettlementDate(settlementDate);
+
+        List<ReviewRow> allRows = buildAllRows(moduleTypeId, sessionId,
+                settlementDate, parsedDate, moduleType);
+
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), allRows.size());
+
+        if (start > allRows.size()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, allRows.size());
+        }
+
+        return new PageImpl<>(allRows.subList(start, end), pageable, allRows.size());
+    }
+
     public BigDecimal calculateChargeAmount(BigDecimal transactionAmount, ModuleType moduleType) {
 
         RateMaintenance rate = rateMaintenanceRepository
@@ -289,6 +308,99 @@ public class PesalinkSettlementProcessor {
 
     private String formatInitiationDate(String dateStr) {
         return LocalDate.parse(dateStr, INPUT_FMT).format(OUTPUT_FMT);
+    }
+
+    public Page<ReviewRow> preview(SettlementProcessRequest request,
+                                   ModuleType moduleType,
+                                   Pageable pageable) {
+        List<ReviewRow> allRows = buildAllRowsFromFile(request, moduleType);
+
+        int start = (int) pageable.getOffset();
+        int end   = Math.min(start + pageable.getPageSize(), allRows.size());
+
+        if (start > allRows.size()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, allRows.size());
+        }
+
+        return new PageImpl<>(allRows.subList(start, end), pageable, allRows.size());
+    }
+
+
+    private List<ReviewRow> buildReviewRowsFromRaw(List<TransactionRecord> rawRecords,
+                                                   String settlementDate,
+                                                   Date parsedDate,
+                                                   ModuleType moduleType,
+                                                   ModuleSession session,
+                                                   String currency) {
+        String finCycle   = deriveFinCycle(settlementDate);
+        String periodCode = derivePeriodCode(settlementDate);
+        String initDate   = formatInitiationDate(settlementDate);
+
+        AtomicInteger currNo = new AtomicInteger(1);
+        List<ReviewRow> rows = new ArrayList<>();
+
+        GlMaintenance gl = moduleType.getGlMaintenances().getFirst();
+
+        for (TransactionRecord txn : rawRecords) {
+            if (txn == null) continue;
+
+            BigDecimal amount = Optional.ofNullable(txn.getTranAmount())
+                    .map(a -> a.setScale(2, RoundingMode.HALF_UP))
+                    .orElse(BigDecimal.ZERO);
+
+            // Build a transient Settlements object just for row building — not saved
+            Settlements transient_ = Settlements.builder()
+                    .transactionType(txn.getTranType())
+                    .gl_account(txn.getGlAccount())
+                    .cardNumber(txn.getCardNumber())
+                    .settlementDate(parsedDate)
+                    .referenceNumber(txn.getRrn())
+                    .settlementAmount(txn.getTranAmount())
+                    .subsidiary(moduleType.getSubsidiary().getSubsidiaryName())
+                    .currency(currency)
+                    .valueDate(
+                            Optional.ofNullable(txn.getColumnR())
+                                    .map(ldt -> Date.from(
+                                            ldt.atZone(ZoneId.of("Africa/Nairobi")).toInstant()))
+                                    .orElse(null))
+                    .partTranType(txn.getTranType())
+                    .transParticular(txn.getTranParticular())
+                    .terminalNumber(txn.getChannel())
+                    .glMaintenance(gl)
+                    .moduleType(moduleType)
+                    .session(session)
+                    .build();
+
+            rows.add(buildRow(transient_, amount, currNo.getAndIncrement(),
+                    finCycle, periodCode, initDate, currency, txn.getTranParticular()));
+
+            if ("D".equalsIgnoreCase(txn.getTranType())) {
+                BigDecimal chargeAmount = calculateChargeAmount(amount, moduleType);
+                rows.add(buildRow(transient_, chargeAmount, currNo.getAndIncrement(),
+                        finCycle, periodCode, initDate, currency,
+                        "Charges " + txn.getTranParticular()));
+            }
+        }
+
+        return rows;
+    }
+
+    public List<ReviewRow> buildAllRowsFromFile(SettlementProcessRequest request, ModuleType moduleType) {
+        List<TransactionRecord> rawRecords = new ArrayList<>();
+        populateSettlementRecords(moduleType, request.getSessionId(),
+                request.getSettlementDate(), rawRecords);
+
+        if (rawRecords.isEmpty()) {
+            throw new ResourceValidationException(
+                    "No settlement records found in file for date: " + request.getSettlementDate());
+        }
+
+        Date parsedDate = parseSettlementDate(request.getSettlementDate());
+        ModuleSession session = resolveSession(request.getSessionId());
+        String currency = moduleType.getGlMaintenances().getFirst().getCurrency().getCurrencyName();
+
+        return buildReviewRowsFromRaw(rawRecords, request.getSettlementDate(),
+                parsedDate, moduleType, session, currency);
     }
 
     private String deriveFinCycle(String dateStr) {

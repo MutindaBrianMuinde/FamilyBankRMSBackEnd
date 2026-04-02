@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Data.User;
 
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import lombok.*;
 
 import java.io.Serializable;
@@ -57,6 +58,7 @@ public class UserData implements Serializable {
 
     @Builder.Default
     private UserRoleData roles = null;
+    private ApprovalStatus approvalStatus;
 
     public String getUsername() {
         return this.email;
