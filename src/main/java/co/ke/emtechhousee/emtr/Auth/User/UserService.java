@@ -337,6 +337,7 @@ public class UserService extends BaseConfig {
     public String updateUserMaker(@NonNull Long id,
                                   @NonNull String firstName,
                                   @NonNull String lastName,
+                                  String email,
                                   Long roleId) {
 
         User user = userRepository.findById(id)
@@ -351,6 +352,7 @@ public class UserService extends BaseConfig {
         // apply only the incoming changes on top
         draftSnapshot.setFirstName(firstName);
         draftSnapshot.setLastName(lastName);
+        draftSnapshot.setEmail(email);
         draftSnapshot.setRoleConfig(roleConfig);
 
         draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);

@@ -100,6 +100,7 @@ public class DraftsService {
             case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
+        draftsRepository.deleteByEntityId(request.entityId());
     }
 
     // =========================================================================

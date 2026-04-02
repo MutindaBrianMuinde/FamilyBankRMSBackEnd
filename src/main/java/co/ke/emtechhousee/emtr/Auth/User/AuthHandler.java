@@ -84,7 +84,7 @@ public class AuthHandler  {
         return ResponseEntity.ok(this.userService.refreshToken(req));
     }
 
-    @PostMapping("resend-otp")
+    @PostMapping("/resend-otp")
     public ResponseEntity<?> resendOtp(@RequestBody OtpRequest otp) {
         try {
             String newJwt = this.userService.resendOtp(otp.getEmail());
@@ -100,7 +100,7 @@ public class AuthHandler  {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("validate-token")
+    @GetMapping("/validate-token")
     public ResponseEntity<Boolean> validateToken(@RequestHeader("Authorization") String authHeader) {
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
