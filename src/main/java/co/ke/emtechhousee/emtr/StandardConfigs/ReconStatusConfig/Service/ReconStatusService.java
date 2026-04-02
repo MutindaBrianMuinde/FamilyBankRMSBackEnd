@@ -175,19 +175,159 @@ public class ReconStatusService {
         return response;
     }
 
-    public EntityResponse<Map<String, Object>> getAllReconStatuses(Pageable pageable) {
+    public EntityResponse<?> reviewReconStatus(Long id, String action) {
+        EntityResponse<?> response = new EntityResponse<>();
+
+        ReconStatus reconStatus = reconStatusRepo
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+
+        String user = getUser();
+
+        // Maker-checker
+        if (user.equals(reconStatus.getRequestedBy())) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "You cannot review a request you initiated!",
+                    "SELF_REVIEW_NOT_ALLOWED");
+        }
+
+        log.info("Reviewing recon status with id {}... action: {}", id, action);
+
+        switch (action) {
+            case "Approve" -> {
+                switch (reconStatus.getStatus()) {
+                    case PENDING_ACTIVATION -> activateReconStatus(reconStatus, user);
+                    case PENDING_DEACTIVATION -> deactivateReconStatus(reconStatus, user);
+                    case PENDING_RESTORATION -> restoreReconStatus(reconStatus, user);
+                    case PENDING_DELETION -> deleteReconStatus(id);
+                }
+            }
+            case "Reject" -> {
+                switch (reconStatus.getStatus()) {
+                    case PENDING_ACTIVATION -> rejectReconStatus(reconStatus, user);
+                    case PENDING_DEACTIVATION, PENDING_DELETION -> restoreReconStatus(reconStatus, user);
+                    case PENDING_RESTORATION -> deactivateReconStatus(reconStatus, user);
+                }
+            }
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid action!", "INVALID_ACTION");
+        }
+
+        response.setMessage("Recon status reviewed successfully");
+        response.setStatusCode(HttpStatus.OK.value());
+
+        return response;
+    }
+
+    private void activateReconStatus(ReconStatus reconStatus, String user) {
+        log.info("Activating recon status with id {}", reconStatus.getId());
+
+        reconStatus.markActivated(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} activated successfully", reconStatus.getId());
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.ACTIVATE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Activated recon status with ID %d", reconStatus.getId()));
+    }
+
+    private void deactivateReconStatus(ReconStatus reconStatus, String user) {
+        log.info("Deactivating recon status with id {}", reconStatus.getId());
+
+        reconStatus.markDeactivated(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} deactivated successfully", reconStatus.getId());
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.DEACTIVATE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Deactivated recon status with ID %d", reconStatus.getId()));
+    }
+
+    private void restoreReconStatus(ReconStatus reconStatus, String user) {
+        log.info("Restoring recon status with id {}", reconStatus.getId());
+
+        reconStatus.markRestored(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} restored successfully", reconStatus.getId());
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.ACTIVATE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Restored recon status with ID %d", reconStatus.getId()));
+    }
+
+    private void deleteReconStatus(Long id) {
+        log.info("Permanently deleting recon status with id {}", id);
+
+        reconStatusRepo.deleteById(id);
+
+        log.info("Recon status with ID {} permanently deleted successfully", id);
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.DELETE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Permanently deleted recon status with ID %d", id));
+    }
+
+    private void rejectReconStatus(ReconStatus reconStatus, String user) {
+        log.info("Rejecting recon status with id {}", reconStatus.getId());
+
+        reconStatus.markRejected(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} rejected successfully", reconStatus.getId());
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.REJECT,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Rejected recon status with ID %d", reconStatus.getId()));
+    }
+
+    private String getUser() {
+        String user;
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            user = "SYSTEM";
+        } else {
+            user = authentication.getName();
+        }
+        return user;
+    }
+
+    public EntityResponse<Map<String, Object>> getAllReconStatuses(Pageable pageable, String status) {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
 
-        Page<ReconStatus> page = reconStatusRepo.findAllReconStatuses(pageable);
+        Page<ReconStatus> page;
+
+        if (Objects.isNull(status)) page = reconStatusRepo.findAllReconStatuses(pageable);
+        else page = reconStatusRepo.findAllReconStatuses(pageable, status);
+
         return buildResponse(entityResponse, response, page);
     }
 
-    public EntityResponse<Map<String, Object>> getByModuleType(Pageable pageable, Long moduleTypeId) {
+    public EntityResponse<Map<String, Object>> getByModuleType(Pageable pageable, Long moduleTypeId, String status) {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
 
-        Page<ReconStatus> page = reconStatusRepo.findByModuleType(pageable, moduleTypeId);
+        Page<ReconStatus> page;
+
+        if (Objects.isNull(status)) page = reconStatusRepo.findByModuleType(pageable, moduleTypeId);
+        else page = reconStatusRepo.findByModuleType(pageable, moduleTypeId, status);
+
         return buildResponse(entityResponse, response, page);
     }
 
@@ -278,102 +418,96 @@ public class ReconStatusService {
         condition.setLiteralValue(conditionDTO.getLiteralValue());
     }
 
-    public EntityResponse<?> softDeleteReconStatus(Long id) {
-        EntityResponse<?> response = new EntityResponse<>();
-
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
-
-        log.info("Soft Deleting recon status with id {}", id);
-
-        String user;
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            user = "SYSTEM";
-        } else {
-            user = authentication.getName();
-        }
-
-        reconStatus.markDeleted(user);
-
-        reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} (soft) deleted successfully", id);
-
-        audit.log("RECON_STATUS_CONFIG",
-                AuditEventType.DEACTIVATE,
-                AuditEventStatus.SUCCESS,
-                null,
-                String.format("(soft) deleted recon status with ID %d", id));
-
-        response.setMessage("Recon status deleted successfully");
-        response.setStatusCode(HttpStatus.OK.value());
-
-        return response;
-    }
-
-    public EntityResponse<?> restoreReconStatus(Long id) {
-        EntityResponse<?> response = new EntityResponse<>();
-
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
-
-        log.info("Restoring recon status with id {}", id);
-
-        String user;
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            user = "SYSTEM";
-        } else {
-            user = authentication.getName();
-        }
-
-        reconStatus.markRestored(user);
-
-        reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} restored successfully", id);
-
-        audit.log("RECON_STATUS_CONFIG",
-                AuditEventType.ACTIVATE,
-                AuditEventStatus.SUCCESS,
-                null,
-                String.format("Restored recon status with ID %d", id));
-
-        response.setMessage("Recon status restored successfully");
-        response.setStatusCode(HttpStatus.OK.value());
-
-        return response;
-    }
-
-    public EntityResponse<Map<String, Object>> search(Pageable pageable, String searchValue) {
+    public EntityResponse<Map<String, Object>> search(Pageable pageable, String searchValue, String status) {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
 
-        Page<ReconStatus> page = reconStatusRepo.search(pageable, searchValue);
+        Page<ReconStatus> page = reconStatusRepo.search(pageable, searchValue, status);
         return buildResponse(entityResponse, response, page);
     }
 
-    public EntityResponse<?> permanentlyDeleteReconStatus(Long id) {
+    public EntityResponse<?> markReconStatusForDeactivation(Long id) {
         EntityResponse<?> response = new EntityResponse<>();
 
-        reconStatusRepo.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+        ReconStatus reconStatus = reconStatusRepo
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
 
-        log.info("Permanently deleting recon status with id {}", id);
+        log.info("Marking recon status with id {} for deactivation", id);
 
-        reconStatusRepo.deleteById(id);
+        String user = getUser();
 
-        log.info("Recon status with ID {} permanently deleted successfully", id);
+        reconStatus.markPendingDeactivation(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} marked for deactivation successfully", id);
 
         audit.log("RECON_STATUS_CONFIG",
-                AuditEventType.DELETE,
+                AuditEventType.UPDATE,
                 AuditEventStatus.SUCCESS,
                 null,
-                String.format("Permanently deleted recon status with ID %d", id));
+                String.format("Marked recon status with ID %d for deactivation", id));
 
-        response.setMessage("Recon status deleted successfully");
+        response.setMessage("Recon status marked for deactivation successfully");
+        response.setStatusCode(HttpStatus.OK.value());
+
+        return response;
+    }
+
+    public EntityResponse<?> markReconStatusForRestoration(Long id) {
+        EntityResponse<?> response = new EntityResponse<>();
+
+        ReconStatus reconStatus = reconStatusRepo
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+
+        log.info("Marking recon status with id {} for restoration", id);
+
+        String user = getUser();
+
+        reconStatus.markPendingRestoration(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} marked for restoration successfully", id);
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.UPDATE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Marked recon status with ID %d for restoration", id));
+
+        response.setMessage("Recon status marked for restoration successfully");
+        response.setStatusCode(HttpStatus.OK.value());
+
+        return response;
+    }
+
+    public EntityResponse<?> markReconStatusForDeletion(Long id) {
+        EntityResponse<?> response = new EntityResponse<>();
+
+        ReconStatus reconStatus = reconStatusRepo
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+
+        log.info("Marking recon status with id {} for deletion", id);
+
+        String user = getUser();
+
+        reconStatus.markPendingDeletion(user);
+
+        reconStatusRepo.save(reconStatus);
+
+        log.info("Recon status with ID {} marked for deletion successfully", id);
+
+        audit.log("RECON_STATUS_CONFIG",
+                AuditEventType.UPDATE,
+                AuditEventStatus.SUCCESS,
+                null,
+                String.format("Marked recon status with ID %d for deletion", id));
+
+        response.setMessage("Recon status marked for deletion successfully");
         response.setStatusCode(HttpStatus.OK.value());
 
         return response;

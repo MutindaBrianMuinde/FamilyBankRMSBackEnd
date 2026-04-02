@@ -47,6 +47,7 @@ public class ReconStatus {
     @Column(name = "is_used_to_process_other_statuses")
     private Boolean isUsedToProcessOtherStatuses = false;
 
+
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_type_id", referencedColumnName = "id", nullable = false)
@@ -77,11 +78,23 @@ public class ReconStatus {
     @Column(name = "updated_by")
     private String updatedBy;
 
+    @Column(name = "marked_for_deletion_at")
+    private LocalDateTime markedForDeletionAt;
+
+    @Column(name = "marked_for_deletion_by")
+    private String markedForDeletionBy;
+
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
     @Column(name = "deleted_by")
     private String deletedBy;
+
+    @Column(name = "marked_for_restoration_at")
+    private LocalDateTime markedForRestorationAt;
+
+    @Column(name = "marked_for_restoration_by")
+    private String markedForRestorationBy;
 
     @Column(name = "restored_at")
     private LocalDateTime restoredAt;
@@ -89,8 +102,22 @@ public class ReconStatus {
     @Column(name = "restored_by")
     private String restoredBy;
 
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status")
+    private ActivationStatus status = ActivationStatus.PENDING_ACTIVATION;
+
+    @Column(name = "requested_by")
+    private String requestedBy;
+
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
+    @Column(name = "reviewed_by")
+    private String reviewedBy;
+
     @Column(name = "is_active")
-    private Boolean isActive = true;
+    private Boolean isActive = false;
 
 
     @Transient
@@ -115,24 +142,63 @@ public class ReconStatus {
     }
 
 
-    public void markDeleted(String username) {
+    public void markPendingDeactivation(String username) {
         this.isActive = false;
+        this.status = ActivationStatus.PENDING_DEACTIVATION;
+
+        this.markedForDeletionAt = LocalDateTime.now();
+        this.markedForDeletionBy = username;
+        this.requestedBy = username;
+    }
+
+    public void markDeactivated(String username) {
+        this.isActive = false;
+        this.status = ActivationStatus.INACTIVE;
 
         this.deletedAt = LocalDateTime.now();
         this.deletedBy = username;
+    }
 
-        this.restoredAt = null;
-        this.restoredBy = null;
+    public void markPendingRestoration(String username) {
+        this.isActive = false;
+        this.status = ActivationStatus.PENDING_RESTORATION;
+
+        this.markedForRestorationAt = LocalDateTime.now();
+        this.markedForRestorationBy = username;
+        this.requestedBy = username;
     }
 
     public void markRestored(String username) {
         this.isActive = true;
-
-        this.deletedAt = null;
-        this.deletedBy = null;
+        this.status = ActivationStatus.ACTIVE;
 
         this.restoredAt = LocalDateTime.now();
         this.restoredBy = username;
+    }
+
+    public void markActivated(String username) {
+        this.isActive = true;
+        this.status = ActivationStatus.ACTIVE;
+
+        this.reviewedAt = LocalDateTime.now();
+        this.reviewedBy = username;
+    }
+
+    public void markRejected(String username) {
+        this.isActive = false;
+        this.status = ActivationStatus.REJECTED;
+
+        this.reviewedAt = LocalDateTime.now();
+        this.reviewedBy = username;
+    }
+
+    public void markPendingDeletion(String username) {
+        this.isActive = false;
+        this.status = ActivationStatus.PENDING_DELETION;
+
+        this.markedForDeletionAt = LocalDateTime.now();
+        this.markedForDeletionBy = username;
+        this.requestedBy = username;
     }
 
 
