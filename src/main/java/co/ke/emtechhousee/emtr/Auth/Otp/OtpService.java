@@ -32,8 +32,6 @@ public class OtpService {
         otpObj.setRetries(0);
         otpObj.setOtpValue(otp);
         otpRepository.save(otpObj);
-
-        log.info("Generating otp {}", otp);
         return otp;
     }
 
@@ -136,19 +134,14 @@ public class OtpService {
             Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret)
                     .build().parseClaimsJws(jwt).getBody();
             var actualType = claims.get("type", String.class);
-//            log.warn("token? {} ", "access");
             var acces = actualType.equalsIgnoreCase("access_token");
             log.warn("valid access? {} ", acces);
             return acces;
-
-//            return !this.otpRepository.findByJwt(jwt).isEmpty();
         } else if ("Refresh".equalsIgnoreCase(expectedType)) {
             Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
             var actualType = claims.get("type", String.class);
-//            log.warn("token? {} ", "refresh");
 
             return actualType.equalsIgnoreCase("refresh_token");
-//            return !this.otpRepository.findByRefreshToken(jwt).isEmpty();
         }
         log.warn("retun {} ", false);
         return false;

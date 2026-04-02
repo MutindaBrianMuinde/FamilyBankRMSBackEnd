@@ -79,9 +79,9 @@ public class AuthHandler  {
 //        }
     }
 
-    @PostMapping("refresh")
+    @PostMapping("/refresh")
     public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req) {
-        return ResponseEntity.ok(this.userService.refreshToken(req.getRefreshToken()));
+        return ResponseEntity.ok(this.userService.refreshToken(req));
     }
 
     @PostMapping("resend-otp")

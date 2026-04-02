@@ -22,7 +22,6 @@ public class MailService extends BaseMailService{
 
     @Autowired
     JavaMailSender javaMailSender;
-
     @Value("${spring.mail.sender}")
     private String fromEmail;
     @Autowired

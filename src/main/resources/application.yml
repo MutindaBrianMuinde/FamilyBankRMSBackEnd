@@ -1,5 +1,6 @@
 project-dir: /home/brian-muinde/Downloads/FamilyBankProject/fam-recon-master-backend/
 
+
 production: false
 
 server:
@@ -59,8 +60,6 @@ spring:
     url: jdbc:postgresql://localhost:5432/famrecon
     username: root
     password: admin
-
-
 
 
     driverClassName: org.postgresql.Driver
@@ -149,6 +148,11 @@ app:
     allowed-origins:
       - "http://192.168.250.137:4200"
       - "http://localhost:4200"
+      - "http://172.16.1.44:4200"
+      - "http://192.168.1.185:4200"
+      - "http://197.155.71.138:3040"
+      - "http://localhost:3040"
+      - "https:reconmaster.emtechhouse.co.ke:3040"
 
 #Cron Jobs
 files:

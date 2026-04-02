@@ -40,6 +40,11 @@ public class IMTReaderRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
+//        filesReader.readMoneyGramActivityFiles(SourceType.DESTINATION, 6l, "2026-03-09");
+//        summayFileReader.readMoneyGramDailySummaryFiles(SourceType.BRIDGE, 6l, "2026-03-09");
+//        westernUnionFileReader.readWesternUnionActivityFiles(SourceType.SOURCE, 7l, "2026-03-10");
+//        westernUnionCommissionFileReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, 7l, "2026-03-10");
+//        westernUnionSummaryFileReader.readWesternUnionSummaryFiles(SourceType.BRIDGE, 7l, "2026-03-10");
 
         // ── MoneyGram activity ───────────────────────────────────────────────
 //        List<MoneyGramTransactionRecord> mgActivity =

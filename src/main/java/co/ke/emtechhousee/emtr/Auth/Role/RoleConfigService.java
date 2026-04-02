@@ -8,6 +8,9 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
+import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
+import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
@@ -37,6 +40,7 @@ public class RoleConfigService {
     private final AuditTrailProvider audit;
     private final PolicyRoleRepository policyRoleRepository;
     private final PoliciesRepository policiesRepository;
+    private final DraftsService draftsService;
 
     public List<RoleAccessRights> accessRights() {
         return Arrays.stream(AccessRight.values())
@@ -79,6 +83,10 @@ public class RoleConfigService {
 //                roleConfig.get().setAccessRights(accessRights);
 
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
+                log.info("Role updated successfully");
+                roleConfig.get().setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
+                draftsService.createDraft(id, UpdateRecordsType.ROLE, roleConfig.get());
+//                roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
                 log.info("Role updated successfully");
 
                 audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("updatedBy", getCurrentUser()), "Updating role: ", roleConfig.get().getName());
@@ -168,6 +176,7 @@ public class RoleConfigService {
                         .creationDate(roleConfig.getCreationDate())
                         .updateDate(roleConfig.getUpdateDate())
                         .description(roleConfig.getRoleDescription())
+                        .approvalStatus(roleConfig.getApprovalStatus())
                         .build();
 
                 List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
@@ -289,6 +298,7 @@ public class RoleConfigService {
         return policyConfig.stream().map(PolicyConfiGRequestDTO::fromEntityToResponse).toList();
 
     }
+
     public List<PoliciesConfig> getPolicyRolesEntity(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
 //        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
