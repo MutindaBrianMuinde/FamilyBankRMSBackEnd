@@ -54,9 +54,10 @@ private final DraftsService draftsService;
                 .fromPoliciesReqToEntity(dto.policyDetails());
 
         policy.setNumberOfPermissions(dto.permissionIds().size());
-        if (policy.getNumberOfPermissions() < 1) {
-            policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
-        }
+        policy.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
+//        if (policy.getNumberOfPermissions() < 1) {
+//            policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
+//        }
         policy = policiesRepository.save(policy);
 
         List<Permissions> permissions = findPermissionAllByIds(dto.permissionIds());

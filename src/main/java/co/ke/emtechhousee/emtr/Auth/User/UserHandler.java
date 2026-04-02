@@ -56,7 +56,7 @@ public class UserHandler {
 
     @PutMapping("/update-user/{id}")
     public ResponseEntity<ApiResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
-        String  response = this.userService.updateUserMaker(id, body.getFirstName(), body.getLastName(), body.getRoleId());
+        String  response = this.userService.updateUserMaker(id, body.getFirstName(), body.getLastName(),body.getEmail(), body.getRoleId());
         return ResponseEntity.ok().body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
     }
 
