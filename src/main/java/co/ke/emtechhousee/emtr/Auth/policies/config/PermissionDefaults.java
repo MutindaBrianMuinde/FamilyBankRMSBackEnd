@@ -120,6 +120,7 @@ public class PermissionDefaults {
                 new Permissions(null,"KILL_USER_SESSION","Kill user session",PERMISSION_CATEGORY.CONFIG,"USER"),
                 new Permissions(null,"VIEW_SYSTEM_HEALTH","View system health",PERMISSION_CATEGORY.CONFIG,"SYSTEM"),
                 new Permissions(null,"ONBOARD_EXCEPTION","Onboard exception",PERMISSION_CATEGORY.CONFIG,"EXCEPTION"),
+                new Permissions(null,"APPROVE_USER","Approve user",PERMISSION_CATEGORY.CONFIG,"USER"),
 
                 // ENGINE CONTEXT
                 new Permissions(null,"CREATE_ENGINE_CONTEXT","Create engine context",PERMISSION_CATEGORY.CONFIG,"ENGINE_CONTEXT"),
