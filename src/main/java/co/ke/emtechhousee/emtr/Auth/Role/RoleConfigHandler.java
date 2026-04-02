@@ -8,9 +8,11 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -56,8 +58,11 @@ public class RoleConfigHandler {
     }
 
     @GetMapping("/all-roles")
-    public ResponseEntity<RolesResponse> fetchAllRoles(){
-        return ResponseEntity.ok().body(this.roleConfigService.getRoles());
+    public ResponseEntity<RolesResponse> fetchAllRoles(@RequestParam(required = false)ApprovalStatus approvalStatus,
+                                                       @RequestParam(required = false) Integer status,
+                                                       @RequestParam(defaultValue = "0") int pageNumber,
+                                                       @RequestParam(defaultValue = "10")  int pageSize){
+        return ResponseEntity.ok().body(this.roleConfigService.getRolesPaginated(approvalStatus,status,PageRequest.of(pageNumber, pageSize)));
     }
 
     @GetMapping("/{id}")
@@ -66,13 +71,15 @@ public class RoleConfigHandler {
     }
 
     @GetMapping("/active-roles")
-    public ResponseEntity<RolesResponse> fetchActiveRoles(){
-        return ResponseEntity.ok().body(this.roleConfigService.getRolesByStatus(1));
+    public ResponseEntity<RolesResponse> fetchActiveRoles(@RequestParam(defaultValue = "0") int pageNumber,
+                                                          @RequestParam(defaultValue = "10")  int pageSize){
+        return ResponseEntity.ok().body(this.roleConfigService.getRolesByStatus(1,PageRequest.of(pageNumber, pageSize)));
     }
 
     @GetMapping("/inactive-roles")
-    public ResponseEntity<RolesResponse> fetchInactiveRoles(){
-        return ResponseEntity.ok().body(this.roleConfigService.getRolesByStatus(0));
+    public ResponseEntity<RolesResponse> fetchInactiveRoles(@RequestParam(defaultValue = "0") int pageNumber,
+                                                            @RequestParam(defaultValue = "10")  int pageSize){
+        return ResponseEntity.ok().body(this.roleConfigService.getRolesByStatus(0,PageRequest.of(pageNumber, pageSize)));
     }
 
 }

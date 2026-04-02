@@ -22,6 +22,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -159,46 +161,71 @@ public class RoleConfigService {
         return res.get();
     }
 
+    public RolesResponse getRolesPaginated(ApprovalStatus approvalStatus,Integer status,Pageable pageable) {
 
-    public RolesResponse getRoles() {
-        AtomicReference<RolesResponse> rolesResponse = new AtomicReference<>();
+        Page<RoleData> rolesData = this.roleConfigRepository.searchRoleConfig(status,approvalStatus,pageable)
+                .map(roleConfig -> {
+                    RoleData roleData = RoleData.builder()
+                            .id(roleConfig.getId())
+                            .name(roleConfig.getName())
+                            .status(roleConfig.getStatus())
+                            .creationDate(roleConfig.getCreationDate())
+                            .updateDate(roleConfig.getUpdateDate())
+                            .description(roleConfig.getRoleDescription())
+                            .approvalStatus(roleConfig.getApprovalStatus())
+                            .build();
 
-        List<RoleConfig> roles = this.roleConfigRepository.findAll();
+                    roleData.setPolicyDetails(getPolicyRoles(roleConfig));
+                    return roleData;
+                });
 
-        List<RoleData> rolesData = new ArrayList<>();
-
-        if (!roles.isEmpty()) {
-            roles.forEach(roleConfig -> {
-                RoleData roleData = RoleData.builder()
-                        .id(roleConfig.getId())
-                        .name(roleConfig.getName())
-                        .status(roleConfig.getStatus())
-                        .creationDate(roleConfig.getCreationDate())
-                        .updateDate(roleConfig.getUpdateDate())
-                        .description(roleConfig.getRoleDescription())
-                        .approvalStatus(roleConfig.getApprovalStatus())
-                        .build();
-
-                List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
-
-//                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-//                    roleConfig.getAccessRights().forEach(s -> {
-//                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-//                    });
-                policiesConfigs = getPolicyRoles(roleConfig);
-//                }
-
-                roleData.setPolicyDetails(policiesConfigs);
-
-                rolesData.add(roleData);
-
-            });
-
-            rolesResponse.set(RolesResponse.builder().status(HttpStatus.OK.value()).message("Roles Found").roles(rolesData).build());
-        }
         audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing roles");
-        return rolesResponse.get();
+
+        return RolesResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message(rolesData.isEmpty() ? "No Roles Found" : "Roles Found")
+                .roles(rolesData)
+                .build();
     }
+//    public RolesResponse getRoles(Pageable pageable) {
+//        AtomicReference<RolesResponse> rolesResponse = new AtomicReference<>();
+//
+//        List<RoleConfig> roles = this.roleConfigRepository.findAll();
+//
+//        List<RoleData> rolesData = null;
+//
+//        if (!roles.isEmpty()) {
+//            roles.forEach(roleConfig -> {
+//                RoleData roleData = RoleData.builder()
+//                        .id(roleConfig.getId())
+//                        .name(roleConfig.getName())
+//                        .status(roleConfig.getStatus())
+//                        .creationDate(roleConfig.getCreationDate())
+//                        .updateDate(roleConfig.getUpdateDate())
+//                        .description(roleConfig.getRoleDescription())
+//                        .approvalStatus(roleConfig.getApprovalStatus())
+//                        .build();
+//
+//                List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
+//
+////                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
+////                    roleConfig.getAccessRights().forEach(s -> {
+////                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
+////                    });
+//                policiesConfigs = getPolicyRoles(roleConfig);
+////                }
+//
+//                roleData.setPolicyDetails(policiesConfigs);
+//
+//                rolesData.add(roleData);
+//
+//            });
+//
+//            rolesResponse.set(RolesResponse.builder().status(HttpStatus.OK.value()).message("Roles Found").roles(rolesData).build());
+//        }
+//        audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing roles");
+//        return rolesResponse.get();
+//    }
 
     public RoleResponse getRolesById(@NonNull Long id) {
         AtomicReference<RoleResponse> roleResponse = new AtomicReference<>();
@@ -232,46 +259,30 @@ public class RoleConfigService {
         return roleResponse.get();
     }
 
-    public RolesResponse getRolesByStatus(@NonNull Integer status) {
-        AtomicReference<RolesResponse> rolesResponse = new AtomicReference<>();
+    public RolesResponse getRolesByStatus(@NonNull Integer status,Pageable pageable) {
 
-        List<RoleConfig> roles = this.roleConfigRepository.findByStatus(status);
+        Page<RoleData> rolesData = this.roleConfigRepository.findByStatus(status,pageable)
+//                .stream()
+                .map(this::roleDataMapper);
+//                .collect(Collectors.toList());
 
-        List<RoleData> rolesData = new ArrayList<>();
-
-        if (!roles.isEmpty()) {
-            roles.forEach(roleConfig -> {
-                RoleData roleData = RoleData.builder()
-                        .id(roleConfig.getId())
-                        .name(roleConfig.getName())
-                        .status(roleConfig.getStatus())
-                        .creationDate(roleConfig.getCreationDate())
-                        .updateDate(roleConfig.getUpdateDate())
-                        .description(roleConfig.getRoleDescription())
-                        .build();
-
-                List<PolicyConfiGRequestDTO> policies = new ArrayList<>();
-
-//                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-                policies = getPolicyRoles(roleConfig);
-//                    roleConfig.getAccessRights().forEach(s -> {
-//                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-//                    });
-//                }
-
-                roleData.setPolicyDetails(policies);
-
-                rolesData.add(roleData);
-
-            });
-            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing roles by status ", String.valueOf(status));
-            rolesResponse.set(RolesResponse.builder().status(HttpStatus.OK.value()).message("Roles Found").roles(rolesData).build());
-        } else {
-            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.FAILED, null, "Attempting to view roles with status: ", String.valueOf(status));
+        if (rolesData.isEmpty()) {
+            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.FAILED, null,
+                    "Attempting to view roles with status: ", String.valueOf(status));
+            return RolesResponse.builder()
+                    .status(HttpStatus.NOT_FOUND.value())
+                    .message("No Roles Found")
+                    .build();
         }
 
-        return rolesResponse.get();
+        audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null,
+                "Viewing roles by status ", String.valueOf(status));
 
+        return RolesResponse.builder()
+                .status(HttpStatus.OK.value())
+                .message("Roles Found")
+                .roles(rolesData)
+                .build();
     }
 
     private void createPolicyRoles(Set<Long> policyIds, RoleConfig role) {
@@ -342,5 +353,19 @@ public class RoleConfigService {
 
         deletePolicyRoles(role);
         createPolicyRoles(policyIds, role);
+    }
+
+
+    private RoleData roleDataMapper(RoleConfig roleConfig) {
+       return RoleData.builder()
+                .id(roleConfig.getId())
+                .name(roleConfig.getName())
+                .status(roleConfig.getStatus())
+                .creationDate(roleConfig.getCreationDate())
+                .updateDate(roleConfig.getUpdateDate())
+                .description(roleConfig.getRoleDescription())
+                .approvalStatus(roleConfig.getApprovalStatus())
+                .build();
+
     }
 }
