@@ -227,7 +227,14 @@ AND t.reconDate < :nextDay
       AND t.source = :sourceType
       AND (
             t.reconDate < :reconDate
-            OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+            OR (
+                t.reconDate = :reconDate
+                AND t.session.sessionOrder <= (
+                    SELECT ms.sessionOrder
+                    FROM ModuleSession ms
+                    WHERE ms.id = :sessionId
+                )
+            )
       )
 """)
     Double sumTranAmountByStatusIgnoreCaseAndSession(
@@ -334,7 +341,14 @@ AND t.reconDate < :nextDay
           AND t.source = :sourceType
           AND (
                 t.reconDate < :reconDate
-                OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+                OR (
+                    t.reconDate = :reconDate
+                    AND t.session.sessionOrder <= (
+                        SELECT ms.sessionOrder
+                        FROM ModuleSession ms
+                        WHERE ms.id = :sessionId
+                    )
+                )
           )
     """)
     List<Transactions> findByStatusIgnoreCaseAndGlUpToDateAndSourceAndSession(
@@ -436,7 +450,14 @@ AND t.reconDate < :nextDay
     AND t.source = :sourceType
     AND (
           t.reconDate < :reconDate
-          OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+          OR (
+              t.reconDate = :reconDate
+              AND t.session.sessionOrder <= (
+                  SELECT ms.sessionOrder
+                  FROM ModuleSession ms
+                  WHERE ms.id = :sessionId
+              )
+          )
     )
     """)
     List<Transactions> findTransactionsByStatusRrnUpToReconDateAndGlAndSession(
