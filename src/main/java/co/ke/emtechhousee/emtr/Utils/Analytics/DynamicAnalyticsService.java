@@ -50,7 +50,7 @@ public class DynamicAnalyticsService {
     //               null = all sessions included.
     // ─────────────────────────────────────────────────────────────────────────
 
-    private List<Long> resolveGlIds(Long moduleId, Long glMaintenanceId) {
+    public List<Long> resolveGlIds(Long moduleId, Long glMaintenanceId) {
         if (moduleId == null) {
             throw new IllegalArgumentException("moduleId is required");
         }

@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -311,5 +312,25 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("reconDate")  Date reconDate,
             @Param("glId")       Long glId,
             @Param("sessionId")  Long sessionId
+    );
+
+    @Query("""
+    SELECT t FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+      AND t.glMaintenance.id IN :glIds
+      AND t.status IN :statuses
+      AND (:source IS NULL OR t.source = :source)
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    ORDER BY t.tranAmount DESC
+""")
+    Page<Transactions> findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
+            @Param("reconDate")  String reconDate,
+            @Param("glIds")      List<Long> glIds,
+            @Param("statuses")   List<String> statuses,
+            @Param("source")     SourceType source,
+            @Param("sessionId")  Long sessionId,
+            Pageable pageable
     );
 }
