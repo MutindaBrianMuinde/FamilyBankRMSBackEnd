@@ -36,6 +36,8 @@ public class Settlements {
     private String partTranType;
     private String transParticular;
     private String terminalNumber;
+    private String senderAccount;
+    private String receiverAccount;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;

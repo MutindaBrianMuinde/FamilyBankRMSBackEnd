@@ -191,11 +191,7 @@ public class SettlementService {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            Date parsedDate = pesalinkSettlementProcessor
-                    .parseSettlementDate(request.getSettlementDate());
-            return pesalinkSettlementProcessor.buildAllRows(
-                    moduleType.getId(), request.getSessionId(),
-                    request.getSettlementDate(), parsedDate, moduleType);
+            return pesalinkSettlementProcessor.generate(request);
         }
 
         PostingFileGenerator generator = postingGenerators.get(

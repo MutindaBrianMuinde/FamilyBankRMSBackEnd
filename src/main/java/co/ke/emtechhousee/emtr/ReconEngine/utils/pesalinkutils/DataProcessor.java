@@ -188,27 +188,25 @@ public class DataProcessor {
             final BigDecimal openingBal = first.getRunningBalance();
 
             if (openingBal != null) {
-                CompletableFuture.runAsync(() -> {
-                    try {
-                        GLBalance openingBalance = GLBalance.builder()
-                                .glAccount(gl.getGlNumber())
-                                .glMaintenance(gl)
-                                .moduleType(moduleType)
-                                .session(session)
-                                .reconDate(processingDate)
-                                .sourceType(SourceType.SOURCE)
-                                .openingBalance(openingBal.doubleValue())
-                                .build();
-                        glBalanceService.saveGlBalances(List.of(openingBalance));
-                        log.info("Pesalink: saved opening balance=[{}] for session=[{}] " +
-                                        "from first record tranId=[{}].",
-                                openingBal, session.getSessionName(), first.getTranId());
-                    } catch (Exception e) {
-                        log.error("Pesalink: failed to save opening balance for " +
-                                        "session=[{}] — {}", session.getSessionName(),
-                                e.getMessage(), e);
-                    }
-                });
+                try {
+                    GLBalance openingBalance = GLBalance.builder()
+                            .glAccount(gl.getGlNumber())
+                            .glMaintenance(gl)
+                            .moduleType(moduleType)
+                            .session(session)
+                            .reconDate(processingDate)
+                            .sourceType(SourceType.SOURCE)
+                            .openingBalance(openingBal.doubleValue())
+                            .build();
+                    glBalanceService.saveGlBalances(List.of(openingBalance));
+                    log.info("Pesalink: saved opening balance=[{}] for session=[{}] " +
+                                    "from first record tranId=[{}].",
+                            openingBal, session.getSessionName(), first.getTranId());
+                } catch (Exception e) {
+                    log.error("Pesalink: failed to save opening balance for " +
+                                    "session=[{}] — {}", session.getSessionName(),
+                            e.getMessage(), e);
+                }
             } else {
                 log.warn("Pesalink: first record tranId=[{}] has null runningBalance. " +
                                 "Opening balance NOT saved for session=[{}].",
