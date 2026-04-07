@@ -31,6 +31,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
 
     Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(String glAccount, Date reconDate, SourceType sourceType);
+    Optional<GLBalance> findByGlAccountAndReconDateAndSourceTypeAndSession_Id(String glAccount, Date reconDate, SourceType sourceType, Long sessionId);
     @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
     Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
 
@@ -44,6 +45,20 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("glAccount") String glAccount,
             @Param("reconDate") Date reconDate,
             @Param("customSource") String customSource
+    );
+
+    @Query("""
+       SELECT g FROM GLBalance g
+       WHERE g.glAccount = :glAccount
+       AND DATE(g.reconDate) = DATE(:reconDate)
+       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+       AND g.session.id = :sessionId
+       """)
+    Optional<GLBalance> findByGlAccountAndReconDateAndCustomSourceIgnoreCaseAndSessionId(
+            @Param("glAccount") String glAccount,
+            @Param("reconDate") Date reconDate,
+            @Param("customSource") String customSource,
+            @Param("sessionId") Long sessionId
     );
 
     @Query("""

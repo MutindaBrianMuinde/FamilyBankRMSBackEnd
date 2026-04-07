@@ -32,11 +32,12 @@ public class SummaryController {
     public ResponseEntity<?> geSummaryFile(
             @RequestParam("reconDate")
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam("moduleTypeId") Long moduleTypeId) {
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId) {
         try {
 
             String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("UnknownModule");
-            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId, moduleName);
+            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId, moduleName, sessionId);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             headers.setContentDispositionFormData("attachment",
