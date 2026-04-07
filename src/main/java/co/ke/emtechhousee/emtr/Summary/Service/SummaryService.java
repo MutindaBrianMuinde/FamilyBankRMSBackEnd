@@ -72,11 +72,15 @@ public class SummaryService {
         Workbook workbook = new XSSFWorkbook();
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
+        Sheet sheet = workbook.createSheet(resolveCombinedSheetName(moduleName));
+        int rowIdx = 0;
 
         for (GlMaintenance gl : activeGls) {
-            Sheet sheet = workbook.createSheet(gl.getGlNumber());
-            int rowIdx = 0;
             Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
+            if (rowIdx > 0) {
+                rowIdx += 2;
+            }
+
             Row dateRow = sheet.createRow(rowIdx++);
             dateRow.setHeightInPoints(26);
             createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
@@ -92,9 +96,7 @@ public class SummaryService {
             createCell(glNameRow, 0, "GL NAME", styles.headerLabel);
             createCell(glNameRow, 1, gl.getGlName(), styles.headerValue);
 
-            rowIdx ++;
-
-
+            rowIdx++;
 
             if (computationTreeJson != null) {
                 Map<String, Object> tree = objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {});
@@ -137,10 +139,10 @@ public class SummaryService {
                     rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, displayColumns, styles);
                 }
             }
+        }
 
-            for (int colIdx = 0; colIdx < 21; colIdx++) {
-                sheet.setColumnWidth(colIdx, 40 * 256);
-            }
+        for (int colIdx = 0; colIdx < 21; colIdx++) {
+            sheet.setColumnWidth(colIdx, 40 * 256);
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -148,6 +150,25 @@ public class SummaryService {
         workbook.close();
 
         return out.toByteArray();
+    }
+
+    private String resolveCombinedSheetName(String moduleName) {
+        String fallback = "Summary";
+        String candidate = moduleName == null ? fallback : moduleName.trim();
+        if (candidate.isBlank()) {
+            candidate = fallback;
+        }
+
+        candidate = candidate
+                .replace("\\", "-")
+                .replace("/", "-")
+                .replace("*", "-")
+                .replace("?", "")
+                .replace(":", "-")
+                .replace("[", "(")
+                .replace("]", ")");
+
+        return candidate.length() > 31 ? candidate.substring(0, 31) : candidate;
     }
 
     private int renderComputationTree(Sheet sheet, int rowIdx, Map<String, Object> tree, GlMaintenance gl, Date reconDate, SummaryExcelStyles styles, String customBalances) {
