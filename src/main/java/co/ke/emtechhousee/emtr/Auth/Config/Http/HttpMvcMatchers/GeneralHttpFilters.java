@@ -234,6 +234,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 //                        .requestMatchers("/api/v1/recon/check-exists/**").permitAll()
 //                        .requestMatchers("/api/v1/robot/**").permitAll()
 //                                .requestMatchers("/api/v1/authentication/**").permitAll()
+                                // IMT settlement — called from IMTReaderRunner via RestTemplate
+                                .requestMatchers(HttpMethod.POST, "/api/v1/imt/settle/**").permitAll()
+                                // IMT reports — Excel download endpoints
+                                .requestMatchers(HttpMethod.POST, "/api/v1/imt/report/**").permitAll()
+
                                 .anyRequest().authenticated()
 
                 );

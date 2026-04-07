@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto;
+package co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto;
 
 import lombok.*;
 

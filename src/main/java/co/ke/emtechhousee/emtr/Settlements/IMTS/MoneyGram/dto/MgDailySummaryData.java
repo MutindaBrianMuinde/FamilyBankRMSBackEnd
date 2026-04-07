@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
+package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto;
 
 import lombok.*;
 

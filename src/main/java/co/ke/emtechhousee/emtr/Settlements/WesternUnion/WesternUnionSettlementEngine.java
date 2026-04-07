@@ -3,6 +3,12 @@ package co.ke.emtechhousee.emtr.Settlements.WesternUnion;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionCommissionRecord;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionSummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -14,10 +20,12 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Settlement engine for Western Union IMT transactions.
@@ -50,7 +58,11 @@ import java.util.Locale;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class WesternUnionSettlementEngine {
+
+    private final SettlementRepository settlementRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Rate constants — update here to adjust settlement computation rules
@@ -91,6 +103,7 @@ public class WesternUnionSettlementEngine {
             List<WesternUnionCommissionRecord> commission,
             List<WesternUnionSummaryRecord>    summary,
             String reconDate,
+            Long glMaintenanceId,
             String outputPath) {
 
         if (activity   == null || activity.isEmpty())
@@ -114,7 +127,9 @@ public class WesternUnionSettlementEngine {
         log.info("WU settlement row breakdown ({}) — {} total rows", reconDate, rows.size());
 
         // ── Step 4: write report ──────────────────────────────────────────────
-        return generateSettlementReport(rows, formattedDate, outputPath);
+        File report = generateSettlementReport(rows, formattedDate, outputPath);
+        saveToDatabase(rows, glMaintenanceId, reconDate);
+        return report;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -488,6 +503,45 @@ public class WesternUnionSettlementEngine {
             String     tranType,
             String     account,
             String     remarks) {}
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Database persistence
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private void saveToDatabase(List<WuSettlementRow> rows,
+                                Long glMaintenanceId, String reconDate) {
+        try {
+            GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "GL Maintenance not found: " + glMaintenanceId));
+            ModuleType moduleType = gl.getModuleType();
+            Date settlementDate   = java.sql.Date.valueOf(LocalDate.parse(reconDate));
+
+            List<Settlements> entities = rows.stream()
+                    .map(r -> Settlements.builder()
+                            .settlementDate(settlementDate)
+                            .referenceNumber(r.ref())
+                            .gl_account(r.account())
+                            .partTranType(r.tranType())
+                            .settlementAmount(r.postingAmount())
+                            // fileAmount → totalAmount (zero for derived rows stored as null)
+                            .totalAmount(r.fileAmount() != null
+                                    && r.fileAmount().compareTo(BigDecimal.ZERO) != 0
+                                    ? r.fileAmount() : null)
+                            .terminalNumber(r.terminalId())
+                            .remarks(r.remarks())
+                            .glMaintenance(gl)
+                            .moduleType(moduleType)
+                            .build())
+                    .collect(Collectors.toList());
+
+            settlementRepository.saveAll(entities);
+            log.info("Saved {} WU settlement rows to DB for {}", entities.size(), reconDate);
+        } catch (Exception e) {
+            log.error("Failed to save WU settlement rows to DB for {}: {}",
+                    reconDate, e.getMessage(), e);
+        }
+    }
 
     /** Thrown when the three-way reconciliation (LOC + activity + commissions ≠ 0) fails. */
     public static class ReconciliationMismatchException extends RuntimeException {

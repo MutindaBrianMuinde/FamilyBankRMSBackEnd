@@ -18,6 +18,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 @Builder
 @ToString
 @Entity
+@Table(name = "settlements")
 public class Settlements {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -43,5 +44,24 @@ public class Settlements {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "module_session_id", foreignKey = @ForeignKey(name = "fk_module_session"))
     private ModuleSession session;
-    
+
+    @Column(columnDefinition = "varchar(255)", name = "tran_id")
+    private String tranId;
+    @Column(columnDefinition = "varchar(255)", name = "legacy_id")
+    private String legacyId;
+    @Column(columnDefinition = "varchar(100)", name = "branch_code")
+    private String branchCode;
+    @Column(columnDefinition = "varchar(255)", name = "branch_name")
+    private String branchName;
+    @Column(columnDefinition = "numeric(19,2)", name = "base_amount")
+    private BigDecimal baseAmount;
+    @Column(columnDefinition = "numeric(19,2)", name = "fee_amount")
+    private BigDecimal feeAmount;
+    @Column(columnDefinition = "numeric(19,2)", name = "comm_amount")
+    private BigDecimal commAmount;
+    @Column(columnDefinition = "numeric(19,2)", name = "total_amount")
+    private BigDecimal totalAmount;
+    @Column(columnDefinition = "text", name = "remarks")
+    private String remarks;
+
 }

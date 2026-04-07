@@ -2,6 +2,12 @@ package co.ke.emtechhousee.emtr.Settlements.MoneyGram;
 
 import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -13,14 +19,20 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class MoneyGramSettlementEngine {
+
+    private final SettlementRepository settlementRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Rate constants — update here to adjust settlement computation rules
@@ -74,6 +86,7 @@ public class MoneyGramSettlementEngine {
             List<MoneyGramTransactionRecord> activity,
             List<MoneyGamDailySummaryRecord>  summary,
             String reconDate,
+            Long glMaintenanceId,
             String outputPath) {
 
         if (activity == null || activity.isEmpty())
@@ -125,7 +138,9 @@ public class MoneyGramSettlementEngine {
         log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send = {} total rows",
                 receiveCount, sendCount, sendCount, sendCount, settlementRows.size());
 
-        return generateSettlementReport(settlementRows, formattedDate, outputPath);
+        File report = generateSettlementReport(settlementRows, formattedDate, outputPath);
+        saveToDatabase(settlementRows, glMaintenanceId, reconDate);
+        return report;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -383,6 +398,48 @@ public class MoneyGramSettlementEngine {
     // ─────────────────────────────────────────────────────────────────────────
     // Exception
     // ─────────────────────────────────────────────────────────────────────────
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Database persistence
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private void saveToDatabase(List<MoneyGramTransactionRecord> rows,
+                                Long glMaintenanceId, String reconDate) {
+        try {
+            GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "GL Maintenance not found: " + glMaintenanceId));
+            ModuleType moduleType = gl.getModuleType();
+            Date settlementDate   = java.sql.Date.valueOf(LocalDate.parse(reconDate));
+
+            List<Settlements> entities = rows.stream()
+                    .map(r -> Settlements.builder()
+                            .settlementDate(r.getTranDate() != null ? r.getTranDate() : settlementDate)
+                            .referenceNumber(r.getTranRef())
+                            .gl_account(r.getAccountNumber())
+                            .partTranType(r.getTranType())
+                            .settlementAmount(r.getPostingAmount())
+                            .tranId(r.getTranId())
+                            .legacyId(r.getLegacyid())
+                            .branchCode(r.getBranchCode())
+                            .branchName(r.getBranchName())
+                            .baseAmount(r.getBaseAmount())
+                            .feeAmount(r.getFeeAmount())
+                            .commAmount(r.getCommAmount())
+                            .totalAmount(r.getTotalAmount())
+                            .remarks(r.getRemarks())
+                            .glMaintenance(gl)
+                            .moduleType(moduleType)
+                            .build())
+                    .collect(Collectors.toList());
+
+            settlementRepository.saveAll(entities);
+            log.info("Saved {} MoneyGram settlement rows to DB for {}", entities.size(), reconDate);
+        } catch (Exception e) {
+            log.error("Failed to save MoneyGram settlement rows to DB for {}: {}",
+                    reconDate, e.getMessage(), e);
+        }
+    }
 
     /** Thrown when the activity total does not match the summary Net Total (LOC). */
     public static class ReconciliationMismatchException extends RuntimeException {

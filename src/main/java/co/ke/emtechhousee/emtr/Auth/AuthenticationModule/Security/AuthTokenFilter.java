@@ -157,7 +157,9 @@ protected void doFilterInternal(HttpServletRequest request, HttpServletResponse 
         if (request.getRequestURI().matches("/api/v1/authentication/(login|logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password|otp|update-password)")
                 || request.getRequestURI().matches("/auth/(signin|signup)")
                 || request.getRequestURI().matches("/swagger-ui/.*")
-                || request.getRequestURI().matches("/v3/api-docs.*")) {
+                || request.getRequestURI().matches("/v3/api-docs.*")
+                || request.getRequestURI().matches("/api/v1/imt/settle/.*")
+                || request.getRequestURI().matches("/api/v1/imt/report/.*")) {
 
             if (request.getRequestURI().matches("/auth/(signin|signup)")
                     || request.getRequestURI().matches("/swagger-ui/.*")

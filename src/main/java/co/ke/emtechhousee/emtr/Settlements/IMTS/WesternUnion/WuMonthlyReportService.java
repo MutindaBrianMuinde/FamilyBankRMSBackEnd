@@ -1,12 +1,11 @@
-package co.ke.emtechhousee.emtr.Settlements.WesternUnion;
+package co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion;
 
-import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionActivityRecord;
-import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionCommissionRecord;
-import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WesternUnionSummaryRecord;
-import co.ke.emtechhousee.emtr.Settlements.WesternUnion.dto.WuDailySummaryData;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionActivityRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionCommissionRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionSummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WuDailySummaryData;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
@@ -92,29 +91,6 @@ public class WuMonthlyReportService {
         "Tran Type", "Account", "Remarks"
     };
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Public entry point
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Updates the monthly workbook for {@code reconDate}.
-     *
-     * <ol>
-     *   <li>Derives {@link WuDailySummaryData} from raw inputs.</li>
-     *   <li>Loads the monthly workbook if it already exists; otherwise creates a new one
-     *       and pre-populates placeholder sheets + summary columns for all prior days
-     *       in the same month.</li>
-     *   <li>Writes today's per-day sheet and today's summary column.</li>
-     *   <li>Saves the workbook back to disk.</li>
-     * </ol>
-     *
-     * @param activity   enriched activity records (settlementAmount already set or re-derived here)
-     * @param commission commission records
-     * @param summary    summary records (for LOC total)
-     * @param reconDate  e.g. {@code "2026-03-10"}
-     * @param reportDir  directory to store the monthly file (trailing slash required)
-     * @return the written workbook {@link File}
-     */
     public File updateMonthlyReport(
             List<WesternUnionActivityRecord>   activity,
             List<WesternUnionCommissionRecord> commission,
@@ -179,10 +155,6 @@ public class WuMonthlyReportService {
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Daily summary derivation
-    // ─────────────────────────────────────────────────────────────────────────
-
     public WuDailySummaryData computeDailySummary(
             List<WesternUnionActivityRecord>   activity,
             List<WesternUnionCommissionRecord> commission,
@@ -233,14 +205,6 @@ public class WuMonthlyReportService {
                 .build();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Summary sheet — fixed labels per block
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Writes the "Account" and "Description" label cells for the block that
-     * contains {@code date}.  Safe to call multiple times (idempotent).
-     */
     private void ensureSummaryBlockLabels(Workbook workbook, LocalDate date, Styles s) {
         Sheet sheet = ensureSheet(workbook, SUMMARY_SHEET);
         int blockStart = blockStartRow(date.getDayOfMonth());
@@ -262,16 +226,6 @@ public class WuMonthlyReportService {
         sheet.autoSizeColumn(1);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Summary sheet — write one date column
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Writes the date header (bold) and 7 value rows into the column that
-     * corresponds to {@code date} within its block.
-     *
-     * @param data today's computed summary; {@code null} → write "-" for all values
-     */
     private void writeSummaryColumn(Workbook workbook, LocalDate date,
                                     WuDailySummaryData data, Styles s) {
         Sheet sheet    = ensureSheet(workbook, SUMMARY_SHEET);
@@ -317,30 +271,6 @@ public class WuMonthlyReportService {
         sheet.autoSizeColumn(col);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Per-day sheet
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Writes (or re-uses) the per-day sheet named {@code sheetName}.
-     *
-     * <p>Layout:
-     * <pre>
-     *  Section 1 — SETTLEMENTS & EXCISE DUTY
-     *    header row
-     *    Pay rows
-     *    Excise Duty rows
-     *    Send rows
-     *  (blank separator)
-     *  Section 2 — COMMISSIONS
-     *    header row
-     *    FX Gain rows (45 %)
-     *    COMM rows     (45 %)
-     *    MKT Share row (10 % lump)
-     * </pre>
-     *
-     * @param empty when {@code true}, all amount cells are written as "-" strings
-     */
     private void writeDaySheet(
             Workbook workbook,
             String sheetName,
@@ -448,10 +378,6 @@ public class WuMonthlyReportService {
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Row-writing helpers
-    // ─────────────────────────────────────────────────────────────────────────
-
     private int writeSectionHeader(Sheet sheet, int rowIdx, String title, CellStyle bold) {
         Row row = sheet.createRow(rowIdx++);
         Cell cell = row.createCell(0);
@@ -495,10 +421,6 @@ public class WuMonthlyReportService {
         return rowIdx;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Style factory
-    // ─────────────────────────────────────────────────────────────────────────
-
     private Styles buildStyles(Workbook workbook) {
         DataFormat df = workbook.createDataFormat();
 
@@ -520,11 +442,6 @@ public class WuMonthlyReportService {
 
     private record Styles(CellStyle bold, CellStyle file, CellStyle posting) {}
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Misc helpers
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /** Returns the absolute starting row index in the Summary sheet for {@code dayOfMonth}. */
     private static int blockStartRow(int dayOfMonth) {
         return dayOfMonth <= MAX_DATES_PER_BLOCK ? BLOCK1_START_ROW : BLOCK2_START_ROW;
     }

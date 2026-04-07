@@ -1,8 +1,8 @@
-package co.ke.emtechhousee.emtr.Settlements.MoneyGram;
+package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MgDailySummaryData;
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGamDailySummaryRecord;
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MgDailySummaryData;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
