@@ -23,6 +23,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.Glob
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestSpecification;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -73,7 +74,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //        log.warn("module type id{}", moduleType.getId());
         var reconDateAsDate = Date.from(dto.getReconDate().atStartOfDay(ZoneOffset.UTC).toInstant());
 
-        var rmgt = reconMgtService.findReconMgtByDateAndModuleType(reconDateAsDate, moduleType);
+        var rmgt = reconMgtService.findReconMgtByDateAndModuleType(reconDateAsDate, moduleType, ReconMgtStatus.COMPLETED);
         log.warn("recon mgt {}", rmgt.toString());
 
         if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isAfter(moduleType.getLastRollBackDate())) {

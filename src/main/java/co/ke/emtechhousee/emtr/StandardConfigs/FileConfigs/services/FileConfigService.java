@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,20 @@ public class FileConfigService {
         if (glMaintenance.getDeletedBy() != null) {
             throw new ResourceNotFoundException(
                 "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+        }
+
+        //  DUPLICATE CHECK
+        boolean exists = fileConfigRepository
+                .existsByFileNameIgnoreCaseAndGlMaintenance_Id(
+                        dto.getFileName(),
+                        dto.getGlMaintenanceId()
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for File Name: " + dto.getFileName()
+                            + " under GL: " + glMaintenance.getGlName()
+            );
         }
         
         FileConfig fileConfig = new FileConfig();

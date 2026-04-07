@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "gl_maintenance")
+@Table(name = "gl_maintenance",uniqueConstraints = {@UniqueConstraint(name = "uk_gl_maintenance",  columnNames = {"gl_number", "gl_name", "module_type_id"})})
 @Getter
 @Setter
 @ToString(exclude = {"moduleType", "currency"})
