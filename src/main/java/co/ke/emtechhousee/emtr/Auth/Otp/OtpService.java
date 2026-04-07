@@ -7,8 +7,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.crossstore.ChangeSetPersister;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
@@ -19,8 +21,12 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class OtpService {
     private final OtpRepository otpRepository;
+    private final TaskScheduler taskScheduler;
+
     @Value("${jwt.jwtSecret}")
     private String jwtSecret;
+    @Value("${jwt.otpExpiryInSeconds}")
+    private Integer otpExpiryTime;
 
     public String generateOTP(String email, String jwt) {
         invalidateAllOtps(email);
@@ -32,6 +38,7 @@ public class OtpService {
         otpObj.setRetries(0);
         otpObj.setOtpValue(otp);
         otpRepository.save(otpObj);
+        otpExpiry(email);
         return otp;
     }
 
@@ -145,6 +152,10 @@ public class OtpService {
         }
         log.warn("retun {} ", false);
         return false;
+    }
+    public void otpExpiry(String email){
+
+       taskScheduler.schedule(()-> otpRepository.deleteAllByEmail(email), Instant.now().plusSeconds(otpExpiryTime));
     }
 
 

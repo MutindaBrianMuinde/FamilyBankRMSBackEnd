@@ -83,6 +83,8 @@ public class UserService extends BaseConfig {
     private final ObjectMapper objectMapper;
     @Value("${production}")
     private boolean production;
+    @Value("${jwt.otpExpiryInSeconds}")
+    private Integer otpExpiryTime;
 
 
     public RoleConfig validateUser(@NonNull String email) {
@@ -223,7 +225,9 @@ public class UserService extends BaseConfig {
         lastLogin.setTime(user.getLastLogin());
         lastLogin.add(Calendar.MINUTE, 10);
 
-        if (user.getIsLoggedIn() == 1 && lastLogin.after(Calendar.getInstance())) {
+        if (user.getIsLoggedIn() == 1 && lastLogin.after(Calendar.getInstance())
+//                &&getCookieValue(httpServletRequest,"deviceId")!= null
+        ) {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
                     "Attempted multiple session login for user: ", email);
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
@@ -256,7 +260,7 @@ public class UserService extends BaseConfig {
         CompletableFuture.runAsync(() -> {
             try {
                 mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
-                        NotificationType.LOGIN_OTP.getSubject() + otp, Boolean.TRUE);
+                        NotificationType.LOGIN_OTP.getSubject() + otp + ". OTP will expire in "+ otpExpiryTime/60 + " minutes", Boolean.TRUE);
             } catch (MessagingException e) {
                 log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
             }
@@ -721,13 +725,15 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
                     .build();
             response.set(LoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").user(authResponse).build());
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
-            if (httpServletRequest.getCookies() == null) {
+           var deviceIdCookieValue= getCookieValue(httpServletRequest,"deviceId");
+            if (deviceIdCookieValue== null) {
                 setCookies(httpServletResponse, "deviceId", deviceId);
-                user.setDeviceId(deviceId);
+//                user.setDeviceId(deviceId);
 
             }
 
-            userRepository.save(user);
+
+//            userRepository.save(user);
 
 
         } else {
