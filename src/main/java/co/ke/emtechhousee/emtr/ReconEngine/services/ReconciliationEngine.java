@@ -167,15 +167,13 @@ public class ReconciliationEngine {
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss);
 
-            if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
-                allCoreRecords = allCoreRecords.stream()
-                        .filter(txn -> {
-                            String gl = txn.getGlAccount();
-                            return gl == null || gl.trim().isEmpty();
-                        })
-                        .collect(Collectors.toList());
 
-                log.info("PESALINK filter applied - Core records with null/empty GL account: {}", allCoreRecords.size());
+            if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
+                if (!allThirdPartyRecords.isEmpty()) {
+                    allThirdPartyRecords.clear();
+                }
+
+                log.info("PESALINK: Core records count (Outstanding + New Sliced): {}", allCoreRecords.size());
             }
 
             allCoreRecords.forEach(this::normalizeAmount);
@@ -208,6 +206,23 @@ public class ReconciliationEngine {
 
                     })
                     .collect(Collectors.toList());
+
+            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId) || moduleType.getReconType() == ReconType.CONTROLLED;
+            if (isControlledGl) {
+                List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
+                allRecords.addAll(allCoreRecords);
+                allRecords.addAll(allThirdPartyRecords);
+
+                allCoreRecords = allRecords.stream()
+                        .filter(txn -> CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()))
+                        .collect(Collectors.toList());
+
+                allThirdPartyRecords = allRecords.stream()
+                        .filter(txn -> CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType()))
+                        .collect(Collectors.toList());
+
+                log.info("Controlled GL mode enabled: Credits={}, Debits={}", allCoreRecords.size(), allThirdPartyRecords.size());
+            }
 
             log.info(".........................................................................");
 
@@ -274,7 +289,9 @@ public class ReconciliationEngine {
                             if (txn.getStatus() == null) {
                                 txn.setStatus(CONSTANTS.PENDING);
                             }
-                            txn.setSource(SourceType.SOURCE);
+                            if (!isControlledGl) {
+                                txn.setSource(SourceType.SOURCE);
+                            }
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate1);
                             }
@@ -316,7 +333,9 @@ public class ReconciliationEngine {
                             if (txn.getStatus() == null) {
                                 txn.setStatus(CONSTANTS.PENDING);
                             }
-                            txn.setSource(SourceType.DESTINATION);
+                            if (!isControlledGl) {
+                                txn.setSource(SourceType.DESTINATION);
+                            }
                             if (txn.getReconDate() == null) {
                                 txn.setReconDate(finalProcessingDate);
                             }
