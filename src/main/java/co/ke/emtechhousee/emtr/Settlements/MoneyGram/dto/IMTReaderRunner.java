@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto;
 
+import co.ke.emtechhousee.emtr.Settlements.MoneyGram.MgMonthlyReportService;
 import co.ke.emtechhousee.emtr.Settlements.MoneyGram.MoneyGramSettlementEngine;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.WesternUnionSettlementEngine;
 import co.ke.emtechhousee.emtr.Settlements.WesternUnion.WuMonthlyReportService;
@@ -27,6 +28,7 @@ public class IMTReaderRunner implements CommandLineRunner {
     private final WesternUnionSummaryFileReader wuSummaryReader;
     private final ExcelReportWriter excelReportWriter;
     private final MoneyGramSettlementEngine settlementEngine;
+    private final MgMonthlyReportService mgMonthlyReportService;
     private final WesternUnionSettlementEngine wuSettlementEngine;
     private final WuMonthlyReportService wuMonthlyReportService;
 
@@ -37,6 +39,7 @@ public class IMTReaderRunner implements CommandLineRunner {
                            WesternUnionSummaryFileReader wuSummaryReader,
                            ExcelReportWriter excelReportWriter,
                            MoneyGramSettlementEngine settlementEngine,
+                           MgMonthlyReportService mgMonthlyReportService,
                            WesternUnionSettlementEngine wuSettlementEngine,
                            WuMonthlyReportService wuMonthlyReportService) {
         this.mgActivityReader       = mgActivityReader;
@@ -46,6 +49,7 @@ public class IMTReaderRunner implements CommandLineRunner {
         this.wuSummaryReader        = wuSummaryReader;
         this.excelReportWriter      = excelReportWriter;
         this.settlementEngine       = settlementEngine;
+        this.mgMonthlyReportService = mgMonthlyReportService;
         this.wuSettlementEngine     = wuSettlementEngine;
         this.wuMonthlyReportService = wuMonthlyReportService;
     }
@@ -72,6 +76,13 @@ public class IMTReaderRunner implements CommandLineRunner {
                 mgSummary,
                 mgReconDate,
                 REPORT_DIR + "moneygram_settlement.xlsx");
+
+        // Update the monthly accumulated workbook (Summary + per-day sheet)
+        mgMonthlyReportService.updateMonthlyReport(
+                mgActivity,
+                mgSummary,
+                mgReconDate,
+                REPORT_DIR);
 
         // ── Western Union settlement ──────────────────────────────────────────
         String wuReconDate = "2026-03-10";
