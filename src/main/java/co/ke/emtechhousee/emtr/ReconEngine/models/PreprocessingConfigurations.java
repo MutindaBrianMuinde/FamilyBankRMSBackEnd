@@ -44,4 +44,6 @@ public class PreprocessingConfigurations {
     private Boolean engageValueStreaming = false;
 
     private Boolean engageMultiPairerResolution = false;
+
+    private Boolean isControlledGl = false;
 }

@@ -107,8 +107,8 @@ public class TransactionFilePreview {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
                         reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
-                throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s",
-                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
+                throw new FileNotFoundException(String.format("Recon file %s not found for date %s",
+                        resolvedFileName, dateStr));
             }
 
             // Load configuration from database and process with action "Process"
@@ -139,6 +139,7 @@ public class TransactionFilePreview {
     public FileProcessingResult processReconciliationFileWithBalances(
             SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
             throws FilerException, FileNotFoundException {
+        List<String> missingFiles = new ArrayList<>();
 
         // Fetch session name if sessionId is provided
         String sessionName = null;
@@ -204,14 +205,18 @@ public class TransactionFilePreview {
             }
 
             if (reconFiles.isEmpty()) {
-                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                String resolvedFileName = resolveFileName(
+                        reconFileConfig.getFileName(), reconDate, sessionName);
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
-                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
-                throw new FileNotFoundException(String.format(
-                        "No reconciliation file found for prefix %s, date %s, and extension %s",
-                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
+                        reconFileConfig.getFileName(), resolvedFileName,
+                        dateStr, reconFileConfig.getFileExtension());
+
+                missingFiles.add(String.format("Recon file '%s' not found for date '%s'",
+                        resolvedFileName, dateStr));
+                continue;
             }
+
 
             // Load configuration from database and process with balance extraction
             log.info("Processing file with balance extraction for config ID: {}", reconFileConfig.getId());
@@ -235,6 +240,10 @@ public class TransactionFilePreview {
                 combinedResult.setBalances(result.getBalances());
                 log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
             }
+        }
+
+        if (!missingFiles.isEmpty()) {
+            throw new FileNotFoundException(String.join("\n", missingFiles));
         }
 
         return combinedResult;

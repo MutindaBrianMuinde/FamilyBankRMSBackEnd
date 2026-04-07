@@ -144,14 +144,47 @@ AND t.reconDate < :nextDay
     @Query("""
     SELECT t
     FROM Transactions t
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+""")
+    Page<Transactions> findMatchesWithRefs(Pageable pageable);
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND FUNCTION('DATE', t.reconDate) = :reconDate
+""")
+    Page<Transactions> findMatchesWithRefsByReconDate(
+            @Param("reconDate") Date reconDate,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
     JOIN t.glMaintenance gm
     WHERE t.uniqueRef IS NOT NULL
       AND t.correspondingRef IS NOT NULL
-      AND (:reconDate IS NULL OR FUNCTION('DATE', t.reconDate) = :reconDate)
-      AND (:glMaintenanceIds IS NULL OR gm.id IN :glMaintenanceIds)
+      AND gm.id IN :glMaintenanceIds
 """)
-    Page<Transactions> findMatchesWithRefs(
-            @Param("reconDate") String reconDate,
+    Page<Transactions> findMatchesWithRefsByGlMaintenanceIds(
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN t.glMaintenance gm
+    WHERE t.uniqueRef IS NOT NULL
+      AND t.correspondingRef IS NOT NULL
+      AND FUNCTION('DATE', t.reconDate) = :reconDate
+      AND gm.id IN :glMaintenanceIds
+""")
+    Page<Transactions> findMatchesWithRefsByReconDateAndGlMaintenanceIds(
+            @Param("reconDate") Date reconDate,
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );
@@ -180,6 +213,39 @@ AND t.reconDate < :nextDay
     );
 
     @Query("""
+    SELECT COALESCE(
+        SUM(
+            CASE
+                WHEN t.tranType = 'D' THEN -t.tranAmount
+                ELSE t.tranAmount
+            END
+        ), 0
+    )
+    FROM Transactions t
+    WHERE LOWER(t.status) = LOWER(:status)
+      AND t.glMaintenance = :glMaintenance
+      AND t.source = :sourceType
+      AND (
+            t.reconDate < :reconDate
+            OR (
+                t.reconDate = :reconDate
+                AND t.session.sessionOrder <= (
+                    SELECT ms.sessionOrder
+                    FROM ModuleSession ms
+                    WHERE ms.id = :sessionId
+                )
+            )
+      )
+""")
+    Double sumTranAmountByStatusIgnoreCaseAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
         SELECT COALESCE(SUM(t.tranAmount), 0)
         FROM Transactions t
         WHERE LOWER(t.status) = LOWER(:status)
@@ -192,6 +258,23 @@ AND t.reconDate < :nextDay
             @Param("glMaintenance") GlMaintenance glMaintenance,
             @Param("reconDate") Date reconDate,
             @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+          AND t.source = :sourceType
+          AND t.session.id = :sessionId
+    """)
+    Double sumTranAmountByStatusAndSourceAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
     );
 
 
@@ -223,6 +306,23 @@ AND t.reconDate < :nextDay
         FROM Transactions t
         WHERE LOWER(t.status) = LOWER(:status)
           AND t.glMaintenance = :glMaintenance
+          AND t.reconDate = :reconDate
+          AND t.source = :sourceType
+          AND t.session.id = :sessionId
+    """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSourceAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
           AND t.reconDate <= :reconDate
           AND t.source = :sourceType
     """)
@@ -231,6 +331,32 @@ AND t.reconDate < :nextDay
             @Param("glMaintenance") GlMaintenance glMaintenance,
             @Param("reconDate") Date reconDate,
             @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        WHERE LOWER(t.status) = LOWER(:status)
+          AND t.glMaintenance = :glMaintenance
+          AND t.source = :sourceType
+          AND (
+                t.reconDate < :reconDate
+                OR (
+                    t.reconDate = :reconDate
+                    AND t.session.sessionOrder <= (
+                        SELECT ms.sessionOrder
+                        FROM ModuleSession ms
+                        WHERE ms.id = :sessionId
+                    )
+                )
+          )
+    """)
+    List<Transactions> findByStatusIgnoreCaseAndGlUpToDateAndSourceAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
     );
 
     @Query("""
@@ -284,6 +410,25 @@ AND t.reconDate < :nextDay
     FROM Transactions t
     WHERE t.status IN :statuses
     AND t.rrn IN :rrns
+    AND t.reconDate = :reconDate
+    AND t.glMaintenance.id = :glId
+    AND t.source = :sourceType
+    AND t.session.id = :sessionId
+    """)
+    List<Transactions> findTransactionsByStatusRrnReconDateAndGlAndSession(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.status IN :statuses
+    AND t.rrn IN :rrns
     AND t.reconDate <= :reconDate
     AND t.glMaintenance.id = :glId
     AND t.source = :sourceType
@@ -294,6 +439,34 @@ AND t.reconDate < :nextDay
             @Param("reconDate") Date reconDate,
             @Param("glId") Long glId,
             @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE t.status IN :statuses
+    AND t.rrn IN :rrns
+    AND t.glMaintenance.id = :glId
+    AND t.source = :sourceType
+    AND (
+          t.reconDate < :reconDate
+          OR (
+              t.reconDate = :reconDate
+              AND t.session.sessionOrder <= (
+                  SELECT ms.sessionOrder
+                  FROM ModuleSession ms
+                  WHERE ms.id = :sessionId
+              )
+          )
+    )
+    """)
+    List<Transactions> findTransactionsByStatusRrnUpToReconDateAndGlAndSession(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
     );
 
 

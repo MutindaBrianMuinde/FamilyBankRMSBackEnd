@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.shared.service.processors;
+package co.ke.emtechhousee.emtr.Settlements.Kenswitch.processors;
 
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
@@ -47,7 +47,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             "558363",
             "459253",
             "423932",
-            "423933"
+            "423933",
+            "53020044"
     );
 
     @Override
@@ -243,10 +244,36 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
 
             XSSFWorkbook workbook = new XSSFWorkbook(templateStream);
 
-            // ✅ GET EXISTING SHEET (DO NOT CREATE NEW)
+            //  GET EXISTING SHEET (DO NOT CREATE NEW)
             Sheet sheet = workbook.getSheetAt(0);
 
-            // ✅ CLEAR SAMPLE DATA (KEEP HEADER ROW 0)
+
+            //  DETECT TEMPLATE STRUCTURE
+
+            Row templateRow = sheet.getRow(1); // sample/template row
+            if (templateRow == null) {
+                throw new RuntimeException("Template row not found (row 1)");
+            }
+
+            int lastColIndex = templateRow.getLastCellNum() - 1;
+
+            Cell templateEndCell = templateRow.getCell(lastColIndex);
+            if (templateEndCell == null) {
+                throw new RuntimeException("END column not found in template");
+            }
+
+            // Extract END column style
+            CellStyle endCellStyle = templateEndCell.getCellStyle();
+
+            // Extract END value safely
+            String endCellValue;
+            if (templateEndCell.getCellType() == CellType.STRING) {
+                endCellValue = templateEndCell.getStringCellValue();
+            } else {
+                endCellValue = "~~END~~";
+            }
+
+            //  CLEAR SAMPLE DATA (KEEP HEADER ROW 0)
             int lastRow = sheet.getLastRowNum();
             for (int i = 1; i <= lastRow; i++) {
                 Row row = sheet.getRow(i);
@@ -271,7 +298,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             BigDecimal totalDebits = BigDecimal.ZERO;
             BigDecimal totalCredits = BigDecimal.ZERO;
 
-            // ✅ WRITE DATA FROM DB
+            //  WRITE DATA FROM DB
             for (Settlements s : settlements) {
 
                 Row row = sheet.createRow(rowNum++);
@@ -290,14 +317,25 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(10).setCellValue(s.getSettlementAmount().doubleValue());
                 row.createCell(11).setCellValue(1);
 
-                row.createCell(12).setCellValue(s.getGl_account());
+                row.createCell(12).setCellValue(
+                        s.getGl_account() != null ? s.getGl_account() : "L50210001"
+                );
+
                 row.createCell(13).setCellValue("000");
                 row.createCell(14).setCellValue("ATA");
                 row.createCell(15).setCellValue(s.getPartTranType());
 
                 row.createCell(16).setCellValue(valueDateFormat.format(s.getSettlementDate()));
                 row.createCell(17).setCellValue(s.getTransParticular());
-                row.createCell(18).setCellValue(s.getReferenceNumber());
+
+                // Reference number goes just before END column
+                row.createCell(lastColIndex - 1)
+                        .setCellValue(s.getReferenceNumber());
+
+                //  DYNAMIC END COLUMN
+                Cell endCell = row.createCell(lastColIndex);
+                endCell.setCellValue(endCellValue);
+                endCell.setCellStyle(endCellStyle);
 
                 // Track totals
                 if ("D".equalsIgnoreCase(s.getPartTranType())) {
@@ -307,7 +345,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 }
             }
 
-            // ✅ BALANCING ROW
+            //  BALANCING ROW
             BigDecimal difference = totalDebits.subtract(totalCredits);
 
             if (difference.compareTo(BigDecimal.ZERO) != 0) {
@@ -345,15 +383,20 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                         "KENSWITCH Net Settlement " + formattedDateForText
                 );
 
-                row.createCell(18).setCellValue("");
+                row.createCell(lastColIndex - 1).setCellValue("");
+
+                // END column
+                Cell endCell = row.createCell(lastColIndex);
+                endCell.setCellValue(endCellValue);
+                endCell.setCellStyle(endCellStyle);
             }
 
-            // ✅ AUTO SIZE (OPTIONAL)
+            //  AUTO SIZE (OPTIONAL)
             for (int i = 0; i < 19; i++) {
                 sheet.autoSizeColumn(i);
             }
 
-            // ✅ VERY IMPORTANT → PRESERVE FORMULAS / MACROS
+            //  VERY IMPORTANT → PRESERVE FORMULAS / MACROS
             workbook.setForceFormulaRecalculation(true);
 
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -387,6 +430,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             return BigDecimal.ZERO;
         }
     }
+
+
     private Date parseDate(String value) {
         try { return new SimpleDateFormat("yyyy-MM-dd").parse(value); }
         catch (Exception e) {

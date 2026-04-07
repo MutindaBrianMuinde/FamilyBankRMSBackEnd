@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role;
 
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
 import lombok.*;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 
 import java.io.Serializable;
@@ -20,5 +21,5 @@ public class RolesResponse implements Serializable {
     private String message = HttpStatus.NOT_FOUND.getReasonPhrase();
 
     @Builder.Default
-    private List<RoleData> roles = null;
+    private Page<RoleData> roles = null;
 }

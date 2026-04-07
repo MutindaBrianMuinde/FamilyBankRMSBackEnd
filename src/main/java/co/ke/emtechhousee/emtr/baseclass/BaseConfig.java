@@ -25,6 +25,7 @@ public class BaseConfig {
 
     }
     protected String setDeviceId() {
+
 //        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
 //       var atr=  attributes != null ? attributes.getRequest().getHeader("User-Agent"): "";
 //       atr.substring(0,atr.indexOf(";"));

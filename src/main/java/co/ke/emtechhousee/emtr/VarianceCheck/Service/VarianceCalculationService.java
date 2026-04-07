@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.VarianceCheck.Service;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
@@ -18,12 +19,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.Reco
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.service.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo.NostroFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.VarianceCheck.DTO.*;
 import co.ke.emtechhousee.emtr.VarianceCheck.Model.VarianceCalculation;
 import co.ke.emtechhousee.emtr.VarianceCheck.Repository.VarianceCalculationRepo;
@@ -63,6 +65,7 @@ public class VarianceCalculationService {
     private final AuditTrailProvider audit;
     private final GLBalanceRepository glBalanceRepository;
     private final ReconHelperMethods reconHelperMethods;
+    private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
 
     private static final DecimalFormat AMOUNT_FORMATTER = new DecimalFormat("#,##0.00");
 
@@ -76,7 +79,7 @@ public class VarianceCalculationService {
         //Perform date checks
         Date parsedReconDate = reconHelperMethods.parseReconDate(date);
         EntityResponse<List<VarianceCalculationDTO>> validationResponse = reconHelperMethods
-                .validatePreconditions(parsedReconDate, moduleType, null);
+                .validatePreconditions(parsedReconDate, moduleType, null, PreConditionAction.VARIANCE_CHECK);
         if (validationResponse != null) return validationResponse;
 
         LocalDate reconDate = parseDate(date);
@@ -87,6 +90,15 @@ public class VarianceCalculationService {
                     "A similar request is currently being processed. Please wait a few minutes."
             );
         }
+
+
+        //Perform Nostro column mapping if not done yet
+        if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)
+                && nostroFileColumnConfigRepo.count() == 0
+        ) {
+            nostroFileReader.configureNostroFileColumns();
+        }
+
 
         try {
             log.info("\n");

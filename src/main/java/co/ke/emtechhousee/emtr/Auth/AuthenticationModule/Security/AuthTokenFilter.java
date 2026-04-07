@@ -154,7 +154,7 @@ protected void doFilterInternal(HttpServletRequest request, HttpServletResponse 
         EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
 
         /// Bypass authentication for specific endpoints
-        if (request.getRequestURI().matches("/api/v1/authentication/(login|logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password|otp|update-password)")
+        if (request.getRequestURI().matches("/api/v1/authentication/(login|logout|resend-otp|validate-token|forgot-password|confirm-forgot-password|otp)")
                 || request.getRequestURI().matches("/auth/(signin|signup)")
                 || request.getRequestURI().matches("/swagger-ui/.*")
                 || request.getRequestURI().matches("/v3/api-docs.*")

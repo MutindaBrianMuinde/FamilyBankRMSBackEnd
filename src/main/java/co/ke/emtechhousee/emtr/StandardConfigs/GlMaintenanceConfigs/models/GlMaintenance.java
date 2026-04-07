@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "gl_maintenance")
+@Table(name = "gl_maintenance",uniqueConstraints = {@UniqueConstraint(name = "uk_gl_maintenance",  columnNames = {"gl_number", "gl_name", "module_type_id"})})
 @Getter
 @Setter
 @ToString(exclude = {"moduleType", "currency"})
@@ -52,6 +52,9 @@ public class GlMaintenance {
 
     @Column(name = "status", nullable = false)
     private Boolean status = false;
+
+    @Column(name = "allow_file_miss", nullable = false, columnDefinition = "boolean default false")
+    private Boolean allowFileMiss = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false)

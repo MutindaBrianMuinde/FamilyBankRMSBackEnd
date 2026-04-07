@@ -40,8 +40,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         );
 
 
-
-    Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
+    Optional<ReconMgt> findByModuleTypeAndReconDateAndStatus(ModuleType moduleType, Date reconDate, ReconMgtStatus status);
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
 // change status to ReconMgtStatus
     Optional<ReconMgt> findTopByModuleTypeAndStatusTrueOrderByReconDateDesc(ModuleType moduleType);
@@ -71,11 +70,20 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     Optional<ReconMgt> findByModuleTypeAndStatusAndReconDateAndSession(ModuleType moduleType, ReconMgtStatus reconMgtStatus, Date reconDate, ModuleSession session);
 
-    boolean existsByModuleTypeAndSession(ModuleType moduleType, ModuleSession session);
+    boolean existsByModuleTypeAndSessionAndStatus(ModuleType moduleType, ModuleSession session, ReconMgtStatus status);
 
     Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(Long id, ReconMgtStatus reconMgtStatus, Long id1);
 
-    boolean existsByReconDateAndModuleType_IdAndSession_Id(Date reconDate, Long moduleTypeId, Long sessionId);
+
+    @Query("""
+    SELECT COUNT(r) > 0
+    FROM ReconMgt r
+    WHERE r.reconDate = :reconDate
+      AND r.moduleType.id = :moduleTypeId
+      AND r.session.id = :sessionId
+      AND r.status = 'COMPLETED'
+""")
+    boolean existsByReconDateAndModuleType_IdAndSession_Id(@Param("reconDate") Date reconDate, @Param("moduleTypeId") Long moduleTypeId, @Param("sessionId") Long sessionId);
 
     boolean existsByReconDateAndModuleTypeAndSession_SessionOrderLessThanAndStatus(Date reconDate, ModuleType moduleType, Integer sessionOrder, ReconMgtStatus reconMgtStatus);
 
