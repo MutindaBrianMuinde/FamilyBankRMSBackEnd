@@ -224,9 +224,11 @@ AND t.reconDate < :nextDay
     FROM Transactions t
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
-      AND t.reconDate <= :reconDate
       AND t.source = :sourceType
-      AND t.session.id = :sessionId
+      AND (
+            t.reconDate < :reconDate
+            OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+      )
 """)
     Double sumTranAmountByStatusIgnoreCaseAndSession(
             @Param("status") String status,
@@ -329,9 +331,11 @@ AND t.reconDate < :nextDay
         FROM Transactions t
         WHERE LOWER(t.status) = LOWER(:status)
           AND t.glMaintenance = :glMaintenance
-          AND t.reconDate <= :reconDate
           AND t.source = :sourceType
-          AND t.session.id = :sessionId
+          AND (
+                t.reconDate < :reconDate
+                OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+          )
     """)
     List<Transactions> findByStatusIgnoreCaseAndGlUpToDateAndSourceAndSession(
             @Param("status") String status,
@@ -428,10 +432,12 @@ AND t.reconDate < :nextDay
     FROM Transactions t
     WHERE t.status IN :statuses
     AND t.rrn IN :rrns
-    AND t.reconDate <= :reconDate
     AND t.glMaintenance.id = :glId
     AND t.source = :sourceType
-    AND t.session.id = :sessionId
+    AND (
+          t.reconDate < :reconDate
+          OR (t.reconDate = :reconDate AND t.session.id <= :sessionId)
+    )
     """)
     List<Transactions> findTransactionsByStatusRrnUpToReconDateAndGlAndSession(
             @Param("statuses") List<String> statuses,
