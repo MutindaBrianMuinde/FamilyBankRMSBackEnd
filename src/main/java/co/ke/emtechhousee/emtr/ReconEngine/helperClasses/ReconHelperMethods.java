@@ -270,6 +270,11 @@ public class ReconHelperMethods {
                 } else {
                     FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                     List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+
+                    if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
+                        coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                    }
+
                     allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl, session));
 
                     List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
@@ -282,12 +287,6 @@ public class ReconHelperMethods {
             }
         }
 
-        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-            List<Transactions> pesalinkRecords = processor.processPesalinkTransactions(allCoreRecords, moduleType, session, processingDate, validatedGls);
-            allCoreRecords.clear();
-            allCoreRecords.addAll(pesalinkRecords);
-            log.info("All pesalink core records reduced {} records after cutting", allCoreRecords.size());
-        }
 
         if (isThirdPartyCombined) {
             Long firstGlId = validatedGls.getFirst().getId();
@@ -625,7 +624,7 @@ public class ReconHelperMethods {
                     }
                     return transaction;
                 })
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
 
