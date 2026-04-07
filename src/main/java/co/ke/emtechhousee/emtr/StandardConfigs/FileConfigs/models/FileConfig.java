@@ -11,7 +11,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "file_config")
+@Table(name = "file_config", uniqueConstraints = {@UniqueConstraint( name = "uk_file_config_unique", columnNames = {"file_name", "gl_maintenance_id"})})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
