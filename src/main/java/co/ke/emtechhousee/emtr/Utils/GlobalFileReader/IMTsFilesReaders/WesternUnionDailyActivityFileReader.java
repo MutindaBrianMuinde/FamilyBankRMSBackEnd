@@ -290,9 +290,9 @@ public class WesternUnionDailyActivityFileReader {
                 : cell.getCellType();
         if (type == CellType.BLANK) return null;
 
-        // Native Excel date – most reliable path
+        // Native Excel date – read local date to avoid timezone/locale day-month swap
         if (type == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
-            return cell.getDateCellValue();
+            return java.sql.Date.valueOf(cell.getLocalDateTimeCellValue().toLocalDate());
         }
 
         // String or number-as-string: fall back to pattern parsing
