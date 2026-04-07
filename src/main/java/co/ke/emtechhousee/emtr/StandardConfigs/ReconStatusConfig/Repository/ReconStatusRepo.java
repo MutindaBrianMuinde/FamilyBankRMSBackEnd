@@ -67,5 +67,12 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
       AND c.conditionCategory = :conditionCategory
     """)
     Optional<Long> findStatusIdByStatusNameAndModuleTypeIdAndConditionCategory(String statusName, Long moduleTypeId, String conditionCategory);
+    @Query("""
+        SELECT r FROM ReconStatus r
+        WHERE r.hasManualMatching = true
+          AND r.moduleType.id = :moduleTypeId
+        ORDER BY r.id DESC
+    """)
+    List<ReconStatus> findManualMatchingStatusesByModuleTypeId(Long moduleTypeId);
 
 }

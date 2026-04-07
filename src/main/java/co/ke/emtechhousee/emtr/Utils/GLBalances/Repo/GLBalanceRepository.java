@@ -27,9 +27,6 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
 
-    @Modifying
-    @Query("DELETE FROM GLBalance g WHERE g.glAccount = :glAccount AND DATE(g.reconDate) >= DATE(:reconDate)")
-    void deleteByGlAccountAndReconDate(String glAccount, java.util.Date reconDate);
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
 
@@ -94,61 +91,6 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     );
 
     Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
-
-    @Query("""
-        SELECT g FROM GLBalance g
-        WHERE g.moduleType              = :moduleType
-          AND g.reconDate               = :reconDate
-          AND g.session.sessionOrder    = :sessionOrder
-          AND g.sourceType              = :sourceType
-        """)
-    Optional<GLBalance> findByModuleTypeAndReconDateAndSessionOrderAndSourceType(
-            @Param("moduleType")   ModuleType   moduleType,
-            @Param("reconDate")    Date         reconDate,
-            @Param("sessionOrder") int          sessionOrder,
-            @Param("sourceType")   SourceType   sourceType);
-
-
-    @Query("""
-        SELECT g FROM GLBalance g
-        WHERE g.moduleType  = :moduleType
-          AND g.reconDate   < :reconDate
-          AND g.sourceType  = :sourceType
-          AND g.closingBalance IS NOT NULL
-        ORDER BY g.reconDate DESC, g.session.sessionOrder DESC
-        """)
-    List<GLBalance> findMostRecentClosingBalBeforeDate(
-            @Param("moduleType") ModuleType moduleType,
-            @Param("reconDate")  Date       reconDate,
-            @Param("sourceType") SourceType sourceType);
-
-
-    default Optional<GLBalance> findMostRecentClosingBalanceBeforeDate(ModuleType moduleType, Date reconDate, SourceType sourceType) {
-        return findMostRecentClosingBalBeforeDate(moduleType, reconDate, sourceType)
-                .stream()
-                .findFirst();
-    }
-
-    @Query("""
-            SELECT g FROM GLBalance g
-            WHERE g.moduleType = :moduleType
-              AND g.session    = :session
-              AND g.sourceType = :sourceType
-            ORDER BY g.reconDate DESC
-            """)
-    List<GLBalance> findLatestByModuleTypeAndSessionAndSourceType(
-            @Param("moduleType") ModuleType moduleType,
-            @Param("session")     ModuleSession session,
-            @Param("sourceType")  SourceType    sourceType);
-
-    default Optional<GLBalance> findPreviousClosingBalance(
-            ModuleType moduleType,
-            ModuleSession session,
-            SourceType sourceType) {
-        return findLatestByModuleTypeAndSessionAndSourceType(moduleType, session, sourceType)
-                .stream()
-                .findFirst();
-    }
 
 
 }
