@@ -21,4 +21,6 @@ public interface DraftsRepository extends JpaRepository<DraftTable, Long> {
                                    Pageable pageable);
 
     Page<DraftTable> findByEntityId(@NonNull Long entityId, Pageable pageable);
+
+    void deleteByEntityId(Long entityId);
 }

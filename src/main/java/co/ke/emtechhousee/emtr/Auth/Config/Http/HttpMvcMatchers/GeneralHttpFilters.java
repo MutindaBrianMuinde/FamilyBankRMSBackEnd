@@ -67,7 +67,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/approve/*").access(p.configPolicy("APPROVE_MANUAL_BALANCE"))
                                 .requestMatchers(HttpMethod.POST, "/api/v1/gl-balances/reject/*").access(p.configPolicy("REJECT_MANUAL_BALANCE"))
 
-                      // SETTLEMENT GL CONFIG
+                      // SETTLEMENT GL CONFIG Files
                         .requestMatchers(HttpMethod.POST, "/api/v1/settlement-gl-config").access(p.configPolicy("CREATE_SETTLEMENT_GL"))
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/settlement-gl-config/*").access(p.configPolicy("EDIT_SETTLEMENT_GL"))
                                 .requestMatchers(HttpMethod.GET, "/api/v1/settlement-gl-config/*").access(p.configPolicy("VIEW_SETTLEMENT_GL_DETAILS"))

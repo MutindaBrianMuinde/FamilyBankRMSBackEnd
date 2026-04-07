@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UserResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.UsersResponse;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.Response.OtpResponse;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,7 +57,7 @@ public class UserHandler {
 
     @PutMapping("/update-user/{id}")
     public ResponseEntity<ApiResponse> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest body) {
-        String  response = this.userService.updateUserMaker(id, body.getFirstName(), body.getLastName(), body.getRoleId());
+        String  response = this.userService.updateUserMaker(id, body.getFirstName(), body.getLastName(),body.getEmail(), body.getRoleId());
         return ResponseEntity.ok().body(new ApiResponse<>(true,null,201,"Success",LocalDateTime.now().toString()));
     }
 
@@ -96,8 +97,8 @@ public class UserHandler {
     }
 
     @GetMapping("/all-accounts")
-    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
-        UsersResponse users = this.userService.getAllUsers(PageRequest.of(pageNumber, pageSize));
+    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(required = false)ApprovalStatus approvalStatus, @RequestParam(required = false) String  status,@RequestParam(required = false)String searchTerm,@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
+        UsersResponse users = this.userService.getAllUsers(status,approvalStatus,searchTerm,PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
             return ResponseEntity.ok().body(users);

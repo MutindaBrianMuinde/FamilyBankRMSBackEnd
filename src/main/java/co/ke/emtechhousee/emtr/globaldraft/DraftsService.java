@@ -100,6 +100,7 @@ public class DraftsService {
             case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
+        draftsRepository.deleteByEntityId(request.entityId());
     }
 
     // =========================================================================
@@ -402,9 +403,9 @@ public class DraftsService {
     }
 
     private void validateRoleNotLocked(RoleConfig role) {
-        if (role.getStatus() == 0) {
-            throw new IllegalStateException("You cannot approve a locked role: roleId=" + role.getId());
-        }
+//        if (role.getStatus() == 0) {
+//            throw new IllegalStateException("You cannot approve a locked role: roleId=" + role.getId());
+//        }
     }
 
     private void validateNotSelfReassignment(User targetUser, String adminEmail) {

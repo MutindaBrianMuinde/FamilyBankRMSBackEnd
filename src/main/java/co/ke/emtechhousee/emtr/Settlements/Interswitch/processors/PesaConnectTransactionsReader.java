@@ -32,12 +32,18 @@ public class PesaConnectTransactionsReader {
     // Date + time as it appears in the PDF  e.g. 22/03/2026 21:11:41
     private static final Pattern DATE_PATTERN    = Pattern.compile("(\\d{2}/\\d{2}/\\d{4}\\s+\\d{2}:\\d{2}:\\d{2})");
 
+    // Transaction type: CWD (Cash Withdrawal) or POS (Point of Sale)
+    private static final Pattern TRNTYPE_PATTERN = Pattern.compile("\\b(CWD|POS)\\b");
+
     // Settlement amount – last decimal value on the line before ACCTNUM/REFNUM
     private static final Pattern AMOUNT_PATTERN  = Pattern.compile("([\\d,]+\\.\\d{2})");
 
     // Account number: numeric (10-14 digits) OR alphanumeric CNTR-prefixed (credit cards)
     // Extracted only from the segment between AMOUNT and REFNUM, so no collision risk.
     private static final Pattern ACCTNUM_PATTERN = Pattern.compile("(CNTR[A-Za-z0-9]+|\\d{10,14})");
+
+    private static final String TX_TYPE_POS             = "INTERSWITCH_POS_TRANSACTION";
+    private static final String TX_TYPE_CASH_WITHDRAWAL = "INTERSWITCH_CASH_WITHDRAWAL";
 
 
     public List<Settlements> readTransactionFile(File pesaConnectFile, Date settlementDate) {
@@ -52,13 +58,13 @@ public class PesaConnectTransactionsReader {
                     String line = rawLine.trim();
                     if (line.isEmpty()) continue;
 
-                    // ── Step 1: anchor on REFNUM at end of line 
+                    // ── Step 1: anchor on REFNUM at end of line
                     Matcher refMatcher = REFNUM_PATTERN.matcher(line);
                     if (!refMatcher.find()) continue;
                     String refNum    = refMatcher.group(1);
                     int    refStart  = refMatcher.start();
 
-                    // ── Step 2: masked PAN must be present 
+                    // ── Step 2: masked PAN must be present
                     Matcher panMatcher = PAN_PATTERN.matcher(line);
                     if (!panMatcher.find()) continue;
                     String pan      = panMatcher.group(1);
@@ -67,19 +73,24 @@ public class PesaConnectTransactionsReader {
                     String bin = extractBin(pan);
                     if (bin.isEmpty()) continue;
 
-                    // ── Step 3: date & time 
+                    // ── Step 3: date & time
                     Matcher dateMatcher = DATE_PATTERN.matcher(line);
                     if (!dateMatcher.find()) continue;
                     // Normalise any multi-space between date and time tokens
                     String dateTimeStr = dateMatcher.group(1).replaceAll("\\s+", " ");
 
-                    // ── Step 4: settlement amount
+                    // ── Step 4: transaction type (CWD or POS) – search after the date
+                    Matcher trnTypeMatcher = TRNTYPE_PATTERN.matcher(line);
+                    if (!trnTypeMatcher.find(dateMatcher.end())) continue;
+                    String trnType = trnTypeMatcher.group(1);
+
+                    // ── Step 5: settlement amount
                     Matcher amtMatcher = AMOUNT_PATTERN.matcher(line);
                     if (!amtMatcher.find()) continue;
                     String amountStr = amtMatcher.group(1);
                     int    amtEnd    = amtMatcher.end();
 
-                    // ── Step 5: optional ACCTNUM – lives between AMOUNT end and REFNUM start
+                    // ── Step 6: optional ACCTNUM – lives between AMOUNT end and REFNUM start
                     String acctNum = "";
                     if (amtEnd < refStart) {
                         String segment = line.substring(amtEnd, refStart).trim();
@@ -89,17 +100,18 @@ public class PesaConnectTransactionsReader {
                         }
                     }
 
-                    // ── Step 6: terminal is everything before the PAN
+                    // ── Step 7: terminal is everything before the PAN
                     String terminal = panStart > 0 ? line.substring(0, panStart).trim() : "";
 
-                    // ── Build settlement object 
+                    // ── Build settlement object
+                    String transactionType = resolveTransactionType(trnType);
                     String partTranType    = resolvePartTranType(bin);
                     String transParticular = dateTimeStr + " " + pan + " " + refNum
                             + " Amount " + amountStr + " TID " + terminal;
                     BigDecimal settlementAmount = new BigDecimal(amountStr.replace(",", ""));
 
                     settlements.add(Settlements.builder()
-                            .transactionType("INTERSWITCH_PESACONNECT_TRANSACTIONS")
+                            .transactionType(transactionType)
                             .cardNumber(pan)
                             .accountNumber(acctNum)
                             .gl_account("L50210049")
@@ -124,6 +136,23 @@ public class PesaConnectTransactionsReader {
         return settlements;
     }
 
+    /**
+     * Maps the PDF TRNTYPE field to the internal transaction type string.
+     *
+     * @param trnType "CWD" or "POS" as extracted from the PDF line
+     * @return the corresponding transaction type constant
+     */
+    private String resolveTransactionType(String trnType) {
+        return switch (trnType) {
+            case "POS" -> TX_TYPE_POS;
+            case "CWD" -> TX_TYPE_CASH_WITHDRAWAL;
+            default -> {
+                log.warn("Unknown TRNTYPE '{}' encountered – defaulting to cash withdrawal type", trnType);
+                yield TX_TYPE_CASH_WITHDRAWAL;
+            }
+        };
+    }
+
     private String resolvePartTranType(String bin) {
         return FBL_BINS.contains(bin) ? "D" : "C";
     }
@@ -134,7 +163,7 @@ public class PesaConnectTransactionsReader {
 
     private void logBoundaryTransactions(List<Settlements> settlements) {
         int total = settlements.size();
-        log.info("Total INTERSWITCH_PESACONNECT_TRANSACTIONS parsed: {}", total);
+        log.info("Total INTERSWITCH transactions parsed: {}", total);
         if (total == 0) { log.warn("No transactions were parsed."); return; }
 
         int firstCount = Math.min(3, total);
@@ -149,10 +178,11 @@ public class PesaConnectTransactionsReader {
     }
 
     private void logTransaction(String label, int pos, Settlements txn) {
-        log.info("[{}][#{}] refNum={} pan={} amount={} partTranType={} terminal={} date={}",
+        log.info("[{}][#{}] refNum={} pan={} amount={} trnType={} partTranType={} terminal={} date={}",
                 label, pos,
                 txn.getReferenceNumber(), txn.getCardNumber(),
-                txn.getSettlementAmount(), txn.getPartTranType(),
-                txn.getTerminalNumber(), txn.getSettlementTimeStamp());
+                txn.getSettlementAmount(), txn.getTransactionType(),
+                txn.getPartTranType(), txn.getTerminalNumber(),
+                txn.getSettlementTimeStamp());
     }
 }
