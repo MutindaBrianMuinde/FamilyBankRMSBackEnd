@@ -474,7 +474,7 @@ public class WesternUnionSettlementEngine {
                                          && r.fileAmount().compareTo(BigDecimal.ZERO) != 0
                                     ? r.fileAmount() : null)
                             .terminalNumber(r.terminalId())
-                            .remarks(r.remarks())
+                            .transParticular(r.remarks())
                             .glMaintenance(gl)
                             .moduleType(moduleType)
                             .build())

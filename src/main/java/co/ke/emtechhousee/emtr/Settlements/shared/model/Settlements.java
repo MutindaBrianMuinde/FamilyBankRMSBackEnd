@@ -61,7 +61,5 @@ public class Settlements {
     private BigDecimal commAmount;
     @Column(columnDefinition = "numeric(19,2)", name = "total_amount")
     private BigDecimal totalAmount;
-    @Column(columnDefinition = "text", name = "remarks")
-    private String remarks;
 
 }

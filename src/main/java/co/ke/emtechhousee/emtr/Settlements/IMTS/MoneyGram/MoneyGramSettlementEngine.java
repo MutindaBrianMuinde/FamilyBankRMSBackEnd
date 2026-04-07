@@ -322,7 +322,7 @@ public class MoneyGramSettlementEngine {
 
             List<Settlements> entities = rows.stream()
                     .map(r -> Settlements.builder()
-                            .settlementDate(r.getTranDate() != null ? r.getTranDate() : settlementDate)
+                            .settlementDate(settlementDate)   // always use reconDate — cell dates can encode wrong locale
                             .referenceNumber(r.getTranRef())
                             .gl_account(r.getAccountNumber())
                             .partTranType(r.getTranType())
@@ -335,7 +335,7 @@ public class MoneyGramSettlementEngine {
                             .feeAmount(r.getFeeAmount())
                             .commAmount(r.getCommAmount())
                             .totalAmount(r.getTotalAmount())
-                            .remarks(r.getRemarks())
+                            .transParticular(r.getRemarks())
                             .glMaintenance(gl)
                             .moduleType(moduleType)
                             .build())

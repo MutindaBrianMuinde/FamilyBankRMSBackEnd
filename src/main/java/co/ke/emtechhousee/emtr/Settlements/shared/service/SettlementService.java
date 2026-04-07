@@ -204,7 +204,6 @@ public class SettlementService {
                 .feeAmount(s.getFeeAmount())
                 .commAmount(s.getCommAmount())
                 .totalAmount(s.getTotalAmount())
-                .remarks(s.getRemarks())
                 .build();
     }
 }

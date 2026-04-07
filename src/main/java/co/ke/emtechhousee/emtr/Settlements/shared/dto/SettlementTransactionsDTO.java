@@ -44,5 +44,4 @@ public class SettlementTransactionsDTO {
     private BigDecimal feeAmount;
     private BigDecimal commAmount;
     private BigDecimal totalAmount;
-    private String remarks;
 }
