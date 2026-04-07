@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 @Slf4j
-@Component
+//@Component
 public class IMTReaderRunner implements CommandLineRunner {
 
     /** Base output directory for all generated Excel reports. */
