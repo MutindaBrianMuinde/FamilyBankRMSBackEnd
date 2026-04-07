@@ -32,14 +32,26 @@ public class DataProcessor {
 
     public List<Transactions> processPesalinkTransactions(List<Transactions> coreRecords, ModuleType moduleType,ModuleSession session, Date processingDate, List<GlMaintenance> gls) {
 
-        if (coreRecords == null || coreRecords.size() < 2) {
-            return coreRecords == null ? Collections.emptyList() : coreRecords;
+        if (coreRecords == null || coreRecords.isEmpty()) {
+            return coreRecords == null ? new ArrayList<>() : coreRecords;
         }
 
+        List<Transactions> newCoreRecords;
+        try {
+            newCoreRecords = coreRecords;
+            if (coreRecords.size() >= 2) {
+                sorter.sort(newCoreRecords);
+            }
+        } catch (UnsupportedOperationException e) {
+            log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
+            newCoreRecords = new ArrayList<>(coreRecords);
+            if (newCoreRecords.size() >= 2) {
+                sorter.sort(newCoreRecords);
+            }
+        }
 
-        sorter.sort(coreRecords);
-        assignSequenceNumbers(coreRecords);
-        log.info("Pesalink: sorted {} core records by serialNumber", coreRecords.size());
+        assignSequenceNumbers(newCoreRecords);
+        log.info("Pesalink: sorted {} new core records by serialNumber", newCoreRecords.size());
 
         Optional<SerialTracker> serialOpt = resolvePreviousSerial(
                 moduleType, session, processingDate);
@@ -55,16 +67,16 @@ public class DataProcessor {
         BigDecimal anchorBalance = previousTracker.getClosingRunningBalance();
 
         int anchorIndex = findAnchorByTranIdAndBalance(
-                coreRecords, anchorTranId, anchorBalance);
+                newCoreRecords, anchorTranId, anchorBalance);
 
         int sliceStart = anchorIndex + 1;
-        if (sliceStart >= coreRecords.size()) {
+        if (sliceStart >= newCoreRecords.size()) {
             throw new RuntimeException(
                     "Anchor record [" + anchorTranId + "] is the last record in the file. " +
                             "Verify the correct file was uploaded for this session and date.");
         }
 
-        List<Transactions> workingSlice = coreRecords.subList(sliceStart, coreRecords.size());
+        List<Transactions> workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
 
         log.info("Pesalink: working slice has {} records (anchor excluded, " +
                         "from index={} to end of file).",
@@ -166,7 +178,7 @@ public class DataProcessor {
             finalSlice = new ArrayList<>(workingSlice);
         }
 
-        log.info("Pesalink: final slice has {} records for session=[{}] " +
+        log.info("Pesalink: final slice has {} new records for session=[{}] " +
                         "(anchor excluded, boundary included).",
                 finalSlice.size(), session.getSessionName());
 
