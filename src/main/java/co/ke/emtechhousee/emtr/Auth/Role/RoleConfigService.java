@@ -187,45 +187,6 @@ public class RoleConfigService {
                 .roles(rolesData)
                 .build();
     }
-//    public RolesResponse getRoles(Pageable pageable) {
-//        AtomicReference<RolesResponse> rolesResponse = new AtomicReference<>();
-//
-//        List<RoleConfig> roles = this.roleConfigRepository.findAll();
-//
-//        List<RoleData> rolesData = null;
-//
-//        if (!roles.isEmpty()) {
-//            roles.forEach(roleConfig -> {
-//                RoleData roleData = RoleData.builder()
-//                        .id(roleConfig.getId())
-//                        .name(roleConfig.getName())
-//                        .status(roleConfig.getStatus())
-//                        .creationDate(roleConfig.getCreationDate())
-//                        .updateDate(roleConfig.getUpdateDate())
-//                        .description(roleConfig.getRoleDescription())
-//                        .approvalStatus(roleConfig.getApprovalStatus())
-//                        .build();
-//
-//                List<PolicyConfiGRequestDTO> policiesConfigs = new ArrayList<>();
-//
-////                if (roleConfig.getAccessRights() != null && !roleConfig.getAccessRights().isEmpty()) {
-////                    roleConfig.getAccessRights().forEach(s -> {
-////                        accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-////                    });
-//                policiesConfigs = getPolicyRoles(roleConfig);
-////                }
-//
-//                roleData.setPolicyDetails(policiesConfigs);
-//
-//                rolesData.add(roleData);
-//
-//            });
-//
-//            rolesResponse.set(RolesResponse.builder().status(HttpStatus.OK.value()).message("Roles Found").roles(rolesData).build());
-//        }
-//        audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing roles");
-//        return rolesResponse.get();
-//    }
 
     public RoleResponse getRolesById(@NonNull Long id) {
         AtomicReference<RoleResponse> roleResponse = new AtomicReference<>();
@@ -237,6 +198,8 @@ public class RoleConfigService {
                     .status(roleConfig.getStatus())
                     .creationDate(roleConfig.getCreationDate())
                     .updateDate(roleConfig.getUpdateDate())
+                    .description(roleConfig.getRoleDescription())
+                    .approvalStatus(roleConfig.getApprovalStatus())
                     .build();
 
             List<PolicyConfiGRequestDTO> policies = new ArrayList<>();

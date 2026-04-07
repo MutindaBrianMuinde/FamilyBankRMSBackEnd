@@ -38,9 +38,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     WHERE (:approvalStatus IS NULL OR u.approvalStatus = :approvalStatus)
       AND (:status IS NULL OR u.status = :status)
       AND (
-            :searchValue IS NULL OR
-            LOWER(u.firstName) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
-            LOWER(u.lastName) LIKE LOWER(CONCAT('%', :searchValue, '%'))
+            COALESCE(:searchValue, '') = '' OR
+            LOWER(u.firstName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) OR
+            LOWER(u.lastName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%'))
           )
 """)
     Page<User> searchUser(
