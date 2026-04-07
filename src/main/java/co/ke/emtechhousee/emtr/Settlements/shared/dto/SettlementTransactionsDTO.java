@@ -34,4 +34,15 @@ public class SettlementTransactionsDTO {
     private BigDecimal netSettlement;
     private Long totalCreditCount;
     private Long totalDebitCount;
+
+    // IMT-specific fields (populated for MONEYGRAM / WESTERN_UNION modules)
+    private String tranId;
+    private String legacyId;
+    private String branchCode;
+    private String branchName;
+    private BigDecimal baseAmount;
+    private BigDecimal feeAmount;
+    private BigDecimal commAmount;
+    private BigDecimal totalAmount;
+    private String remarks;
 }

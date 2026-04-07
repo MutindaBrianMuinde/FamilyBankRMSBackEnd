@@ -1,11 +1,13 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtSettleRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
@@ -37,6 +39,7 @@ public class SettlementService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final SettlementRepository settlementRepository;
     private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
+    private final ImtSettlementService imtSettlementService;
 
     public Object process(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
@@ -44,6 +47,28 @@ public class SettlementService {
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
             pesalinkSettlementProcessor.save(request, moduleType);
             return null;
+        }
+
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            Long glId = moduleType.getGlMaintenances().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException(
+                            "No GL Maintenance linked to module: " + moduleType.getModuleName()))
+                    .getId();
+            ImtSettleRequest imtReq = new ImtSettleRequest();
+            imtReq.setGlMaintenanceId(glId);
+            imtReq.setReconDate(request.getSettlementDate());
+            // Normalise: strip underscores/spaces then match substring
+            String name = moduleType.getModuleName().toUpperCase().replaceAll("[_\\s]", "");
+            String message;
+            if (name.contains("MONEYGRAM")) {
+                message = imtSettlementService.settleMoneygram(imtReq);
+            } else if (name.contains("WESTERNUNION") || name.contains("WESTERN")) {
+                message = imtSettlementService.settleWesternUnion(imtReq);
+            } else {
+                throw new RuntimeException("Unknown IMTS module: " + moduleType.getModuleName());
+            }
+            return Map.of("status", "SUCCESS", "message", message, "module", moduleType.getModuleName());
         }
 
         SettlementProcessor processor = processors.get(moduleType.getModuleName().toUpperCase());
@@ -161,13 +186,25 @@ public class SettlementService {
                 .partTranType(s.getPartTranType())
                 .transParticular(s.getTransParticular())
                 .terminalNumber(s.getTerminalNumber())
-                .moduleTypeId(s.getModuleType().getId())
-                .glMaintenanceId(s.getGlMaintenance().getId())
+                .moduleName(s.getModuleType() != null ? s.getModuleType().getModuleName() : null)
+                .glName(s.getGlMaintenance() != null ? s.getGlMaintenance().getGlName() : null)
+                .moduleTypeId(s.getModuleType() != null ? s.getModuleType().getId() : null)
+                .glMaintenanceId(s.getGlMaintenance() != null ? s.getGlMaintenance().getId() : null)
                 .totalCredits(totalCredits)
                 .totalDebits(totalDebits)
                 .netSettlement(netSettlement)
                 .totalCreditCount(totalCreditCount)
                 .totalDebitCount(totalDebitCount)
+                // IMT-specific fields
+                .tranId(s.getTranId())
+                .legacyId(s.getLegacyId())
+                .branchCode(s.getBranchCode())
+                .branchName(s.getBranchName())
+                .baseAmount(s.getBaseAmount())
+                .feeAmount(s.getFeeAmount())
+                .commAmount(s.getCommAmount())
+                .totalAmount(s.getTotalAmount())
+                .remarks(s.getRemarks())
                 .build();
     }
 }
