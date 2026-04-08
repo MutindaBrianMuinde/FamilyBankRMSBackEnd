@@ -98,6 +98,23 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
+        //  DUPLICATE CHECK
+        boolean exists = glMaintenanceRepository
+                .existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+                        dto.getGlName(),
+                        dto.getGlNumber(),
+                        dto.getModuleTypeId(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "GL Maintenance already exists for GL Name: " + dto.getGlName()
+                            + ", GL Number: " + dto.getGlNumber()
+                            + ", Module: " + moduleType.getModuleName()
+            );
+        }
+
         existing.setGlName(dto.getGlName());
         existing.setGlNumber(dto.getGlNumber());
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
@@ -205,9 +222,32 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
 
     @Override
-    public Page<GlMaintenanceDTO> search(String keyword, Pageable pageable) {
-        Page<GlMaintenance> results = glMaintenanceRepository.search(keyword, pageable);
-        audit.log("GL Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching GL account ", keyword), "Searched By " + getFullNameOrEmail());
+    public Page<GlMaintenanceDTO> search(String keyword, Boolean activeOnly, Pageable pageable) {
+
+        Page<GlMaintenance> results;
+
+        if (Boolean.TRUE.equals(activeOnly)) {
+            results = glMaintenanceRepository.searchActiveApproved(
+                    keyword,
+                    ApprovalStatus.APPROVED,
+                    true,
+                    pageable
+            );
+        } else {
+            results = glMaintenanceRepository.search(keyword, pageable);
+        }
+
+        audit.log(
+                "GL Maintenance",
+                AuditEventType.READ,
+                AuditEventStatus.SUCCESS,
+                Map.of(
+                        "keyword", keyword,
+                        "activeOnly", activeOnly
+                ),
+                "Searched By " + getFullNameOrEmail()
+        );
+
         return results.map(this::mapToDTO);
     }
 

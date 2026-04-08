@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.*;
@@ -57,6 +58,32 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
             String glName,
             String glNumber,
             Long moduleTypeId
+    );
+
+    boolean existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+            String glName,
+            String glNumber,
+            Long moduleTypeId,
+            Long id
+    );
+
+    @Query("""
+    SELECT g FROM GlMaintenance g
+    WHERE g.deletedBy IS NULL
+    AND g.status = :status
+    AND g.approvalStatus = :approvalStatus
+    AND (
+        LOWER(g.glName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(g.glNumber) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(g.statementAccountNumber) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+        LOWER(g.moduleType.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+    )
+""")
+    Page<GlMaintenance> searchActiveApproved(
+            @Param("keyword") String keyword,
+            @Param("approvalStatus") ApprovalStatus approvalStatus,
+            @Param("status") Boolean status,
+            Pageable pageable
     );
 
 

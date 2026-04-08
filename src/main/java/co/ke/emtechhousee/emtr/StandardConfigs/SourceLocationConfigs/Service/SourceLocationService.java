@@ -306,7 +306,8 @@ public class SourceLocationService {
     private String encryptPassword(String password, Boolean encrypt) {
         try {
             String secretKey = secretHashKey;
-            SecretKeySpec keySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "AES");
+            byte[] keyBytes = HexFormat.of().parseHex(secretKey);
+            SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
 
             Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
 
