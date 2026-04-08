@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/rollbacks")
@@ -28,13 +29,13 @@ public class RollbackController {
     public RollbackController(GlobalRollbackRequestService service) {
         this.service = service;
     }
-//
-//    @Operation(summary = "Endpoint to carry oit settlement rollback")
-//    @PostMapping("/request-settlement-rollback")
-//    public ResponseEntity<ApiResponse> createSettlementRollBackRequest(@RequestBody CreateRollbackRequestDto createRollbackRequestDto){
-//        var rollBack= service.createRequest(createRollbackRequestDto);
-//        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse())
-//    }
+
+    @Operation(summary = "Endpoint to carry oit settlement rollback")
+    @PostMapping("/request-settlement-rollback")
+    public ResponseEntity<ApiResponse> createSettlementRollBackRequest(@RequestBody CreateRollbackRequestDto createRollbackRequestDto){
+        var rollBack= service.createRequest(createRollbackRequestDto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true,rollBack,201,"Rollback request initiated successfully", LocalDateTime.now().toString()));
+    }
 
 
     @PostMapping("/request")
