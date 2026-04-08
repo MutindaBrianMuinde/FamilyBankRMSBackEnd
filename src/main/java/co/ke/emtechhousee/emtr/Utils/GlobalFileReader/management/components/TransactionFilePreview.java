@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -237,7 +238,11 @@ public class TransactionFilePreview {
 
             // Use the last file's balances (or you could implement aggregation logic)
             if (result.getBalances() != null) {
-                combinedResult.setBalances(result.getBalances());
+                result.getBalances().setFileType(reconFileConfig.getFileType().name());
+                if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
+                    combinedResult.setBalances(result.getBalances());
+                    log.info("Selected {} balance file type for {} balances", reconFileConfig.getFileType(), sourceType);
+                }
                 log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
             }
         }
@@ -247,6 +252,32 @@ public class TransactionFilePreview {
         }
 
         return combinedResult;
+    }
+
+    private boolean shouldReplaceCombinedBalance(Balances currentBalances, Balances candidateBalances) {
+        if (candidateBalances == null) {
+            return false;
+        }
+        if (currentBalances == null) {
+            return true;
+        }
+        boolean currentIsFloat = isFileType(currentBalances.getFileType(), FileType.FLOAT);
+        boolean candidateIsFloat = isFileType(candidateBalances.getFileType(), FileType.FLOAT);
+
+        // Prefer non-float balances when both exist for the same side.
+        if (currentIsFloat && !candidateIsFloat) {
+            return true;
+        }
+        if (!currentIsFloat && candidateIsFloat) {
+            return false;
+        }
+
+        // Otherwise keep the first extracted balance.
+        return false;
+    }
+
+    private boolean isFileType(String fileType, FileType expected) {
+        return fileType != null && expected.name().equalsIgnoreCase(fileType);
     }
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(

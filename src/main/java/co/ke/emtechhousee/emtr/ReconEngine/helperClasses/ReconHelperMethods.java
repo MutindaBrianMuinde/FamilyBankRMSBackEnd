@@ -643,6 +643,7 @@ public class ReconHelperMethods {
                 .closingBalance(balances.getClosingBalance() != null ? balances.getClosingBalance() : 0.0)
                 .reconDate(reconDate)
                 .sourceType(sourceType)
+                .fileType(balances.getFileType())
                 .moduleType(moduleType)
                 .session(session)
                 .glMaintenance(glMaintenance)
