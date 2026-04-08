@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
@@ -54,6 +55,23 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
+        //  DUPLICATE CHECK
+        boolean exists = glMaintenanceRepository
+                .existsByGlNameIgnoreCaseAndGlNumberAndModuleType_Id(
+                        dto.getGlName(),
+                        dto.getGlNumber(),
+                        dto.getModuleTypeId()
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "GL Maintenance already exists for GL Name: " + dto.getGlName()
+                            + ", GL Number: " + dto.getGlNumber()
+                            + ", Module: " + moduleType.getModuleName()
+            );
+        }
+
+
         GlMaintenance entity = mapToEntity(dto, currency, moduleType);
         entity.setApprovalStatus(ApprovalStatus.PENDING);
         entity.setStatus(false);
@@ -79,6 +97,23 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
+
+        //  DUPLICATE CHECK
+        boolean exists = glMaintenanceRepository
+                .existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+                        dto.getGlName(),
+                        dto.getGlNumber(),
+                        dto.getModuleTypeId(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "GL Maintenance already exists for GL Name: " + dto.getGlName()
+                            + ", GL Number: " + dto.getGlNumber()
+                            + ", Module: " + moduleType.getModuleName()
+            );
+        }
 
         existing.setGlName(dto.getGlName());
         existing.setGlNumber(dto.getGlNumber());

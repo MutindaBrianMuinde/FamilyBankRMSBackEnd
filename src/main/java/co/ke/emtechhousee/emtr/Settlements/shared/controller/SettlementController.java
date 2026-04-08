@@ -29,7 +29,6 @@ public class SettlementController {
 
     private final SettlementService settlementService;
     private final CsvGenerator csvGenerator;
-    private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
 
     @PostMapping("/process")
     public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
@@ -43,10 +42,10 @@ public class SettlementController {
             @RequestParam(required = false) Long moduleTypeId,
             @RequestParam(required = false) Long sessionId,
             @RequestParam(required = false) String settlementDate,
-            @RequestParam(defaultValue = "0")              int page,
-            @RequestParam(defaultValue = "10")             int size,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "settlementDate") String sortBy,
-            @RequestParam(defaultValue = "desc")           String direction) {
+            @RequestParam(defaultValue = "desc") String direction) {
 
         SettlementProcessRequest request = new SettlementProcessRequest();
         request.setModuleTypeId(moduleTypeId);
@@ -57,8 +56,37 @@ public class SettlementController {
                 ? Sort.by(sortBy).ascending()
                 : Sort.by(sortBy).descending();
 
-        return ResponseEntity.ok(
-                settlementService.fetchSettlementsPaged(request, PageRequest.of(page, size, sort)));
+        return ResponseEntity.ok(settlementService.fetchSettlementsPaged(request, PageRequest.of(page, size, sort)));
+    }
+
+
+    @GetMapping("/search")
+    public ResponseEntity<Page<SettlementTransactionsDTO>> searchSettlements(
+            @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) String settlementDate,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        SettlementProcessRequest request = new SettlementProcessRequest();
+        request.setModuleTypeId(moduleTypeId);
+        request.setSessionId(sessionId);
+        request.setSettlementDate(settlementDate);
+
+        Sort sort = direction.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        Page<SettlementTransactionsDTO> result = settlementService.searchSettlements(
+                request,
+                search,
+                PageRequest.of(page, size, sort)
+        );
+
+        return ResponseEntity.ok(result);
     }
 
     @PostMapping("/posting-file")
@@ -116,5 +144,21 @@ public class SettlementController {
 
         return ResponseEntity.ok(response);
     }
+
+
+    @PostMapping("/preview")
+    public ResponseEntity<?> previewSettlement(
+            @RequestBody SettlementProcessRequest request,
+            @RequestParam(defaultValue = "0")  int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        log.info("Preview — moduleTypeId: {}, session: {}, date: {}",
+                request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+
+        Pageable pageable = PageRequest.of(page, size);
+        return ResponseEntity.ok(settlementService.previewSettlement(request, pageable));
+    }
+
+
 
 }

@@ -53,5 +53,18 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
     """)
     Set<Long> findGlIdsUnderGivenReconType(ReconType reconType);
 
+    boolean existsByGlNameIgnoreCaseAndGlNumberAndModuleType_Id(
+            String glName,
+            String glNumber,
+            Long moduleTypeId
+    );
+
+    boolean existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+            String glName,
+            String glNumber,
+            Long moduleTypeId,
+            Long id
+    );
+
 
 }

@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.dto;
 import lombok.Data;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig.Frequency;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig.ScheduleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+
 
 @Data
 public class SchedulerConfigDTO {
@@ -10,6 +12,8 @@ public class SchedulerConfigDTO {
     private Long id;
 
     private Long sourceLocationId;
+
+    private String fileName; 
 
     private ScheduleType scheduleType;
 

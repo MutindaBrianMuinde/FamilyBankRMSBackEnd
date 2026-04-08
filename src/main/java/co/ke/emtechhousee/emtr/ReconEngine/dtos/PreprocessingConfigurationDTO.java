@@ -17,7 +17,8 @@ public record PreprocessingConfigurationDTO(
         Boolean active,
         String description,
         Boolean engageValueStreaming,
-        Boolean engageMultiPairerResolution
+        Boolean engageMultiPairerResolution,
+        Boolean isControlledGl
 ) {
     @JsonCreator
     public static PreprocessingConfigurationDTO create(
@@ -29,7 +30,8 @@ public record PreprocessingConfigurationDTO(
             @JsonProperty("active") Boolean active,
             @JsonProperty("description") String description,
             @JsonProperty("engageValueStreaming") Boolean engageValueStreaming,
-            @JsonProperty("engageMultiPairerResolution") Boolean engageMultiPairerResolution
+            @JsonProperty("engageMultiPairerResolution") Boolean engageMultiPairerResolution,
+            @JsonProperty("isControlledGl") Boolean isControlledGl
     ) {
         return new PreprocessingConfigurationDTO(
                 moduleTypeId,
@@ -40,7 +42,8 @@ public record PreprocessingConfigurationDTO(
                 active,
                 description,
                 engageValueStreaming,
-                engageMultiPairerResolution
+                engageMultiPairerResolution,
+                isControlledGl
         );
     }
 
@@ -54,7 +57,8 @@ public record PreprocessingConfigurationDTO(
                 entity.getActive(),
                 entity.getDescription(),
                 entity.getEngageValueStreaming(),
-                entity.getEngageMultiPairerResolution()
+                entity.getEngageMultiPairerResolution(),
+                entity.getIsControlledGl()
         );
     }
 }

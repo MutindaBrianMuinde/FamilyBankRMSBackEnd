@@ -68,6 +68,8 @@ public class ModuleType {
 
     private LocalDate lastRollBackDate;
 
+    private LocalDate lastRollBackVerificationDate;
+
 
     @CreationTimestamp
     private LocalDateTime createdAt;

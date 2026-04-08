@@ -20,5 +20,6 @@ public class PreprocessingConfigsResponseDTO {
     private String description;
     private Boolean engageValueStreaming;
     private Boolean engageMultiPairerResolution;
+    private Boolean isControlledGl;
 
 }

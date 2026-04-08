@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Settlements.pesalink.processors;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenance;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.ranges.RmRanges;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
@@ -21,11 +22,15 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
@@ -36,9 +41,9 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
-@Component
+@Component("PESALINK")
 @RequiredArgsConstructor
-public class PesalinkSettlementProcessor {
+public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
     private final TransactionFilePreview transactionFilePreview;
     private final RateMaintenanceRepository rateMaintenanceRepository;
@@ -162,6 +167,8 @@ public class PesalinkSettlementProcessor {
                         .referenceNumber(txn.getRrn())
                         .settlementAmount(txn.getTranAmount())
                         .subsidiary(moduleType.getSubsidiary().getSubsidiaryName())
+                        .senderAccount(txn.getColumnF())
+                        .receiverAccount(txn.getColumnG())
                         .currency(currency)
                         .valueDate(
                                 Optional.ofNullable(txn.getColumnR())
@@ -178,11 +185,40 @@ public class PesalinkSettlementProcessor {
                 .toList();
     }
 
+    private String extractRef(String tranParticular) {
+        if (tranParticular == null || tranParticular.isBlank()) {
+            return "";
+        }
+        String trimmed = tranParticular.trim();
+        int len = trimmed.length();
+        // Requirement: its the last 12 characters... else pick the last 15 characters
+        if (len >= 12) {
+            return trimmed.substring(len - 12);
+        } else if (len >= 15) {
+            return trimmed.substring(Math.max(0, len - 15));
+        }
+        return trimmed;
+    }
+
+    private String formatNarration(String prefix, String dateStr, String sender, String receiver, String ref) {
+        StringBuilder sb = new StringBuilder();
+        if (prefix != null && !prefix.isBlank()) {
+            sb.append(prefix).append(" ");
+        }
+        sb.append("IPSL SETTLEMENT ").append(dateStr)
+                .append(" Sender ").append(sender != null ? sender : "")
+                .append(" Receiver ").append(receiver != null ? receiver : "")
+                .append(" Ref ").append(ref);
+        return sb.toString();
+    }
+
     private List<ReviewRow> buildReviewRowsInternal(List<Settlements> entities, String settlementDate, ModuleType moduleType) {
         String finCycle   = deriveFinCycle(settlementDate);
         String periodCode = derivePeriodCode(settlementDate);
         String initDate   = formatInitiationDate(settlementDate);
         String currency   = moduleType.getGlMaintenances().getFirst().getCurrency().getCurrencyName();
+
+        String narrationDate = LocalDate.parse(settlementDate, INPUT_FMT).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
 
         AtomicInteger currNo = new AtomicInteger(1);
         List<ReviewRow> rows = new ArrayList<>();
@@ -193,15 +229,19 @@ public class PesalinkSettlementProcessor {
                     .map(a -> a.setScale(2, RoundingMode.HALF_UP))
                     .orElse(BigDecimal.ZERO);
 
+            String ref = extractRef(s.getTransParticular());
+            String mainNarration = formatNarration(null, narrationDate, s.getSenderAccount(), s.getReceiverAccount(), ref);
+
             rows.add(buildRow(s, amount, currNo.getAndIncrement(),
                     finCycle, periodCode, initDate, currency,
-                    s.getTransParticular()));
+                    mainNarration));
 
             if ("D".equalsIgnoreCase(s.getTransactionType())) {
                 BigDecimal chargeAmount = calculateChargeAmount(amount, moduleType);
+                String chargeNarration = formatNarration("Charges", narrationDate, s.getSenderAccount(), s.getReceiverAccount(), ref);
                 rows.add(buildRow(s, chargeAmount, currNo.getAndIncrement(),
                         finCycle, periodCode, initDate, currency,
-                        "Charges " + s.getTransParticular()));
+                        chargeNarration));
             }
         }
 
@@ -308,6 +348,196 @@ public class PesalinkSettlementProcessor {
 
     private String formatInitiationDate(String dateStr) {
         return LocalDate.parse(dateStr, INPUT_FMT).format(OUTPUT_FMT);
+    }
+
+    public Page<ReviewRow> preview(SettlementProcessRequest request,
+                                   ModuleType moduleType,
+                                   Pageable pageable) {
+        List<ReviewRow> allRows = buildAllRowsFromFile(request, moduleType);
+
+        int start = (int) pageable.getOffset();
+        int end   = Math.min(start + pageable.getPageSize(), allRows.size());
+
+        if (start > allRows.size()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, allRows.size());
+        }
+
+        return new PageImpl<>(allRows.subList(start, end), pageable, allRows.size());
+    }
+
+
+    private List<ReviewRow> buildReviewRowsFromRaw(List<TransactionRecord> rawRecords,
+                                                   String settlementDate,
+                                                   Date parsedDate,
+                                                   ModuleType moduleType,
+                                                   ModuleSession session,
+                                                   String currency) {
+        String finCycle   = deriveFinCycle(settlementDate);
+        String periodCode = derivePeriodCode(settlementDate);
+        String initDate   = formatInitiationDate(settlementDate);
+        String narrationDate = LocalDate.parse(settlementDate, INPUT_FMT).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+
+        AtomicInteger currNo = new AtomicInteger(1);
+        List<ReviewRow> rows = new ArrayList<>();
+
+        GlMaintenance gl = moduleType.getGlMaintenances().getFirst();
+
+        for (TransactionRecord txn : rawRecords) {
+            if (txn == null) continue;
+
+            BigDecimal amount = Optional.ofNullable(txn.getTranAmount())
+                    .map(a -> a.setScale(2, RoundingMode.HALF_UP))
+                    .orElse(BigDecimal.ZERO);
+
+            // Build a transient Settlements object just for row building — not saved
+            Settlements transient_ = Settlements.builder()
+                    .transactionType(txn.getTranType())
+                    .gl_account(txn.getGlAccount())
+                    .cardNumber(txn.getCardNumber())
+                    .settlementDate(parsedDate)
+                    .referenceNumber(txn.getRrn())
+                    .settlementAmount(txn.getTranAmount())
+                    .subsidiary(moduleType.getSubsidiary().getSubsidiaryName())
+                    .senderAccount(txn.getColumnF())
+                    .receiverAccount(txn.getColumnG())
+                    .currency(currency)
+                    .valueDate(
+                            Optional.ofNullable(txn.getColumnR())
+                                    .map(ldt -> Date.from(
+                                            ldt.atZone(ZoneId.of("Africa/Nairobi")).toInstant()))
+                                    .orElse(null))
+                    .partTranType(txn.getTranType())
+                    .transParticular(txn.getTranParticular())
+                    .terminalNumber(txn.getChannel())
+                    .glMaintenance(gl)
+                    .moduleType(moduleType)
+                    .session(session)
+                    .build();
+
+            String ref = extractRef(txn.getTranParticular());
+            String mainNarration = formatNarration(null, narrationDate, txn.getColumnF(), txn.getColumnG(), ref);
+
+            rows.add(buildRow(transient_, amount, currNo.getAndIncrement(),
+                    finCycle, periodCode, initDate, currency, mainNarration));
+
+            if ("D".equalsIgnoreCase(txn.getTranType())) {
+                BigDecimal chargeAmount = calculateChargeAmount(amount, moduleType);
+                String chargeNarration = formatNarration("Charges", narrationDate, txn.getColumnF(), txn.getColumnG(), ref);
+                rows.add(buildRow(transient_, chargeAmount, currNo.getAndIncrement(),
+                        finCycle, periodCode, initDate, currency,
+                        chargeNarration));
+            }
+        }
+
+        return rows;
+    }
+
+    public List<ReviewRow> buildAllRowsFromFile(SettlementProcessRequest request, ModuleType moduleType) {
+        List<TransactionRecord> rawRecords = new ArrayList<>();
+        populateSettlementRecords(moduleType, request.getSessionId(),
+                request.getSettlementDate(), rawRecords);
+
+        if (rawRecords.isEmpty()) {
+            throw new ResourceValidationException(
+                    "No settlement records found in file for date: " + request.getSettlementDate());
+        }
+
+        Date parsedDate = parseSettlementDate(request.getSettlementDate());
+        ModuleSession session = resolveSession(request.getSessionId());
+        String currency = moduleType.getGlMaintenances().getFirst().getCurrency().getCurrencyName();
+
+        return buildReviewRowsFromRaw(rawRecords, request.getSettlementDate(),
+                parsedDate, moduleType, session, currency);
+    }
+
+    @Override
+    public byte[] generate(SettlementProcessRequest request) {
+        try {
+            ModuleType moduleType = moduleSessionRepository.findById(request.getSessionId())
+                    .map(ModuleSession::getModuleType)
+                    .orElseThrow(() -> new ResourceValidationException("Invalid session or module"));
+
+            Date parsedDate = parseSettlementDate(request.getSettlementDate());
+            List<ReviewRow> rows = buildAllRows(request.getModuleTypeId(), request.getSessionId(),
+                    request.getSettlementDate(), parsedDate, moduleType);
+
+            if (rows.isEmpty()) {
+                throw new RuntimeException("No settlement records found to generate posting file");
+            }
+
+            InputStream templateStream = getClass().getClassLoader()
+                    .getResourceAsStream("templates/sample_posting_batch.xlsm");
+
+            if (templateStream == null) {
+                throw new RuntimeException("Template not found: templates/sample_posting_batch.xlsm");
+            }
+
+            XSSFWorkbook workbook = new XSSFWorkbook(templateStream);
+            Sheet sheet = workbook.getSheetAt(0);
+
+            Row templateRow = sheet.getRow(1);
+            if (templateRow == null) {
+                throw new RuntimeException("Template row (row 1) not found in posting template");
+            }
+
+            int lastColIndex = templateRow.getLastCellNum() - 1;
+            Cell templateEndCell = templateRow.getCell(lastColIndex);
+            CellStyle endCellStyle = templateEndCell != null ? templateEndCell.getCellStyle() : null;
+            String endCellValue = (templateEndCell != null && templateEndCell.getCellType() == CellType.STRING)
+                    ? templateEndCell.getStringCellValue() : "~~END~~";
+
+            // Clear existing rows (except header)
+            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+                Row r = sheet.getRow(i);
+                if (r != null) sheet.removeRow(r);
+            }
+
+            int rowNum = 1;
+            for (ReviewRow r : rows) {
+                Row row = sheet.createRow(rowNum++);
+                writeReviewRowToExcel(row, r, lastColIndex, endCellValue, endCellStyle);
+            }
+
+            // Auto-size columns
+            for (int i = 0; i <= lastColIndex; i++) {
+                sheet.autoSizeColumn(i);
+            }
+
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            workbook.write(bos);
+            workbook.close();
+            return bos.toByteArray();
+
+        } catch (Exception e) {
+            log.error("Failed to generate Pesalink posting file", e);
+            throw new RuntimeException("Failed to generate posting file: " + e.getMessage(), e);
+        }
+    }
+
+    private void writeReviewRowToExcel(Row row, ReviewRow r, int lastColIndex, String endCellValue, CellStyle endCellStyle) {
+        row.createCell(0).setCellValue("EXTSYS");
+        row.createCell(1).setCellValue("0050");
+        row.createCell(2).setCellValue("000");
+        row.createCell(3).setCellValue(r.getCurrNo());
+        row.createCell(4).setCellValue(r.getUploadStat());
+        row.createCell(5).setCellValue(r.getFinCycle());
+        row.createCell(6).setCellValue(r.getPeriodCode());
+        row.createCell(7).setCellValue(r.getCcyCd());
+        row.createCell(8).setCellValue(r.getInitiationDate());
+        row.createCell(9).setCellValue(r.getAmount().doubleValue());
+        row.createCell(10).setCellValue(r.getLcyEquivalent().doubleValue());
+        row.createCell(11).setCellValue(r.getExchRate().doubleValue());
+        row.createCell(12).setCellValue(r.getAccount());
+        row.createCell(13).setCellValue(r.getAccountBranch());
+        row.createCell(14).setCellValue(r.getTxnCode());
+        row.createCell(15).setCellValue(r.getDrCr());
+        row.createCell(16).setCellValue(r.getInitiationDate());
+        row.createCell(17).setCellValue(r.getAddlText());
+        row.createCell(lastColIndex - 1).setCellValue(r.getInstrumentNo());
+
+        Cell endCell = row.createCell(lastColIndex);
+        endCell.setCellValue(endCellValue);
+        if (endCellStyle != null) endCell.setCellStyle(endCellStyle);
     }
 
     private String deriveFinCycle(String dateStr) {

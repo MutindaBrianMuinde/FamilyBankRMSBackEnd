@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,20 @@ public class FileConfigService {
         if (glMaintenance.getDeletedBy() != null) {
             throw new ResourceNotFoundException(
                 "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
+        }
+
+        //  DUPLICATE CHECK
+         boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceType(
+                        dto.getFileType(),
+                        dto.getSourceType()
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
+            );
         }
         
         FileConfig fileConfig = new FileConfig();
@@ -110,6 +125,21 @@ public class FileConfigService {
             }
 
             fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
+        }
+
+        //Duplicate check
+        boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceTypeAndIdNot(
+                        dto.getFileType(),
+                        dto.getSourceType(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
+            );
         }
         
         fileConfig.setFileType(dto.getFileType());
