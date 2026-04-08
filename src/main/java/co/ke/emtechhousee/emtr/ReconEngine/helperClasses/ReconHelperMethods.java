@@ -425,7 +425,7 @@ public class ReconHelperMethods {
             }
         }
 
-        if (!allGlBalances.isEmpty()) {
+        if (!allGlBalances.isEmpty() && !Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
             glBalanceService.saveGlBalances(allGlBalances);
             log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
         }
