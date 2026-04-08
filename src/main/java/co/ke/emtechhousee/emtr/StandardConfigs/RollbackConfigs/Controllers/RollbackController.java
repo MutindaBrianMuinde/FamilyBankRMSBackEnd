@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestSta
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +28,14 @@ public class RollbackController {
     public RollbackController(GlobalRollbackRequestService service) {
         this.service = service;
     }
+//
+//    @Operation(summary = "Endpoint to carry oit settlement rollback")
+//    @PostMapping("/request-settlement-rollback")
+//    public ResponseEntity<ApiResponse> createSettlementRollBackRequest(@RequestBody CreateRollbackRequestDto createRollbackRequestDto){
+//        var rollBack= service.createRequest(createRollbackRequestDto);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse())
+//    }
+
 
     @PostMapping("/request")
     public ResponseEntity<?> createRequest(@RequestBody CreateRollbackRequestDto dto) {

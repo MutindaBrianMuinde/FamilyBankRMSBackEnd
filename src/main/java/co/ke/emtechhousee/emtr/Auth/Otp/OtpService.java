@@ -149,7 +149,11 @@ public class OtpService {
             var actualType = claims.get("type", String.class);
 
             return actualType.equalsIgnoreCase("refresh_token");
-        }
+        }else if ("OTP_access".equalsIgnoreCase(expectedType)) {
+            Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
+            var actualType = claims.get("type", String.class);
+
+            return actualType.equalsIgnoreCase("OTP_access_token");}
         log.warn("retun {} ", false);
         return false;
     }

@@ -160,7 +160,7 @@ public class UserService extends BaseConfig {
 
         // Generate token and send OTP
         UserData userData = getUserDetails(user.getEmail()).getUser();
-        String token = jwtUtils.generateJwtAccessToken(userData, false);
+        String token = jwtUtils.generateJwtOTPAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), token);
         log.info("OTP generated for: {} OTP IS ::::   {}", email,otp);
 
@@ -654,8 +654,16 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
 //        return response.get();
 //    }
 public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
+//    log.warn("headers request {}",httpServletRequest.toString());
+    var token=httpServletRequest.getHeader("Authorization");
+//    log.warn("TOKEN :::::::::::: {}",token);
+   if( !jwtUtils.validateJwtAccessToken(token.substring(7),"OTP_access")){
+       throw new IllegalArgumentException("Invalid session");
+   }
+
     String otpEmail = otp.getEmail();
     UserData userData = getUserDetails(otpEmail).getUser();
+
 
     if (!this.otpService.validateOtp(otpEmail, otp.getOtp())) {
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,

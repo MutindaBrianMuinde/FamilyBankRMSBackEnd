@@ -6,6 +6,6 @@ import jakarta.persistence.Embeddable;
 public record DeviceIdList(
         String deviceId,
         String ipAddress,
-        String window
+        String deviceType
 ) {
 }
