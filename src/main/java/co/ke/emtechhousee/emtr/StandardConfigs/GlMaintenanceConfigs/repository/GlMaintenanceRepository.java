@@ -59,5 +59,12 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
             Long moduleTypeId
     );
 
+    boolean existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+            String glName,
+            String glNumber,
+            Long moduleTypeId,
+            Long id
+    );
+
 
 }
