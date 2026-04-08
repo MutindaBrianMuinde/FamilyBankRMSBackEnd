@@ -161,7 +161,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                 .filter(Objects::nonNull)
                 .map(txn -> Settlements.builder()
                         .transactionType(txn.getTranType())
-                        .gl_account(txn.getGlAccount())
+                        .gl_account(glMaintenance.getGlNumber())
                         .cardNumber(txn.getCardNumber())
                         .settlementDate(settlementDate)
                         .referenceNumber(txn.getRrn())
@@ -229,7 +229,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                     .map(a -> a.setScale(2, RoundingMode.HALF_UP))
                     .orElse(BigDecimal.ZERO);
 
-            String ref = extractRef(s.getTransParticular());
+            String ref = s.getReferenceNumber();
             String mainNarration = formatNarration(null, narrationDate, s.getSenderAccount(), s.getReceiverAccount(), ref);
 
             rows.add(buildRow(s, amount, currNo.getAndIncrement(),
@@ -253,7 +253,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                                String currency, String addlText) {
         return ReviewRow.builder()
                 .transactionType(s.getTransactionType())
-                .glAccount(s.getGl_account())
+                .glAccount(s.getGlMaintenance().getGlNumber())
                 .cardNumber(s.getCardNumber())
                 .settlementDate(s.getSettlementDate())
                 .referenceNumber(s.getReferenceNumber())
@@ -279,7 +279,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                 .amount(amount)
                 .lcyEquivalent(amount)
                 .exchRate(BigDecimal.ONE)
-                .account(s.getGl_account())
+                .account(s.getGlMaintenance().getGlNumber())
                 .accountBranch("000")
                 .txnCode("ATA")
                 .drCr(s.getTransactionType())
@@ -389,10 +389,9 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                     .map(a -> a.setScale(2, RoundingMode.HALF_UP))
                     .orElse(BigDecimal.ZERO);
 
-            // Build a transient Settlements object just for row building — not saved
             Settlements transient_ = Settlements.builder()
                     .transactionType(txn.getTranType())
-                    .gl_account(txn.getGlAccount())
+                    .gl_account(gl.getGlNumber())
                     .cardNumber(txn.getCardNumber())
                     .settlementDate(parsedDate)
                     .referenceNumber(txn.getRrn())
@@ -414,7 +413,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                     .session(session)
                     .build();
 
-            String ref = extractRef(txn.getTranParticular());
+            String ref = txn.getRrn();
             String mainNarration = formatNarration(null, narrationDate, txn.getColumnF(), txn.getColumnG(), ref);
 
             rows.add(buildRow(transient_, amount, currNo.getAndIncrement(),
