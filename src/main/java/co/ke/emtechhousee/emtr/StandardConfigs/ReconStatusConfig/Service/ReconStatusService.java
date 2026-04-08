@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRe
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.StatusConditionDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.StatusCondition;
@@ -175,7 +176,7 @@ public class ReconStatusService {
         return response;
     }
 
-    public EntityResponse<?> reviewReconStatus(Long id, String action) {
+    public EntityResponse<?> reviewReconStatus(Long id, ReviewAction action) {
         EntityResponse<?> response = new EntityResponse<>();
 
         ReconStatus reconStatus = reconStatusRepo
@@ -194,7 +195,7 @@ public class ReconStatusService {
         log.info("Reviewing recon status with id {}... action: {}", id, action);
 
         switch (action) {
-            case "Approve" -> {
+            case Approve -> {
                 switch (reconStatus.getStatus()) {
                     case PENDING_ACTIVATION -> activateReconStatus(reconStatus, user);
                     case PENDING_DEACTIVATION -> deactivateReconStatus(reconStatus, user);
@@ -202,14 +203,13 @@ public class ReconStatusService {
                     case PENDING_DELETION -> deleteReconStatus(id);
                 }
             }
-            case "Reject" -> {
+            case Reject -> {
                 switch (reconStatus.getStatus()) {
                     case PENDING_ACTIVATION -> rejectReconStatus(reconStatus, user);
                     case PENDING_DEACTIVATION, PENDING_DELETION -> restoreReconStatus(reconStatus, user);
                     case PENDING_RESTORATION -> deactivateReconStatus(reconStatus, user);
                 }
             }
-            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid action!", "INVALID_ACTION");
         }
 
         response.setMessage("Recon status reviewed successfully");

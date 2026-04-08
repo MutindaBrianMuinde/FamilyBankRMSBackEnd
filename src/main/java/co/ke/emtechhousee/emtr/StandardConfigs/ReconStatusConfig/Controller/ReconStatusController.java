@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +29,7 @@ public class ReconStatusController {
     @PutMapping(path = "/review")
     public ResponseEntity<EntityResponse<?>> reviewReconStatus(
             @RequestParam("id") Long id,
-            @RequestParam("action") String action,
+            @RequestParam("action") ReviewAction action,
             @RequestParam("moduleTypeId") Long moduleTypeId  //Used by Spring Security for module access control
     ) {
         EntityResponse<?> response = reconStatusService.reviewReconStatus(id, action);
