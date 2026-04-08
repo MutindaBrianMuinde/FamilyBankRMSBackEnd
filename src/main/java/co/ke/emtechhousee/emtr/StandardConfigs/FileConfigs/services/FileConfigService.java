@@ -47,16 +47,16 @@ public class FileConfigService {
         }
 
         //  DUPLICATE CHECK
-        boolean exists = fileConfigRepository
-                .existsByFileNameIgnoreCaseAndGlMaintenance_Id(
-                        dto.getFileName(),
-                        dto.getGlMaintenanceId()
+         boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceType(
+                        dto.getFileType(),
+                        dto.getSourceType()
                 );
 
         if (exists) {
             throw new DuplicateResourceException(
-                    "File Config already exists for File Name: " + dto.getFileName()
-                            + " under GL: " + glMaintenance.getGlName()
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
             );
         }
         
@@ -125,6 +125,21 @@ public class FileConfigService {
             }
 
             fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
+        }
+
+        //Duplicate check
+        boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceTypeAndIdNot(
+                        dto.getFileType(),
+                        dto.getSourceType(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
+            );
         }
         
         fileConfig.setFileType(dto.getFileType());

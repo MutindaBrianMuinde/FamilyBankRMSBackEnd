@@ -98,6 +98,23 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
 
+        //  DUPLICATE CHECK
+        boolean exists = glMaintenanceRepository
+                .existsByGlNameIgnoreCaseAndGlNumberAndModuleType_IdAndIdNot(
+                        dto.getGlName(),
+                        dto.getGlNumber(),
+                        dto.getModuleTypeId(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "GL Maintenance already exists for GL Name: " + dto.getGlName()
+                            + ", GL Number: " + dto.getGlNumber()
+                            + ", Module: " + moduleType.getModuleName()
+            );
+        }
+
         existing.setGlName(dto.getGlName());
         existing.setGlNumber(dto.getGlNumber());
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
