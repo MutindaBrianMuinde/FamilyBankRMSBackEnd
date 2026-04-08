@@ -50,6 +50,7 @@ public class GLBalance implements Serializable {
     private Double closingBalance;
     @Enumerated(EnumType.STRING)
     private SourceType sourceType;
+    private String fileType;
     private Date reconDate;
 
     @ManyToOne(fetch = FetchType.LAZY)

@@ -57,6 +57,7 @@ public class GlBalanceService {
                         existing.setClosingBalance(incoming.getClosingBalance());
                         existing.setGlMaintenance(incoming.getGlMaintenance());
                         existing.setModuleType(incoming.getModuleType());
+                        existing.setFileType(incoming.getFileType());
                         glBalanceRepository.save(existing);
                         log.debug("Updated GLBalance id={} glAccount={} session={}",
                                 existing.getId(), existing.getGlAccount(),
