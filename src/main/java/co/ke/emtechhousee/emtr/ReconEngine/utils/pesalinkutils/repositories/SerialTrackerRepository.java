@@ -27,13 +27,17 @@ public interface SerialTrackerRepository extends JpaRepository<SerialTracker, Lo
     @Query("""
             SELECT b FROM SerialTracker b
             WHERE b.moduleType  = :moduleType
-              AND b.reconDate   < :reconDate
-            ORDER BY b.reconDate DESC, b.session.sessionOrder DESC
+              AND b.reconDate = (
+                SELECT MAX(b2.reconDate) FROM SerialTracker b2
+                WHERE b2.moduleType = :moduleType
+                  AND b2.reconDate < :reconDate
+              )
+            ORDER BY b.session.sessionOrder DESC
             """)
-    List<SerialTracker> findPreviousDateBoundaries(@Param("moduleType")ModuleType moduleType, @Param("reconDate")Date reconDate);
+    List<SerialTracker> findLastSessionOfMostRecentPreviousDate(@Param("moduleType")ModuleType moduleType, @Param("reconDate")Date reconDate);
 
     default Optional<SerialTracker> findPreviousDateLastBoundary(ModuleType moduleType, Date reconDate) {
-        return findPreviousDateBoundaries(moduleType, reconDate)
+        return findLastSessionOfMostRecentPreviousDate(moduleType, reconDate)
                 .stream()
                 .findFirst();
     }

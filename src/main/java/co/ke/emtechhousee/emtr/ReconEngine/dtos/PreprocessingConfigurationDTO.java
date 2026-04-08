@@ -35,9 +35,9 @@ public record PreprocessingConfigurationDTO(
     ) {
         return new PreprocessingConfigurationDTO(
                 moduleTypeId,
-                (sourceType == null || sourceType.isBlank()) ? null : SourceType.valueOf(sourceType.trim().toUpperCase()),
+                (sourceType == null || sourceType.isBlank() || sourceType.trim().equalsIgnoreCase("null")) ? null : SourceType.valueOf(sourceType.trim().toUpperCase()),
                 columnName,
-                (operation == null || operation.isBlank()) ? null : AmountOperation.valueOf(operation.trim().toUpperCase()),
+                (operation == null || operation.isBlank() || operation.trim().equalsIgnoreCase("null")) ? null : AmountOperation.valueOf(operation.trim().toUpperCase()),
                 operationValue,
                 active,
                 description,

@@ -53,6 +53,12 @@ public class DataProcessor {
         assignSequenceNumbers(newCoreRecords);
         log.info("Pesalink: sorted {} new core records by serialNumber", newCoreRecords.size());
 
+        // Debug logging for specific RRN
+        newCoreRecords.stream()
+                .filter(t -> "260324723940".equals(t.getRrn()))
+                .forEach(t -> log.info("[DEBUG_RRN] Found in newCoreRecords: rrn={}, tranId={}, balance={}, particulars={}",
+                        t.getRrn(), t.getTranId(), t.getRunningBalance(), t.getTranParticular()));
+
         Optional<SerialTracker> serialOpt = resolvePreviousSerial(
                 moduleType, session, processingDate);
 
@@ -81,6 +87,12 @@ public class DataProcessor {
         log.info("Pesalink: working slice has {} records (anchor excluded, " +
                         "from index={} to end of file).",
                 workingSlice.size(), sliceStart);
+
+        // Debug logging for specific RRN in workingSlice
+        workingSlice.stream()
+                .filter(t -> "260324723940".equals(t.getRrn()))
+                .forEach(t -> log.info("[DEBUG_RRN] Found in workingSlice: rrn={}, tranId={}, balance={}, particulars={}",
+                        t.getRrn(), t.getTranId(), t.getRunningBalance(), t.getTranParticular()));
 
         int upperBoundIndex = findUpperBound(workingSlice);
 
@@ -113,7 +125,7 @@ public class DataProcessor {
                         existing -> {
                             existing.setBoundaryTranId(finalBoundary.getTranId());
                             existing.setClosingRunningBalance(
-                                    finalBoundary.getRunningBalance());
+                                    finalBoundary.getRunningBalance() == null ? null : finalBoundary.getRunningBalance().setScale(2, java.math.RoundingMode.HALF_UP));
                             serialTrackerRepository.save(existing);
                             log.info("Pesalink: updated SerialTracker — tranId=[{}] " +
                                             "balance=[{}] session=[{}]",
@@ -129,7 +141,7 @@ public class DataProcessor {
                                             .reconDate(processingDate)
                                             .boundaryTranId(finalBoundary.getTranId())
                                             .closingRunningBalance(
-                                                    finalBoundary.getRunningBalance())
+                                                    finalBoundary.getRunningBalance() == null ? null : finalBoundary.getRunningBalance().setScale(2, java.math.RoundingMode.HALF_UP))
                                             .build());
                             log.info("Pesalink: created SerialTracker — tranId=[{}] " +
                                             "balance=[{}] session=[{}]",
@@ -228,7 +240,7 @@ public class DataProcessor {
     private int findUpperBound(List<Transactions> slice) {
         for (int i = slice.size() - 1; i >= 0; i--) {
             Transactions t = slice.get(i);
-            if (t.getGlAccount() != null && !t.getGlAccount().trim().isEmpty()) {
+            if (t.getTranParticular() != null && t.getTranParticular().contains("14% VAT")) {
                 return i;
             }
         }
@@ -243,6 +255,20 @@ public class DataProcessor {
             return confirmedBoundary;
         }
 
+        java.math.BigDecimal rb = confirmedBoundary.getRunningBalance();
+        java.math.BigDecimal rb2 = rb == null ? null : rb.setScale(2, java.math.RoundingMode.HALF_UP);
+
+        // Try strict: tranId + 2dp runningBalance
+        for (Transactions t : workingSlice) {
+            if (confirmedBoundary.getTranId().equals(t.getTranId())) {
+                if (rb2 != null && t.getRunningBalance() != null) {
+                    if (rb2.compareTo(t.getRunningBalance().setScale(2, java.math.RoundingMode.HALF_UP)) == 0) {
+                        return t;
+                    }
+                }
+            }
+        }
+        // Fallback: tranId only
         return workingSlice.stream()
                 .filter(t -> confirmedBoundary.getTranId().equals(t.getTranId()))
                 .findFirst()
@@ -276,32 +302,35 @@ public class DataProcessor {
             String anchorTranId,
             BigDecimal anchorBalance) {
 
+        BigDecimal anchor2dp = anchorBalance == null ? null : anchorBalance.setScale(2, java.math.RoundingMode.HALF_UP);
+
         for (int i = 0; i < records.size(); i++) {
             Transactions t = records.get(i);
             boolean tranIdMatches  = anchorTranId.equals(t.getTranId());
-            boolean balanceMatches = anchorBalance != null
-                    && t.getRunningBalance() != null
-                    && anchorBalance.compareTo(t.getRunningBalance()) == 0;
+            BigDecimal fileBal = t.getRunningBalance();
+            boolean balanceMatches = anchor2dp != null
+                    && fileBal != null
+                    && anchor2dp.compareTo(fileBal.setScale(2, java.math.RoundingMode.HALF_UP)) == 0;
             if (tranIdMatches && balanceMatches) {
-                log.info("Pesalink: anchor matched by tranId+balance at index=[{}].", i);
+                log.info("Pesalink: anchor matched by tranId+2dp-balance at index=[{}].", i);
                 return i;
             }
         }
 
-        log.warn("Pesalink: no record matched tranId=[{}] AND balance=[{}]. " +
-                "Falling back to tranId-only match.", anchorTranId, anchorBalance);
+        log.warn("Pesalink: no record matched tranId=[{}] AND 2dp balance=[{}]. " +
+                "Falling back to tranId-only match.", anchorTranId, anchor2dp);
         for (int i = 0; i < records.size(); i++) {
             if (anchorTranId.equals(records.get(i).getTranId())) {
                 log.warn("Pesalink: tranId-only match at index=[{}]. " +
-                                "File balance=[{}] vs expected=[{}].",
-                        i, records.get(i).getRunningBalance(), anchorBalance);
+                                "File balance=[{}] vs expected(2dp)=[{}].",
+                        i, records.get(i).getRunningBalance(), anchor2dp);
                 return i;
             }
         }
 
         throw new ResourceNotFoundException(
                 "Anchor record not found — tranId=[" + anchorTranId + "] " +
-                        "balance=[" + anchorBalance + "] not in sorted records. " +
+                        "2dp-balance=[" + anchor2dp + "] not in sorted records. " +
                         "File may be incorrect or belong to a different date.");
     }
 }
