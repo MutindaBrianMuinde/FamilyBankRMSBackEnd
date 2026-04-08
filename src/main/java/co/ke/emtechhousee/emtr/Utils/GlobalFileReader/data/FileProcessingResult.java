@@ -19,12 +19,14 @@ import java.util.List;
 public class FileProcessingResult {
     private List<TransactionRecord> transactions;
     private Balances balances;
+    private List<Balances> balancesList;
 
 
     public static FileProcessingResult empty() {
         FileProcessingResult r = new FileProcessingResult();
         r.setTransactions(Collections.emptyList());
         r.setBalances(null);
+        r.setBalancesList(Collections.emptyList());
         return r;
     }
 }
