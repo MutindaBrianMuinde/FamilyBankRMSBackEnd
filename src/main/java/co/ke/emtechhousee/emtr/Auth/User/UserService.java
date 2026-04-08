@@ -942,4 +942,11 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
         userRepository.save(user);
 
     }
+    private DeviceIdList setDeviceIdList(String deviceId) {
+        return new DeviceIdList(
+                deviceId,
+                null,null
+        );
+    }
+
 }
