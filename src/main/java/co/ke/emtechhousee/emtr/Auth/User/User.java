@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.User;
 
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
+import co.ke.emtechhousee.emtr.Auth.User.Request.DeviceIdList;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -57,7 +58,8 @@ public class User implements Serializable {
 
     private Boolean hasAcceptedTerms = false;
 
-    private String deviceId;
+    @ElementCollection
+    private List<DeviceIdList> deviceId;
 
     @CreationTimestamp
     @JsonFormat(pattern = "dd-MMM-yyyy HH:mm:ss")
@@ -99,7 +101,7 @@ public class User implements Serializable {
     private String approvalRemarks;
 
 
-//    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})
+    //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})
 //    @JoinTable(
 //            name = "ReconAssociated",
 //            joinColumns = @JoinColumn(name = "user_email", referencedColumnName = "email"),
@@ -110,6 +112,6 @@ public class User implements Serializable {
     @PrePersist
     public void prePersist() {
         approvalStatus = ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
-        status="Inactive";
+        status = "Inactive";
     }
 }
