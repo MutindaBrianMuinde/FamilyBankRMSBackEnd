@@ -215,7 +215,7 @@ public class MgMonthlyReportService {
         // Group summaries by day
         Map<LocalDate, DailySettlementSummary> summaryByDay = new java.util.LinkedHashMap<>();
         for (DailySettlementSummary ds : summaries) {
-            LocalDate d = ((java.sql.Date) ds.getSettlementDate()).toLocalDate();
+            LocalDate d = new java.sql.Date(ds.getSettlementDate().getTime()).toLocalDate();
             summaryByDay.put(d, ds);
         }
 

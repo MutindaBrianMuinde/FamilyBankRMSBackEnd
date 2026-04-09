@@ -178,7 +178,7 @@ public class WuMonthlyReportService {
         }
         Map<LocalDate, DailySettlementSummary> summaryByDay = new java.util.LinkedHashMap<>();
         for (DailySettlementSummary ds : summaries) {
-            LocalDate d = ((java.sql.Date) ds.getSettlementDate()).toLocalDate();
+            LocalDate d = new java.sql.Date(ds.getSettlementDate().getTime()).toLocalDate();
             summaryByDay.put(d, ds);
         }
 
@@ -231,13 +231,46 @@ public class WuMonthlyReportService {
         Sheet sheet = workbook.createSheet(sheetName);
         int rowIdx  = 0;
 
+        // Split rows into settlements vs commissions
+        List<Settlements> settRows = new java.util.ArrayList<>();
+        List<Settlements> commRows = new java.util.ArrayList<>();
+        for (Settlements r : rows) {
+            String tp = r.getTransParticular();
+            if (tp != null && tp.toUpperCase().startsWith("COMM")) {
+                commRows.add(r);
+            } else {
+                settRows.add(r);
+            }
+        }
+
+        // ── Section 1: SETTLEMENTS & EXCISE DUTY ────────────────────────────
         rowIdx = writeSectionHeader(sheet, rowIdx, "SETTLEMENTS & EXCISE DUTY", s.bold);
         rowIdx = writeTxnHeaderRow(sheet, rowIdx, s.bold);
-
-        if (rows.isEmpty()) {
+        if (settRows.isEmpty()) {
             for (int i = 0; i < 3; i++) rowIdx = writeEmptyTxnRow(sheet, rowIdx);
         } else {
-            for (Settlements r : rows) {
+            for (Settlements r : settRows) {
+                Row row = sheet.createRow(rowIdx++);
+                setString(row, 0, r.getReferenceNumber());
+                setString(row, 1, r.getTerminalNumber());
+                setAmountCell(row, 2, r.getTotalAmount(),      s.file);
+                setAmountCell(row, 3, r.getSettlementAmount(), s.posting);
+                setString(row, 4, r.getPartTranType());
+                setString(row, 5, r.getGl_account());
+                setString(row, 6, r.getTransParticular());
+            }
+        }
+
+        // gap row
+        sheet.createRow(rowIdx++);
+
+        // ── Section 2: COMMISSIONS ───────────────────────────────────────────
+        rowIdx = writeSectionHeader(sheet, rowIdx, "COMMISSIONS", s.bold);
+        rowIdx = writeTxnHeaderRow(sheet, rowIdx, s.bold);
+        if (commRows.isEmpty()) {
+            for (int i = 0; i < 3; i++) rowIdx = writeEmptyTxnRow(sheet, rowIdx);
+        } else {
+            for (Settlements r : commRows) {
                 Row row = sheet.createRow(rowIdx++);
                 setString(row, 0, r.getReferenceNumber());
                 setString(row, 1, r.getTerminalNumber());
