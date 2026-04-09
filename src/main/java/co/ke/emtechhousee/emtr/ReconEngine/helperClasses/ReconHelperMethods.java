@@ -201,8 +201,7 @@ public class ReconHelperMethods {
         Map<Long, ReconData> cachedReconData = transactionsCacheService.getReconData(moduleTypeId);
         boolean cacheAvailable = !cachedReconData.isEmpty();
 
-        if (cacheAvailable && cachedReconData.values().stream()
-                .anyMatch(rd -> rd.getTransactionData() != null && !rd.getTransactionData().getCarriedForwardTransactions().isEmpty())) {
+        if (cacheAvailable) {
 
             for (ReconData rd : cachedReconData.values()) {
                 if (rd.getTransactionData() == null) continue;

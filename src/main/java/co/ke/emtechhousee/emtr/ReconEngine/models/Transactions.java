@@ -87,8 +87,11 @@ public class Transactions {
     @JoinColumn(name = "session_id", nullable = true,
             foreignKey = @ForeignKey(name = "fk_transaction_session"))
     private ModuleSession session;
+    @Temporal(TemporalType.DATE)
     private Date reconDate;
+    @Temporal(TemporalType.DATE)
     private Date matchDate;
+    @Temporal(TemporalType.DATE)
     private Date lastCheckedDate;
     @CreationTimestamp
     private Date processedDate;
