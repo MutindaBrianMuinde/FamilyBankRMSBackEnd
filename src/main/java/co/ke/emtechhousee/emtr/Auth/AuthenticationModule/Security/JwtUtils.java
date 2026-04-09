@@ -49,6 +49,25 @@ public class JwtUtils {
                 .compact();
     }
 
+    public String generateJwtOTPAccessToken(UserData userData, boolean otpAuthenticated) {
+        Map<String, Object> headers = new HashMap<>();
+        headers.put("otpAuthenticated", otpAuthenticated);
+
+        long now = (new Date()).getTime();
+        long exp = now + (long) jwtExpirationMs *60*1000;
+
+        return Jwts.builder()
+                .setSubject((userData.getEmail()))
+                .setHeader(headers)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(exp))
+                .claim("type", "OTP_access_token")
+                .claim("ROLE",userData.getRoles().getName())
+                .signWith(SignatureAlgorithm.HS512, jwtSecret)
+                .compact();
+    }
+
+
     public String generateJwtRefreshToken(UserData userData) {
         Map<String, Object> headers = Map.of("otpAuthenticated", true);
 
@@ -91,7 +110,11 @@ public class JwtUtils {
             else if ("Refresh".equals(type)) {
                 Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
                 return otpService.validateJwtToken(authToken, "Refresh");
+            }  else if ("OTP_access".equals(type)) {
+                Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
+                return otpService.validateJwtToken(authToken, "OTP_access");
             }
+
         }catch (Exception e){
             if (e instanceof ExpiredJwtException){
                 throw new TokenValidationException("Expired "+type+" token!!");

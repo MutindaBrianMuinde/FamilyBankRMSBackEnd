@@ -61,7 +61,7 @@ public class PreprocessingConfigs {
 
         existing.setModuleType(moduleType);
         existing.setSourceType(dto.sourceType());
-        existing.setColumnName(dto.columnName().toLowerCase().trim());
+        existing.setColumnName(dto.columnName() == null ? null : dto.columnName().toLowerCase().trim());
         existing.setOperation(dto.operation());
         existing.setOperationValue(dto.operationValue());
         existing.setActive(dto.active() != null ? dto.active() : existing.getActive());

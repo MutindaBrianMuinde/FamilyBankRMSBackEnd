@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -49,6 +51,9 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
 	boolean existsByModuleType_IdAndSession_IdAndSettlementDate(Long moduleTypeId, Long sessionId, Date settlementDate);
 
+	@Query("SELECT s FROM Settlements s WHERE s.glMaintenance.id = :glId AND s.settlementDate BETWEEN :from AND :to ORDER BY s.settlementDate ASC, s.id ASC")
+	List<Settlements> findByGlIdAndDateRange(@Param("glId") Long glId, @Param("from") Date from, @Param("to") Date to);
+
    @Query(value = """
     SELECT * FROM settlements s
     WHERE (:moduleTypeId IS NULL OR s.module_type_id = :moduleTypeId)
@@ -72,6 +77,9 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 	        @Param("search") String search,
 	        Pageable pageable
 	);
-                                
-  
+
+
+	void deleteByModuleTypeAndSettlementDate(ModuleType moduleType, Date settlementDate);
+
+	void deleteByModuleTypeAndSettlementDateAndSession_Id(ModuleType moduleType, Date settlementDate, Long session);
 }

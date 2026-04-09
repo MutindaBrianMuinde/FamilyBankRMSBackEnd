@@ -103,6 +103,12 @@ public class ModuleTypeController {
         return ResponseEntity.ok(moduleConfigService.getSessionsByModuleType(moduleTypeId));
     }
 
+
+    @GetMapping("/getSessionsPerglId/{glMaintenanceId}")
+    public ResponseEntity<List<ModuleSessionResponseDTO>> getSessionsByGlId(@PathVariable Long glMaintenanceId) {
+        return ResponseEntity.ok(moduleConfigService.getSessionsByGlMaintenance(glMaintenanceId));
+    }
+
     public record resp(String message, Integer statusCode) {
     }
 }

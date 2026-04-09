@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -66,6 +67,7 @@ public class ReconHelperMethods {
     private final ChargeIdentifierRepository chargeIdentifierRepo;
     private final ChargeIdentifierService chargeIdentificationService;
     private final ReconMgtRepo reconMgtRepo;
+    private final FileConfigRepository fileConfigRepository;
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlBalanceService glBalanceService;
     private final TransactionsCacheService transactionsCacheService;
@@ -273,6 +275,18 @@ public class ReconHelperMethods {
 
                     if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
                         coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+
+                        boolean exists = coreRecords.stream()
+                                .anyMatch(t -> "260324723940".equals(t.getRrn()));
+
+                        if (exists) {
+                            coreRecords.stream()
+                                    .filter(t -> "260324723940".equals(t.getRrn()))
+                                    .findAny()
+                                    .ifPresent(t -> log.info("Found transaction with RRN 260324723940: {}", t));
+                        } else {
+                            log.warn("Transaction with RRN 260324723940 NOT found in processed coreRecords");
+                        }
                     }
 
                     allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl, session));
@@ -890,11 +904,19 @@ public class ReconHelperMethods {
     }
 
     private FileProcessingResult safeProcessFile(SourceType sourceType, Long glId, String reconDateStr, Long sessionId, ModuleType moduleType, GlMaintenance gl, boolean proceedOnFileMiss) throws Exception{
+
+        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
+
+        if (fileConfigs.isEmpty()) {
+            throw new ResourceValidationException("No file configuration found for source type :" + sourceType);
+        }
         try {
             return transactionFilePreview.processReconciliationFileWithBalances(sourceType, glId, reconDateStr, sessionId, moduleType);
         } catch (FileNotFoundException f) {
 
-            if (SourceType.SOURCE.equals(sourceType)) {
+            boolean hasCoreFile = fileConfigs.stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
+
+            if (hasCoreFile) {
                 throw f;
             }
             if (!Boolean.TRUE.equals(gl.getAllowFileMiss())) {

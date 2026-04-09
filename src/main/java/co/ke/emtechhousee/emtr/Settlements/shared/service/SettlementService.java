@@ -1,18 +1,23 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtReportRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtSettleRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -35,6 +40,8 @@ public class SettlementService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final SettlementRepository settlementRepository;
     private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
+    private final ImtSettlementService imtSettlementService;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     public Object process(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
@@ -42,6 +49,28 @@ public class SettlementService {
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
             pesalinkSettlementProcessor.save(request, moduleType);
             return null;
+        }
+
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            Long glId = moduleType.getGlMaintenances().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException(
+                            "No GL Maintenance linked to module: " + moduleType.getModuleName()))
+                    .getId();
+            ImtSettleRequest imtReq = new ImtSettleRequest();
+            imtReq.setGlMaintenanceId(glId);
+            imtReq.setReconDate(request.getSettlementDate());
+            // Normalise: strip underscores/spaces then match substring
+            String name = moduleType.getModuleName().toUpperCase().replaceAll("[_\\s]", "");
+            String message;
+            if (name.contains("MONEYGRAM")) {
+                message = imtSettlementService.settleMoneygram(imtReq);
+            } else if (name.contains("WESTERNUNION") || name.contains("WESTERN")) {
+                message = imtSettlementService.settleWesternUnion(imtReq);
+            } else {
+                throw new RuntimeException("Unknown IMTS module: " + moduleType.getModuleName());
+            }
+            return Map.of("status", "SUCCESS", "message", message, "module", moduleType.getModuleName());
         }
 
         SettlementProcessor processor = processors.get(moduleType.getModuleName().toUpperCase());
@@ -244,16 +273,56 @@ public class SettlementService {
                 .partTranType(s.getPartTranType())
                 .transParticular(s.getTransParticular())
                 .terminalNumber(s.getTerminalNumber())
-                .moduleTypeId(s.getModuleType().getId())
-                .glMaintenanceId(s.getGlMaintenance().getId())
+                .moduleName(s.getModuleType() != null ? s.getModuleType().getModuleName() : null)
+                .glName(s.getGlMaintenance() != null ? s.getGlMaintenance().getGlName() : null)
+                .moduleTypeId(s.getModuleType() != null ? s.getModuleType().getId() : null)
+                .glMaintenanceId(s.getGlMaintenance() != null ? s.getGlMaintenance().getId() : null)
                 .totalCredits(totalCredits)
                 .totalDebits(totalDebits)
                 .netSettlement(netSettlement)
                 .totalCreditCount(totalCreditCount)
                 .totalDebitCount(totalDebitCount)
+                // IMT-specific fields
+                .tranId(s.getTranId())
+                .legacyId(s.getLegacyId())
+                .branchCode(s.getBranchCode())
+                .branchName(s.getBranchName())
+                .baseAmount(s.getBaseAmount())
+                .feeAmount(s.getFeeAmount())
+                .commAmount(s.getCommAmount())
+                .totalAmount(s.getTotalAmount())
                 .build();
     }
 
+    public Object generateMonthlyReport(SettlementProcessRequest request) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            return imtSettlementService.generateMonthlyReport(
+                    buildImtReportRequest(moduleType, request.getSettlementDate()));
+        }
+        throw new ResourceValidationException(
+                "Monthly report not supported for module: " + moduleType.getModuleName());
+    }
 
+    private ImtReportRequest buildImtReportRequest(ModuleType moduleType, String settlementDate) {
+        Long glId = glMaintenanceRepository
+                .findActiveReconciliationGlsManagedUnderModuleType(moduleType.getId())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceValidationException(
+                        "No active GL Maintenance linked to module: " + moduleType.getModuleName()))
+                .getId();
+        String name = moduleType.getModuleName().toUpperCase().replaceAll("[_\\s]", "");
+        String imtType;
+        if (name.contains("MONEYGRAM")) {
+            imtType = "MONEYGRAM";
+        } else if (name.contains("WESTERNUNION") || name.contains("WESTERN")) {
+            imtType = "WESTERN_UNION";
+        } else {
+            throw new ResourceValidationException(
+                    "Cannot determine IMT type for module: " + moduleType.getModuleName());
+        }
+        return new ImtReportRequest(glId, settlementDate, imtType);
+    }
 
 }

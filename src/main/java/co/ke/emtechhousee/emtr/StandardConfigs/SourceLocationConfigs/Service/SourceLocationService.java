@@ -140,7 +140,7 @@ public class SourceLocationService {
         sourceLocation.setHostname(request.getHostname());
         sourceLocation.setPort(request.getPort());
         sourceLocation.setUsername(request.getUsername());
-        sourceLocation.setPassword(encryptPassword(request.getPassword(),false));
+        sourceLocation.setPassword(encryptPassword(request.getPassword(),Boolean.TRUE));
         sourceLocation.setApiKey(request.getApiKey());
         sourceLocation.setQuery(request.getQuery());
         sourceLocation.setBodyType(request.getBodyType());
@@ -272,7 +272,7 @@ public class SourceLocationService {
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
                 .fileNames(sourceLocation.getFileNames())
-                .password(sourceLocation.getPassword())
+                .password(encryptPassword(sourceLocation.getPassword(),Boolean.FALSE))
                 .build();
     }
 

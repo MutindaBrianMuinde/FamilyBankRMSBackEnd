@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
 
 production: false
 
@@ -103,7 +103,7 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMinutes: 5
+  jwtExpirationMinutes: 10
   otpExpiryInSeconds: 180
   jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
   refreshTokenDays: 7

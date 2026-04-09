@@ -78,7 +78,10 @@ public class OtpService {
                 throw new MaximumRetriesException();
             }
 
-            boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+//            Boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+            boolean status = Boolean.TRUE.equals(otpObj.getIsValid())
+                    && otpObj.getOtpValue() != null
+                    && otpObj.getOtpValue().equals(otp);
 
             if (status) {
                 invalidateAllOtps(email);
@@ -149,7 +152,11 @@ public class OtpService {
             var actualType = claims.get("type", String.class);
 
             return actualType.equalsIgnoreCase("refresh_token");
-        }
+        }else if ("OTP_access".equalsIgnoreCase(expectedType)) {
+            Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
+            var actualType = claims.get("type", String.class);
+
+            return actualType.equalsIgnoreCase("OTP_access_token");}
         log.warn("retun {} ", false);
         return false;
     }
