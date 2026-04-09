@@ -6,7 +6,10 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchT
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -16,38 +19,27 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Handles generation of the branch batch-upload Excel template and
- * processing of uploaded branch data files.
- *
- * Template columns (sheet "BRANCHES"):
- *  0  Name*               1  Branch Code*          2  Legacy Code
- *  3  Settlement Account* 4  Commission Account     5  FX Gain Account
- *  6  Shared Account      7  Currency*              8  Subsidiary ID*
- *  9  Module Type ID*     10 Branch Type*           11 Is Special Rate*
- * 12  Special Rate Code
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BranchBatchUploadService {
 
-    private static final String SHEET_DATA         = "BRANCHES";
+    private static final String SHEET_DATA = "BRANCHES";
     private static final String SHEET_INSTRUCTIONS = "INSTRUCTIONS";
 
     // Required column indices
-    private static final int COL_NAME              = 0;
-    private static final int COL_BRANCH_CODE       = 1;
-    private static final int COL_LEGACY_CODE       = 2;
-    private static final int COL_SETTLEMENT_ACC    = 3;
-    private static final int COL_COMMISSION_ACC    = 4;
-    private static final int COL_FXGAIN_ACC        = 5;
-    private static final int COL_SHARED_ACC        = 6;
-    private static final int COL_CURRENCY          = 7;
-    private static final int COL_SUBSIDIARY_ID     = 8;
-    private static final int COL_MODULE_TYPE_ID    = 9;
-    private static final int COL_BRANCH_TYPE       = 10;
-    private static final int COL_IS_SPECIAL_RATE   = 11;
+    private static final int COL_NAME = 0;
+    private static final int COL_BRANCH_CODE = 1;
+    private static final int COL_LEGACY_CODE = 2;
+    private static final int COL_SETTLEMENT_ACC = 3;
+    private static final int COL_COMMISSION_ACC = 4;
+    private static final int COL_FXGAIN_ACC = 5;
+    private static final int COL_SHARED_ACC = 6;
+    private static final int COL_CURRENCY = 7;
+    private static final int COL_SUBSIDIARY_ID = 8;
+    private static final int COL_MODULE_TYPE_ID = 9;
+    private static final int COL_BRANCH_TYPE = 10;
+    private static final int COL_IS_SPECIAL_RATE = 11;
     private static final int COL_SPECIAL_RATE_CODE = 12;
 
     private static final String[] HEADERS = {
@@ -71,13 +63,6 @@ public class BranchBatchUploadService {
 
     private final BranchService branchService;
 
-    // -------------------------------------------------------------------------
-    // TEMPLATE GENERATION
-    // -------------------------------------------------------------------------
-
-    /**
-     * Generates the Excel template as a byte array ready to stream to the client.
-     */
     public byte[] generateTemplate() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -93,7 +78,6 @@ public class BranchBatchUploadService {
         }
     }
 
-    /** Main data-entry sheet with styled headers and dropdown validations. */
     private XSSFSheet createDataSheet(XSSFWorkbook wb) {
         XSSFSheet sheet = wb.createSheet(SHEET_DATA);
 
@@ -134,7 +118,7 @@ public class BranchBatchUploadService {
         }
 
         // ---- Column widths -------------------------------------------------
-        int[] widths = { 35, 20, 20, 30, 30, 30, 25, 12, 18, 18, 18, 18, 25 };
+        int[] widths = {35, 20, 20, 30, 30, 30, 25, 12, 18, 18, 18, 18, 25};
         for (int i = 0; i < widths.length; i++) {
             sheet.setColumnWidth(i, widths[i] * 256);
         }
@@ -145,7 +129,6 @@ public class BranchBatchUploadService {
         return sheet;
     }
 
-    /** Human-readable instructions sheet. */
     private void createInstructionsSheet(XSSFWorkbook wb) {
         XSSFSheet sheet = wb.createSheet(SHEET_INSTRUCTIONS);
         sheet.setColumnWidth(0, 12 * 256);
@@ -170,23 +153,23 @@ public class BranchBatchUploadService {
         addInstRow(sheet, r++, wb, boldStyle, "Capitalisation", "All text values are automatically uppercased during upload. You may enter values in any case.");
         addInstRow(sheet, r++, wb, null, "", "");
         addInstRow(sheet, r++, wb, boldStyle, "Column", "Notes");
-        addInstRow(sheet, r++, wb, null, "Name *",               "Branch full name (max 150 chars)");
-        addInstRow(sheet, r++, wb, null, "Branch Code *",        "Unique branch code (max 50 chars)");
-        addInstRow(sheet, r++, wb, null, "Legacy Code",          "Optional legacy/old system code (max 50 chars)");
+        addInstRow(sheet, r++, wb, null, "Name *", "Branch full name (max 150 chars)");
+        addInstRow(sheet, r++, wb, null, "Branch Code *", "Unique branch code (max 50 chars)");
+        addInstRow(sheet, r++, wb, null, "Legacy Code", "Optional legacy/old system code (max 50 chars)");
         addInstRow(sheet, r++, wb, null, "Settlement Account *", "GL settlement account (max 100 chars)");
-        addInstRow(sheet, r++, wb, null, "Commission Account",   "GL commission account (max 100 chars)");
-        addInstRow(sheet, r++, wb, null, "FX Gain Account",      "GL FX gain account (max 100 chars)");
-        addInstRow(sheet, r++, wb, null, "Shared Account",       "GL shared account (max 100 chars)");
-        addInstRow(sheet, r++, wb, null, "Currency *",           "ISO currency code — e.g. KES, USD (automatically uppercased)");
-        addInstRow(sheet, r++, wb, null, "Subsidiary ID *",      "Numeric ID of the subsidiary");
-        addInstRow(sheet, r++, wb, null, "Module Type ID *",     "Numeric ID of the module type");
-        addInstRow(sheet, r++, wb, null, "Branch Type *",        "Accepted values: BRANCH  |  AGENT  (case-insensitive)");
-        addInstRow(sheet, r++, wb, null, "Is Special Rate *",    "Accepted values: Y  |  N  (case-insensitive)");
-        addInstRow(sheet, r++, wb, null, "Special Rate Code",    "Required only when 'Is Special Rate' is Y (max 50 chars)");
+        addInstRow(sheet, r++, wb, null, "Commission Account", "GL commission account (max 100 chars)");
+        addInstRow(sheet, r++, wb, null, "FX Gain Account", "GL FX gain account (max 100 chars)");
+        addInstRow(sheet, r++, wb, null, "Shared Account", "GL shared account (max 100 chars)");
+        addInstRow(sheet, r++, wb, null, "Currency *", "ISO currency code — e.g. KES, USD (automatically uppercased)");
+        addInstRow(sheet, r++, wb, null, "Subsidiary ID *", "Numeric ID of the subsidiary");
+        addInstRow(sheet, r++, wb, null, "Module Type ID *", "Numeric ID of the module type");
+        addInstRow(sheet, r++, wb, null, "Branch Type *", "Accepted values: BRANCH  |  AGENT  |  PARTICIPANT  (case-insensitive)");
+        addInstRow(sheet, r++, wb, null, "Is Special Rate *", "Accepted values: Y  |  N  (case-insensitive)");
+        addInstRow(sheet, r++, wb, null, "Special Rate Code", "Required only when 'Is Special Rate' is Y (max 50 chars)");
     }
 
     private void addInstRow(XSSFSheet sheet, int rowIdx, XSSFWorkbook wb, CellStyle style,
-                             String col0, String col1) {
+                            String col0, String col1) {
         Row row = sheet.createRow(rowIdx);
         Cell c0 = row.createCell(0);
         Cell c1 = row.createCell(1);
@@ -197,15 +180,6 @@ public class BranchBatchUploadService {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // BATCH UPLOAD
-    // -------------------------------------------------------------------------
-
-    /**
-     * Reads the uploaded Excel file and attempts to create each branch row.
-     * Each row is processed independently — a failure on one row does not
-     * affect the others.
-     */
     public BranchUploadResult processBatchUpload(MultipartFile file) throws IOException {
         List<BranchUploadResult.RowResult> rowResults = new ArrayList<>();
         int successCount = 0;
@@ -264,21 +238,20 @@ public class BranchBatchUploadService {
                 .build();
     }
 
-    /** Map a single Excel row to a BranchRequest, throwing with a clear message on any parse error. */
     private BranchRequest mapRow(Row row, int displayRowNum) {
-        String name             = requireStr(row, COL_NAME, "Name", displayRowNum);
-        String branchCode       = requireStr(row, COL_BRANCH_CODE, "Branch Code", displayRowNum);
-        String legacyCode       = cellStr(row, COL_LEGACY_CODE);
-        String settlementAcc    = requireStr(row, COL_SETTLEMENT_ACC, "Settlement Account", displayRowNum);
-        String commissionAcc    = cellStr(row, COL_COMMISSION_ACC);
-        String fxgainAcc        = cellStr(row, COL_FXGAIN_ACC);
-        String sharedAcc        = cellStr(row, COL_SHARED_ACC);
-        String currency         = requireStr(row, COL_CURRENCY, "Currency", displayRowNum).toUpperCase();
-        Long subsidiaryId       = requireLong(row, COL_SUBSIDIARY_ID, "Subsidiary ID", displayRowNum);
-        Long moduleTypeId       = requireLong(row, COL_MODULE_TYPE_ID, "Module Type ID", displayRowNum);
-        String branchTypeRaw    = requireStr(row, COL_BRANCH_TYPE, "Branch Type", displayRowNum);
-        String isSpecialRate    = requireStr(row, COL_IS_SPECIAL_RATE, "Is Special Rate", displayRowNum);
-        String specialRateCode  = cellStr(row, COL_SPECIAL_RATE_CODE);
+        String name = requireStr(row, COL_NAME, "Name", displayRowNum);
+        String branchCode = requireStr(row, COL_BRANCH_CODE, "Branch Code", displayRowNum);
+        String legacyCode = cellStr(row, COL_LEGACY_CODE);
+        String settlementAcc = requireStr(row, COL_SETTLEMENT_ACC, "Settlement Account", displayRowNum);
+        String commissionAcc = cellStr(row, COL_COMMISSION_ACC);
+        String fxgainAcc = cellStr(row, COL_FXGAIN_ACC);
+        String sharedAcc = cellStr(row, COL_SHARED_ACC);
+        String currency = requireStr(row, COL_CURRENCY, "Currency", displayRowNum).toUpperCase();
+        Long subsidiaryId = requireLong(row, COL_SUBSIDIARY_ID, "Subsidiary ID", displayRowNum);
+        Long moduleTypeId = requireLong(row, COL_MODULE_TYPE_ID, "Module Type ID", displayRowNum);
+        String branchTypeRaw = requireStr(row, COL_BRANCH_TYPE, "Branch Type", displayRowNum);
+        String isSpecialRate = requireStr(row, COL_IS_SPECIAL_RATE, "Is Special Rate", displayRowNum);
+        String specialRateCode = cellStr(row, COL_SPECIAL_RATE_CODE);
 
         BranchType branchType;
         try {
@@ -286,7 +259,7 @@ public class BranchBatchUploadService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(
                     "Row " + displayRowNum + ": Invalid Branch Type '" + branchTypeRaw +
-                    "'. Must be BRANCH or AGENT.");
+                    "'. Must be BRANCH, AGENT or PARTICIPANT.");
         }
 
         String srFlag = isSpecialRate.trim().toUpperCase();
@@ -312,16 +285,12 @@ public class BranchBatchUploadService {
         return req;
     }
 
-    // -------------------------------------------------------------------------
-    // Cell helpers
-    // -------------------------------------------------------------------------
-
     private String cellStr(Row row, int col) {
         if (row == null) return null;
         Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
         if (cell == null) return null;
         return switch (cell.getCellType()) {
-            case STRING  -> cell.getStringCellValue().trim();
+            case STRING -> cell.getStringCellValue().trim();
             case NUMERIC -> {
                 // Handle IDs that may have been entered as numbers
                 long lv = (long) cell.getNumericCellValue();
@@ -356,7 +325,7 @@ public class BranchBatchUploadService {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
                     "Row " + rowNum + ": '" + fieldName + "' must be a numeric ID, got '" +
-                    cell.toString() + "'.");
+                    cell + "'.");
         }
     }
 

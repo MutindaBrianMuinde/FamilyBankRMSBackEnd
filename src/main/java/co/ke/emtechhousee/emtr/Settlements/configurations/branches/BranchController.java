@@ -63,10 +63,6 @@ public class BranchController {
         return ResponseEntity.ok(branchService.verify(id));
     }
 
-    /**
-     * GET /api/v1/branches/template
-     * Downloads the Excel template users should fill in for batch upload.
-     */
     @GetMapping("/template")
     public ResponseEntity<byte[]> downloadTemplate() throws IOException {
         byte[] template = branchBatchUploadService.generateTemplate();
@@ -77,11 +73,6 @@ public class BranchController {
                 .body(template);
     }
 
-    /**
-     * POST /api/v1/branches/batch-upload
-     * Accepts a filled-in Excel file (using the template format) and creates
-     * branches row by row. Returns a per-row success/failure summary.
-     */
     @PostMapping(value = "/batch-upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<BranchUploadResult>> batchUpload(
             @RequestPart("file") MultipartFile file) throws IOException {

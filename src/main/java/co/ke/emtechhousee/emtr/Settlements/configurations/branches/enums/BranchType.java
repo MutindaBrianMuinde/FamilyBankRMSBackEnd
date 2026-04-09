@@ -7,7 +7,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum BranchType {
     BRANCH("Branch"),
-    AGENT("Agent");
+    AGENT("Agent"),
+    PARTICIPANT("Participant");
     private final String name;
 
     public String toString() {
