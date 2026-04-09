@@ -30,8 +30,5 @@ public class WesternUnionActivityRecord {
      */
     private BigDecimal settlementAmount;
 
-    /**
-     * Derived at settlement time: narration string set by {@code WesternUnionSettlementEngine}.
-     */
     private String remarks;
 }

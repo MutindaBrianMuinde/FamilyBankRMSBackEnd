@@ -28,30 +28,11 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class WuDailySummaryData {
 
-    /** Settlement date. */
     private LocalDate date;
-
-    /** Σ |baseAmount| for all Pay (P) transactions. */
     private BigDecimal receiveSett;
-
-    /** Σ (FXGain + COMM) = 90 % of each {@code totalCommission}. */
     private BigDecimal commsTotal;
-
-    /** Σ 10 % of each {@code totalCommission} (Market Share lump). */
     private BigDecimal mktShare;
-
-    /** Σ |taxAmount| for all Send (S) transactions. */
     private BigDecimal exciseDuty;
-
-    /**
-     * Σ -(|baseAmount| + |feeAmount| + |taxAmount|) for all Send (S) transactions.
-     * Always negative.
-     */
     private BigDecimal sendSett;
-
-    /**
-     * Σ (principleAmountLoc + chargesAmountLoc + fxAmountLoc) from the summary file.
-     * Typically negative — represents the net LOC obligation.
-     */
     private BigDecimal locTotal;
 }

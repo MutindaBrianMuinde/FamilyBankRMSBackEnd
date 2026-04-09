@@ -10,13 +10,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
@@ -69,15 +64,11 @@ public class WesternUnionSettlementEngine {
      * Portion of {@code totalCommission} booked as Comm Account per commission record.
      */
     private static final BigDecimal COMM_ACCOUNT_RATE = new BigDecimal("0.45");
-    /**
-     * Decimal scale for all derived amounts (2 d.p., HALF_UP).
-     */
+
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     // Note: the remaining 10% market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
-    /**
-     * Accounting-format pattern: positives as-is, negatives displayed as (x.xx).
-     */
+
     private static final String ACCOUNTING_FORMAT = "#,##0.00_);(#,##0.00)";
     private static final String PLAIN_AMOUNT_FORMAT = "#,##0.00";
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
@@ -111,41 +102,13 @@ public class WesternUnionSettlementEngine {
         return r.getMtcn() != null ? r.getMtcn() : "";
     }
 
-    private static void setString(Row row, int col, String value) {
-        row.createCell(col).setCellValue(value != null ? value : "");
-    }
 
-    private static void setAmount(Row row, int col, BigDecimal value, CellStyle style) {
-        Cell cell = row.createCell(col);
-        if (value != null) {
-            cell.setCellValue(value.doubleValue());
-            cell.setCellStyle(style);
-        } else {
-            cell.setCellValue("");
-        }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Step 4 — write XLSX report
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Runs the Western Union settlement process and writes the XLSX report.
-     *
-     * @param activity   records from {@code WesternUnionDailyActivityFileReader}
-     * @param commission records from {@code WesternUnionCommissionFileReader}
-     * @param summary    records from {@code WesternUnionSummaryFileReader}
-     * @param reconDate  settlement date, e.g. {@code "2026-03-09"}
-     * @param outputPath absolute path of the XLSX file to create
-     * @return the written {@link File}
-     */
-    public File settleWesternUnion(
+    public void settleWesternUnion(
             List<WesternUnionActivityRecord> activity,
             List<WesternUnionCommissionRecord> commission,
             List<WesternUnionSummaryRecord> summary,
             String reconDate,
-            Long glMaintenanceId,
-            String outputPath) {
+            Long glMaintenanceId) {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("WU activity records must not be null or empty.");
@@ -156,21 +119,13 @@ public class WesternUnionSettlementEngine {
 
         String formattedDate = formatSettlementDate(reconDate);
 
-        // ── Step 1: derive settlementAmount for each activity record ──────────
         List<WesternUnionActivityRecord> enriched = deriveSettlementAmounts(activity, formattedDate);
 
-        // ── Step 2: reconciliation check ──────────────────────────────────────
         reconcile(enriched, commission, summary, reconDate);
 
-        // ── Step 3: build ordered settlement rows ─────────────────────────────
         List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate);
 
-        log.info("WU settlement row breakdown ({}) — {} total rows", reconDate, rows.size());
-
-        // ── Step 4: write report ──────────────────────────────────────────────
-        File report = generateSettlementReport(rows, formattedDate, outputPath);
         saveToDatabase(rows, glMaintenanceId, reconDate);
-        return report;
     }
 
     private List<WesternUnionActivityRecord> deriveSettlementAmounts(
@@ -314,8 +269,6 @@ public class WesternUnionSettlementEngine {
             BigDecimal total = c.getTotalCommission() != null ? c.getTotalCommission() : BigDecimal.ZERO;
             String account = c.getAccount() != null ? c.getAccount() : "";
 
-            // Use remainder approach so fxGain + commAmt + mktShareThis == totalAbs exactly,
-            // eliminating any per-record rounding variance in the totals.
             BigDecimal totalAbs = total.abs();
 
             // FX Gain: 45% of totalCommission [absolute, credit]
@@ -359,86 +312,6 @@ public class WesternUnionSettlementEngine {
         ordered.addAll(commRows);
         ordered.addAll(sendRows);
         return ordered;
-    }
-
-    /**
-     * Column layout:
-     * <pre>
-     *  A  Ref (MTCN)
-     *  B  Terminal ID
-     *  C  File Amount      (raw file value; 0 for derived rows)
-     *  D  Posting Amount   (accounting value: credits +ve, debits shown as (x.xx))
-     *  E  Tran Type
-     *  F  Account
-     *  G  Remarks
-     * </pre>
-     */
-    private File generateSettlementReport(
-            List<WuSettlementRow> rows,
-            String formattedDate,
-            String outputPath) {
-
-        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
-
-            Sheet sheet = workbook.createSheet(formattedDate);
-
-            // ── Styles ────────────────────────────────────────────────────────
-            CellStyle headerStyle = workbook.createCellStyle();
-            Font font = workbook.createFont();
-            font.setBold(true);
-            headerStyle.setFont(font);
-
-            DataFormat df = workbook.createDataFormat();
-
-            CellStyle fileAmtStyle = workbook.createCellStyle();
-            fileAmtStyle.setDataFormat(df.getFormat(PLAIN_AMOUNT_FORMAT));
-
-            // Accounting format: negative values render as (x,xxx.xx) in Excel
-            // while the underlying cell value remains negative for correct sums.
-            CellStyle postingAmtStyle = workbook.createCellStyle();
-            postingAmtStyle.setDataFormat(df.getFormat(ACCOUNTING_FORMAT));
-
-            // ── Header row ────────────────────────────────────────────────────
-            String[] headers = {"Ref (MTCN)", "Terminal ID", "File Amount", "Posting Amount",
-                    "Tran Type", "Account", "Remarks"};
-            Row headerRow = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) {
-                Cell cell = headerRow.createCell(i);
-                cell.setCellValue(headers[i]);
-                cell.setCellStyle(headerStyle);
-            }
-
-            // ── Data rows ─────────────────────────────────────────────────────
-            int rowIdx = 1;
-            for (WuSettlementRow r : rows) {
-                Row row = sheet.createRow(rowIdx++);
-                setString(row, 0, r.ref());
-                setString(row, 1, r.terminalId());
-                setAmount(row, 2, r.fileAmount(), fileAmtStyle);
-                setAmount(row, 3, r.postingAmount(), postingAmtStyle);
-                setString(row, 4, r.tranType());
-                setString(row, 5, r.account());
-                setString(row, 6, r.remarks());
-            }
-
-            // ── Auto-size ─────────────────────────────────────────────────────
-            for (int i = 0; i < headers.length; i++) {
-                sheet.autoSizeColumn(i);
-            }
-
-            // ── Write file ────────────────────────────────────────────────────
-            File out = new File(outputPath);
-            if (out.getParentFile() != null) out.getParentFile().mkdirs();
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                workbook.write(fos);
-            }
-
-            log.info("WU settlement report written → '{}' ({} row(s))", out.getAbsolutePath(), rows.size());
-            return out;
-
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to write WU settlement report: " + e.getMessage(), e);
-        }
     }
 
     private String formatSettlementDate(String reconDate) {

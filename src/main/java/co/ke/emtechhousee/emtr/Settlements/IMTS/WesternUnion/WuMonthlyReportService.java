@@ -4,6 +4,8 @@ import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionAct
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionCommissionRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionSummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WuDailySummaryData;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
@@ -154,6 +156,100 @@ public class WuMonthlyReportService {
             throw new RuntimeException("Failed to update WU monthly workbook: " + e.getMessage(), e);
         }
     }
+    /**
+     * Builds the monthly workbook in-memory from already-saved DB rows.
+     *
+     * @param rows       all {@link Settlements} rows for the full year/month range, ordered by date
+     * @param summaries  all {@link DailySettlementSummary} rows for the same range, ordered by date
+     * @param yearMonth  {@code "yyyy-MM"} — determines sheet naming
+     * @return in-memory workbook bytes
+     */
+    public byte[] buildMonthlyReportFromDb(
+            List<Settlements> rows,
+            List<DailySettlementSummary> summaries,
+            String yearMonth) {
+
+        IOUtils.setByteArrayMaxOverride(1_073_741_824);
+
+        Map<LocalDate, List<Settlements>> byDay = new java.util.LinkedHashMap<>();
+        for (Settlements s : rows) {
+            LocalDate d = new java.sql.Date(s.getSettlementDate().getTime()).toLocalDate();
+            byDay.computeIfAbsent(d, k -> new java.util.ArrayList<>()).add(s);
+        }
+        Map<LocalDate, DailySettlementSummary> summaryByDay = new java.util.LinkedHashMap<>();
+        for (DailySettlementSummary ds : summaries) {
+            LocalDate d = ((java.sql.Date) ds.getSettlementDate()).toLocalDate();
+            summaryByDay.put(d, ds);
+        }
+
+        LocalDate monthStart = LocalDate.parse(yearMonth + "-01");
+        int daysInMonth = monthStart.lengthOfMonth();
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Styles styles = buildStyles(workbook);
+
+            for (int d = 1; d <= daysInMonth; d++) {
+                LocalDate date = monthStart.withDayOfMonth(d);
+                String formattedDay = date.format(FMT);
+                ensureSummaryBlockLabels(workbook, date, styles);
+
+                DailySettlementSummary ds = summaryByDay.get(date);
+                if (ds != null) {
+                    WuDailySummaryData data = WuDailySummaryData.builder()
+                            .date(date)
+                            .receiveSett(ds.getReceiveSett()  != null ? ds.getReceiveSett() : BigDecimal.ZERO)
+                            .commsTotal(ds.getCommission()    != null ? ds.getCommission()  : BigDecimal.ZERO)
+                            .mktShare(ds.getMktShare()        != null ? ds.getMktShare()    : BigDecimal.ZERO)
+                            .exciseDuty(ds.getExciseDuty()    != null ? ds.getExciseDuty() : BigDecimal.ZERO)
+                            .sendSett(ds.getSendSett()        != null ? ds.getSendSett()    : BigDecimal.ZERO)
+                            .locTotal(ds.getLocTotal()        != null ? ds.getLocTotal()    : BigDecimal.ZERO)
+                            .build();
+                    writeSummaryColumn(workbook, date, data, styles);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles);
+                } else {
+                    writeSummaryColumn(workbook, date, null, styles);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true);
+                }
+            }
+
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            workbook.write(bos);
+            return bos.toByteArray();
+
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("Failed to build WU monthly report from DB: " + e.getMessage(), e);
+        }
+    }
+
+    private void writeDaySheetFromDb(Workbook workbook, String sheetName,
+                                     List<Settlements> rows, Styles s) {
+        if (workbook.getSheet(sheetName) != null) {
+            log.debug("WU Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
+            return;
+        }
+
+        Sheet sheet = workbook.createSheet(sheetName);
+        int rowIdx  = 0;
+
+        rowIdx = writeSectionHeader(sheet, rowIdx, "SETTLEMENTS & EXCISE DUTY", s.bold);
+        rowIdx = writeTxnHeaderRow(sheet, rowIdx, s.bold);
+
+        if (rows.isEmpty()) {
+            for (int i = 0; i < 3; i++) rowIdx = writeEmptyTxnRow(sheet, rowIdx);
+        } else {
+            for (Settlements r : rows) {
+                Row row = sheet.createRow(rowIdx++);
+                setString(row, 0, r.getReferenceNumber());
+                setString(row, 1, r.getTerminalNumber());
+                setAmountCell(row, 2, r.getTotalAmount(),      s.file);
+                setAmountCell(row, 3, r.getSettlementAmount(), s.posting);
+                setString(row, 4, r.getPartTranType());
+                setString(row, 5, r.getGl_account());
+                setString(row, 6, r.getTransParticular());
+            }
+        }
+        for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
+    }
 
     public WuDailySummaryData computeDailySummary(
             List<WesternUnionActivityRecord>   activity,
@@ -221,7 +317,6 @@ public class WuMonthlyReportService {
             setString(row, 1, ROW_LABELS[i]);
         }
 
-        // Ensure columns A and B are auto-sized (do it once won't hurt)
         sheet.autoSizeColumn(0);
         sheet.autoSizeColumn(1);
     }

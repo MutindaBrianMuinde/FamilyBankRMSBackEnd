@@ -26,7 +26,7 @@ public class IMTReaderRunner implements CommandLineRunner {
         try {
             String mgResult = restTemplate.postForObject(
                     base + "/moneygram",
-                    new ImtSettleRequest(6L, "2026-03-09", REPORT_DIR),
+                    new ImtSettleRequest(6L, "2026-03-09"),
                     String.class);
             log.info("[IMTReaderRunner] MG response: {}", mgResult);
         } catch (Exception e) {
@@ -37,7 +37,7 @@ public class IMTReaderRunner implements CommandLineRunner {
         try {
             String wuResult = restTemplate.postForObject(
                     base + "/western-union",
-                    new ImtSettleRequest(7L, "2026-03-10", REPORT_DIR),
+                    new ImtSettleRequest(7L, "2026-03-10"),
                     String.class);
             log.info("[IMTReaderRunner] WU response: {}", wuResult);
         } catch (Exception e) {

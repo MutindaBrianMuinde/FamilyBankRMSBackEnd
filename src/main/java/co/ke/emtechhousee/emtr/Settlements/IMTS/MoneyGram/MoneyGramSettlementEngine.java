@@ -9,13 +9,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
@@ -31,161 +26,27 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MoneyGramSettlementEngine {
 
-    private final SettlementRepository settlementRepository;
-    private final GlMaintenanceRepository glMaintenanceRepository;
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Rate constants — update here to adjust settlement computation rules
-    // ─────────────────────────────────────────────────────────────────────────
-
     /**
      * Portion of {@code feeAmount} included in the send transaction's posted total.
      * Formula: sendTotal = baseAmount + (SEND_FEE_INCLUSION_RATE × feeAmount)
      */
     private static final BigDecimal SEND_FEE_INCLUSION_RATE = new BigDecimal("0.40");
-
     /**
      * Portion of {@code feeAmount} used for the standalone Commission settlement row.
      * Formula: commissionTotal = SEND_COMMISSION_RATE × feeAmount
      */
     private static final BigDecimal SEND_COMMISSION_RATE = new BigDecimal("0.20");
-
-    /** Decimal scale applied to all derived amounts (2 d.p., HALF_UP). */
-    private static final int          AMOUNT_SCALE = 2;
-    private static final RoundingMode ROUNDING     = RoundingMode.HALF_UP;
-
-    /** Date format used for Excel sheet names and narration strings. */
+    /**
+     * Decimal scale applied to all derived amounts (2 d.p., HALF_UP).
+     */
+    private static final int AMOUNT_SCALE = 2;
+    private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
+    /**
+     * Date format used for Excel sheet names and narration strings.
+     */
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
-
-
-    public File settleMoneygram(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord>  summary,
-            String reconDate,
-            Long glMaintenanceId,
-            String outputPath) {
-
-        if (activity == null || activity.isEmpty())
-            throw new IllegalArgumentException("Activity records must not be null or empty.");
-        if (summary == null || summary.isEmpty())
-            throw new IllegalArgumentException("Summary records must not be null or empty.");
-
-        // ── Step 1: sum original totalAmounts for reconciliation ──────────────
-        BigDecimal activityTotal = activity.stream()
-                .map(r -> r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        log.info("MoneyGram activity total ({}): {}", reconDate, activityTotal);
-
-        // ── Step 2: locate the Net Total (LOC) row in the summary ─────────────
-        MoneyGamDailySummaryRecord netTotalRow = summary.stream()
-                .filter(r -> r.getTranType() != null
-                        && r.getTranType().toLowerCase(Locale.ENGLISH).contains("net"))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Cannot find 'Net Total' row in MoneyGram daily summary for " + reconDate +
-                        ". Verify the summary file is correct."));
-
-        BigDecimal summaryLocTotal = netTotalRow.getTotalAmount();
-        if (summaryLocTotal == null)
-            throw new IllegalStateException(
-                    "Net Total row has a null totalAmount in the summary for " + reconDate + ".");
-        log.info("MoneyGram summary Net Total (LOC) ({}): {}", reconDate, summaryLocTotal);
-
-        // ── Step 3: reconciliation check ──────────────────────────────────────
-        if (activityTotal.compareTo(summaryLocTotal) != 0) {
-            String msg = String.format(
-                    "MoneyGram reconciliation FAILED for %s: " +
-                    "activity total = %s, summary Net Total (LOC) = %s, difference = %s",
-                    reconDate,
-                    activityTotal.toPlainString(),
-                    summaryLocTotal.toPlainString(),
-                    activityTotal.subtract(summaryLocTotal).toPlainString());
-            log.error(msg);
-            throw new ReconciliationMismatchException(msg);
-        }
-        log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
-
-        // ── Step 4: build ordered settlement rows and write report ────────────
-        String formattedDate = formatSettlementDate(reconDate);
-        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate);
-
-        long sendCount    = activity.stream().filter(r -> "D".equals(r.getTranType())).count();
-        long receiveCount = activity.stream().filter(r -> "C".equals(r.getTranType())).count();
-        log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send = {} total rows",
-                receiveCount, sendCount, sendCount, sendCount, settlementRows.size());
-
-        File report = generateSettlementReport(settlementRows, formattedDate, outputPath);
-        saveToDatabase(settlementRows, glMaintenanceId, reconDate);
-        return report;
-    }
-
-    private List<MoneyGramTransactionRecord> buildSettlementRows(
-            List<MoneyGramTransactionRecord> activity, String formattedDate) {
-
-        List<MoneyGramTransactionRecord> receiveRows     = new ArrayList<>();
-        List<MoneyGramTransactionRecord> exciseDutyRows  = new ArrayList<>();
-        List<MoneyGramTransactionRecord> commissionRows  = new ArrayList<>();
-        List<MoneyGramTransactionRecord> sendRows        = new ArrayList<>();
-
-        for (MoneyGramTransactionRecord r : activity) {
-            String type = r.getTranType();
-
-            if ("C".equals(type)) {
-                // ── Receive ──────────────────────────────────────────────────
-                // File amount  : raw totalAmount from the activity file
-                // Posting amount: absolute value — always a positive credit
-                BigDecimal fileAmt    = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
-                BigDecimal postingAmt = fileAmt.abs();
-                receiveRows.add(settlementRow(r, fileAmt, postingAmt, "C",
-                        "REF: " + ref(r) + "  " + formattedDate));
-
-            } else if ("D".equals(type)) {
-                BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
-                BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-                BigDecimal comm = r.getCommAmount() != null ? r.getCommAmount() : BigDecimal.ZERO;
-
-                // ── Excise Duty row ──────────────────────────────────────────
-                // File amount  : ZERO (this row is derived; it has no direct file column)
-                // Posting amount: |commAmount| — positive credit
-                exciseDutyRows.add(settlementRow(r, BigDecimal.ZERO, comm.abs(), "C",
-                        "EXCISE DUTY " + ref(r) + " " + formattedDate));
-
-                // ── Commission row ───────────────────────────────────────────
-                // File amount  : ZERO (derived row)
-                // Posting amount: |20% × feeAmount| — positive credit
-                BigDecimal commPosting = fee.multiply(SEND_COMMISSION_RATE)
-                                            .setScale(AMOUNT_SCALE, ROUNDING)
-                                            .abs();
-                commissionRows.add(settlementRow(r, BigDecimal.ZERO, commPosting, "C",
-                        "COMMISSION " + ref(r) + " " + formattedDate));
-
-                // ── Modified Send row ────────────────────────────────────────
-                // File amount  : raw totalAmount from the activity file
-                // Posting amount: -(|baseAmount + 40% × feeAmount|) — negative debit
-                BigDecimal rawFileAmt  = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
-                BigDecimal sendPosting = base.add(
-                        fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(AMOUNT_SCALE, ROUNDING))
-                        .abs().negate();  // always a negative debit
-                sendRows.add(settlementRow(r, rawFileAmt, sendPosting, "D",
-                        "REF: " + ref(r) + "  " + formattedDate));
-
-            } else {
-                // ── Unknown type: include as-is, warn ────────────────────────
-                log.warn("Unexpected tranType '{}' for tranRef '{}' — included unchanged", type, r.getTranRef());
-                BigDecimal fileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
-                receiveRows.add(settlementRow(r, fileAmt, fileAmt.abs(), type,
-                        "REF: " + ref(r) + "  " + formattedDate));
-            }
-        }
-
-        List<MoneyGramTransactionRecord> ordered = new ArrayList<>();
-        ordered.addAll(receiveRows);
-        ordered.addAll(exciseDutyRows);
-        ordered.addAll(commissionRows);
-        ordered.addAll(sendRows);
-        return ordered;
-    }
-
+    private final SettlementRepository settlementRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     private static MoneyGramTransactionRecord settlementRow(
             MoneyGramTransactionRecord r,
@@ -215,79 +76,134 @@ public class MoneyGramSettlementEngine {
         return r.getTranRef() != null ? r.getTranRef() : "";
     }
 
-    private File generateSettlementReport(
-            List<MoneyGramTransactionRecord> records,
-            String formattedDate,
-            String outputPath) {
+    public void settleMoneygram(
+            List<MoneyGramTransactionRecord> activity,
+            List<MoneyGamDailySummaryRecord> summary,
+            String reconDate,
+            Long glMaintenanceId) {
 
-        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+        if (activity == null || activity.isEmpty())
+            throw new IllegalArgumentException("Activity records must not be null or empty.");
+        if (summary == null || summary.isEmpty())
+            throw new IllegalArgumentException("Summary records must not be null or empty.");
 
-            Sheet sheet = workbook.createSheet(formattedDate);
+        // ── Step 1: sum original totalAmounts for reconciliation ──────────────
+        BigDecimal activityTotal = activity.stream()
+                .map(r -> r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        log.info("MoneyGram activity total ({}): {}", reconDate, activityTotal);
 
-            // ── Styles ────────────────────────────────────────────────────────
-            CellStyle headerStyle = workbook.createCellStyle();
-            Font font = workbook.createFont();
-            font.setBold(true);
-            headerStyle.setFont(font);
+        // ── Step 2: locate the Net Total (LOC) row in the summary ─────────────
+        MoneyGamDailySummaryRecord netTotalRow = summary.stream()
+                .filter(r -> r.getTranType() != null
+                             && r.getTranType().toLowerCase(Locale.ENGLISH).contains("net"))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Cannot find 'Net Total' row in MoneyGram daily summary for " + reconDate +
+                        ". Verify the summary file is correct."));
 
-            DataFormat df = workbook.createDataFormat();
+        BigDecimal summaryLocTotal = netTotalRow.getTotalAmount();
+        if (summaryLocTotal == null)
+            throw new IllegalStateException(
+                    "Net Total row has a null totalAmount in the summary for " + reconDate + ".");
+        log.info("MoneyGram summary Net Total (LOC) ({}): {}", reconDate, summaryLocTotal);
 
-            // Standard amount format for the raw file amounts column
-            CellStyle fileAmountStyle = workbook.createCellStyle();
-            fileAmountStyle.setDataFormat(df.getFormat("#,##0.00"));
-
-            // Accounting format: positives as-is, negatives in parentheses (Excel convention)
-            // e.g.  1,234.56  →  1,234.56
-            //      -1,234.56  →  (1,234.56)
-            CellStyle postingAmountStyle = workbook.createCellStyle();
-            postingAmountStyle.setDataFormat(df.getFormat("#,##0.00_);(#,##0.00)"));
-
-            // ── Header row ────────────────────────────────────────────────────
-            String[] headers = {"Ref", "Branch Name", "File Amount", "Posting Amount",
-                                 "Tran Type", "Account", "Branch Code", "Remarks"};
-            Row headerRow = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) {
-                Cell cell = headerRow.createCell(i);
-                cell.setCellValue(headers[i]);
-                cell.setCellStyle(headerStyle);
-            }
-
-            int rowIdx = 1;
-            for (MoneyGramTransactionRecord r : records) {
-                Row row = sheet.createRow(rowIdx++);
-                setString(row, 0, r.getTranRef());
-                setString(row, 1, r.getBranchName());
-                setAmount(row, 2, r.getTotalAmount(),   fileAmountStyle);
-                setAmount(row, 3, r.getPostingAmount(), postingAmountStyle);
-                setString(row, 4, r.getTranType());
-                setString(row, 5, r.getAccountNumber());
-                setString(row, 6, r.getBranchCode());
-                setString(row, 7, r.getRemarks());
-            }
-
-            // ── Auto-size all columns ─────────────────────────────────────────
-            for (int i = 0; i < headers.length; i++) {
-                sheet.autoSizeColumn(i);
-            }
-
-            // ── Write file ────────────────────────────────────────────────────
-            File out = new File(outputPath);
-            if (out.getParentFile() != null) out.getParentFile().mkdirs();
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                workbook.write(fos);
-            }
-
-            log.info("Settlement report written → '{}' ({} row(s))", out.getAbsolutePath(), records.size());
-            return out;
-
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to write settlement report: " + e.getMessage(), e);
+        // ── Step 3: reconciliation check ──────────────────────────────────────
+        if (activityTotal.compareTo(summaryLocTotal) != 0) {
+            String msg = String.format(
+                    "MoneyGram reconciliation FAILED for %s: " +
+                    "activity total = %s, summary Net Total (LOC) = %s, difference = %s",
+                    reconDate,
+                    activityTotal.toPlainString(),
+                    summaryLocTotal.toPlainString(),
+                    activityTotal.subtract(summaryLocTotal).toPlainString());
+            log.error(msg);
+            throw new ReconciliationMismatchException(msg);
         }
+        log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
+
+        // ── Step 4: build ordered settlement rows and write report ────────────
+        String formattedDate = formatSettlementDate(reconDate);
+        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate);
+
+        long sendCount = activity.stream().filter(r -> "D".equals(r.getTranType())).count();
+        long receiveCount = activity.stream().filter(r -> "C".equals(r.getTranType())).count();
+        log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send = {} total rows",
+                receiveCount, sendCount, sendCount, sendCount, settlementRows.size());
+
+        saveToDatabase(settlementRows, glMaintenanceId, reconDate);
+    }
+
+    private List<MoneyGramTransactionRecord> buildSettlementRows(
+            List<MoneyGramTransactionRecord> activity, String formattedDate) {
+
+        List<MoneyGramTransactionRecord> receiveRows = new ArrayList<>();
+        List<MoneyGramTransactionRecord> exciseDutyRows = new ArrayList<>();
+        List<MoneyGramTransactionRecord> commissionRows = new ArrayList<>();
+        List<MoneyGramTransactionRecord> sendRows = new ArrayList<>();
+
+        for (MoneyGramTransactionRecord r : activity) {
+            String type = r.getTranType();
+
+            if ("C".equals(type)) {
+                // ── Receive ──────────────────────────────────────────────────
+                // File amount  : raw totalAmount from the activity file
+                // Posting amount: absolute value — always a positive credit
+                BigDecimal fileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal postingAmt = fileAmt.abs();
+                receiveRows.add(settlementRow(r, fileAmt, postingAmt, "C",
+                        "REF: " + ref(r) + "  " + formattedDate));
+
+            } else if ("D".equals(type)) {
+                BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
+                BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
+                BigDecimal comm = r.getCommAmount() != null ? r.getCommAmount() : BigDecimal.ZERO;
+
+                // ── Excise Duty row ──────────────────────────────────────────
+                // File amount  : ZERO (this row is derived; it has no direct file column)
+                // Posting amount: |commAmount| — positive credit
+                exciseDutyRows.add(settlementRow(r, BigDecimal.ZERO, comm.abs(), "C",
+                        "EXCISE DUTY " + ref(r) + " " + formattedDate));
+
+                // ── Commission row ───────────────────────────────────────────
+                // File amount  : ZERO (derived row)
+                // Posting amount: |20% × feeAmount| — positive credit
+                BigDecimal commPosting = fee.multiply(SEND_COMMISSION_RATE)
+                        .setScale(AMOUNT_SCALE, ROUNDING)
+                        .abs();
+                commissionRows.add(settlementRow(r, BigDecimal.ZERO, commPosting, "C",
+                        "COMMISSION " + ref(r) + " " + formattedDate));
+
+                // ── Modified Send row ────────────────────────────────────────
+                // File amount  : raw totalAmount from the activity file
+                // Posting amount: -(|baseAmount + 40% × feeAmount|) — negative debit
+                BigDecimal rawFileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal sendPosting = base.add(
+                                fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(AMOUNT_SCALE, ROUNDING))
+                        .abs().negate();  // always a negative debit
+                sendRows.add(settlementRow(r, rawFileAmt, sendPosting, "D",
+                        "REF: " + ref(r) + "  " + formattedDate));
+
+            } else {
+                // ── Unknown type: include as-is, warn ────────────────────────
+                log.warn("Unexpected tranType '{}' for tranRef '{}' — included unchanged", type, r.getTranRef());
+                BigDecimal fileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                receiveRows.add(settlementRow(r, fileAmt, fileAmt.abs(), type,
+                        "REF: " + ref(r) + "  " + formattedDate));
+            }
+        }
+
+        List<MoneyGramTransactionRecord> ordered = new ArrayList<>();
+        ordered.addAll(receiveRows);
+        ordered.addAll(exciseDutyRows);
+        ordered.addAll(commissionRows);
+        ordered.addAll(sendRows);
+        return ordered;
     }
 
     private String formatSettlementDate(String reconDate) {
         try {
-            SimpleDateFormat in  = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
+            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
             SimpleDateFormat out = new SimpleDateFormat(SETTLEMENT_DATE_PATTERN, Locale.ENGLISH);
             in.setLenient(false);
             return out.format(in.parse(reconDate));
@@ -297,19 +213,6 @@ public class MoneyGramSettlementEngine {
         }
     }
 
-    private static void setString(Row row, int col, String value) {
-        row.createCell(col).setCellValue(value != null ? value : "");
-    }
-
-    private static void setAmount(Row row, int col, BigDecimal value, CellStyle style) {
-        Cell cell = row.createCell(col);
-        if (value != null) {
-            cell.setCellValue(value.doubleValue());
-            cell.setCellStyle(style);
-        } else {
-            cell.setCellValue("");
-        }
-    }
 
     private void saveToDatabase(List<MoneyGramTransactionRecord> rows,
                                 Long glMaintenanceId, String reconDate) {
@@ -318,7 +221,7 @@ public class MoneyGramSettlementEngine {
                     .orElseThrow(() -> new IllegalArgumentException(
                             "GL Maintenance not found: " + glMaintenanceId));
             ModuleType moduleType = gl.getModuleType();
-            Date settlementDate   = java.sql.Date.valueOf(LocalDate.parse(reconDate));
+            Date settlementDate = java.sql.Date.valueOf(LocalDate.parse(reconDate));
 
             List<Settlements> entities = rows.stream()
                     .map(r -> Settlements.builder()
