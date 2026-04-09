@@ -83,9 +83,6 @@ public class HttpConfigurer {
                 .authorizeHttpRequests((auth) -> auth
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                                .requestMatchers("/api/v1/authentication/**").permitAll()
-                                .requestMatchers("/api/v1/imt/**").permitAll()
-                                .requestMatchers("/api/v1/settlements/activity-report").permitAll()
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
