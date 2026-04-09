@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.StatusConditionDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ActivationStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.StatusCondition;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
@@ -186,7 +187,9 @@ public class ReconStatusService {
         String user = getUser();
 
         // Maker-checker
-        if (user.equals(reconStatus.getRequestedBy())) {
+        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy()))
+                || user.equals(reconStatus.getRequestedBy())
+        ) {
             throw new ApiException(HttpStatus.FORBIDDEN,
                     "You cannot review a request you initiated!",
                     "SELF_REVIEW_NOT_ALLOWED");
@@ -194,6 +197,7 @@ public class ReconStatusService {
 
         log.info("Reviewing recon status with id {}... action: {}", id, action);
 
+        //Review
         switch (action) {
             case Approve -> {
                 switch (reconStatus.getStatus()) {
