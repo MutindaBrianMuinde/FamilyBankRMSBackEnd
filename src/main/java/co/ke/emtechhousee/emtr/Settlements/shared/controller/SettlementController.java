@@ -160,5 +160,33 @@ public class SettlementController {
     }
 
 
+    @PostMapping("/activity-report")
+    public ResponseEntity<byte[]> generateActivityReport(
+            @RequestBody SettlementProcessRequest request) {
+        log.info("Activity report — moduleTypeId: {}, date: {}",
+                request.getModuleTypeId(), request.getSettlementDate());
+
+        Object result = settlementService.generateMonthlyReport(request);
+
+        if (result instanceof List<?> rows) {
+            @SuppressWarnings("unchecked")
+            byte[] csv = csvGenerator.generate((List<ReviewRow>) rows);
+            String filename = "activity_report_" + request.getSettlementDate() + ".csv";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.parseMediaType("text/csv"))
+                    .contentLength(csv.length)
+                    .body(csv);
+        }
+
+        byte[] file = (byte[]) result;
+        String filename = "activity_report_" + request.getSettlementDate() + ".xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(file.length)
+                .body(file);
+    }
 
 }

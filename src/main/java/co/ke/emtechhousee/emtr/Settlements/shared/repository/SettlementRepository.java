@@ -51,6 +51,9 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
 	boolean existsByModuleType_IdAndSession_IdAndSettlementDate(Long moduleTypeId, Long sessionId, Date settlementDate);
 
+	@Query("SELECT s FROM Settlements s WHERE s.glMaintenance.id = :glId AND s.settlementDate BETWEEN :from AND :to ORDER BY s.settlementDate ASC, s.id ASC")
+	List<Settlements> findByGlIdAndDateRange(@Param("glId") Long glId, @Param("from") Date from, @Param("to") Date to);
+
    @Query(value = """
     SELECT * FROM settlements s
     WHERE (:moduleTypeId IS NULL OR s.module_type_id = :moduleTypeId)
