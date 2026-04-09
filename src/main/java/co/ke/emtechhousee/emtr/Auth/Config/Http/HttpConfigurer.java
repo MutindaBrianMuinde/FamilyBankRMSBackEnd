@@ -1,9 +1,9 @@
 package co.ke.emtechhousee.emtr.Auth.Config.Http;
 
-import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
-import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.AuthTokenFilter;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyMatchers;
+import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpMvcMatchers.GeneralHttpFilters;
+import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,28 +61,29 @@ public class HttpConfigurer {
                             response.setContentType("application/json");
                             response.getWriter().write(
                                     "{\"timestamp\":\"" + OffsetDateTime.now() + "\"," +
-                                            "\"status\":403," +
-                                            "\"message\":\"" + denied.getMessage() + "\"," +
-                                            "\"errorCode\":\"ACCESS_DENIED\"}"
+                                    "\"status\":403," +
+                                    "\"message\":\"" + denied.getMessage() + "\"," +
+                                    "\"errorCode\":\"ACCESS_DENIED\"}"
                             );
                         })
                 )
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp
                                 .policyDirectives("default-src 'self'; " +
-                                        "script-src 'self'; " +
-                                        "style-src 'self' 'unsafe-inline'; " +
-                                        "img-src 'self' data:; " +
-                                        "font-src 'self'; " +
-                                        "object-src 'none'; " +
-                                        "frame-ancestors 'none';")
+                                                  "script-src 'self'; " +
+                                                  "style-src 'self' 'unsafe-inline'; " +
+                                                  "img-src 'self' data:; " +
+                                                  "font-src 'self'; " +
+                                                  "object-src 'none'; " +
+                                                  "frame-ancestors 'none';")
                         )
                 )
 
                 .with(new GeneralHttpFilters(p), Customizer.withDefaults())
                 .authorizeHttpRequests((auth) -> auth
-                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                                .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/api/v1/authentication/**").permitAll()
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
