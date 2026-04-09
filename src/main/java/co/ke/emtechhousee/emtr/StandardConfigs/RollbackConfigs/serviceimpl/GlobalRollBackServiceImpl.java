@@ -147,7 +147,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                         .atStartOfDay(ZoneId.of("Africa/Nairobi"))
                         .toInstant());
         if(requestRollBack.getSessionId() != null) {
-            settlementRepository.deleteByModuleTypeAndReconDateAndSession(requestRollBack.getModuleType(), date,requestRollBack.getSessionId());
+            settlementRepository.deleteByModuleTypeAndSettlementDateAndSession_Id(requestRollBack.getModuleType(), date,requestRollBack.getSessionId());
         }else {
             settlementRepository.deleteByModuleTypeAndSettlementDate(requestRollBack.getModuleType(), date);
         }

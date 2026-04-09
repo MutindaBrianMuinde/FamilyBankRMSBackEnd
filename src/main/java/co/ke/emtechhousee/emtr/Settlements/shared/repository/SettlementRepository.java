@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -77,5 +78,5 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
 	void deleteByModuleTypeAndSettlementDate(ModuleType moduleType, Date settlementDate);
 
-	void deleteByModuleTypeAndReconDateAndSession(ModuleType moduleType, Date settlementDate,Long sessionId);
+	void deleteByModuleTypeAndSettlementDateAndSession_Id(ModuleType moduleType, Date settlementDate, Long session);
 }
