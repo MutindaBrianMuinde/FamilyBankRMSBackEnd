@@ -105,6 +105,11 @@ public class ImtSettlementService {
         log.info("[{}] Building monthly report from DB for glId={}, month={}",
                 req.getImtType(), glId, yearMonth);
 
+        // Resolve moduleTypeId to look up SettlementGlConfig accounts
+        GlMaintenance gl = glMaintenanceRepository.findById(glId)
+                .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glId));
+        Long moduleTypeId = gl.getModuleType().getId();
+
         List<Settlements> rows = settlementRepository.findByGlIdAndDateRange(glId, from, to);
         List<DailySettlementSummary> summaries = dailySettlementSummaryRepository
                 .findByGlMaintenance_IdAndSettlementDateBetweenOrderBySettlementDateAsc(glId, from, to);
@@ -112,9 +117,9 @@ public class ImtSettlementService {
         log.info("[{}] DB rows={}, summaryDays={}", req.getImtType(), rows.size(), summaries.size());
 
         if ("WESTERN_UNION".equalsIgnoreCase(req.getImtType())) {
-            return wuMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth);
+            return wuMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth, moduleTypeId);
         } else {
-            return mgMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth);
+            return mgMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth, moduleTypeId);
         }
     }
 
