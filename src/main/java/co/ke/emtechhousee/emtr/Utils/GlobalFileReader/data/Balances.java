@@ -13,6 +13,7 @@ public class Balances {
     private Double openingBalance;
     private Double closingBalance;
     private String account;
+    private String fileType;
     
     // Metadata about extraction success
     private boolean openingExtractionSucceeded;

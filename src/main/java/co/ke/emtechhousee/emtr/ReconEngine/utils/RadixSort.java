@@ -40,6 +40,7 @@ public class RadixSort {
     );
 
     public void sort(List<Transactions> records) {
+        if (records == null || records.isEmpty()) return;
         int n = records.size();
 
         String[] keys = new String[n];
@@ -83,8 +84,13 @@ public class RadixSort {
             String[]       tmpS = keySrc; keySrc = keyDst; keyDst = tmpS;
         }
 
-        for (int i = 0; i < n; i++) {
-            records.set(i, src[i]);
+        try {
+            for (int i = 0; i < n; i++) {
+                records.set(i, src[i]);
+            }
+        } catch (UnsupportedOperationException e) {
+            log.warn("RadixSort: records list is immutable, sorting cannot be applied in-place. Consider providing a mutable list.");
+            throw e;
         }
     }
 

@@ -10,7 +10,12 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,9 +35,9 @@ public class FileConfigService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final UserService userService;
     private final AuditTrailProvider audit;
+    private final ModuleSessionRepository moduleSessionRepository;
 
 
-    
     @Transactional
     public FileConfigDTO create(FileConfigDTO dto) {
         // Validate GL Maintenance exists and is not deleted
@@ -44,8 +49,43 @@ public class FileConfigService {
             throw new ResourceNotFoundException(
                 "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
         }
+
+        ModuleType moduleType = glMaintenance.getModuleType();
+
+        //  DUPLICATE CHECK
+         boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceType(
+                        dto.getFileType(),
+                        dto.getSourceType()
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
+            );
+        }
         
         FileConfig fileConfig = new FileConfig();
+        if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
+            if (dto.getSessionId() == null) {
+                throw new ResourceNotFoundException("Session is required for this module");
+            }
+
+            ModuleSession session = moduleSessionRepository.findById(dto.getSessionId()).orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+
+            if (!session.getModuleType().getId().equals(moduleType.getId())) {
+                throw new ResourceValidationException("Session does not belong to this module");
+            }
+
+            fileConfig.setSession(session);
+        } else {
+            if (dto.getSessionId() != null) {
+                throw new ResourceValidationException("This module does not support sessions");
+            }
+
+            fileConfig.setSession(null);
+        }
         fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
         fileConfig.setFileType(dto.getFileType());
         fileConfig.setSourceType(dto.getSourceType());
@@ -111,6 +151,44 @@ public class FileConfigService {
 
             fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID
         }
+
+        ModuleType moduleType = fileConfig.getGlMaintenance().getModuleType();
+
+        //Duplicate check
+        boolean exists = fileConfigRepository
+                .existsByFileTypeAndSourceTypeAndIdNot(
+                        dto.getFileType(),
+                        dto.getSourceType(),
+                        id
+                );
+
+        if (exists) {
+            throw new DuplicateResourceException(
+                    "File Config already exists for FileType: " + dto.getFileType()
+                            + " and SourceType: " + dto.getSourceType()
+            );
+        }
+
+        if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
+            if (dto.getSessionId() == null) {
+                throw new ResourceValidationException("Session is required for this module");
+            }
+
+            ModuleSession session = moduleSessionRepository.findById(dto.getSessionId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+
+            if (!session.getModuleType().getId().equals(moduleType.getId())) {
+                throw new ResourceValidationException("Session does not belong to this module");
+            }
+
+            fileConfig.setSession(session);
+        } else {
+            if (dto.getSessionId() != null) {
+                throw new ResourceValidationException("This module does not support sessions");
+            }
+
+            fileConfig.setSession(null);
+        }
         
         fileConfig.setFileType(dto.getFileType());
         fileConfig.setSourceType(dto.getSourceType());
@@ -151,6 +229,10 @@ public class FileConfigService {
         dto.setFileHasDate(fileConfig.getFileHasDate());
         dto.setFileExtension(fileConfig.getFileExtension());
         dto.setStatus(fileConfig.getStatus());
+        if (fileConfig.getSession() != null) {
+            dto.setSessionId(fileConfig.getSession().getId());
+            dto.setSessionName(fileConfig.getSession().getSessionName());
+        }
         return dto;
     }
 }

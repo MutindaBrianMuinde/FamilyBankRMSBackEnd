@@ -22,7 +22,7 @@ public interface FloatReconRecordRepository extends JpaRepository<FloatReconReco
     @Query("""
             SELECT r FROM FloatReconRecord r
             WHERE r.moduleType.id = :moduleTypeId
-              AND (:reconDate IS NULL OR FUNCTION('DATE', r.reconDate) = :reconDate)
+              AND (:reconDate IS NULL OR r.reconDate = :reconDate)
               AND (:status IS NULL OR LOWER(r.reconStatus) = LOWER(:status))
             ORDER BY r.reconDate DESC
             """)

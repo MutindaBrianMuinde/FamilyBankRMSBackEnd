@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
+import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
+import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
@@ -10,7 +13,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesCountResp
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesSearchResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTypeResponseDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -23,9 +26,9 @@ public interface PoliciesService {
     void createPermissions(List<PermissionRequestDto> permisionRequestDto);
 
     Page<PoliciesSearchResponseDTO> getPolicies(String policyName, Long moduleId, Long permissionId,
-                                                            PERMISSION_CATEGORY permissionCategory,
-                                                            Long roleId,String permissionSubCategory,
-                                                PoliciesStatus policiesStatus,
+                                                PERMISSION_CATEGORY permissionCategory,
+                                                Long roleId, String permissionSubCategory,
+                                                PoliciesStatus policiesStatus, ApprovalStatus approvalStatus,
                                                             Pageable  pageable);
 
     Page<PermissionsResponseDTO> searchPermissions(String permissionName, PERMISSION_CATEGORY permissionCategory,Pageable pageable);
@@ -37,6 +40,12 @@ public interface PoliciesService {
     void updatePolicies(PoliciesRequestDTO policiesRequestDTO);
 
     void updatePermissions(PermissionRequestDto permissionRequestDto);
+
+    @Transactional
+    void approvePolicies(ApprovalConfigRequest approvalConfigRequest);
+    @Transactional
+    void approvePolicies(ApprovalConfigRequest approvalConfigRequest, UpdateRecordsType updateRecordsType);
+
     void deletePolicies(Long policyId);
     List<Permissions> getPermissionsByPolicyId(Long  policyId);
 

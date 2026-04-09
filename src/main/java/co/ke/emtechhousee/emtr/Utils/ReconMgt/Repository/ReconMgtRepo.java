@@ -40,8 +40,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         );
 
 
-
-    Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
+    Optional<ReconMgt> findByModuleTypeAndReconDateAndStatus(ModuleType moduleType, Date reconDate, ReconMgtStatus status);
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
 // change status to ReconMgtStatus
     Optional<ReconMgt> findTopByModuleTypeAndStatusTrueOrderByReconDateDesc(ModuleType moduleType);

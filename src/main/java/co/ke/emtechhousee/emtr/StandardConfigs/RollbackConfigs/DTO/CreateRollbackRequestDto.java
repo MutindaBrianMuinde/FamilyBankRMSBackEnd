@@ -11,5 +11,5 @@ public class CreateRollbackRequestDto {
 //    private List<Long> glMaintenanceId;
     private LocalDate reconDate;
     private String reason;
-//    private Long moduleTypeId;
+    private Long sessionId;
 }

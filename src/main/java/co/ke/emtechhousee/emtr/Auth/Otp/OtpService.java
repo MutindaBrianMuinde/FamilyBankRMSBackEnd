@@ -7,8 +7,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.crossstore.ChangeSetPersister;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
@@ -19,8 +21,12 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class OtpService {
     private final OtpRepository otpRepository;
+    private final TaskScheduler taskScheduler;
+
     @Value("${jwt.jwtSecret}")
     private String jwtSecret;
+    @Value("${jwt.otpExpiryInSeconds}")
+    private Integer otpExpiryTime;
 
     public String generateOTP(String email, String jwt) {
         invalidateAllOtps(email);
@@ -32,8 +38,7 @@ public class OtpService {
         otpObj.setRetries(0);
         otpObj.setOtpValue(otp);
         otpRepository.save(otpObj);
-
-        log.info("Generating otp {}", otp);
+        otpExpiry(email);
         return otp;
     }
 
@@ -73,7 +78,10 @@ public class OtpService {
                 throw new MaximumRetriesException();
             }
 
-            boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+//            Boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+            boolean status = Boolean.TRUE.equals(otpObj.getIsValid())
+                    && otpObj.getOtpValue() != null
+                    && otpObj.getOtpValue().equals(otp);
 
             if (status) {
                 invalidateAllOtps(email);
@@ -136,22 +144,25 @@ public class OtpService {
             Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret)
                     .build().parseClaimsJws(jwt).getBody();
             var actualType = claims.get("type", String.class);
-//            log.warn("token? {} ", "access");
             var acces = actualType.equalsIgnoreCase("access_token");
             log.warn("valid access? {} ", acces);
             return acces;
-
-//            return !this.otpRepository.findByJwt(jwt).isEmpty();
         } else if ("Refresh".equalsIgnoreCase(expectedType)) {
             Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
             var actualType = claims.get("type", String.class);
-//            log.warn("token? {} ", "refresh");
 
             return actualType.equalsIgnoreCase("refresh_token");
-//            return !this.otpRepository.findByRefreshToken(jwt).isEmpty();
-        }
+        }else if ("OTP_access".equalsIgnoreCase(expectedType)) {
+            Claims claims = Jwts.parserBuilder().setSigningKey(jwtSecret).build().parseClaimsJws(jwt).getBody();
+            var actualType = claims.get("type", String.class);
+
+            return actualType.equalsIgnoreCase("OTP_access_token");}
         log.warn("retun {} ", false);
         return false;
+    }
+    public void otpExpiry(String email){
+
+       taskScheduler.schedule(()-> otpRepository.deleteAllByEmail(email), Instant.now().plusSeconds(otpExpiryTime));
     }
 
 

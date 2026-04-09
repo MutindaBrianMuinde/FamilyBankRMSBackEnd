@@ -25,14 +25,17 @@ public interface BranchConfigRepository extends JpaRepository<BranchConfig, Long
     boolean existsByBranchNameAndModuleType_Id(String branchName, Long moduleTypeId);
 
     @Query("""
-            SELECT b FROM BranchConfig b
-            WHERE b.moduleType.id = :moduleTypeId
-              AND (:search IS NULL OR LOWER(b.branchName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(b.floatCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(b.superAgencyCode) LIKE LOWER(CONCAT('%', :search, '%')))
-            """)
+        SELECT b FROM BranchConfig b
+        WHERE b.status = true
+          AND b.moduleType.id = :moduleTypeId
+          AND (:search IS NULL OR :search = '' OR (
+               LOWER(b.branchName) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(b.floatCode) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(b.superAgencyCode) LIKE LOWER(CONCAT('%', :search, '%'))
+          ))
+        ORDER BY b.branchName ASC
+    """)
     Page<BranchConfig> search(@Param("moduleTypeId") Long moduleTypeId,
                               @Param("search") String search,
                               Pageable pageable);
 }
-

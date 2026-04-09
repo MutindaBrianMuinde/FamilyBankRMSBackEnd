@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -11,7 +12,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "file_config")
+@Table(name = "file_config", uniqueConstraints = {@UniqueConstraint( name = "uk_file_config_unique", columnNames = {"file_type", "source_type"})})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,6 +25,11 @@ public class FileConfig {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_file_config_gl_maintenance"))
     private GlMaintenance glMaintenance;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id",
+         foreignKey = @ForeignKey(name = "fk_file_config_session"))
+    private ModuleSession session;
     
     @Enumerated(EnumType.STRING)
     @Column(name = "file_type", length = 50, nullable = false)
