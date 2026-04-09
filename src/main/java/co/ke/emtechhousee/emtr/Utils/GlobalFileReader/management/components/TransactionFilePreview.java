@@ -190,7 +190,7 @@ public class TransactionFilePreview {
 
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
-                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+                throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
             log.info("Processing recon files in local path: {}", localPath);

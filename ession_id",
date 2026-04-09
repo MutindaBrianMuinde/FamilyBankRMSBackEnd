@@ -1,0 +1,150 @@
+[33mcommit b1dafd0a4188728c257a3c99b6416239cd52d694[m
+Author: BrianMuindeEMTH <bmuinde@emtechhouse.co.ke>
+Date:   Thu Feb 19 15:44:23 2026 +0300
+
+    Session include
+
+[1mdiff --git a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/dto/FileConfigDTO.java b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/dto/FileConfigDTO.java[m
+[1mindex c9fc0bda..ca412f1c 100755[m
+[1m--- a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/dto/FileConfigDTO.java[m
+[1m+++ b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/dto/FileConfigDTO.java[m
+[36m@@ -33,5 +33,9 @@[m [mpublic class FileConfigDTO {[m
+     private String fileDateFormat;[m
+     [m
+     private Boolean status;[m
+[31m-    [m
+[32m+[m
+[32m+[m[32m    private Long sessionId;[m
+[32m+[m[32m    private String sessionName;[m
+[32m+[m
+[32m+[m
+ }[m
+\ No newline at end of file[m
+[1mdiff --git a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/models/FileConfig.java b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/models/FileConfig.java[m
+[1mindex c24cbea1..17055082 100755[m
+[1m--- a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/models/FileConfig.java[m
+[1m+++ b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/models/FileConfig.java[m
+[36m@@ -2,6 +2,7 @@[m [mpackage co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models;[m
+ [m
+ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;[m
+ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;[m
+[32m+[m[32mimport co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;[m
+ import jakarta.persistence.*;[m
+ import lombok.AllArgsConstructor;[m
+ import lombok.Data;[m
+[36m@@ -24,7 +25,13 @@[m [mpublic class FileConfig {[m
+     @ManyToOne(fetch = FetchType.LAZY)[m
+     @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_file_config_gl_maintenance"))[m
+     private GlMaintenance glMaintenance;[m
+[31m-    [m
+[32m+[m
+[32m+[m[32m    @ManyToOne(fetch = FetchType.LAZY)[m
+[32m+[m[32m    @JoinColumn(name = "session_id",[m
+[32m+[m[32m            foreignKey = @ForeignKey(name = "fk_file_config_session"))[m
+[32m+[m[32m    private ModuleSession session;[m
+[32m+[m
+[32m+[m
+     @Enumerated(EnumType.STRING)[m
+     @Column(name = "file_type", length = 50, nullable = false)[m
+     private FileType fileType;[m
+[1mdiff --git a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/services/FileConfigService.java b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/services/FileConfigService.java[m
+[1mindex 862a3161..b674ef17 100755[m
+[1m--- a/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/services/FileConfigService.java[m
+[1m+++ b/src/main/java/co/ke/emtechhousee/emtr/StandardConfigs/FileConfigs/services/FileConfigService.java[m
+[36m@@ -10,7 +10,11 @@[m [mimport co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;[m
+ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;[m
+ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;[m
+ import co.ke.emtechhousee.emtr.Auth.User.UserRepository;[m
+[32m+[m[32mimport co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;[m
+[32m+[m[32mimport co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;[m
+[32m+[m[32mimport co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;[m
+ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;[m
+[32m+[m[32mimport co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;[m
+ import lombok.RequiredArgsConstructor;[m
+ import org.springframework.stereotype.Service;[m
+ import org.springframework.security.core.context.SecurityContextHolder;[m
+[36m@@ -29,6 +33,7 @@[m [mpublic class FileConfigService {[m
+     private final FileConfigRepository fileConfigRepository;[m
+     private final GlMaintenanceRepository glMaintenanceRepository;[m
+     private final UserService userService;[m
+[32m+[m[32m    private final ModuleSessionRepository moduleSessionRepository;[m
+     private final AuditTrailProvider audit;[m
+ [m
+ [m
+[36m@@ -44,8 +49,34 @@[m [mpublic class FileConfigService {[m
+             throw new ResourceNotFoundException([m
+                 "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");[m
+         }[m
+[31m-        [m
+[32m+[m
+[32m+[m[32m        ModuleType moduleType = glMaintenance.getModuleType();[m
+         FileConfig fileConfig = new FileConfig();[m
+[32m+[m[32m        if (Boolean.TRUE.equals(moduleType.getHasSessions())) {[m
+[32m+[m[32m            if (dto.getSessionId() == null) {[m
+[32m+[m[32m                throw new ResourceNotFoundException("Session is required for this module");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            ModuleSession session = moduleSessionRepository.findById(dto.getSessionId())[m
+[32m+[m[32m                    .orElseThrow(() -> new ResourceNotFoundException("Session not found"));[m
+[32m+[m
+[32m+[m[32m            if (!session.getModuleType().getId().equals(moduleType.getId())) {[m
+[32m+[m[32m                throw new ResourceValidationException("Session does not belong to this module");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            fileConfig.setSession(session);[m
+[32m+[m
+[32m+[m[32m        } else {[m
+[32m+[m
+[32m+[m[32m            if (dto.getSessionId() != null) {[m
+[32m+[m[32m                throw new ResourceValidationException("This module does not support sessions");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            fileConfig.setSession(null);[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m
+[32m+[m
+         fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID[m
+         fileConfig.setFileType(dto.getFileType());[m
+         fileConfig.setSourceType(dto.getSourceType());[m
+[36m@@ -110,7 +141,34 @@[m [mpublic class FileConfigService {[m
+ [m
+             fileConfig.setGlMaintenance(glMaintenance);  // Set the entity, not the ID[m
+         }[m
+[31m-        [m
+[32m+[m
+[32m+[m[32m        ModuleType moduleType = fileConfig.getGlMaintenance().getModuleType();[m
+[32m+[m
+[32m+[m[32m        if (Boolean.TRUE.equals(moduleType.getHasSessions())) {[m
+[32m+[m
+[32m+[m[32m            if (dto.getSessionId() == null) {[m
+[32m+[m[32m                throw new ResourceValidationException("Session is required for this module");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            ModuleSession session = moduleSessionRepository.findById(dto.getSessionId())[m
+[32m+[m[32m                    .orElseThrow(() -> new ResourceNotFoundException("Session not found"));[m
+[32m+[m
+[32m+[m[32m            if (!session.getModuleType().getId().equals(moduleType.getId())) {[m
+[32m+[m[32m                throw new ResourceValidationException("Session does not belong to this module");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            fileConfig.setSession(session);[m
+[32m+[m
+[32m+[m[32m        } else {[m
+[32m+[m
+[32m+[m[32m            if (dto.getSessionId() != null) {[m
+[32m+[m[32m                throw new ResourceValidationException("This module does not support sessions");[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            fileConfig.setSession(null);[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m
+         fileConfig.setFileType(dto.getFileType());[m
+         fileConfig.setSourceType(dto.getSourceType());[m
+         fileConfig.setFileName(dto.getFileName());[m
+[36m@@ -148,6 +206,11 @@[m [mpublic class FileConfigService {[m
+         dto.setFileDateFormat(fileConfig.getFileDateFormat());[m
+         dto.setFileExtension(fileConfig.getFileExtension());[m
+         dto.setStatus(fileConfig.getStatus());[m
+[32m

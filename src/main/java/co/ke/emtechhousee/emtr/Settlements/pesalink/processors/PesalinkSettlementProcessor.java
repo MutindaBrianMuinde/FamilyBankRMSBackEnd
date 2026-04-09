@@ -53,6 +53,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
     private static final DateTimeFormatter INPUT_FMT  = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter OUTPUT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter PERIOD_FMT = DateTimeFormatter.ofPattern("MMM");
+    private final Set<String> batchNos = new HashSet<>();
 
     @Transactional
     public void save(SettlementProcessRequest request, ModuleType moduleType) {
@@ -480,6 +481,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
             }
 
             int lastColIndex = templateRow.getLastCellNum() - 1;
+            String batchNo = generateBatchNo(request.getSettlementDate());
             Cell templateEndCell = templateRow.getCell(lastColIndex);
             CellStyle endCellStyle = templateEndCell != null ? templateEndCell.getCellStyle() : null;
             String endCellValue = (templateEndCell != null && templateEndCell.getCellType() == CellType.STRING)
@@ -494,7 +496,15 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
             int rowNum = 1;
             for (ReviewRow r : rows) {
                 Row row = sheet.createRow(rowNum++);
-                writeReviewRowToExcel(row, r, lastColIndex, endCellValue, endCellStyle);
+                writeReviewRowToExcel(row, r, lastColIndex, endCellValue, endCellStyle, batchNo);
+            }
+
+            Row endRow = sheet.createRow(rowNum);
+
+            for (int i = 0; i <= lastColIndex; i++) {
+                Cell cell = endRow.createCell(i);
+                cell.setCellValue("~~END~~");
+                if (endCellStyle != null) cell.setCellStyle(endCellStyle);
             }
 
             // Auto-size columns
@@ -513,10 +523,10 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
         }
     }
 
-    private void writeReviewRowToExcel(Row row, ReviewRow r, int lastColIndex, String endCellValue, CellStyle endCellStyle) {
+    private void writeReviewRowToExcel(Row row, ReviewRow r, int lastColIndex, String endCellValue, CellStyle endCellStyle, String batchNo) {
         row.createCell(0).setCellValue("EXTSYS");
-        row.createCell(1).setCellValue("0050");
-        row.createCell(2).setCellValue("000");
+        row.createCell(1).setCellValue(batchNo);
+        row.createCell(2).setCellValue("0");
         row.createCell(3).setCellValue(r.getCurrNo());
         row.createCell(4).setCellValue(r.getUploadStat());
         row.createCell(5).setCellValue(r.getFinCycle());
@@ -545,5 +555,18 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
     private String derivePeriodCode(String dateStr) {
         return LocalDate.parse(dateStr, INPUT_FMT).format(PERIOD_FMT);
+    }
+
+    private String generateBatchNo(String date) {
+        String batch;
+        Random random = new Random();
+
+        do {
+            int num = 1000 + random.nextInt(9000);
+            batch = date + "-" + num;
+        } while(batchNos.contains(batch));
+
+        batchNos.add(batch);
+        return batch.split("-")[1];
     }
 }
