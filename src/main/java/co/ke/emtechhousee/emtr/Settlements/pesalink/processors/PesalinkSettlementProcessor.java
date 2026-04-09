@@ -516,7 +516,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
     private void writeReviewRowToExcel(Row row, ReviewRow r, int lastColIndex, String endCellValue, CellStyle endCellStyle) {
         row.createCell(0).setCellValue("EXTSYS");
         row.createCell(1).setCellValue("0050");
-        row.createCell(2).setCellValue("000");
+        row.createCell(2).setCellValue("0");
         row.createCell(3).setCellValue(r.getCurrNo());
         row.createCell(4).setCellValue(r.getUploadStat());
         row.createCell(5).setCellValue(r.getFinCycle());
