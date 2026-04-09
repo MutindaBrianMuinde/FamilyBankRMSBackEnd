@@ -12,6 +12,8 @@ import java.util.List;
 
 public interface SettlementGlConfigRepository extends JpaRepository<SettlementGlConfig, Long> {
 
+    List<SettlementGlConfig> findByModuleType_Id(Long moduleTypeId);
+
     List<SettlementGlConfig> findByStatus(Boolean status);
 
     Page<SettlementGlConfig> findByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);

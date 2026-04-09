@@ -6,6 +6,11 @@ import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionSum
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WuDailySummaryData;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
@@ -38,7 +43,10 @@ import java.util.*;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class WuMonthlyReportService {
+
+    private final SettlementGlConfigRepository settlementGlConfigRepository;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Summary sheet layout constants
@@ -130,7 +138,7 @@ public class WuMonthlyReportService {
                 for (int d = 1; d < date.getDayOfMonth(); d++) {
                     LocalDate prior           = date.withDayOfMonth(d);
                     String    priorFormatted  = prior.format(FMT);
-                    ensureSummaryBlockLabels(workbook, prior, styles);
+                    ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null,   styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
                                   Collections.emptyList(), styles, true);
@@ -138,7 +146,7 @@ public class WuMonthlyReportService {
             }
 
             // Write today
-            ensureSummaryBlockLabels(workbook, date, styles);
+            ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
             writeDaySheet(workbook, formattedDay, activity, commission, styles, false);
 
@@ -167,9 +175,11 @@ public class WuMonthlyReportService {
     public byte[] buildMonthlyReportFromDb(
             List<Settlements> rows,
             List<DailySettlementSummary> summaries,
-            String yearMonth) {
+            String yearMonth,
+            Long moduleTypeId) {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
+        String[] accounts = loadWuAccounts(moduleTypeId);
 
         Map<LocalDate, List<Settlements>> byDay = new java.util.LinkedHashMap<>();
         for (Settlements s : rows) {
@@ -191,7 +201,7 @@ public class WuMonthlyReportService {
             for (int d = 1; d <= daysInMonth; d++) {
                 LocalDate date = monthStart.withDayOfMonth(d);
                 String formattedDay = date.format(FMT);
-                ensureSummaryBlockLabels(workbook, date, styles);
+                ensureSummaryBlockLabels(workbook, date, styles, accounts);
 
                 DailySettlementSummary ds = summaryByDay.get(date);
                 if (ds != null) {
@@ -334,7 +344,7 @@ public class WuMonthlyReportService {
                 .build();
     }
 
-    private void ensureSummaryBlockLabels(Workbook workbook, LocalDate date, Styles s) {
+    private void ensureSummaryBlockLabels(Workbook workbook, LocalDate date, Styles s, String[] accounts) {
         Sheet sheet = ensureSheet(workbook, SUMMARY_SHEET);
         int blockStart = blockStartRow(date.getDayOfMonth());
 
@@ -343,10 +353,13 @@ public class WuMonthlyReportService {
         setCellBold(hdr, 0, "Account",     s.bold);
         setCellBold(hdr, 1, "Description", s.bold);
 
-        // Data row labels
+        // Data row labels — col 0 carries the GL account from SettlementGlConfig
         for (int i = 0; i < ROW_LABELS.length; i++) {
             Row row = getOrCreateRow(sheet, blockStart + ROW_RECEIVE + i);
-            setString(row, 0, "");                  // Account column — placeholder for GL account
+            int rowOff = ROW_RECEIVE + i;
+            String acct = (accounts != null && accounts.length > rowOff && accounts[rowOff] != null)
+                    ? accounts[rowOff] : "";
+            setString(row, 0, acct);
             setString(row, 1, ROW_LABELS[i]);
         }
 
@@ -617,5 +630,70 @@ public class WuMonthlyReportService {
         if (a == null) return b;
         if (b == null) return a;
         return a.add(b);
+    }
+
+    /**
+     * Loads and validates SettlementGlConfig entries for WU.
+     * WU requires: 1 SETTLEMENT (shared across all settlement rows), 1 COMMISSION, 1 MARKETING, 1 EXCESS_DUTY.
+     * Throws if any config is not APPROVED or a required type is missing.
+     */
+    private String[] loadWuAccounts(Long moduleTypeId) {
+        List<SettlementGlConfig> configs = settlementGlConfigRepository.findByModuleType_Id(moduleTypeId);
+        if (configs.isEmpty()) {
+            throw new IllegalStateException(
+                    "No Settlement GL Configs found for module " + moduleTypeId +
+                    ". Please configure Settlement, Commission, Marketing and Excise Duty accounts before generating the report.");
+        }
+        for (SettlementGlConfig cfg : configs) {
+            if (cfg.getApprovalStatus() != ApprovalStatus.APPROVED) {
+                throw new IllegalStateException(
+                        "Settlement GL Config [" + cfg.getConfigType() + "] for module " + moduleTypeId +
+                        " is not APPROVED (status: " + cfg.getApprovalStatus() + "). Cannot generate report.");
+            }
+        }
+        java.util.Comparator<SettlementGlConfig> byId = java.util.Comparator.comparing(SettlementGlConfig::getId);
+        List<String> settlements  = configs.stream().filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
+                .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
+        List<String> commissions  = configs.stream().filter(c -> c.getConfigType() == ConfigType.COMMISSION)
+                .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
+        List<String> marketings   = configs.stream().filter(c -> c.getConfigType() == ConfigType.MARKETING)
+                .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
+        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCESS_DUTY)
+                .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
+
+        // Each type needs at least one account — the single SETTLEMENT account is shared across all settlement rows
+        if (settlements.isEmpty()) {
+            throw new IllegalStateException(
+                    "No SETTLEMENT GL Config found for module " + moduleTypeId +
+                    ". Please configure and approve a Settlement account before generating the report.");
+        }
+        if (commissions.isEmpty()) {
+            throw new IllegalStateException(
+                    "No COMMISSION GL Config found for module " + moduleTypeId +
+                    ". Please configure and approve a Commission account before generating the report.");
+        }
+        if (marketings.isEmpty()) {
+            throw new IllegalStateException(
+                    "No MARKETING GL Config found for module " + moduleTypeId +
+                    ". Please configure and approve a Marketing account before generating the report.");
+        }
+        if (excessDuties.isEmpty()) {
+            throw new IllegalStateException(
+                    "No EXCESS_DUTY GL Config found for module " + moduleTypeId +
+                    ". Please configure and approve an Excise Duty account before generating the report.");
+        }
+
+        // Index 0 unused; indices map to row offsets ROW_RECEIVE=1 .. ROW_NET=7
+        // The single settlement account is reused for all settlement rows (Receive, Send, LOC Total)
+        String settlementAccount = settlements.get(0);
+        String[] accounts = new String[8];
+        accounts[ROW_RECEIVE]   = settlementAccount;
+        accounts[ROW_COMMS]     = commissions.get(0);
+        accounts[ROW_MKT_SHARE] = marketings.get(0);
+        accounts[ROW_EXCISE]    = excessDuties.get(0);
+        accounts[ROW_SEND]      = settlementAccount;
+        accounts[ROW_LOC]       = settlementAccount;
+        accounts[ROW_NET]       = ""; // NET row is a calculated total — no GL account
+        return accounts;
     }
 }
