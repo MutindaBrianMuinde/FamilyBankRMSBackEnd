@@ -54,16 +54,20 @@ public class ReconEngineController {
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
             return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
-        } catch (FileMissChoiceException fmce){
+        } catch (FileMissChoiceException fmce) {
             Map<String, Object> body = new LinkedHashMap<>();
-            body.put("status", "FILE_MISSING_ACTION_REQUIRED");
-            body.put("message", "A required reconciliation file is missing for GL '" + fmce.getGlName() + "'.");
-            body.put("missingFile", fmce.getFileName());
+            body.put("status",        "FILE_MISSING_ACTION_REQUIRED");
+            body.put("missingCount",  fmce.getMissingFiles().size());
+            body.put("missingFiles",  fmce.getMissingFiles().stream()
+                    .map(m -> Map.of(
+                            "missingFile", m.fileName()
+                    ))
+                    .toList());
+            body.put("message", fmce.getMessage());
             body.put("actions", Map.of(
-                    "investigate", "Cancel reconciliation and investigate the missing file.",
-                    "proceed",     "Ignore the file."
+                    "investigate", "Cancel and investigate the missing files listed above.",
+                    "proceed",     "Re-submit with proceedOnFileMiss=true to continue without the missing files."
             ));
-
             return ResponseEntity.accepted().body(body);
         }
         catch (Exception e) {

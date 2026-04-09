@@ -108,19 +108,35 @@ public class BranchConfigService {
                 .build());
     }
 
+    @Transactional
     public ResponseEntity<EntityResponse<?>> getAll(Long moduleTypeId, String search, Pageable pageable) {
-        Page<BranchConfig> page = branchConfigRepository.search(moduleTypeId, search, pageable);
+        // Normalize search string
+        String normalizedSearch = (search == null || search.isBlank()) ? null : search.trim().toLowerCase();
+
+        Page<BranchConfig> page = branchConfigRepository.search(moduleTypeId, normalizedSearch, pageable);
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("data",        page.getContent().stream().map(this::toDTO).toList());
+        payload.put("data", page.getContent().stream().map(this::toDTO).toList());
         payload.put("currentPage", page.getNumber());
-        payload.put("totalItems",  page.getTotalElements());
-        payload.put("totalPages",  page.getTotalPages());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
 
         return ResponseEntity.ok(EntityResponse.builder()
                 .message("Branch configurations fetched successfully")
                 .statusCode(200)
                 .entity(payload)
+                .build());
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<EntityResponse<?>> getById(Long id) {
+        BranchConfig entity = branchConfigRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Branch config not found: " + id));
+
+        return ResponseEntity.ok(EntityResponse.builder()
+                .message("Branch configuration fetched successfully")
+                .statusCode(200)
+                .entity(toDTO(entity))
                 .build());
     }
 

@@ -18,8 +18,10 @@ public class SettlementTransactionsDTO {
     private String transactionType;
     private String glAccount;
     private String cardNumber;
+    private String accountNumber;
     private Date settlementDate;
     private String referenceNumber;
+    private String currency;
     private BigDecimal settlementAmount;
     private String subsidiary;
     private String partTranType;

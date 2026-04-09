@@ -62,9 +62,9 @@ public class AuthHandler  {
         if (!Objects.isNull(body.getPassword()) && passwordPattern.matcher(body.getPassword()).find()) {
             response = this.userService.updateUserPassword(body.getEmail(), body.getPreviousPassword(), body.getPassword());
         } else {
-            response = new AuthEntityResponse();
-            response.setMessage("Password requirements: Minimum 12 characters, at least one uppercase letter, one lowercase letter, one number and one special character");
-            response.setStatusCode(403);
+//            response = new AuthEntityResponse();
+           throw new IllegalArgumentException("Password requirements: Minimum 12 characters, at least one uppercase letter, one lowercase letter, one number and one special character");
+//            response.setStatusCode(403);
         }
 
         return ResponseEntity.ok().body(response);
@@ -79,12 +79,12 @@ public class AuthHandler  {
 //        }
     }
 
-    @PostMapping("refresh")
+    @PostMapping("/refresh")
     public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req) {
-        return ResponseEntity.ok(this.userService.refreshToken(req.getRefreshToken()));
+        return ResponseEntity.ok(this.userService.refreshToken(req));
     }
 
-    @PostMapping("resend-otp")
+    @PostMapping("/resend-otp")
     public ResponseEntity<?> resendOtp(@RequestBody OtpRequest otp) {
         try {
             String newJwt = this.userService.resendOtp(otp.getEmail());
@@ -100,7 +100,7 @@ public class AuthHandler  {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("validate-token")
+    @GetMapping("/validate-token")
     public ResponseEntity<Boolean> validateToken(@RequestHeader("Authorization") String authHeader) {
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {

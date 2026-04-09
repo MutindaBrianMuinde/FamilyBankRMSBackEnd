@@ -23,9 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -53,6 +51,33 @@ public class SettlementService {
         return processor.process(request);
     }
 
+    public Map<String, Object> previewSettlement(SettlementProcessRequest request, Pageable pageable) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+
+        if (!ReconType.PESALINK.equals(moduleType.getReconType())) {
+            throw new ResourceValidationException(
+                    "Preview is only supported for PESALINK modules.");
+        }
+
+        List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRowsFromFile(request, moduleType);
+        ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+
+        int start = (int) pageable.getOffset();
+        int end   = Math.min(start + pageable.getPageSize(), allRows.size());
+        List<ReviewRow> pageContent = start > allRows.size()
+                ? Collections.emptyList()
+                : allRows.subList(start, end);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("content",       pageContent);
+        response.put("page",          pageable.getPageNumber());
+        response.put("size",          pageable.getPageSize());
+        response.put("totalElements", allRows.size());
+        response.put("totalPages",    (int) Math.ceil((double) allRows.size() / pageable.getPageSize()));
+        response.put("summary",       summary);
+        return response;
+    }
+
     @Transactional(readOnly = true)
     public Page<SettlementTransactionsDTO> fetchSettlementsPaged(
             SettlementProcessRequest request, Pageable pageable) {
@@ -76,7 +101,6 @@ public class SettlementService {
                 return page.map(s -> toDto(s, null, null, null, null, null));
             }
 
-            // For Pesalink — compute summary across the full session then attach to every row
             Date finalSettlementDate = settlementDate;
             List<Settlements> allForSession = (request.getSessionId() != null && finalSettlementDate != null)
                     ? settlementRepository.findAllForSession(
@@ -111,23 +135,74 @@ public class SettlementService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search, Pageable pageable) {
+        try {
+            ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId()).orElse(null);
+
+            boolean isPesalink = moduleType != null
+                    && ReconType.PESALINK.equals(moduleType.getReconType());
+
+            Date settlementDate = null;
+            if (request.getSettlementDate() != null) {
+                settlementDate = new SimpleDateFormat("yyyy-MM-dd")
+                        .parse(request.getSettlementDate());
+            }
+
+            Page<Settlements> page = settlementRepository.searchSettlements(request.getModuleTypeId(), request.getSessionId(), settlementDate, search, pageable);
+
+            if (!isPesalink) {
+                return page.map(s -> toDto(s, null, null, null, null, null));
+            }
+
+            Date finalSettlementDate = settlementDate;
+
+            List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), finalSettlementDate, moduleType);
+
+            ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+
+            List<SettlementTransactionsDTO> dtos = page.getContent().stream()
+                    .map(s -> toDto(
+                            s,
+                            summary.totalCredits(),
+                            summary.totalDebits(),
+                            summary.netSettlement(),
+                            summary.totalCreditCount(),
+                            summary.totalDebitCount()))
+                    .toList();
+
+            return new PageImpl<>(dtos, pageable, page.getTotalElements());
+
+        } catch (Exception e) {
+            throw new RuntimeException("Error searching settlements: " + e.getMessage(), e);
+        }
+    }
+
     public Object generatePostingFile(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            Date parsedDate = pesalinkSettlementProcessor
-                    .parseSettlementDate(request.getSettlementDate());
+            Date parsedDate = pesalinkSettlementProcessor.parseSettlementDate(request.getSettlementDate());
             return pesalinkSettlementProcessor.buildAllRows(
                     moduleType.getId(), request.getSessionId(),
                     request.getSettlementDate(), parsedDate, moduleType);
         }
 
-        PostingFileGenerator generator = postingGenerators.get(
-                moduleType.getModuleName().toUpperCase());
+        PostingFileGenerator generator = postingGenerators.get(moduleType.getModuleName().toUpperCase());
         if (generator == null) {
             throw new RuntimeException("No posting generator for module: " + moduleType.getModuleName());
         }
         return generator.generate(request);
+    }
+
+    public Page<ReviewRow> getSettlementRecords(SettlementProcessRequest request, Pageable pageable) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+
+        if (ReconType.PESALINK.equals(moduleType.getReconType())) {
+            return pesalinkSettlementProcessor.getSettlementRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), moduleType, pageable);
+        }
+
+        return null;
     }
 
     public ModuleType resolveAndValidateModule(Long moduleTypeId) {
@@ -170,4 +245,7 @@ public class SettlementService {
                 .totalDebitCount(totalDebitCount)
                 .build();
     }
+
+
+
 }

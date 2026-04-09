@@ -1,252 +1,260 @@
-project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
+  project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
 
-production: false
+  production: false
 
-server:
-  port: 3324
-  #  ssl:
-  #    enabled: true
-  #    key-store-type: PKCS12
-  #    key-store: ${project-dir}src/main/resources/certs/keystore.p12
-  #    key-store-password: Emtech@2023/home/shivachi/Documents/Programs/Backend/Java/Projects/Emtech
-  #    key-alias: alias
-  tomcat:
-    access-log-enabled: true
+  server:
+    port: 3324
+    #  ssl:
+    #    enabled: true
+    #    key-store-type: PKCS12
+    #    key-store: ${project-dir}src/main/resources/certs/keystore.p12
+    #    key-store-password: Emtech@2023/home/shivachi/Documents/Programs/Backend/Java/Projects/Emtech
+    #    key-alias: alias
+    tomcat:
+      access-log-enabled: true
 
-spring:
-  servlet:
-    multipart:
-      max-file-size: 200MB
-  mvc:
-    pathmatch:
-      matching-strategy: ant_path_matcher
+  spring:
+    servlet:
+      multipart:
+        max-file-size: 200MB
+    mvc:
+      pathmatch:
+        matching-strategy: ant_path_matcher
 
-  application:
-    journals:
-      password: ""
-    resources-directory: ${project-dir}src/main/resources
-    files:
-      logs:
-        exceptions: ${project-dir}src/main/resources/logs/exceptions/
-        user: ${project-dir}src/main/resources/logs/user/
-        event-log: ${project-dir}src/main/resources/logs/event-logs/event-log
-      certs:
-        certificate: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.pem
-        key: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.key
-      airtime: ${project-dir}resources/airtime/
-      atm: ${project-dir}resources/atm/
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: false
-    properties:
+    application:
+      journals:
+        password: ""
+      resources-directory: ${project-dir}src/main/resources
+      files:
+        logs:
+          exceptions: ${project-dir}src/main/resources/logs/exceptions/
+          user: ${project-dir}src/main/resources/logs/user/
+          event-log: ${project-dir}src/main/resources/logs/event-logs/event-log
+        certs:
+          certificate: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.pem
+          key: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.key
+        airtime: ${project-dir}resources/airtime/
+        atm: ${project-dir}resources/atm/
+    jpa:
       hibernate:
-        jdbc:
-          batch_size: 20000
-          fetch_size: 100
-          batch_versioned_data: true
-        order_inserts: true
-        order_updates: true
-        generate_statistics: false
-        format_sql: false
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-  sql:
-    init:
-      mode: always
-      platform: all
+        ddl-auto: update
+      show-sql: false
+      properties:
+        hibernate:
+          jdbc:
+            batch_size: 20000
+            fetch_size: 100
+            batch_versioned_data: true
+          order_inserts: true
+          order_updates: true
+          generate_statistics: false
+          format_sql: false
+          dialect: org.hibernate.dialect.PostgreSQLDialect
+    sql:
+      init:
+        mode: always
+        platform: all
 
-  datasource:
-    url: jdbc:postgresql://localhost:3326/fam_recon_db
-    username: postgres
-    password: root
-
-
-
-
-    driverClassName: org.postgresql.Driver
-    hikari:
-      maximum-pool-size: 20
-      connection-timeout: 60000
-
-  #mail configs
-  mail:
-    host: zmail.emtechhouse.co.ke
-    port: 465
-    username: noreply-ib@emtechhouse.co.ke
-    password: N8r!X9v#Q2z@L5m
-    sender: noreply-ib@emtechhouse.co.ke
-    properties:
-      mail:
-        smtp:
-          auth: true
-          ssl:
-            enable: true
-            trust: "*"
+    datasource:
+      url: jdbc:postgresql://localhost:3326/fam_recon_db
+      username: postgres
+      password: root
 
 
-logging:
-  level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
-    org:
-      hibernate:
-        SQL: error
-        type:
-          descriptor:
-            sql:
-              BasicBinder: TRACE
 
-#jwt configs
-jwt:
-  jwtExpirationMinutes: 50
-  jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
-  refreshTokenDays: 7
 
-  password:
-    encoder:
-      secret: mysecret
-      iteration: 33
-      keylength: 256
+      driverClassName: org.postgresql.Driver
+      hikari:
+        maximum-pool-size: 20
+        connection-timeout: 60000
 
-organisation:
-  enableMaker: "true"
-  superUserEmail: no-reply@emtechhouse.co.ke
-  superUserFirstName: Superuser
-  superUserLastName: Admin
-
-recon-files-management:
-  atm:
-    file-date: "20230502"
-  equitel-airtime:
-    file-date: "02-MAY-2023"
-
-sftp:
-  host: 127.0.0.1
-  port: 22
-  username: shivachi
-  password: Fifaworldcup@2022
-  remote-file-path-atm: /app/CoronaTargetFiles/Journals_ATM/
-  remote-file-path-atm-uganda: /app/CoronaTargetFiles/Journals_ATM/UG/
-  remote-file-path-atm-tz: /app/CoronaTargetFiles/Journals_ATM/TZ/
-  remote-file-path-atm-ss: /app/CoronaTargetFiles/Journals_ATM/SS/
-  remote-file-path-atm-rw: /app/CoronaTargetFiles/Journals_ATM/RW/
-  remote-file-path-atm-drc: /app/CoronaTargetFiles/Journals_ATM/DRC/
-  remote-file-path-equitel: /app/CoronaTargetFiles/Equitel_Airtime/
-
-sftp1:
-  host: 127.0.0.1
-  port: 22
-  username: shivachi------
-  password: Fifaworldcup@2022
-
-app:
-  cors:
-    allowed-origins:
-      - "http://192.168.250.137:4200"
-      - "http://localhost:4200"
-
-#Cron Jobs
-files:
-  cron:
-    first: "0 30 16 * * *"
-    second: "0 7 7 * * *"
-    third: "0 50 10 * * *"
-    fourth: "0 0 14 * * *"
-    fifth: "0 0 15 * * *"
-
-#Email configs
-mm:
-  email:
-    sender: no-reply@emtechhouse.co.ke
-    port: 587
-    password: Pass123$$
-    subject: "YOUR LOGIN CREDENTIALS"
-    greetings: "<b>Dear User,</b>
-"
-    signoff: "
-
-<b>Kindly change the credentials especially password after your first sign in.</b>"
-    body1: "Your login credentials are : 
- <b>Username   :   <b>"
-    body2: "
-<b>Password   :   </b>"
-    body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
-    body4: "
-<p><a href=\""
-    body5: "\">Reset Password"
-    body6: "</a></p>
-<p>If you received this email in error, you can safely ignore this email.</p>"
-    subject1: "PASSWORD RESET."
-  token:
-    url: "http://localhost:4200/reset-password"
-
-company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
-equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
-
-fin:
-  host: localhost
-  port: 8583
-
-mail:
-  scopes: https://www.googleapis.com/auth/gmail.readonly
-  tokens-dir: tokens
-  download-directory: /home/gathu/Documents/recon/mail
-  filenames:
-    - resume
-    - invoices
-    - "Gathu CV Document.pdf"
-    - KIDS.pdf
-    - "FAMILY BANK LIMITED RFP FOR THE ACQUISITION OF A RECONCILIATION SYSTEM-1.pdf"
-    - "FAMILY"
-    - pset2.docx
-  intervals: 86400
-  download-intervals: "0 0 * * * *"
-
-  secret-file-location:  src/main/resources
-
-  configurable: false
-
-  imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
-  imap-port: 993
-  imap-username: noreply-ib@emtechhouse.co.ke
-  imap-password:  N8r!X9v#Q2z@L5m
-  use-imap: false
-
-#management:
-#  endpoint:
-#    health:
-#      show-details: always
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,metrics
-management:
-  endpoint:
-    health:
-      show-details: always
-      probes:
-        enabled: true
-  health:
+    #mail configs
     mail:
-      enabled: false
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics
+      host: zmail.emtechhouse.co.ke
+      port: 465
+      username: noreply-ib@emtechhouse.co.ke
+      password: N8r!X9v#Q2z@L5m
+      sender: noreply-ib@emtechhouse.co.ke
+      properties:
+        mail:
+          smtp:
+            auth: true
+            ssl:
+              enable: true
+              trust: "*"
 
-folder:
-  cron:
-    nostro: 1 1 0 * * *
-audit:
-  log:
-    time:
-      path: src/main/resources/logs/audit/
-    interval: DAILY
 
-logo:
-  url:  data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTUyIiBoZWlnaHQ9IjM2IiB2aWV3Qm94PSIwIDAgMTUyIDM2IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8ZyBjbGlwLXBhdGg9InVybCgjY2xpcDBfMjE1XzI1MTcpIj4KPHBhdGggZD0iTTE3LjY5MjUgOC42OTFDMTYuOTYzNCA4LjY5MSAxMC42NjYgOC42OTEgMTAuNTc3OCA4LjcwODgyVjguNjkxQzUuNjMyOSA4Ljc1MDQxIDUuMjgwMTEgMTMuMDc1MiA1LjI3NDIzIDEzLjExNjdWMTYuMTUyNEM1LjI3NDIzIDE2LjE1MjQgNi4yNTYxNiAxMy44MjM3IDkuMjQzMTIgMTMuODIzN0M5LjI0MzEyIDEzLjgyMzcgOS4wODQzNyAxMi4zNjIzIDEwLjc2MDEgMTIuMzYyM0gyMi44NjA5QzIyLjUxMzkgMTEuMTIwNyAyMS4zNzMzIDguNzMyNTggMTcuNjkyNSA4LjY4NTA2IiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik0xOS4wNjg0IDIzLjgyNzhDMTkuMDY4NCAyMy44Mjc4IDE5LjI3NDEgMjUuMjg5MiAxNy41NTcyIDI1LjI4OTJINS40NjIzOEM1LjgwMzQxIDI2LjUzNjcgNi45NDk5OCAyOC45MTg5IDEwLjYyNDkgMjguOTY2NEMxMS4zNTQgMjguOTcyNCAxNy45NzQ3IDI4Ljk2NjQgMTcuOTc0NyAyOC45NjY0QzIyLjk0MzIgMjguOTA3IDIzLjAzNzMgMjQuNzQyNyAyMy4wMzczIDI0LjcwMTFWMjEuNDkzMkMyMy4wMzczIDIxLjQ5MzIgMjIuMDAyNCAyMy44Mjc4IDE5LjA2ODQgMjMuODI3OFoiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTkuMjg0MjggMjMuODAzOVYxOS44MTc3QzkuMzM3MiAxOC42Mjk2IDEwLjA0ODcgMTguNDk4OSAxMC4zNTQ0IDE4LjQ5ODlIMTAuMzk1NkgxNi44ODFDMTcuMjgwOSAxOC40OTg5IDE4LjExNTggMTguNDk4OSAxOC4xMTU4IDE3LjE4MDFWMTYuMDU3M0MxOC4xMTU4IDE1LjEyNDcgMTcuNjEwMSAxNC43OTIgMTcuMTMzOSAxNC43OTJDMTcuMDgxIDE0Ljc5MiA5LjI2MDc2IDE0Ljc5NzkgOS4yNjA3NiAxNC43OTc5SDkuMjMxMzZDNi41MjY2MyAxNC43OTc5IDUuMjkxODYgMTcuMDg1MSA1LjI5MTg2IDE4LjczMDZMNS4zMjEyNiAyNC41MTY3VjI0LjU0MDVIOS40OTU5NkM5LjQwMTg4IDI0LjM0NDUgOS4zMjU0NCAyNC4xMDY4IDkuMjkwMTYgMjMuNzk3OSIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNMTkuMDM5IDEzLjg0NzNWMTcuODQ1M0MxOC45ODAyIDE5LjAyNzUgMTguMjc0NiAxOS4xNTIzIDE3Ljk2ODggMTkuMTUyM0gxMS40MzYzQzExLjA0MjQgMTkuMTUyMyAxMC4yMTMzIDE5LjE1MjMgMTAuMjEzMyAyMC40NzExVjIxLjU5OThDMTAuMjEzMyAyMi41MzI1IDEwLjcxOSAyMi44NjUxIDExLjE4OTQgMjIuODY1MUMxMS4yNDgyIDIyLjg2NTEgMTkuMDgwMSAyMi44NTkyIDE5LjA4MDEgMjIuODU5MkMxOS4wODAxIDIyLjg1OTIgMjMuMDMxNCAyMi42Mzk0IDIzLjAzMTQgMTguOTI2NUwyMy4wMDc5IDEzLjEyODVMMTguODMzMiAxMy4xMjI2QzE4LjkzMzEgMTMuMzE4NiAxOS4wMDk2IDEzLjU1NjIgMTkuMDQ0OCAxMy44NDczIiBmaWxsPSIjMDBBNUU0Ii8+CjxwYXRoIGQ9Ik0zMi44MzMxIDM0LjM0MjVMMzIuNjE1NSAyOS4zNjQzSDMzLjQ4NTdMMzMuNTQ0NSAzMS45MzA2QzMzLjU1MDQgMzIuNTU0NCAzMy41Mzg3IDMzLjAxNzcgMzMuNTI2OSAzMy40MDM5SDMzLjUzODdDMzMuNjk3NCAzMi45ODggMzMuODQ0NCAzMi41NjAzIDM0LjA5NzMgMzEuOTU0NEwzNS4yMjAzIDI5LjM2NDNIMzYuMTY3TDM2LjIwMjIgMzEuODc3MUMzNi4yMTQgMzIuNTAwOSAzNi4yMDIyIDMyLjk2NDMgMzYuMTc4NyAzMy4zODAxSDM2LjE5MDVDMzYuMzU1MSAzMi45MDQ5IDM2LjUxOTcgMzIuNDI5NiAzNi43MjU1IDMxLjkzMDZMMzcuODA3NCAyOS4zNjQzSDM4LjcxODhMMzYuNDU1MSAzNC4zNDI1SDM1LjUxNDNMMzUuNDM3OSAzMS45NDI1QzM1LjQyMDIgMzEuMzY2MiAzNS40MzIgMzAuOTU2MyAzNS40NjczIDMwLjM5MkgzNS40NDM3QzM1LjI3MzIgMzAuODk2OSAzNS4xMTQ1IDMxLjM2NjIgMzQuODg1MiAzMS45MDA5TDMzLjc4NTYgMzQuMzM2NUgzMi44MjcyTDMyLjgzMzEgMzQuMzQyNVoiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTM5LjY4MzEgMzAuMjI1OUMzOS40MTg1IDMwLjIyNTkgMzkuMjQyMSAzMC4wMzU4IDM5LjI0MjEgMjkuNzY4NUMzOS4yNDIxIDI5LjQ1OTUgMzkuNDgzMiAyOS4yMzk3IDM5Ljc2NTQgMjkuMjM5N0M0MC4wMyAyOS4yMzk3IDQwLjIyNDEgMjkuNDM1OCA0MC4yMjQxIDI5LjcwOTFDNDAuMjI0MSAzMC4wMjM5IDM5Ljk4MyAzMC4yMjU5IDM5LjY4OSAzMC4yMjU5SDM5LjY4MzFaTTM4LjQxODkgMzQuMzQyN0wzOS4xMTI4IDMwLjc0ODdIMzkuOTgzTDM5LjI4OTIgMzQuMzQyN0gzOC40MjQ4SDM4LjQxODlaIiBmaWxsPSIjMDBBNUU0Ii8+CjxwYXRoIGQ9Ik00Mi4yNjQ0IDI5LjgyMThMNDIuMDg4IDMwLjc0ODVINDIuOTA1M0w0Mi43NyAzMS40MDc5SDQxLjk1ODZMNDEuNjY0NiAzMi44NjM0QzQxLjYzNTIgMzMuMDI5NyA0MS42MDU4IDMzLjIxOTggNDEuNjA1OCAzMy4zNjgzQzQxLjYwNTggMzMuNTcwMyA0MS42OTQgMzMuNjk1IDQxLjkyOTIgMzMuNjk1QzQyLjAyOTIgMzMuNjk1IDQyLjE0MDkgMzMuNjg5MSA0Mi4yMjMyIDMzLjY3MTNMNDIuMTQwOSAzNC4zNDg1QzQyLjAxNzQgMzQuMzkwMSA0MS43ODgxIDM0LjQxOTggNDEuNTc2NCAzNC40MTk4QzQwLjk3NjcgMzQuNDE5OCA0MC43MTggMzQuMDg3MSA0MC43MTggMzMuNjc3MkM0MC43MTggMzMuNDc1MiA0MC43NDE1IDMzLjI3OTIgNDAuNzk0NCAzMy4wMTE5TDQxLjEwNiAzMS40MDc5SDQwLjYxOEw0MC43NDc0IDMwLjc0ODVINDEuMjM1NEw0MS4zNjQ3IDMwLjA3NzJMNDIuMjY0NCAyOS44MjE4WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNDMuMDQ2NCAzNC4zNDI3TDQ0LjA0NiAyOS4wOTcySDQ0LjkxNjJMNDQuNDg2OSAzMS4yODMzSDQ0LjUwNDZDNDQuODEwMyAzMC45MDkgNDUuMjEwMiAzMC42NzE0IDQ1LjcyMTcgMzAuNjcxNEM0Ni4yMzMzIDMwLjY3MTQgNDYuNjI3MiAzMC45ODAzIDQ2LjYyNzIgMzEuNjM5N0M0Ni42MjcyIDMxLjgyMzkgNDYuNjAzNyAzMi4wNzM0IDQ2LjU2ODQgMzIuMjY5NEw0Ni4xNjI3IDM0LjM0ODdINDUuMzA0Mkw0NS42ODY0IDMyLjMyODlDNDUuNzA5OSAzMi4xOTIyIDQ1LjczMzUgMzIuMDM3OCA0NS43MzM1IDMxLjg1OTVDNDUuNzMzNSAzMS41ODYzIDQ1LjYxIDMxLjM3MjQgNDUuMjc0OCAzMS4zNzI0QzQ0Ljg1MTUgMzEuMzcyNCA0NC4zNzUyIDMxLjg3NzQgNDQuMjM0MSAzMi42Mzc4TDQzLjkxMDcgMzQuMzQ4N0g0My4wNDA1TDQzLjA0NjQgMzQuMzQyN1oiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTQ5LjkwMjMgMzAuNzQyN0w1MC4xODQ1IDMyLjQ3NzNDNTAuMjQ5MiAzMi44NTc1IDUwLjI5NjIgMzMuMTMwOCA1MC4zMjU2IDMzLjM3NDRINTAuMzM3NEM1MC40MzE1IDMzLjE0ODYgNTAuNTE5NyAzMi45MTEgNTAuNjkwMiAzMi41MTg5TDUxLjQ3MjIgMzAuNzQ4Nkg1Mi4zODk1TDUxLjA2NjUgMzMuNDA0MUM1MC42MjU1IDM0LjI4MzMgNTAuMjI1NyAzNC45MTg5IDQ5LjczNzYgMzUuMzgyM0M0OS4zMjAyIDM1Ljc5MjIgNDguODQzOSAzNS45NTg1IDQ4LjYyMDUgMzYuMDA2TDQ4LjQyMDYgMzUuMjYzNUM0OC41ODUyIDM1LjIxNTkgNDguODM4IDM1LjExNSA0OS4wNjczIDM0Ljk1NDZDNDkuMzE0MyAzNC43NzYzIDQ5LjUzNzcgMzQuNTI2OCA0OS43MDgzIDM0LjIzNTdDNDkuNzM3NyAzNC4xNzYzIDQ5LjczNzYgMzQuMTM0OCA0OS43MiAzNC4wNjk0TDQ4Ljk5NjggMzAuNzU0Nkg0OS45MDgyTDQ5LjkwMjMgMzAuNzQyN1oiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTUzLjM5NDkgMzIuOTExMUM1My4zOTQ5IDMzLjQxMDEgNTMuNjU5NSAzMy43NTQ2IDU0LjEwMDUgMzMuNzU0NkM1NC43NDczIDMzLjc1NDYgNTUuMTgyNCAzMi44Njk1IDU1LjE4MjQgMzIuMTUwN0M1NS4xODI0IDMxLjc4MjQgNTUuMDE3OCAzMS4zMjQ5IDU0LjQ4ODYgMzEuMzI0OUM1My43OTQ3IDMxLjMyNDkgNTMuMzk0OSAzMi4yMzk4IDUzLjM5NDkgMzIuOTExMVpNNTYuMDgyIDMyLjE1NjZDNTYuMDgyIDMzLjM4MDQgNTUuMjE3NyAzNC40MjU5IDUzLjk3NyAzNC40MjU5QzUzLjA1OTggMzQuNDI1OSA1Mi40OTUzIDMzLjc5NjIgNTIuNDk1MyAzMi45NDA4QzUyLjQ5NTMgMzEuNzIzIDUzLjM1MzggMzAuNjY1NSA1NC41OTQ0IDMwLjY2NTVDNTUuNTcwNSAzMC42NjU1IDU2LjA4MiAzMS4zNjA2IDU2LjA4MiAzMi4xNTY2WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjAuMzU2NyAzMC43NDI3TDU5Ljg4MDQgMzMuMjI1OEM1OS43OTgxIDMzLjY1MzYgNTkuNzQ1MiAzNC4wMjc4IDU5LjcwNCAzNC4zMzY3SDU4LjkyNzlMNTkuMDA0MyAzMy43MTNINTguOTkyNUM1OC42Mzk3IDM0LjE3NjMgNTguMTg3IDM0LjQxOTkgNTcuNzI4NCAzNC40MTk5QzU3LjIwNTEgMzQuNDE5OSA1Ni43ODE3IDM0LjE0MDcgNTYuNzgxNyAzMy40MDQxQzU2Ljc4MTcgMzMuMjA4IDU2LjgxMTEgMzMuMDAwMSA1Ni44NTgxIDMyLjc1NjVMNTcuMjQwMyAzMC43NDI3SDU4LjExMDZMNTcuNzQwMSAzMi43MDMxQzU3LjY5OSAzMi44ODEzIDU3LjY4MTMgMzMuMDUzNiA1Ny42ODEzIDMzLjE5NjFDNTcuNjgxMyAzMy40OTMyIDU3Ljc5ODkgMzMuNzEzIDU4LjE0IDMzLjcxM0M1OC41NDU3IDMzLjcxMyA1OS4wMTYxIDMzLjIzNzcgNTkuMTU3MiAzMi40OTUyTDU5LjQ5MjMgMzAuNzQyN0g2MC4zNTY3WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjAuMjA5NyAzNS4yMzk2QzYwLjQ5MTkgMzQuNjc1MyA2MC44MjEyIDMzLjg5NyA2MC45OTc2IDMzLjI5MTFMNjEuOTczNiAzMy4yMTM5QzYxLjY2MiAzMy45MDg5IDYxLjIwOTIgMzQuNzEwOSA2MC44NTA2IDM1LjE4MDJMNjAuMjA5NyAzNS4yMzk2WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjQuMzAyIDM0LjM0MjVMNjQuODY2NSAzMS40MDc4SDY0LjM5NjFMNjQuNTEzNyAzMC43NDI1SDY0Ljk4NDFMNjUuMDI1MyAzMC41NTI0QzY1LjEwNzYgMzAuMDk0OSA2NS4yODQgMjkuNjM3NSA2NS42MjUgMjkuMzQwNUM2NS44OTU1IDI5LjExNDcgNjYuMjQyNCAyOS4wMDc4IDY2LjU4MzQgMjkuMDA3OEM2Ni44MzYzIDI5LjAwNzggNjcuMDI0NCAyOS4wNTUzIDY3LjExODUgMjkuMTAyOUw2Ni45NTM5IDI5Ljc4NkM2Ni44NjU3IDI5Ljc1MDQgNjYuNzQyMiAyOS43MjY2IDY2LjYwMTEgMjkuNzI2NkM2Ni4xOTUzIDI5LjcyNjYgNjUuOTYwMiAzMC4xMDA5IDY1Ljg4MzcgMzAuNTcwMkw2NS44NTQzIDMwLjc0MjVINjYuNjA2OUw2Ni40ODM1IDMxLjQwNzhINjUuNzMwOEw2NS4xNzIzIDM0LjM0MjVINjQuMzA3OUg2NC4zMDJaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik02Ny42MyAzMi45MTExQzY3LjYzIDMzLjQxMDEgNjcuODk0NiAzMy43NTQ2IDY4LjM0MTUgMzMuNzU0NkM2OC45ODgzIDMzLjc1NDYgNjkuNDE3NSAzMi44Njk1IDY5LjQxNzUgMzIuMTUwN0M2OS40MTc1IDMxLjc4MjQgNjkuMjUyOSAzMS4zMjQ5IDY4LjcyMzcgMzEuMzI0OUM2OC4wMjk5IDMxLjMyNDkgNjcuNjMgMzIuMjM5OCA2Ny42MyAzMi45MTExWk03MC4zMTcxIDMyLjE1NjZDNzAuMzE3MSAzMy4zODA0IDY5LjQ1MjggMzQuNDI1OSA2OC4yMTggMzQuNDI1OUM2Ny4zMDA4IDM0LjQyNTkgNjYuNzM2MyAzMy43OTYyIDY2LjczNjMgMzIuOTQwOEM2Ni43MzYzIDMxLjcyMyA2Ny41ODg5IDMwLjY2NTUgNjguODI5NSAzMC42NjU1QzY5LjgwNTYgMzAuNjY1NSA3MC4zMTcxIDMxLjM2MDYgNzAuMzE3MSAzMi4xNTY2WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNNzAuODM0NSAzNC4zNDI3TDcxLjI2MzggMzIuMTI2OEM3MS4zNTc5IDMxLjYxNTkgNzEuMzk5IDMxLjA2OTQgNzEuNDQ2MSAzMC43NDg2SDcyLjIwNDZDNzIuMTgxIDMwLjk5MjIgNzIuMTU3NSAzMS4yNDE3IDcyLjExNjQgMzEuNTA5SDcyLjEzOTlDNzIuMzg2OCAzMS4wMjE5IDcyLjc4MDggMzAuNjcxNCA3My4yODA2IDMwLjY3MTRDNzMuMzQ1MiAzMC42NzE0IDczLjQwOTkgMzAuNjcxNCA3My40Njg3IDMwLjY3NzNMNzMuMjk4MiAzMS41MjA5QzczLjI1MTIgMzEuNTA5IDczLjE5ODIgMzEuNTA5IDczLjEzOTQgMzEuNTA5QzcyLjUxNjIgMzEuNTA5IDcyLjEyMjIgMzIuMTI2OCA3MS45ODExIDMyLjg5OTFMNzEuNzEwNiAzNC4zNDI3SDcwLjg0MDRINzAuODM0NVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTc1LjA4NTcgMzQuMzQyOEw3Ni4wOTcgMjkuMDkxM0g3Ni45NjcyTDc1Ljk1NTkgMzQuMzQyOEg3NS4wODU3WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNNzguMzQ5IDMwLjIyNTlDNzguMDkwMyAzMC4yMjU5IDc3LjkxMzkgMzAuMDM1OCA3Ny45MTM5IDI5Ljc2ODVDNzcuOTEzOSAyOS40NTk1IDc4LjE0OTEgMjkuMjM5NyA3OC40MzcyIDI5LjIzOTdDNzguNzAxOCAyOS4yMzk3IDc4Ljg5NTggMjkuNDM1OCA3OC44OTU4IDI5LjcwOTFDNzguODk1OCAzMC4wMjM5IDc4LjY1NDggMzAuMjI1OSA3OC4zNjA4IDMwLjIyNTlINzguMzU0OUg3OC4zNDlaTTc3LjA4NDggMzQuMzQyN0w3Ny43Nzg2IDMwLjc0ODdINzguNjQ4OUw3Ny45NTUgMzQuMzQyN0g3Ny4wOTA3SDc3LjA4NDhaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik03OS4xOTU3IDM0LjM0MjVMNzkuNzU0MyAzMS40MDc4SDc5LjI4MzlMNzkuNDA3NCAzMC43NDI1SDc5Ljg3NzhMNzkuOTEzIDMwLjU1MjRDNzkuOTk1NCAzMC4wOTQ5IDgwLjE3NzYgMjkuNjM3NSA4MC41MTg3IDI5LjM0MDVDODAuNzgzMyAyOS4xMTQ3IDgxLjEzNiAyOS4wMDc4IDgxLjQ3MTIgMjkuMDA3OEM4MS43MjQgMjkuMDA3OCA4MS45MTIyIDI5LjA1NTMgODIuMDA2MyAyOS4xMDI5TDgxLjg0MTYgMjkuNzg2QzgxLjc1MzQgMjkuNzUwNCA4MS42MzU4IDI5LjcyNjYgODEuNDk0NyAyOS43MjY2QzgxLjA4MzEgMjkuNzI2NiA4MC44NTM4IDMwLjEwMDkgODAuNzcxNSAzMC41NzAyTDgwLjc0MjEgMzAuNzQyNUg4MS41MDA2TDgxLjM3MTIgMzEuNDA3OEg4MC42MTg2TDgwLjA2IDM0LjM0MjVINzkuMTk1N1oiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTg0LjAxNzIgMzEuNjY5MUM4NC4wMTcyIDMxLjQ0MzMgODMuODI5IDMxLjMwMDggODMuNTUyNyAzMS4zMDA4QzgzLjAxMTcgMzEuMzAwOCA4Mi42NTMgMzEuNzgyIDgyLjU0NzIgMzIuMjE1NkM4My40NDA5IDMyLjIyNzUgODQuMDE3MiAzMi4xMDI3IDg0LjAxNzIgMzEuNjc1VjMxLjY2OTFaTTg0LjM4MTcgMzQuMTM0NEM4NC4wMjMxIDM0LjMxODYgODMuNTQwOSAzNC40MTk2IDgzLjA5OTkgMzQuNDE5NkM4Mi4wODg2IDM0LjQxOTYgODEuNjAwNiAzMy44MDc3IDgxLjYwMDYgMzIuOTI4NUM4MS42MDA2IDMxLjg0MTQgODIuNDEyIDMwLjY1OTIgODMuNjU4NSAzMC42NTkyQzg0LjM3NTggMzAuNjU5MiA4NC44Mjg2IDMxLjA2OTEgODQuODI4NiAzMS42NjMxQzg0LjgyODYgMzIuNTg5OSA4My44NTI1IDMyLjg4NjkgODIuNDUzMSAzMi44NTEzQzgyLjQ0MTQgMzIuOTc2IDgyLjQ3MDggMzMuMjI1NSA4Mi41NTMxIDMzLjM2ODFDODIuNjk0MiAzMy42MDU3IDgyLjk1MjkgMzMuNzMwNSA4My4yOTk4IDMzLjczMDVDODMuNzExNCAzMy43MzA1IDg0LjAzNDggMzMuNjI5NSA4NC4yOTk0IDMzLjQ5MjhMODQuMzgxNyAzNC4xMjI1VjM0LjEzNDRaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik0wIDcuOTkwMUwwLjY5MzgyMiA5LjU3MDNMMTQuMzIzMyAyLjE2ODMyTDI3LjQ1MyA5LjExMjg3TDI4LjQ1MjYgNy42OTkwMUwyNS4zNjU3IDYuMTk2MDRWMi40NjUzNUgyMy4wNzg0VjUuMDMxNjhMMTQuMjQ2OSAwTDAgNy45OTAxWiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNMjcuNDE3NyAzMS41MDg4SDAuODM0OTM5VjM0LjM5SDI3LjQxNzdWMzEuNTA4OFoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTMyLjA4MDUgMjQuOThWMTIuMzMyNUg0MC41MDA0QzQxLjI0NzEgMTIuMzMyNSA0MS44NDY5IDEyLjkzMjUgNDEuODQ2OSAxMy42NzUxVjE1LjAxNzdIMzUuNjkwN1YxOC4zMTQ3SDQwLjExMjNDNDAuODIzOCAxOC4zMTQ3IDQxLjQwNTkgMTguODczMSA0MS40NDcxIDE5LjU3NDFWMjAuOTc2MUgzNS42OTA3VjI0Ljk4NkMzNS42OTA3IDI1Ljk4NCAzNC44OTEgMjYuNzg2IDMzLjg4NTYgMjYuNzg2SDMyLjA3NDZWMjQuOTg2TDMyLjA4MDUgMjQuOThaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik00OS4zNjEzIDIyLjk2MDVDNDkuMzYxMyAyMy4xNTY1IDQ5LjMzMTkgMjMuMzQ2NiA0OS4yODQ5IDIzLjUxODlDNDkuMDQ5NyAyNC4xODQzIDQ4LjI4NTMgMjQuNzI0OSA0Ny40MDkyIDI0LjcyNDlDNDYuNjAzNyAyNC43MjQ5IDQ1Ljk4MDQgMjQuMzE1IDQ1Ljk4MDQgMjMuNDgzM0M0NS45ODA0IDIyLjI0MTcgNDcuNDYyMSAyMS44MzE4IDQ5LjM2MTMgMjEuODMxOFYyMi45NjY0VjIyLjk2MDVaTTUyLjg1NCAyNC4yNDk2VjIwLjU4NDNDNTIuODU0IDE4LjExODkgNTEuNjQyNyAxNi4wNjM1IDQ3Ljc2NzkgMTYuMDYzNUM0Ni4zNTY3IDE2LjA2MzUgNDUuMTkyNSAxNi4zMDExIDQ0LjMyMjMgMTYuNTc0NEw0NC4yMzQxIDE2LjYwNDFDNDMuNjg3MyAxNi44MTIgNDMuMzg3NCAxNy40MDAxIDQzLjU1NzkgMTcuOTY0NUw0My45MTY2IDE5LjA4MTNDNDQuMTQ1OSAxOC45NjI1IDQ0LjQyODEgMTguODQ5NiA0NC43MjggMTguNzM2N0w0NS4xODA4IDE4LjYwMDFDNDUuNzgwNSAxOC40Mjc4IDQ2LjQ2MjYgMTguMzE1IDQ3LjEzMjkgMTguMzE1QzQ4LjkwODYgMTguMzE1IDQ5LjI0MzcgMTkuMTExIDQ5LjI0MzcgMTkuNjY5NFYxOS43OTQyQzQ1LjEzMzcgMTkuNzk0MiA0Mi40MjMxIDIxLjA4MzMgNDIuNDIzMSAyMy44MDQxQzQyLjQyMzEgMjUuNDczNCA0My44MjI1IDI3LjAxNzkgNDYuMTgwMyAyNy4wMTc5QzQ3LjU2MjEgMjcuMDE3OSA0OC43NDQgMjYuNTY2NCA0OS41MDgzIDI1LjczNDhINDkuNTc4OUM0OS44NDM1IDI2LjMyODggNTAuNDYwOSAyNi43ODYyIDUxLjE1NDcgMjYuNzg2Mkg1My4wNDhDNTIuOTAxIDI2LjIwNDEgNTIuODU5OCAyNS4yNDE3IDUyLjg1OTggMjQuMjU1NiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNMTIxLjU3MiAyMi45NjA1QzEyMS41NzIgMjMuMTU2NSAxMjEuNTQ4IDIzLjM0NjYgMTIxLjUwMSAyMy41MTg5QzEyMS4yNjYgMjQuMTg0MyAxMjAuNTAyIDI0LjcyNDkgMTE5LjYyIDI0LjcyNDlDMTE4LjgwOCAyNC43MjQ5IDExOC4xOTcgMjQuMzE1IDExOC4xOTcgMjMuNDgzM0MxMTguMTk3IDIyLjI0MTcgMTE5LjY3MyAyMS44MzE4IDEyMS41NjYgMjEuODMxOFYyMi45NjY0TDEyMS41NzIgMjIuOTYwNVpNMTI1LjA3IDI0LjI0OTZWMjAuNTg0M0MxMjUuMDcgMTguMTE4OSAxMjMuODU5IDE2LjA2MzUgMTE5Ljk4NCAxNi4wNjM1QzExOC41NzkgMTYuMDYzNSAxMTcuNDA5IDE2LjMwMTEgMTE2LjUzOSAxNi41NzQ0TDExNi40NSAxNi42MDQxQzExNS45MDQgMTYuODEyIDExNS41OTggMTcuNDAwMSAxMTUuNzggMTcuOTY0NUwxMTYuMTMzIDE5LjA4MTNDMTE2LjM2MiAxOC45NjI1IDExNi42MzkgMTguODQ5NiAxMTYuOTQ0IDE4LjczNjdMMTE3LjM5NyAxOC42MDAxQzExNy45OTcgMTguNDI3OCAxMTguNjc5IDE4LjMxNSAxMTkuMzQzIDE4LjMxNUMxMjEuMTI1IDE4LjMxNSAxMjEuNDYgMTkuMTExIDEyMS40NiAxOS42Njk0VjE5Ljc5NDJDMTE3LjM1IDE5Ljc5NDIgMTE0LjYzNCAyMS4wODMzIDExNC42MzQgMjMuODA0MUMxMTQuNjM0IDI1LjQ3MzQgMTE2LjAzOSAyNy4wMTc5IDExOC4zOTEgMjcuMDE3OUMxMTkuNzY3IDI3LjAxNzkgMTIwLjk2IDI2LjU2NjQgMTIxLjcyNSAyNS43MzQ4SDEyMS43ODlDMTIyLjA2IDI2LjMyODggMTIyLjY3MSAyNi43ODYyIDEyMy4zNjUgMjYuNzg2MkgxMjUuMjUzQzEyNS4xMTEgMjYuMjA0MSAxMjUuMDcgMjUuMjQxNyAxMjUuMDcgMjQuMjU1NiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNzcuMjkwNiAxMS40NTM2Qzc2LjA1IDExLjQ1MzYgNzUuMjQ0NCAxMi4yMDgxIDc1LjI0NDQgMTMuMTk0MkM3NS4yNDQ0IDE0LjE4MDMgNzYuMDI2NSAxNC45Mjg5IDc3LjI0MzYgMTQuOTI4OUg3Ny4yNjEyQzc4LjUxOTUgMTQuOTI4OSA3OS4zMDc0IDE0LjE1MDYgNzkuMzA3NCAxMy4xOTQyQzc5LjI4MzkgMTIuMjAyMSA3OC41MTk1IDExLjQ1MzYgNzcuMjg0NyAxMS40NTM2IiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik02OS40NDY5IDI1LjAzMzdWMjYuNzgwMkg3MS4yMDVDNzIuMTc1MiAyNi43ODAyIDcyLjk2MzEgMjUuOTk2MSA3Mi45NjMxIDI1LjAzMzdWMjAuNjA3OUM3Mi45NjMxIDE3LjQ3NzMgNzEuMjc1NSAxNi4wNjkzIDY5LjA0MTIgMTYuMDY5M0M2OC4xODg2IDE2LjA2OTMgNjcuNDcxMyAxNi4yNjU0IDY2LjgzMDQgMTYuNTgwMkM2Ni4yNiAxNi44NzczIDY1Ljc2NjEgMTcuMzEwOSA2NS4zMDc1IDE3Ljg2MzRINjUuMjYwNEM2NC43NjA3IDE2Ljc3MDMgNjMuNTkwNiAxNi4wNjkzIDYyLjA3MzYgMTYuMDY5M0M2MC4wOTc5IDE2LjA2OTMgNTkuMDUxMyAxNy4wNTU1IDU4LjU1NzQgMTcuNzM4Nkg1OC40ODY5QzU4LjQ4NjkgMTYuODg5MSA1Ny43OTg5IDE2LjMwMSA1Ni45MzQ2IDE2LjMwMUg1NS4yNzY1QzU1LjMyMzUgMTcuMjQ1NiA1NS4zNzY0IDE4LjMzMjcgNTUuMzc2NCAxOS42NDU2VjI2Ljc4MDJINTcuMTI4NkM1OC4xMDQ3IDI2Ljc4MDIgNTguODg2NyAyNS45OTYxIDU4Ljg4NjcgMjUuMDMzN1YyMC42OTExQzU4Ljg4NjcgMjAuNDExOSA1OC45MTAyIDIwLjExNDkgNTkuMDI3OCAxOS44NTk0QzU5LjI0NTQgMTkuMzQyNiA1OS43ODYzIDE4LjcwMSA2MC43MTUzIDE4LjcwMUM2MS44Nzk1IDE4LjcwMSA2Mi40MDI4IDE5LjYwNCA2Mi40MDI4IDIwLjkxMDlWMjYuNzg2Mkg2NC4xNjY4QzY1LjEzNyAyNi43ODYyIDY1LjkyNDkgMjYuMDAyIDY1LjkyNDkgMjUuMDM5NlYyMC42NTU1QzY1LjkyNDkgMjAuMzk0MSA2NS45NzE5IDIwLjA3MzMgNjYuMDQyNSAxOS44NDE2QzY2LjMwMTIgMTkuMjE3OSA2Ni44Nzc0IDE4LjcwMSA2Ny43MyAxOC43MDFDNjguODk0MiAxOC43MDEgNjkuNDQxIDE5LjU3NDMgNjkuNDQxIDIxLjEwMVYyNS4wMzM3SDY5LjQ0NjlaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik03NS40NjIgMTguMDk0OFYyNi43OEg3Ny4yNjEyQzc4LjI2MDggMjYuNzggNzkuMDcyMiAyNS45NzggNzkuMDcyMiAyNC45OFYxOC4wOTQ4Qzc5LjA3MjIgMTcuMTAyOCA3OC4yNTQ5IDE2LjMwMDggNzcuMjYxMiAxNi4zMDA4SDc1LjQ2MlYxOC4wOTQ4WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNODEuNjE4MiAxMy4zNTQ1VjI2Ljc4MDNIODMuNDIzM0M4NC40MjI5IDI2Ljc4MDMgODUuMjI4NCAyNS45NzgzIDg1LjIyODQgMjQuOTg2MlYxMy4zNTQ1Qzg1LjIyODQgMTIuMzYyNCA4NC40MjI5IDExLjU2NjQgODMuNDIzMyAxMS41NjY0SDgxLjYxODJWMTMuMzU0NVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTEzOC42MTIgMjQuOTgwM1YyMC41ODQzQzEzOC42MTIgMTcuNDk1MiAxMzYuODMgMTYuMDYzNSAxMzQuNDU1IDE2LjA2MzVDMTMyLjUwMiAxNi4wNjM1IDEzMS4zMzggMTcuMDY3NCAxMzAuODYyIDE3Ljc1NjVIMTMwLjc5N0wxMzAuNzY4IDE3LjU1NDZDMTMwLjU5NyAxNi44MzU4IDEyOS45NTEgMTYuMzAxMSAxMjkuMTggMTYuMzAxMUgxMjcuNDg3TDEyNy41NTIgMTcuOTgyM0MxMjcuNTYzIDE4LjQ5MzIgMTI3LjU4MSAxOS4wMzk3IDEyNy41ODEgMTkuNjM5N1YyNi43NzQ0SDEyOS4zOTJDMTMwLjM2MiAyNi43NzQ0IDEzMS4xNSAyNi4wMDggMTMxLjE5MSAyNS4wNTE2VjIwLjcyNjhDMTMxLjE5MSAyMC40MzU4IDEzMS4yMTUgMjAuMTI2OCAxMzEuMzA5IDE5LjkxM0MxMzEuNTczIDE5LjMxMyAxMzIuMTczIDE4LjY4OTIgMTMzLjE2NyAxOC42ODkyQzEzNC40NzggMTguNjg5MiAxMzQuOTk1IDE5LjYxNiAxMzQuOTk1IDIwLjk2NDVWMjYuNzc0NEgxMzYuODAxQzEzNy44IDI2Ljc3NDQgMTM4LjYxMiAyNS45NzI0IDEzOC42MTIgMjQuOTc0NCIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNMTUxLjc4OCAyNS4yNTM2TDE0OC4xOTYgMjAuNTQyN0wxNTEuNjk0IDE2Ljk3MjRDMTUyLjQ1MyAxNi4yMTggMTUxLjU2NSAxNi4zMDExIDE1MS41NjUgMTYuMzAxMUgxNDguMDA4TDE0NS42NSAxOS40NzM0QzE0NS4zNjIgMTkuODUzNiAxNDUuMDc5IDIwLjI4NzMgMTQ0LjgxNSAyMC43MzI4SDE0NC43NjhWMTMuMzQ4N0MxNDQuNzY4IDEyLjM1NjYgMTQzLjk1NiAxMS41NjA1IDE0Mi45NjMgMTEuNTYwNUgxNDEuMTU4VjI2Ljc3NDRIMTQyLjk2M0MxNDMuOTYyIDI2Ljc3NDQgMTQ0Ljc2OCAyNS45NzI0IDE0NC43NjggMjQuOTc0NFYyMy41MTNMMTQ1LjY3MyAyMi40Njc1TDE0OC41MDEgMjYuNzc0NEgxNTEuMTI0QzE1MS42NDcgMjYuNzY4NSAxNTEuOTc2IDI2LjM0NjcgMTUxLjk3NiAyNS44MThDMTUxLjk3NiAyNS42Mjc5IDE1MS45MTggMjUuNDQzNyAxNTEuODE4IDI1LjI4OTNMMTUxLjc4MiAyNS4yNDE3TDE1MS43ODggMjUuMjUzNloiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTg4LjA3NDMgMzAuMzY4MUw4Ny45NTY3IDI5Ljk0NjNDODcuOTQ0OSAyOS44NzUgODcuOTMzMiAyOS44MTU2IDg3LjkzMzIgMjkuNzQ0M0M4Ny45MzMyIDI5LjE1NjIgODguMjc0MiAyOC42NDUzIDg4Ljc3NCAyOC4zOTU4Qzg4Ljc3NCAyOC4zOTU4IDg4LjkwMzMgMjguMzM2NCA4OS4xOTczIDI4LjE5OThDODkuNzQ0MSAyNy45Mzg0IDkwLjM2NzQgMjcuNDAzOCA5MC42OTY3IDI2Ljg5MjlDOTAuODE0MyAyNi43MjA2IDkwLjg5MDcgMjYuNTY2MSA5MC44OTA3IDI2LjQxNzZDOTAuODkwNyAyNi4zMTY2IDkwLjg2NzIgMjYuMTM4NCA5MC43NDk2IDI1Ljg4M0w4Ny42MTU2IDE4Ljg2NzFMODcuNTIxNiAxOC42NTkyTDg2LjQ2OTEgMTYuMzAwOEg4OS4yOTczQzkwLjI4NTEgMTYuMzAwOCA5MC41NjczIDE2LjU2MjIgOTAuODI2IDE3LjMwNDdMOTAuOTY3MiAxNy43Mzg0TDkyLjIxOTYgMjEuNDQ1M0M5Mi40MTM2IDIyLjA2MzIgOTIuNjQ4OCAyMi44MzU0IDkyLjc5NTggMjMuMzkzOUg5Mi44NjA1QzkzLjAzMSAyMi44MzU0IDkzLjIxOTEgMjIuMDQ1MyA5My4zODM4IDIxLjQ0NTNMOTQuNDA2OSAxNy43NTYyTDk0LjUzMDMgMTcuMzQwNEw5NC44MTI2IDE2LjMwMDhIOTcuMTQ2OUM5OC4yNzU4IDE2LjMwMDggOTguNjgxNSAxNi40NDM0IDk4LjM1ODEgMTcuMTk3OEM5OC4zNTgxIDE3LjE5NzggOTcuODcwMSAxOC40MTU2IDk3LjczNDkgMTguNzI0NUw5NS45ODI3IDIzLjIwMzhDOTQuMzEyOCAyNy4zNjIyIDkzLjE5NTYgMjkuMDA3NyA5MS44OTAzIDMwLjA2NTFDOTEuNDE0IDMwLjQzOTQgOTAuOTIwMSAzMC43MjQ1IDkwLjQzOCAzMC45NDQzQzg5Ljk5NyAzMS4xMzQ0IDg5LjU1NiAzMS4yNzExIDg5LjU1NiAzMS4yNzExQzg5LjEzMjYgMzEuNDAxOCA4OC43MzI4IDMxLjQ2NzEgODguMzkxOCAzMS41MDI4TDg4LjA4MDIgMzAuMzc0TDg4LjA3NDMgMzAuMzY4MVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTEwOS41MTggMjIuNDMxOUMxMDkuNTE4IDIzLjk1ODYgMTA4LjA3MiAyNC41MzQ4IDEwNi40MjUgMjQuNTM0OEMxMDUuODA4IDI0LjUzNDggMTA1LjM4NSAyNC41MzQ4IDEwNS4wMzIgMjQuNDYzNVYyMC4zODgzSDEwNi4yNjdDMTA4LjA3MiAyMC4zODgzIDEwOS41MjQgMjAuOTcwNSAxMDkuNTI0IDIyLjQzMTlNMTA2LjIxOSAxOC4wNTk2SDEwNS4wMzJWMTQuNzIxQzEwNS4zMTQgMTQuNjU1NiAxMDUuNzY3IDE0LjYwODEgMTA2LjU3MiAxNC42MDgxQzEwOC4yMTMgMTQuNjA4MSAxMDkuMTM2IDE1LjE4NDMgMTA5LjEzNiAxNi4yODMzQzEwOS4xMzYgMTcuMzgyMyAxMDguMTQyIDE4LjA1OTYgMTA2LjIxOSAxOC4wNTk2Wk0xMTAuMTM1IDE5LjAwNDFWMTguOTYyNUMxMTEuOTE3IDE4LjMzODggMTEyLjc1MiAxNy4xNjI1IDExMi43NTIgMTUuOTAzMUMxMTIuNzUyIDE0LjU2NjUgMTExLjk3IDEzLjU4NjMgMTEwLjg1MyAxMy4wNDU3QzEwOS42ODkgMTIuNDI3OSAxMDguMzM2IDEyLjIzNzggMTA2LjEyNSAxMi4yMzc4QzEwNC4yOTEgMTIuMjM3OCAxMDIuMzg2IDEyLjM4NjMgMTAxLjQzOSAxMi41NTg2VjI2LjcyNjlDMTAyLjI1MSAyNi44Mjc5IDEwMy41NzkgMjYuOTQwOCAxMDUuMzYxIDI2Ljk0MDhDMTA4LjU0OCAyNi45NDA4IDExMC40OTQgMjYuNDcxNSAxMTEuNjU4IDI1LjYzMzhDMTEyLjY1OCAyNC45MjY5IDExMy4zMjIgMjMuODkzMiAxMTMuMzIyIDIyLjU3NDRDMTEzLjMyMiAyMC43MDkxIDExMS45NyAxOS40NDM3IDExMC4xNDEgMTkuMDE2IiBmaWxsPSIjMDBBNUU0Ii8+CjwvZz4KPGRlZnM+CjxjbGlwUGF0aCBpZD0iY2xpcDBfMjE1XzI1MTciPgo8cmVjdCB3aWR0aD0iMTUyIiBoZWlnaHQ9IjM2IiBmaWxsPSJ3aGl0ZSIvPgo8L2NsaXBQYXRoPgo8L2RlZnM+Cjwvc3ZnPgo=
+  logging:
+    level:
+      co:
+        ke:
+          emtechhousee:
+            emtr:
+              Utils:
+                GlobalFileReader:
+                  XMLFileReader: DEBUG
+      org:
+        hibernate:
+          SQL: error
+          type:
+            descriptor:
+              sql:
+                BasicBinder: TRACE
+
+  #jwt configs
+  jwt:
+    jwtExpirationMinutes: 50
+    otpExpiryInSeconds: 180
+    jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
+    refreshTokenDays: 7
+
+    password:
+      encoder:
+        secret: mysecret
+        iteration: 33
+        keylength: 256
+
+  organisation:
+    enableMaker: "true"
+    superUserEmail: no-reply@emtechhouse.co.ke
+    superUserFirstName: Superuser
+    superUserLastName: Admin
+
+  recon-files-management:
+    atm:
+      file-date: "20230502"
+    equitel-airtime:
+      file-date: "02-MAY-2023"
+
+  sftp:
+    host: 127.0.0.1
+    port: 22
+    username: shivachi
+    password: Fifaworldcup@2022
+    remote-file-path-atm: /app/CoronaTargetFiles/Journals_ATM/
+    remote-file-path-atm-uganda: /app/CoronaTargetFiles/Journals_ATM/UG/
+    remote-file-path-atm-tz: /app/CoronaTargetFiles/Journals_ATM/TZ/
+    remote-file-path-atm-ss: /app/CoronaTargetFiles/Journals_ATM/SS/
+    remote-file-path-atm-rw: /app/CoronaTargetFiles/Journals_ATM/RW/
+    remote-file-path-atm-drc: /app/CoronaTargetFiles/Journals_ATM/DRC/
+    remote-file-path-equitel: /app/CoronaTargetFiles/Equitel_Airtime/
+
+  sftp1:
+    host: 127.0.0.1
+    port: 22
+    username: shivachi------
+    password: Fifaworldcup@2022
+
+  app:
+    cors:
+      allowed-origins:
+        - "http://192.168.250.137:4200"
+        - "http://localhost:4200"
+        - "http://172.16.1.44:4200"
+        - "http://192.168.1.185:4200"
+        - "http://197.155.71.138:3040"
+        - "http://localhost:3040"
+        - "https://reconmaster.emtechhouse.co.ke:3040/"
+
+  #Cron Jobs
+  files:
+    cron:
+      first: "0 30 16 * * *"
+      second: "0 7 7 * * *"
+      third: "0 50 10 * * *"
+      fourth: "0 0 14 * * *"
+      fifth: "0 0 15 * * *"
+
+  #Email configs
+  mm:
+    email:
+      sender: no-reply@emtechhouse.co.ke
+      port: 587
+      password: Pass123$$
+      subject: "YOUR LOGIN CREDENTIALS"
+      greetings: "<b>Dear User,</b>
+  "
+      signoff: "
+
+  <b>Kindly change the credentials especially password after your first sign in.</b>"
+      body1: "Your login credentials are : 
+   <b>Username   :   <b>"
+      body2: "
+  <b>Password   :   </b>"
+      body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
+      body4: "
+  <p><a href=\""
+      body5: "\">Reset Password"
+      body6: "</a></p>
+  <p>If you received this email in error, you can safely ignore this email.</p>"
+      subject1: "PASSWORD RESET."
+    token:
+      url: "http://localhost:4200/reset-password"
+
+  company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
+  equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
+
+  fin:
+    host: localhost
+    port: 8583
+
+  mail:
+    scopes: https://www.googleapis.com/auth/gmail.readonly
+    tokens-dir: tokens
+    download-directory: /home/gathu/Documents/recon/mail
+    filenames:
+      - resume
+      - invoices
+      - "Gathu CV Document.pdf"
+      - KIDS.pdf
+      - "FAMILY BANK LIMITED RFP FOR THE ACQUISITION OF A RECONCILIATION SYSTEM-1.pdf"
+      - "FAMILY"
+      - pset2.docx
+    intervals: 86400
+    download-intervals: "0 0 * * * *"
+
+    secret-file-location: src/main/resources
+
+    configurable: false
+
+    imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
+    imap-port: 993
+    imap-username: noreply-ib@emtechhouse.co.ke
+    imap-password: N8r!X9v#Q2z@L5m
+    use-imap: false
+
+  #management:
+  #  endpoint:
+  #    health:
+  #      show-details: always
+  #  endpoints:
+  #    web:
+  #      exposure:
+  #        include: health,info,metrics
+  management:
+    endpoint:
+      health:
+        show-details: always
+        probes:
+          enabled: true
+    health:
+      mail:
+        enabled: false
+    endpoints:
+      web:
+        exposure:
+          include: health,info,metrics
+
+  folder:
+    cron:
+      nostro: 1 1 0 * * *
+  audit:
+    log:
+      time:
+        path: src/main/resources/logs/audit/
+      interval: DAILY
+
+  logo:
+    url: data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTUyIiBoZWlnaHQ9IjM2IiB2aWV3Qm94PSIwIDAgMTUyIDM2IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8ZyBjbGlwLXBhdGg9InVybCgjY2xpcDBfMjE1XzI1MTcpIj4KPHBhdGggZD0iTTE3LjY5MjUgOC42OTFDMTYuOTYzNCA4LjY5MSAxMC42NjYgOC42OTEgMTAuNTc3OCA4LjcwODgyVjguNjkxQzUuNjMyOSA4Ljc1MDQxIDUuMjgwMTEgMTMuMDc1MiA1LjI3NDIzIDEzLjExNjdWMTYuMTUyNEM1LjI3NDIzIDE2LjE1MjQgNi4yNTYxNiAxMy44MjM3IDkuMjQzMTIgMTMuODIzN0M5LjI0MzEyIDEzLjgyMzcgOS4wODQzNyAxMi4zNjIzIDEwLjc2MDEgMTIuMzYyM0gyMi44NjA5QzIyLjUxMzkgMTEuMTIwNyAyMS4zNzMzIDguNzMyNTggMTcuNjkyNSA4LjY4NTA2IiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik0xOS4wNjg0IDIzLjgyNzhDMTkuMDY4NCAyMy44Mjc4IDE5LjI3NDEgMjUuMjg5MiAxNy41NTcyIDI1LjI4OTJINS40NjIzOEM1LjgwMzQxIDI2LjUzNjcgNi45NDk5OCAyOC45MTg5IDEwLjYyNDkgMjguOTY2NEMxMS4zNTQgMjguOTcyNCAxNy45NzQ3IDI4Ljk2NjQgMTcuOTc0NyAyOC45NjY0QzIyLjk0MzIgMjguOTA3IDIzLjAzNzMgMjQuNzQyNyAyMy4wMzczIDI0LjcwMTFWMjEuNDkzMkMyMy4wMzczIDIxLjQ5MzIgMjIuMDAyNCAyMy44Mjc4IDE5LjA2ODQgMjMuODI3OFoiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTkuMjg0MjggMjMuODAzOVYxOS44MTc3QzkuMzM3MiAxOC42Mjk2IDEwLjA0ODcgMTguNDk4OSAxMC4zNTQ0IDE4LjQ5ODlIMTAuMzk1NkgxNi44ODFDMTcuMjgwOSAxOC40OTg5IDE4LjExNTggMTguNDk4OSAxOC4xMTU4IDE3LjE4MDFWMTYuMDU3M0MxOC4xMTU4IDE1LjEyNDcgMTcuNjEwMSAxNC43OTIgMTcuMTMzOSAxNC43OTJDMTcuMDgxIDE0Ljc5MiA5LjI2MDc2IDE0Ljc5NzkgOS4yNjA3NiAxNC43OTc5SDkuMjMxMzZDNi41MjY2MyAxNC43OTc5IDUuMjkxODYgMTcuMDg1MSA1LjI5MTg2IDE4LjczMDZMNS4zMjEyNiAyNC41MTY3VjI0LjU0MDVIOS40OTU5NkM5LjQwMTg4IDI0LjM0NDUgOS4zMjU0NCAyNC4xMDY4IDkuMjkwMTYgMjMuNzk3OSIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNMTkuMDM5IDEzLjg0NzNWMTcuODQ1M0MxOC45ODAyIDE5LjAyNzUgMTguMjc0NiAxOS4xNTIzIDE3Ljk2ODggMTkuMTUyM0gxMS40MzYzQzExLjA0MjQgMTkuMTUyMyAxMC4yMTMzIDE5LjE1MjMgMTAuMjEzMyAyMC40NzExVjIxLjU5OThDMTAuMjEzMyAyMi41MzI1IDEwLjcxOSAyMi44NjUxIDExLjE4OTQgMjIuODY1MUMxMS4yNDgyIDIyLjg2NTEgMTkuMDgwMSAyMi44NTkyIDE5LjA4MDEgMjIuODU5MkMxOS4wODAxIDIyLjg1OTIgMjMuMDMxNCAyMi42Mzk0IDIzLjAzMTQgMTguOTI2NUwyMy4wMDc5IDEzLjEyODVMMTguODMzMiAxMy4xMjI2QzE4LjkzMzEgMTMuMzE4NiAxOS4wMDk2IDEzLjU1NjIgMTkuMDQ0OCAxMy44NDczIiBmaWxsPSIjMDBBNUU0Ii8+CjxwYXRoIGQ9Ik0zMi44MzMxIDM0LjM0MjVMMzIuNjE1NSAyOS4zNjQzSDMzLjQ4NTdMMzMuNTQ0NSAzMS45MzA2QzMzLjU1MDQgMzIuNTU0NCAzMy41Mzg3IDMzLjAxNzcgMzMuNTI2OSAzMy40MDM5SDMzLjUzODdDMzMuNjk3NCAzMi45ODggMzMuODQ0NCAzMi41NjAzIDM0LjA5NzMgMzEuOTU0NEwzNS4yMjAzIDI5LjM2NDNIMzYuMTY3TDM2LjIwMjIgMzEuODc3MUMzNi4yMTQgMzIuNTAwOSAzNi4yMDIyIDMyLjk2NDMgMzYuMTc4NyAzMy4zODAxSDM2LjE5MDVDMzYuMzU1MSAzMi45MDQ5IDM2LjUxOTcgMzIuNDI5NiAzNi43MjU1IDMxLjkzMDZMMzcuODA3NCAyOS4zNjQzSDM4LjcxODhMMzYuNDU1MSAzNC4zNDI1SDM1LjUxNDNMMzUuNDM3OSAzMS45NDI1QzM1LjQyMDIgMzEuMzY2MiAzNS40MzIgMzAuOTU2MyAzNS40NjczIDMwLjM5MkgzNS40NDM3QzM1LjI3MzIgMzAuODk2OSAzNS4xMTQ1IDMxLjM2NjIgMzQuODg1MiAzMS45MDA5TDMzLjc4NTYgMzQuMzM2NUgzMi44MjcyTDMyLjgzMzEgMzQuMzQyNVoiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTM5LjY4MzEgMzAuMjI1OUMzOS40MTg1IDMwLjIyNTkgMzkuMjQyMSAzMC4wMzU4IDM5LjI0MjEgMjkuNzY4NUMzOS4yNDIxIDI5LjQ1OTUgMzkuNDgzMiAyOS4yMzk3IDM5Ljc2NTQgMjkuMjM5N0M0MC4wMyAyOS4yMzk3IDQwLjIyNDEgMjkuNDM1OCA0MC4yMjQxIDI5LjcwOTFDNDAuMjI0MSAzMC4wMjM5IDM5Ljk4MyAzMC4yMjU5IDM5LjY4OSAzMC4yMjU5SDM5LjY4MzFaTTM4LjQxODkgMzQuMzQyN0wzOS4xMTI4IDMwLjc0ODdIMzkuOTgzTDM5LjI4OTIgMzQuMzQyN0gzOC40MjQ4SDM4LjQxODlaIiBmaWxsPSIjMDBBNUU0Ii8+CjxwYXRoIGQ9Ik00Mi4yNjQ0IDI5LjgyMThMNDIuMDg4IDMwLjc0ODVINDIuOTA1M0w0Mi43NyAzMS40MDc5SDQxLjk1ODZMNDEuNjY0NiAzMi44NjM0QzQxLjYzNTIgMzMuMDI5NyA0MS42MDU4IDMzLjIxOTggNDEuNjA1OCAzMy4zNjgzQzQxLjYwNTggMzMuNTcwMyA0MS42OTQgMzMuNjk1IDQxLjkyOTIgMzMuNjk1QzQyLjAyOTIgMzMuNjk1IDQyLjE0MDkgMzMuNjg5MSA0Mi4yMjMyIDMzLjY3MTNMNDIuMTQwOSAzNC4zNDg1QzQyLjAxNzQgMzQuMzkwMSA0MS43ODgxIDM0LjQxOTggNDEuNTc2NCAzNC40MTk4QzQwLjk3NjcgMzQuNDE5OCA0MC43MTggMzQuMDg3MSA0MC43MTggMzMuNjc3MkM0MC43MTggMzMuNDc1MiA0MC43NDE1IDMzLjI3OTIgNDAuNzk0NCAzMy4wMTE5TDQxLjEwNiAzMS40MDc5SDQwLjYxOEw0MC43NDc0IDMwLjc0ODVINDEuMjM1NEw0MS4zNjQ3IDMwLjA3NzJMNDIuMjY0NCAyOS44MjE4WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNDMuMDQ2NCAzNC4zNDI3TDQ0LjA0NiAyOS4wOTcySDQ0LjkxNjJMNDQuNDg2OSAzMS4yODMzSDQ0LjUwNDZDNDQuODEwMyAzMC45MDkgNDUuMjEwMiAzMC42NzE0IDQ1LjcyMTcgMzAuNjcxNEM0Ni4yMzMzIDMwLjY3MTQgNDYuNjI3MiAzMC45ODAzIDQ2LjYyNzIgMzEuNjM5N0M0Ni42MjcyIDMxLjgyMzkgNDYuNjAzNyAzMi4wNzM0IDQ2LjU2ODQgMzIuMjY5NEw0Ni4xNjI3IDM0LjM0ODdINDUuMzA0Mkw0NS42ODY0IDMyLjMyODlDNDUuNzA5OSAzMi4xOTIyIDQ1LjczMzUgMzIuMDM3OCA0NS43MzM1IDMxLjg1OTVDNDUuNzMzNSAzMS41ODYzIDQ1LjYxIDMxLjM3MjQgNDUuMjc0OCAzMS4zNzI0QzQ0Ljg1MTUgMzEuMzcyNCA0NC4zNzUyIDMxLjg3NzQgNDQuMjM0MSAzMi42Mzc4TDQzLjkxMDcgMzQuMzQ4N0g0My4wNDA1TDQzLjA0NjQgMzQuMzQyN1oiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTQ5LjkwMjMgMzAuNzQyN0w1MC4xODQ1IDMyLjQ3NzNDNTAuMjQ5MiAzMi44NTc1IDUwLjI5NjIgMzMuMTMwOCA1MC4zMjU2IDMzLjM3NDRINTAuMzM3NEM1MC40MzE1IDMzLjE0ODYgNTAuNTE5NyAzMi45MTEgNTAuNjkwMiAzMi41MTg5TDUxLjQ3MjIgMzAuNzQ4Nkg1Mi4zODk1TDUxLjA2NjUgMzMuNDA0MUM1MC42MjU1IDM0LjI4MzMgNTAuMjI1NyAzNC45MTg5IDQ5LjczNzYgMzUuMzgyM0M0OS4zMjAyIDM1Ljc5MjIgNDguODQzOSAzNS45NTg1IDQ4LjYyMDUgMzYuMDA2TDQ4LjQyMDYgMzUuMjYzNUM0OC41ODUyIDM1LjIxNTkgNDguODM4IDM1LjExNSA0OS4wNjczIDM0Ljk1NDZDNDkuMzE0MyAzNC43NzYzIDQ5LjUzNzcgMzQuNTI2OCA0OS43MDgzIDM0LjIzNTdDNDkuNzM3NyAzNC4xNzYzIDQ5LjczNzYgMzQuMTM0OCA0OS43MiAzNC4wNjk0TDQ4Ljk5NjggMzAuNzU0Nkg0OS45MDgyTDQ5LjkwMjMgMzAuNzQyN1oiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTUzLjM5NDkgMzIuOTExMUM1My4zOTQ5IDMzLjQxMDEgNTMuNjU5NSAzMy43NTQ2IDU0LjEwMDUgMzMuNzU0NkM1NC43NDczIDMzLjc1NDYgNTUuMTgyNCAzMi44Njk1IDU1LjE4MjQgMzIuMTUwN0M1NS4xODI0IDMxLjc4MjQgNTUuMDE3OCAzMS4zMjQ5IDU0LjQ4ODYgMzEuMzI0OUM1My43OTQ3IDMxLjMyNDkgNTMuMzk0OSAzMi4yMzk4IDUzLjM5NDkgMzIuOTExMVpNNTYuMDgyIDMyLjE1NjZDNTYuMDgyIDMzLjM4MDQgNTUuMjE3NyAzNC40MjU5IDUzLjk3NyAzNC40MjU5QzUzLjA1OTggMzQuNDI1OSA1Mi40OTUzIDMzLjc5NjIgNTIuNDk1MyAzMi45NDA4QzUyLjQ5NTMgMzEuNzIzIDUzLjM1MzggMzAuNjY1NSA1NC41OTQ0IDMwLjY2NTVDNTUuNTcwNSAzMC42NjU1IDU2LjA4MiAzMS4zNjA2IDU2LjA4MiAzMi4xNTY2WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjAuMzU2NyAzMC43NDI3TDU5Ljg4MDQgMzMuMjI1OEM1OS43OTgxIDMzLjY1MzYgNTkuNzQ1MiAzNC4wMjc4IDU5LjcwNCAzNC4zMzY3SDU4LjkyNzlMNTkuMDA0MyAzMy43MTNINTguOTkyNUM1OC42Mzk3IDM0LjE3NjMgNTguMTg3IDM0LjQxOTkgNTcuNzI4NCAzNC40MTk5QzU3LjIwNTEgMzQuNDE5OSA1Ni43ODE3IDM0LjE0MDcgNTYuNzgxNyAzMy40MDQxQzU2Ljc4MTcgMzMuMjA4IDU2LjgxMTEgMzMuMDAwMSA1Ni44NTgxIDMyLjc1NjVMNTcuMjQwMyAzMC43NDI3SDU4LjExMDZMNTcuNzQwMSAzMi43MDMxQzU3LjY5OSAzMi44ODEzIDU3LjY4MTMgMzMuMDUzNiA1Ny42ODEzIDMzLjE5NjFDNTcuNjgxMyAzMy40OTMyIDU3Ljc5ODkgMzMuNzEzIDU4LjE0IDMzLjcxM0M1OC41NDU3IDMzLjcxMyA1OS4wMTYxIDMzLjIzNzcgNTkuMTU3MiAzMi40OTUyTDU5LjQ5MjMgMzAuNzQyN0g2MC4zNTY3WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjAuMjA5NyAzNS4yMzk2QzYwLjQ5MTkgMzQuNjc1MyA2MC44MjEyIDMzLjg5NyA2MC45OTc2IDMzLjI5MTFMNjEuOTczNiAzMy4yMTM5QzYxLjY2MiAzMy45MDg5IDYxLjIwOTIgMzQuNzEwOSA2MC44NTA2IDM1LjE4MDJMNjAuMjA5NyAzNS4yMzk2WiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNjQuMzAyIDM0LjM0MjVMNjQuODY2NSAzMS40MDc4SDY0LjM5NjFMNjQuNTEzNyAzMC43NDI1SDY0Ljk4NDFMNjUuMDI1MyAzMC41NTI0QzY1LjEwNzYgMzAuMDk0OSA2NS4yODQgMjkuNjM3NSA2NS42MjUgMjkuMzQwNUM2NS44OTU1IDI5LjExNDcgNjYuMjQyNCAyOS4wMDc4IDY2LjU4MzQgMjkuMDA3OEM2Ni44MzYzIDI5LjAwNzggNjcuMDI0NCAyOS4wNTUzIDY3LjExODUgMjkuMTAyOUw2Ni45NTM5IDI5Ljc4NkM2Ni44NjU3IDI5Ljc1MDQgNjYuNzQyMiAyOS43MjY2IDY2LjYwMTEgMjkuNzI2NkM2Ni4xOTUzIDI5LjcyNjYgNjUuOTYwMiAzMC4xMDA5IDY1Ljg4MzcgMzAuNTcwMkw2NS44NTQzIDMwLjc0MjVINjYuNjA2OUw2Ni40ODM1IDMxLjQwNzhINjUuNzMwOEw2NS4xNzIzIDM0LjM0MjVINjQuMzA3OUg2NC4zMDJaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik02Ny42MyAzMi45MTExQzY3LjYzIDMzLjQxMDEgNjcuODk0NiAzMy43NTQ2IDY4LjM0MTUgMzMuNzU0NkM2OC45ODgzIDMzLjc1NDYgNjkuNDE3NSAzMi44Njk1IDY5LjQxNzUgMzIuMTUwN0M2OS40MTc1IDMxLjc4MjQgNjkuMjUyOSAzMS4zMjQ5IDY4LjcyMzcgMzEuMzI0OUM2OC4wMjk5IDMxLjMyNDkgNjcuNjMgMzIuMjM5OCA2Ny42MyAzMi45MTExWk03MC4zMTcxIDMyLjE1NjZDNzAuMzE3MSAzMy4zODA0IDY5LjQ1MjggMzQuNDI1OSA2OC4yMTggMzQuNDI1OUM2Ny4zMDA4IDM0LjQyNTkgNjYuNzM2MyAzMy43OTYyIDY2LjczNjMgMzIuOTQwOEM2Ni43MzYzIDMxLjcyMyA2Ny41ODg5IDMwLjY2NTUgNjguODI5NSAzMC42NjU1QzY5LjgwNTYgMzAuNjY1NSA3MC4zMTcxIDMxLjM2MDYgNzAuMzE3MSAzMi4xNTY2WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNNzAuODM0NSAzNC4zNDI3TDcxLjI2MzggMzIuMTI2OEM3MS4zNTc5IDMxLjYxNTkgNzEuMzk5IDMxLjA2OTQgNzEuNDQ2MSAzMC43NDg2SDcyLjIwNDZDNzIuMTgxIDMwLjk5MjIgNzIuMTU3NSAzMS4yNDE3IDcyLjExNjQgMzEuNTA5SDcyLjEzOTlDNzIuMzg2OCAzMS4wMjE5IDcyLjc4MDggMzAuNjcxNCA3My4yODA2IDMwLjY3MTRDNzMuMzQ1MiAzMC42NzE0IDczLjQwOTkgMzAuNjcxNCA3My40Njg3IDMwLjY3NzNMNzMuMjk4MiAzMS41MjA5QzczLjI1MTIgMzEuNTA5IDczLjE5ODIgMzEuNTA5IDczLjEzOTQgMzEuNTA5QzcyLjUxNjIgMzEuNTA5IDcyLjEyMjIgMzIuMTI2OCA3MS45ODExIDMyLjg5OTFMNzEuNzEwNiAzNC4zNDI3SDcwLjg0MDRINzAuODM0NVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTc1LjA4NTcgMzQuMzQyOEw3Ni4wOTcgMjkuMDkxM0g3Ni45NjcyTDc1Ljk1NTkgMzQuMzQyOEg3NS4wODU3WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNNzguMzQ5IDMwLjIyNTlDNzguMDkwMyAzMC4yMjU5IDc3LjkxMzkgMzAuMDM1OCA3Ny45MTM5IDI5Ljc2ODVDNzcuOTEzOSAyOS40NTk1IDc4LjE0OTEgMjkuMjM5NyA3OC40MzcyIDI5LjIzOTdDNzguNzAxOCAyOS4yMzk3IDc4Ljg5NTggMjkuNDM1OCA3OC44OTU4IDI5LjcwOTFDNzguODk1OCAzMC4wMjM5IDc4LjY1NDggMzAuMjI1OSA3OC4zNjA4IDMwLjIyNTlINzguMzU0OUg3OC4zNDlaTTc3LjA4NDggMzQuMzQyN0w3Ny43Nzg2IDMwLjc0ODdINzguNjQ4OUw3Ny45NTUgMzQuMzQyN0g3Ny4wOTA3SDc3LjA4NDhaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik03OS4xOTU3IDM0LjM0MjVMNzkuNzU0MyAzMS40MDc4SDc5LjI4MzlMNzkuNDA3NCAzMC43NDI1SDc5Ljg3NzhMNzkuOTEzIDMwLjU1MjRDNzkuOTk1NCAzMC4wOTQ5IDgwLjE3NzYgMjkuNjM3NSA4MC41MTg3IDI5LjM0MDVDODAuNzgzMyAyOS4xMTQ3IDgxLjEzNiAyOS4wMDc4IDgxLjQ3MTIgMjkuMDA3OEM4MS43MjQgMjkuMDA3OCA4MS45MTIyIDI5LjA1NTMgODIuMDA2MyAyOS4xMDI5TDgxLjg0MTYgMjkuNzg2QzgxLjc1MzQgMjkuNzUwNCA4MS42MzU4IDI5LjcyNjYgODEuNDk0NyAyOS43MjY2QzgxLjA4MzEgMjkuNzI2NiA4MC44NTM4IDMwLjEwMDkgODAuNzcxNSAzMC41NzAyTDgwLjc0MjEgMzAuNzQyNUg4MS41MDA2TDgxLjM3MTIgMzEuNDA3OEg4MC42MTg2TDgwLjA2IDM0LjM0MjVINzkuMTk1N1oiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTg0LjAxNzIgMzEuNjY5MUM4NC4wMTcyIDMxLjQ0MzMgODMuODI5IDMxLjMwMDggODMuNTUyNyAzMS4zMDA4QzgzLjAxMTcgMzEuMzAwOCA4Mi42NTMgMzEuNzgyIDgyLjU0NzIgMzIuMjE1NkM4My40NDA5IDMyLjIyNzUgODQuMDE3MiAzMi4xMDI3IDg0LjAxNzIgMzEuNjc1VjMxLjY2OTFaTTg0LjM4MTcgMzQuMTM0NEM4NC4wMjMxIDM0LjMxODYgODMuNTQwOSAzNC40MTk2IDgzLjA5OTkgMzQuNDE5NkM4Mi4wODg2IDM0LjQxOTYgODEuNjAwNiAzMy44MDc3IDgxLjYwMDYgMzIuOTI4NUM4MS42MDA2IDMxLjg0MTQgODIuNDEyIDMwLjY1OTIgODMuNjU4NSAzMC42NTkyQzg0LjM3NTggMzAuNjU5MiA4NC44Mjg2IDMxLjA2OTEgODQuODI4NiAzMS42NjMxQzg0LjgyODYgMzIuNTg5OSA4My44NTI1IDMyLjg4NjkgODIuNDUzMSAzMi44NTEzQzgyLjQ0MTQgMzIuOTc2IDgyLjQ3MDggMzMuMjI1NSA4Mi41NTMxIDMzLjM2ODFDODIuNjk0MiAzMy42MDU3IDgyLjk1MjkgMzMuNzMwNSA4My4yOTk4IDMzLjczMDVDODMuNzExNCAzMy43MzA1IDg0LjAzNDggMzMuNjI5NSA4NC4yOTk0IDMzLjQ5MjhMODQuMzgxNyAzNC4xMjI1VjM0LjEzNDRaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik0wIDcuOTkwMUwwLjY5MzgyMiA5LjU3MDNMMTQuMzIzMyAyLjE2ODMyTDI3LjQ1MyA5LjExMjg3TDI4LjQ1MjYgNy42OTkwMUwyNS4zNjU3IDYuMTk2MDRWMi40NjUzNUgyMy4wNzg0VjUuMDMxNjhMMTQuMjQ2OSAwTDAgNy45OTAxWiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNMjcuNDE3NyAzMS41MDg4SDAuODM0OTM5VjM0LjM5SDI3LjQxNzdWMzEuNTA4OFoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTMyLjA4MDUgMjQuOThWMTIuMzMyNUg0MC41MDA0QzQxLjI0NzEgMTIuMzMyNSA0MS44NDY5IDEyLjkzMjUgNDEuODQ2OSAxMy42NzUxVjE1LjAxNzdIMzUuNjkwN1YxOC4zMTQ3SDQwLjExMjNDNDAuODIzOCAxOC4zMTQ3IDQxLjQwNTkgMTguODczMSA0MS40NDcxIDE5LjU3NDFWMjAuOTc2MUgzNS42OTA3VjI0Ljk4NkMzNS42OTA3IDI1Ljk4NCAzNC44OTEgMjYuNzg2IDMzLjg4NTYgMjYuNzg2SDMyLjA3NDZWMjQuOTg2TDMyLjA4MDUgMjQuOThaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik00OS4zNjEzIDIyLjk2MDVDNDkuMzYxMyAyMy4xNTY1IDQ5LjMzMTkgMjMuMzQ2NiA0OS4yODQ5IDIzLjUxODlDNDkuMDQ5NyAyNC4xODQzIDQ4LjI4NTMgMjQuNzI0OSA0Ny40MDkyIDI0LjcyNDlDNDYuNjAzNyAyNC43MjQ5IDQ1Ljk4MDQgMjQuMzE1IDQ1Ljk4MDQgMjMuNDgzM0M0NS45ODA0IDIyLjI0MTcgNDcuNDYyMSAyMS44MzE4IDQ5LjM2MTMgMjEuODMxOFYyMi45NjY0VjIyLjk2MDVaTTUyLjg1NCAyNC4yNDk2VjIwLjU4NDNDNTIuODU0IDE4LjExODkgNTEuNjQyNyAxNi4wNjM1IDQ3Ljc2NzkgMTYuMDYzNUM0Ni4zNTY3IDE2LjA2MzUgNDUuMTkyNSAxNi4zMDExIDQ0LjMyMjMgMTYuNTc0NEw0NC4yMzQxIDE2LjYwNDFDNDMuNjg3MyAxNi44MTIgNDMuMzg3NCAxNy40MDAxIDQzLjU1NzkgMTcuOTY0NUw0My45MTY2IDE5LjA4MTNDNDQuMTQ1OSAxOC45NjI1IDQ0LjQyODEgMTguODQ5NiA0NC43MjggMTguNzM2N0w0NS4xODA4IDE4LjYwMDFDNDUuNzgwNSAxOC40Mjc4IDQ2LjQ2MjYgMTguMzE1IDQ3LjEzMjkgMTguMzE1QzQ4LjkwODYgMTguMzE1IDQ5LjI0MzcgMTkuMTExIDQ5LjI0MzcgMTkuNjY5NFYxOS43OTQyQzQ1LjEzMzcgMTkuNzk0MiA0Mi40MjMxIDIxLjA4MzMgNDIuNDIzMSAyMy44MDQxQzQyLjQyMzEgMjUuNDczNCA0My44MjI1IDI3LjAxNzkgNDYuMTgwMyAyNy4wMTc5QzQ3LjU2MjEgMjcuMDE3OSA0OC43NDQgMjYuNTY2NCA0OS41MDgzIDI1LjczNDhINDkuNTc4OUM0OS44NDM1IDI2LjMyODggNTAuNDYwOSAyNi43ODYyIDUxLjE1NDcgMjYuNzg2Mkg1My4wNDhDNTIuOTAxIDI2LjIwNDEgNTIuODU5OCAyNS4yNDE3IDUyLjg1OTggMjQuMjU1NiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNMTIxLjU3MiAyMi45NjA1QzEyMS41NzIgMjMuMTU2NSAxMjEuNTQ4IDIzLjM0NjYgMTIxLjUwMSAyMy41MTg5QzEyMS4yNjYgMjQuMTg0MyAxMjAuNTAyIDI0LjcyNDkgMTE5LjYyIDI0LjcyNDlDMTE4LjgwOCAyNC43MjQ5IDExOC4xOTcgMjQuMzE1IDExOC4xOTcgMjMuNDgzM0MxMTguMTk3IDIyLjI0MTcgMTE5LjY3MyAyMS44MzE4IDEyMS41NjYgMjEuODMxOFYyMi45NjY0TDEyMS41NzIgMjIuOTYwNVpNMTI1LjA3IDI0LjI0OTZWMjAuNTg0M0MxMjUuMDcgMTguMTE4OSAxMjMuODU5IDE2LjA2MzUgMTE5Ljk4NCAxNi4wNjM1QzExOC41NzkgMTYuMDYzNSAxMTcuNDA5IDE2LjMwMTEgMTE2LjUzOSAxNi41NzQ0TDExNi40NSAxNi42MDQxQzExNS45MDQgMTYuODEyIDExNS41OTggMTcuNDAwMSAxMTUuNzggMTcuOTY0NUwxMTYuMTMzIDE5LjA4MTNDMTE2LjM2MiAxOC45NjI1IDExNi42MzkgMTguODQ5NiAxMTYuOTQ0IDE4LjczNjdMMTE3LjM5NyAxOC42MDAxQzExNy45OTcgMTguNDI3OCAxMTguNjc5IDE4LjMxNSAxMTkuMzQzIDE4LjMxNUMxMjEuMTI1IDE4LjMxNSAxMjEuNDYgMTkuMTExIDEyMS40NiAxOS42Njk0VjE5Ljc5NDJDMTE3LjM1IDE5Ljc5NDIgMTE0LjYzNCAyMS4wODMzIDExNC42MzQgMjMuODA0MUMxMTQuNjM0IDI1LjQ3MzQgMTE2LjAzOSAyNy4wMTc5IDExOC4zOTEgMjcuMDE3OUMxMTkuNzY3IDI3LjAxNzkgMTIwLjk2IDI2LjU2NjQgMTIxLjcyNSAyNS43MzQ4SDEyMS43ODlDMTIyLjA2IDI2LjMyODggMTIyLjY3MSAyNi43ODYyIDEyMy4zNjUgMjYuNzg2MkgxMjUuMjUzQzEyNS4xMTEgMjYuMjA0MSAxMjUuMDcgMjUuMjQxNyAxMjUuMDcgMjQuMjU1NiIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNNzcuMjkwNiAxMS40NTM2Qzc2LjA1IDExLjQ1MzYgNzUuMjQ0NCAxMi4yMDgxIDc1LjI0NDQgMTMuMTk0MkM3NS4yNDQ0IDE0LjE4MDMgNzYuMDI2NSAxNC45Mjg5IDc3LjI0MzYgMTQuOTI4OUg3Ny4yNjEyQzc4LjUxOTUgMTQuOTI4OSA3OS4zMDc0IDE0LjE1MDYgNzkuMzA3NCAxMy4xOTQyQzc5LjI4MzkgMTIuMjAyMSA3OC41MTk1IDExLjQ1MzYgNzcuMjg0NyAxMS40NTM2IiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik02OS40NDY5IDI1LjAzMzdWMjYuNzgwMkg3MS4yMDVDNzIuMTc1MiAyNi43ODAyIDcyLjk2MzEgMjUuOTk2MSA3Mi45NjMxIDI1LjAzMzdWMjAuNjA3OUM3Mi45NjMxIDE3LjQ3NzMgNzEuMjc1NSAxNi4wNjkzIDY5LjA0MTIgMTYuMDY5M0M2OC4xODg2IDE2LjA2OTMgNjcuNDcxMyAxNi4yNjU0IDY2LjgzMDQgMTYuNTgwMkM2Ni4yNiAxNi44NzczIDY1Ljc2NjEgMTcuMzEwOSA2NS4zMDc1IDE3Ljg2MzRINjUuMjYwNEM2NC43NjA3IDE2Ljc3MDMgNjMuNTkwNiAxNi4wNjkzIDYyLjA3MzYgMTYuMDY5M0M2MC4wOTc5IDE2LjA2OTMgNTkuMDUxMyAxNy4wNTU1IDU4LjU1NzQgMTcuNzM4Nkg1OC40ODY5QzU4LjQ4NjkgMTYuODg5MSA1Ny43OTg5IDE2LjMwMSA1Ni45MzQ2IDE2LjMwMUg1NS4yNzY1QzU1LjMyMzUgMTcuMjQ1NiA1NS4zNzY0IDE4LjMzMjcgNTUuMzc2NCAxOS42NDU2VjI2Ljc4MDJINTcuMTI4NkM1OC4xMDQ3IDI2Ljc4MDIgNTguODg2NyAyNS45OTYxIDU4Ljg4NjcgMjUuMDMzN1YyMC42OTExQzU4Ljg4NjcgMjAuNDExOSA1OC45MTAyIDIwLjExNDkgNTkuMDI3OCAxOS44NTk0QzU5LjI0NTQgMTkuMzQyNiA1OS43ODYzIDE4LjcwMSA2MC43MTUzIDE4LjcwMUM2MS44Nzk1IDE4LjcwMSA2Mi40MDI4IDE5LjYwNCA2Mi40MDI4IDIwLjkxMDlWMjYuNzg2Mkg2NC4xNjY4QzY1LjEzNyAyNi43ODYyIDY1LjkyNDkgMjYuMDAyIDY1LjkyNDkgMjUuMDM5NlYyMC42NTU1QzY1LjkyNDkgMjAuMzk0MSA2NS45NzE5IDIwLjA3MzMgNjYuMDQyNSAxOS44NDE2QzY2LjMwMTIgMTkuMjE3OSA2Ni44Nzc0IDE4LjcwMSA2Ny43MyAxOC43MDFDNjguODk0MiAxOC43MDEgNjkuNDQxIDE5LjU3NDMgNjkuNDQxIDIxLjEwMVYyNS4wMzM3SDY5LjQ0NjlaIiBmaWxsPSIjMkE1Q0FBIi8+CjxwYXRoIGQ9Ik03NS40NjIgMTguMDk0OFYyNi43OEg3Ny4yNjEyQzc4LjI2MDggMjYuNzggNzkuMDcyMiAyNS45NzggNzkuMDcyMiAyNC45OFYxOC4wOTQ4Qzc5LjA3MjIgMTcuMTAyOCA3OC4yNTQ5IDE2LjMwMDggNzcuMjYxMiAxNi4zMDA4SDc1LjQ2MlYxOC4wOTQ4WiIgZmlsbD0iIzJBNUNBQSIvPgo8cGF0aCBkPSJNODEuNjE4MiAxMy4zNTQ1VjI2Ljc4MDNIODMuNDIzM0M4NC40MjI5IDI2Ljc4MDMgODUuMjI4NCAyNS45NzgzIDg1LjIyODQgMjQuOTg2MlYxMy4zNTQ1Qzg1LjIyODQgMTIuMzYyNCA4NC40MjI5IDExLjU2NjQgODMuNDIzMyAxMS41NjY0SDgxLjYxODJWMTMuMzU0NVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTEzOC42MTIgMjQuOTgwM1YyMC41ODQzQzEzOC42MTIgMTcuNDk1MiAxMzYuODMgMTYuMDYzNSAxMzQuNDU1IDE2LjA2MzVDMTMyLjUwMiAxNi4wNjM1IDEzMS4zMzggMTcuMDY3NCAxMzAuODYyIDE3Ljc1NjVIMTMwLjc5N0wxMzAuNzY4IDE3LjU1NDZDMTMwLjU5NyAxNi44MzU4IDEyOS45NTEgMTYuMzAxMSAxMjkuMTggMTYuMzAxMUgxMjcuNDg3TDEyNy41NTIgMTcuOTgyM0MxMjcuNTYzIDE4LjQ5MzIgMTI3LjU4MSAxOS4wMzk3IDEyNy41ODEgMTkuNjM5N1YyNi43NzQ0SDEyOS4zOTJDMTMwLjM2MiAyNi43NzQ0IDEzMS4xNSAyNi4wMDggMTMxLjE5MSAyNS4wNTE2VjIwLjcyNjhDMTMxLjE5MSAyMC40MzU4IDEzMS4yMTUgMjAuMTI2OCAxMzEuMzA5IDE5LjkxM0MxMzEuNTczIDE5LjMxMyAxMzIuMTczIDE4LjY4OTIgMTMzLjE2NyAxOC42ODkyQzEzNC40NzggMTguNjg5MiAxMzQuOTk1IDE5LjYxNiAxMzQuOTk1IDIwLjk2NDVWMjYuNzc0NEgxMzYuODAxQzEzNy44IDI2Ljc3NDQgMTM4LjYxMiAyNS45NzI0IDEzOC42MTIgMjQuOTc0NCIgZmlsbD0iIzAwQTVFNCIvPgo8cGF0aCBkPSJNMTUxLjc4OCAyNS4yNTM2TDE0OC4xOTYgMjAuNTQyN0wxNTEuNjk0IDE2Ljk3MjRDMTUyLjQ1MyAxNi4yMTggMTUxLjU2NSAxNi4zMDExIDE1MS41NjUgMTYuMzAxMUgxNDguMDA4TDE0NS42NSAxOS40NzM0QzE0NS4zNjIgMTkuODUzNiAxNDUuMDc5IDIwLjI4NzMgMTQ0LjgxNSAyMC43MzI4SDE0NC43NjhWMTMuMzQ4N0MxNDQuNzY4IDEyLjM1NjYgMTQzLjk1NiAxMS41NjA1IDE0Mi45NjMgMTEuNTYwNUgxNDEuMTU4VjI2Ljc3NDRIMTQyLjk2M0MxNDMuOTYyIDI2Ljc3NDQgMTQ0Ljc2OCAyNS45NzI0IDE0NC43NjggMjQuOTc0NFYyMy41MTNMMTQ1LjY3MyAyMi40Njc1TDE0OC41MDEgMjYuNzc0NEgxNTEuMTI0QzE1MS42NDcgMjYuNzY4NSAxNTEuOTc2IDI2LjM0NjcgMTUxLjk3NiAyNS44MThDMTUxLjk3NiAyNS42Mjc5IDE1MS45MTggMjUuNDQzNyAxNTEuODE4IDI1LjI4OTNMMTUxLjc4MiAyNS4yNDE3TDE1MS43ODggMjUuMjUzNloiIGZpbGw9IiMwMEE1RTQiLz4KPHBhdGggZD0iTTg4LjA3NDMgMzAuMzY4MUw4Ny45NTY3IDI5Ljk0NjNDODcuOTQ0OSAyOS44NzUgODcuOTMzMiAyOS44MTU2IDg3LjkzMzIgMjkuNzQ0M0M4Ny45MzMyIDI5LjE1NjIgODguMjc0MiAyOC42NDUzIDg4Ljc3NCAyOC4zOTU4Qzg4Ljc3NCAyOC4zOTU4IDg4LjkwMzMgMjguMzM2NCA4OS4xOTczIDI4LjE5OThDODkuNzQ0MSAyNy45Mzg0IDkwLjM2NzQgMjcuNDAzOCA5MC42OTY3IDI2Ljg5MjlDOTAuODE0MyAyNi43MjA2IDkwLjg5MDcgMjYuNTY2MSA5MC44OTA3IDI2LjQxNzZDOTAuODkwNyAyNi4zMTY2IDkwLjg2NzIgMjYuMTM4NCA5MC43NDk2IDI1Ljg4M0w4Ny42MTU2IDE4Ljg2NzFMODcuNTIxNiAxOC42NTkyTDg2LjQ2OTEgMTYuMzAwOEg4OS4yOTczQzkwLjI4NTEgMTYuMzAwOCA5MC41NjczIDE2LjU2MjIgOTAuODI2IDE3LjMwNDdMOTAuOTY3MiAxNy43Mzg0TDkyLjIxOTYgMjEuNDQ1M0M5Mi40MTM2IDIyLjA2MzIgOTIuNjQ4OCAyMi44MzU0IDkyLjc5NTggMjMuMzkzOUg5Mi44NjA1QzkzLjAzMSAyMi44MzU0IDkzLjIxOTEgMjIuMDQ1MyA5My4zODM4IDIxLjQ0NTNMOTQuNDA2OSAxNy43NTYyTDk0LjUzMDMgMTcuMzQwNEw5NC44MTI2IDE2LjMwMDhIOTcuMTQ2OUM5OC4yNzU4IDE2LjMwMDggOTguNjgxNSAxNi40NDM0IDk4LjM1ODEgMTcuMTk3OEM5OC4zNTgxIDE3LjE5NzggOTcuODcwMSAxOC40MTU2IDk3LjczNDkgMTguNzI0NUw5NS45ODI3IDIzLjIwMzhDOTQuMzEyOCAyNy4zNjIyIDkzLjE5NTYgMjkuMDA3NyA5MS44OTAzIDMwLjA2NTFDOTEuNDE0IDMwLjQzOTQgOTAuOTIwMSAzMC43MjQ1IDkwLjQzOCAzMC45NDQzQzg5Ljk5NyAzMS4xMzQ0IDg5LjU1NiAzMS4yNzExIDg5LjU1NiAzMS4yNzExQzg5LjEzMjYgMzEuNDAxOCA4OC43MzI4IDMxLjQ2NzEgODguMzkxOCAzMS41MDI4TDg4LjA4MDIgMzAuMzc0TDg4LjA3NDMgMzAuMzY4MVoiIGZpbGw9IiMyQTVDQUEiLz4KPHBhdGggZD0iTTEwOS41MTggMjIuNDMxOUMxMDkuNTE4IDIzLjk1ODYgMTA4LjA3MiAyNC41MzQ4IDEwNi40MjUgMjQuNTM0OEMxMDUuODA4IDI0LjUzNDggMTA1LjM4NSAyNC41MzQ4IDEwNS4wMzIgMjQuNDYzNVYyMC4zODgzSDEwNi4yNjdDMTA4LjA3MiAyMC4zODgzIDEwOS41MjQgMjAuOTcwNSAxMDkuNTI0IDIyLjQzMTlNMTA2LjIxOSAxOC4wNTk2SDEwNS4wMzJWMTQuNzIxQzEwNS4zMTQgMTQuNjU1NiAxMDUuNzY3IDE0LjYwODEgMTA2LjU3MiAxNC42MDgxQzEwOC4yMTMgMTQuNjA4MSAxMDkuMTM2IDE1LjE4NDMgMTA5LjEzNiAxNi4yODMzQzEwOS4xMzYgMTcuMzgyMyAxMDguMTQyIDE4LjA1OTYgMTA2LjIxOSAxOC4wNTk2Wk0xMTAuMTM1IDE5LjAwNDFWMTguOTYyNUMxMTEuOTE3IDE4LjMzODggMTEyLjc1MiAxNy4xNjI1IDExMi43NTIgMTUuOTAzMUMxMTIuNzUyIDE0LjU2NjUgMTExLjk3IDEzLjU4NjMgMTEwLjg1MyAxMy4wNDU3QzEwOS42ODkgMTIuNDI3OSAxMDguMzM2IDEyLjIzNzggMTA2LjEyNSAxMi4yMzc4QzEwNC4yOTEgMTIuMjM3OCAxMDIuMzg2IDEyLjM4NjMgMTAxLjQzOSAxMi41NTg2VjI2LjcyNjlDMTAyLjI1MSAyNi44Mjc5IDEwMy41NzkgMjYuOTQwOCAxMDUuMzYxIDI2Ljk0MDhDMTA4LjU0OCAyNi45NDA4IDExMC40OTQgMjYuNDcxNSAxMTEuNjU4IDI1LjYzMzhDMTEyLjY1OCAyNC45MjY5IDExMy4zMjIgMjMuODkzMiAxMTMuMzIyIDIyLjU3NDRDMTEzLjMyMiAyMC43MDkxIDExMS45NyAxOS40NDM3IDExMC4xNDEgMTkuMDE2IiBmaWxsPSIjMDBBNUU0Ii8+CjwvZz4KPGRlZnM+CjxjbGlwUGF0aCBpZD0iY2xpcDBfMjE1XzI1MTciPgo8cmVjdCB3aWR0aD0iMTUyIiBoZWlnaHQ9IjM2IiBmaWxsPSJ3aGl0ZSIvPgo8L2NsaXBQYXRoPgo8L2RlZnM+Cjwvc3ZnPgo=
+  secret:
+    key: 8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3
