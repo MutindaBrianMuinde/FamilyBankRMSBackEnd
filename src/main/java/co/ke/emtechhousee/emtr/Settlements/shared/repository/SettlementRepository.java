@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -72,6 +73,9 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 	        @Param("search") String search,
 	        Pageable pageable
 	);
-                                
-  
+
+
+	void deleteByModuleTypeAndSettlementDate(ModuleType moduleType, Date settlementDate);
+
+	void deleteByModuleTypeAndReconDateAndSession(ModuleType moduleType, Date settlementDate,Long sessionId);
 }

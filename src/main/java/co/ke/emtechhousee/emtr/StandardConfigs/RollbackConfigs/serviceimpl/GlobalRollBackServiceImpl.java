@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -22,6 +23,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.Verificati
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestSpecification;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
@@ -59,11 +61,101 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final ModuleTypeRepo moduleTypeRepo;
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
-
+    private final SettlementRepository settlementRepository;
 
     @Transactional
     @Override
-    public GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto) {
+    public GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto, RollBackType rollBackType) {
+        return switch (rollBackType) {
+            case RECONCILIATION -> createRequestReconcilitionRollBack(dto);
+
+            case SETTLEMENT -> createSettlementRollBackRequest(dto);
+
+
+        };
+
+    }
+
+    @Transactional
+    @Override
+    public GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto,RollBackType rollBackType) {
+      return   switch (rollBackType) {
+            case RECONCILIATION -> verifyReconcilialitionRollBackRequest(verifyRollbackRequestDto);
+            case SETTLEMENT -> verifySettlementRollBackRequest(verifyRollbackRequestDto);
+        };
+
+    }
+
+
+
+
+    private GlobalRollbackResponseDTO createSettlementRollBackRequest(CreateRollbackRequestDto createRollbackRequestDto) {
+        var moduleType = moduleConfigService.findModuleTypeById(createRollbackRequestDto.getModuleTypeId());
+
+        var rollBackEntity = GlobalRollbackRequest.builder()
+                .moduleType(moduleType)
+                .reconDate(createRollbackRequestDto.getReconDate())
+                .reason(createRollbackRequestDto.getReason())
+                .requestedBy(getCurrentEmail())
+                .createdAt(LocalDateTime.now())
+                .requestStatus(RequestStatus.PENDING_APPROVAL)
+                .processingStatus(ProcessingStatus.PENDING)
+                .rollBackType(RollBackType.SETTLEMENT)
+                .build();
+        if (createRollbackRequestDto.getSessionId() != null) {
+            rollBackEntity.setSessionId(createRollbackRequestDto.getSessionId());
+        }
+        globalRollbackRequestRepository.save(rollBackEntity);
+        return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(rollBackEntity, null);    }
+
+    @Transactional
+
+    public GlobalRollbackRequest verifyReconcilialitionRollBackRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
+        GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(() ->
+                new ResourceNotFoundException("Roll back not found"));
+        var moduleType = request.getModuleType();
+        if (moduleType.getLastRollBackDate() != null) {
+
+        }
+        if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
+            throw new ResourceValidationException("Request can only be verified if it is in PENDING_APPROVAL status.");
+        }
+        if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
+            processRequest(verifyRollbackRequestDto.getEntityId(), request.getReconDate());
+            request.setRequestStatus(RequestStatus.APPROVED);
+            request.setVerifiedAt(LocalDateTime.now());
+
+        } else {
+            request.setRequestStatus(RequestStatus.REJECTED);
+            request.setProcessingStatus(ProcessingStatus.COMPLETED);
+        }
+        request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
+        var gr = globalRollbackRequestRepository.save(request);
+        moduleType.setLastRollBackDate(LocalDate.now());
+        moduleTypeRepo.save(moduleType);
+        return gr;
+    }
+
+    public GlobalRollbackRequest verifySettlementRollBackRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
+        GlobalRollbackRequest requestRollBack = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId())
+                .orElseThrow(() -> new ResourceNotFoundException("Global Rollback Request"));
+        if (requestRollBack.getProcessingStatus() != ProcessingStatus.PENDING) {
+            throw new ResourceValidationException("Request has already been processed or is in progress.");
+        }
+        var date = Date.from(
+                requestRollBack.getReconDate()
+                        .atStartOfDay(ZoneId.of("Africa/Nairobi"))
+                        .toInstant());
+        if(requestRollBack.getSessionId() != null) {
+            settlementRepository.deleteByModuleTypeAndReconDateAndSession(requestRollBack.getModuleType(), date,requestRollBack.getSessionId());
+        }else {
+            settlementRepository.deleteByModuleTypeAndSettlementDate(requestRollBack.getModuleType(), date);
+        }
+        return null;
+    }
+
+    public GlobalRollbackResponseDTO createRequestReconcilitionRollBack(CreateRollbackRequestDto dto) {
+
 
         // Validation: Check if the GL Maintenance ID actually exists
         var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
@@ -109,6 +201,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
         request.setProcessingStatus(ProcessingStatus.PENDING);
         request.setLastRollbackrequestDateModuleId(joinRbDateModuleId(LocalDate.now(), dto.getModuleTypeId().toString()));
+        request.setRollBackType(RollBackType.RECONCILIATION);
+        if(dto.getSessionId()!=null){
+            request.setSessionId(dto.getSessionId());
+        }
         var gr = globalRollbackRequestRepository.save(request);
         log.warn("saving request ");
         Hibernate.initialize(gr);
@@ -117,6 +213,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr, null);
 
     }
+
 
     @Override
     public Page<GlobalRollbackResponseDTO> getAllRequests(
@@ -172,33 +269,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(request, glNames);
     }
 
-    @Transactional
-    @Override
-    public GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
-        GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(() ->
-                new ResourceNotFoundException("Roll back not found"));
-        var moduleType = request.getModuleType();
-        if (moduleType.getLastRollBackDate() != null) {
-
-        }
-        if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
-            throw new ResourceValidationException("Request can only be verified if it is in PENDING_APPROVAL status.");
-        }
-        if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
-            processRequest(verifyRollbackRequestDto.getEntityId(), request.getReconDate());
-            request.setRequestStatus(RequestStatus.APPROVED);
-            request.setVerifiedAt(LocalDateTime.now());
-
-        } else {
-            request.setRequestStatus(RequestStatus.REJECTED);
-            request.setProcessingStatus(ProcessingStatus.COMPLETED);
-        }
-        request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
-        var gr=globalRollbackRequestRepository.save(request);
-        moduleType.setLastRollBackDate(LocalDate.now());
-        moduleTypeRepo.save(moduleType);
-        return gr;
-    }
 
     @Transactional
     @Override

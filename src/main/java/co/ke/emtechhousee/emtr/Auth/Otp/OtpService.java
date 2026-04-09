@@ -78,7 +78,10 @@ public class OtpService {
                 throw new MaximumRetriesException();
             }
 
-            boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+//            Boolean status = otpObj.getIsValid() && !Objects.isNull(otpObj.getOtpValue()) && otpObj.getOtpValue().equals(otp);
+            boolean status = Boolean.TRUE.equals(otpObj.getIsValid())
+                    && otpObj.getOtpValue() != null
+                    && otpObj.getOtpValue().equals(otp);
 
             if (status) {
                 invalidateAllOtps(email);
