@@ -69,12 +69,12 @@ public class WuMonthlyReportService {
 
     /** Row description labels (col 1 of summary, offset 1-7 within each block). */
     private static final String[] ROW_LABELS = {
-        "Receive Sett",       // ROW_RECEIVE
-        "COMMS (FXGain+90%)", // ROW_COMMS
-        "MKT Share (10%)",    // ROW_MKT_SHARE
-        "Excise Duty",        // ROW_EXCISE
-        "Send Trxns",         // ROW_SEND
-        "LOC Total",          // ROW_LOC
+        "RECEIVE TXNs",       // ROW_RECEIVE
+        "COMMISSION 90%)", // ROW_COMMS
+        "MKT SHARE (10%)",    // ROW_MKT_SHARE
+        "EXCISE DUTY",        // ROW_EXCISE
+        "SEND TXNs",          // ROW_SEND
+        "H/O SETT",           // ROW_LOC
         "NET"                 // ROW_NET
     };
 

@@ -51,11 +51,11 @@ public class MgMonthlyReportService {
      * Row description labels (col 1 of summary, offsets 1-6 within each block).
      */
     private static final String[] ROW_LABELS = {
-            "Receive Sett",
-            "Excise Duty",
-            "Commission",
-            "Send Trxns",
-            "Net Total",
+            "RECEIVE TXNs",
+            "EXCISE DUTY",
+            "COMMISSION",
+            "SEND TXNs",
+            "H/O SETT",
             "NET"
     };
 
