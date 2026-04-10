@@ -128,23 +128,33 @@ public class BranchService {
     }
 
     @Transactional
-    public ApiResponse<BranchResponse> verify(Long id) {
+    public ApiResponse<BranchResponse> verify(Long id, String action) {
         Branch branch = branchRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
+
+        String normalizedAction = action.trim().toUpperCase();
+        if (!normalizedAction.equals("VERIFIED") && !normalizedAction.equals("REJECTED")) {
+            throw new ResourceValidationException("Action must be either VERIFIED or REJECTED");
+        }
+
+        if (!"PENDING".equalsIgnoreCase(branch.getStatus())) {
+            throw new ResourceValidationException("Branch can only be verified or rejected when in PENDING status");
+        }
 
         String currentUser = getCurrentUser();
         if (currentUser.equalsIgnoreCase(branch.getCreatedBy())) {
             throw new MakerCheckerFailException();
         }
 
-        branch.setStatus("VERIFIED");
+        branch.setStatus(normalizedAction);
         branch.setVerifiedBy(currentUser);
         branch.setVerifiedDate(LocalDateTime.now());
         branch.setUpdatedBy(currentUser);
         branch.setUpdatedDate(LocalDateTime.now());
 
+        String message = normalizedAction.equals("VERIFIED") ? "Branch verified successfully" : "Branch rejected successfully";
         BranchResponse response = branchMapper.toObject(branchRepository.save(branch));
-        return ResponseBuilder.success(response, "Branch verified successfully");
+        return ResponseBuilder.success(response, message);
     }
 
     private String getCurrentUser() {
