@@ -47,6 +47,13 @@ public class ReconStatus {
     @Column(name = "is_used_to_process_other_statuses")
     private Boolean isUsedToProcessOtherStatuses = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status")
+    private ActivationStatus status = ActivationStatus.PENDING_ACTIVATION;
+
+    @Column(name = "is_active")
+    private Boolean isActive = false;
+
 
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)
@@ -78,23 +85,11 @@ public class ReconStatus {
     @Column(name = "updated_by")
     private String updatedBy;
 
-    @Column(name = "marked_for_deletion_at")
-    private LocalDateTime markedForDeletionAt;
-
-    @Column(name = "marked_for_deletion_by")
-    private String markedForDeletionBy;
-
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
     @Column(name = "deleted_by")
     private String deletedBy;
-
-    @Column(name = "marked_for_restoration_at")
-    private LocalDateTime markedForRestorationAt;
-
-    @Column(name = "marked_for_restoration_by")
-    private String markedForRestorationBy;
 
     @Column(name = "restored_at")
     private LocalDateTime restoredAt;
@@ -103,12 +98,17 @@ public class ReconStatus {
     private String restoredBy;
 
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
-    private ActivationStatus status = ActivationStatus.PENDING_ACTIVATION;
+    @Column(name = "marked_for_deletion_at")
+    private LocalDateTime markedForDeletionAt;
 
-    @Column(name = "requested_by")
-    private String requestedBy;
+    @Column(name = "marked_for_deletion_by")
+    private String markedForDeletionBy;
+
+    @Column(name = "marked_for_restoration_at")
+    private LocalDateTime markedForRestorationAt;
+
+    @Column(name = "marked_for_restoration_by")
+    private String markedForRestorationBy;
 
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
@@ -116,8 +116,11 @@ public class ReconStatus {
     @Column(name = "reviewed_by")
     private String reviewedBy;
 
-    @Column(name = "is_active")
-    private Boolean isActive = false;
+    @Column(name = "review_reason")
+    private String reviewReason;
+
+    @Column(name = "requested_by")
+    private String requestedBy;
 
 
     @Transient

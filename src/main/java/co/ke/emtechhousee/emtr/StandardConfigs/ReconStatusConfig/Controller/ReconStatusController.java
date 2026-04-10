@@ -2,8 +2,10 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -21,18 +23,14 @@ public class ReconStatusController {
     private final ReconStatusService reconStatusService;
 
     @PostMapping
-    public ResponseEntity<EntityResponse<?>> addNewReconStatus(@RequestBody ReconStatusDTO reconStatusDTO) {
+    public ResponseEntity<EntityResponse<?>> addNewReconStatus(@RequestBody @Valid ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = reconStatusService.addNewReconStatus(reconStatusDTO);
         return ResponseEntity.ok(response);
     }
 
     @PutMapping(path = "/review")
-    public ResponseEntity<EntityResponse<?>> reviewReconStatus(
-            @RequestParam("id") Long id,
-            @RequestParam("action") ReviewAction action,
-            @RequestParam("moduleTypeId") Long moduleTypeId  //Used by Spring Security for module access control
-    ) {
-        EntityResponse<?> response = reconStatusService.reviewReconStatus(id, action);
+    public ResponseEntity<EntityResponse<?>> reviewReconStatus(@RequestBody @Valid ReviewRequestDTO reviewRequestDTO) {
+        EntityResponse<?> response = reconStatusService.reviewReconStatus(reviewRequestDTO);
         return ResponseEntity.ok(response);
     }
 
@@ -60,7 +58,7 @@ public class ReconStatusController {
     }
 
     @PutMapping(path = "/update")
-    public ResponseEntity<EntityResponse<?>> updateReconStatus(@RequestBody ReconStatusDTO reconStatusDTO) {
+    public ResponseEntity<EntityResponse<?>> updateReconStatus(@RequestBody @Valid ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = reconStatusService.updateReconStatus(reconStatusDTO);
         return ResponseEntity.ok(response);
     }

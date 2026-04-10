@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.StatusConditionDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ActivationStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
@@ -177,11 +178,11 @@ public class ReconStatusService {
         return response;
     }
 
-    public EntityResponse<?> reviewReconStatus(Long id, ReviewAction action) {
+    public EntityResponse<?> reviewReconStatus(ReviewRequestDTO reviewRequestDTO) {
         EntityResponse<?> response = new EntityResponse<>();
 
         ReconStatus reconStatus = reconStatusRepo
-                .findById(id)
+                .findById(reviewRequestDTO.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
 
         String user = getUser();
@@ -195,23 +196,27 @@ public class ReconStatusService {
                     "SELF_REVIEW_NOT_ALLOWED");
         }
 
+        Long id = reviewRequestDTO.getId();
+        ReviewAction action = reviewRequestDTO.getAction();
+        String reviewReason = reviewRequestDTO.getReason();
+
         log.info("Reviewing recon status with id {}... action: {}", id, action);
 
         //Review
         switch (action) {
             case Approve -> {
                 switch (reconStatus.getStatus()) {
-                    case PENDING_ACTIVATION -> activateReconStatus(reconStatus, user);
-                    case PENDING_DEACTIVATION -> deactivateReconStatus(reconStatus, user);
-                    case PENDING_RESTORATION -> restoreReconStatus(reconStatus, user);
+                    case PENDING_ACTIVATION -> activateReconStatus(reconStatus, user, reviewReason);
+                    case PENDING_DEACTIVATION -> deactivateReconStatus(reconStatus, user, reviewReason);
+                    case PENDING_RESTORATION -> restoreReconStatus(reconStatus, user, reviewReason);
                     case PENDING_DELETION -> deleteReconStatus(id);
                 }
             }
             case Reject -> {
                 switch (reconStatus.getStatus()) {
-                    case PENDING_ACTIVATION -> rejectReconStatus(reconStatus, user);
-                    case PENDING_DEACTIVATION, PENDING_DELETION -> restoreReconStatus(reconStatus, user);
-                    case PENDING_RESTORATION -> deactivateReconStatus(reconStatus, user);
+                    case PENDING_ACTIVATION -> rejectReconStatus(reconStatus, user, reviewReason);
+                    case PENDING_DEACTIVATION, PENDING_DELETION -> restoreReconStatus(reconStatus, user, reviewReason);
+                    case PENDING_RESTORATION -> deactivateReconStatus(reconStatus, user, reviewReason);
                 }
             }
         }
@@ -222,10 +227,11 @@ public class ReconStatusService {
         return response;
     }
 
-    private void activateReconStatus(ReconStatus reconStatus, String user) {
+    private void activateReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
         log.info("Activating recon status with id {}", reconStatus.getId());
 
         reconStatus.markActivated(user);
+        reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
 
@@ -238,10 +244,11 @@ public class ReconStatusService {
                 String.format("Activated recon status with ID %d", reconStatus.getId()));
     }
 
-    private void deactivateReconStatus(ReconStatus reconStatus, String user) {
+    private void deactivateReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
         log.info("Deactivating recon status with id {}", reconStatus.getId());
 
         reconStatus.markDeactivated(user);
+        reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
 
@@ -254,10 +261,11 @@ public class ReconStatusService {
                 String.format("Deactivated recon status with ID %d", reconStatus.getId()));
     }
 
-    private void restoreReconStatus(ReconStatus reconStatus, String user) {
+    private void restoreReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
         log.info("Restoring recon status with id {}", reconStatus.getId());
 
         reconStatus.markRestored(user);
+        reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
 
@@ -284,10 +292,11 @@ public class ReconStatusService {
                 String.format("Permanently deleted recon status with ID %d", id));
     }
 
-    private void rejectReconStatus(ReconStatus reconStatus, String user) {
+    private void rejectReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
         log.info("Rejecting recon status with id {}", reconStatus.getId());
 
         reconStatus.markRejected(user);
+        reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
 
