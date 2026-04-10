@@ -274,7 +274,7 @@ public class SourceLocationService {
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
                 .fileNames(sourceLocation.getFileNames())
-//                .password(safeDecrypt(sourceLocation.getPassword()))
+                .password(sourceLocation.getPassword())
                 .build();
     }
 
