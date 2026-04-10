@@ -1554,7 +1554,7 @@ public class ReconciliationEngine {
 
     private void setMatchedTransactionFields(Transactions original, Date processingDate,
                                              String matchingRule, Transactions corresponding) {
-        original.setMatchDate(new Date());
+        original.setMatchDate(processingDate);
         original.setStatus(CONSTANTS.MATCH);
         original.setLastCheckedDate(processingDate);
 

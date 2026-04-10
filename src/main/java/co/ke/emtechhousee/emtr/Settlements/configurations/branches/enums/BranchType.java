@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum BranchType {
+    PARTICIPANT("Participant"),
     BRANCH("Branch"),
     AGENT("Agent");
     private final String name;
