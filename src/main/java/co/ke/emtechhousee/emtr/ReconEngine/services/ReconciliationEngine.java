@@ -559,8 +559,14 @@ public class ReconciliationEngine {
         BigDecimal tolerance = BigDecimal.ZERO;
         if (!rules.isEmpty()) {
             MatchingRuleConfig ruleConfig = rules.getFirst();
-            tolerance = ruleConfig.getTolerance() != null ? ruleConfig.getTolerance() :
-                    (coreMap.isEmpty() ? BigDecimal.ZERO : coreMap.values().iterator().next().getGlMaintenance().getTolerance());
+            Transactions firstCore = coreMap.isEmpty() ? null : coreMap.values().iterator().next();
+            GlMaintenance gl = firstCore != null ? firstCore.getGlMaintenance() : null;
+
+            if (gl != null && gl.getTolerance() != null && gl.getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                tolerance = gl.getTolerance();
+            } else {
+                tolerance = ruleConfig.getTolerance() != null ? ruleConfig.getTolerance() : BigDecimal.ZERO;
+            }
         }
 
         MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap,
@@ -932,7 +938,11 @@ public class ReconciliationEngine {
         for (MatchingRuleConfig rule : rules) {
 
             if (helperMethods.isAmountColumn(rule.getSourceColumn())) {
-                continue;
+                Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
+                Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
+                if (coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal) {
+                    continue;
+                }
             }
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
@@ -947,20 +957,22 @@ public class ReconciliationEngine {
     private boolean checkAllTolerances(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules, GlMaintenance coreGl) {
 
         for (MatchingRuleConfig rule : rules) {
-            if (!helperMethods.isAmountColumn(rule.getSourceColumn())) {
+            Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
+            Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
+
+            if (!(coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal)) {
                 continue;
             }
 
-            BigDecimal tolerance = rule.getTolerance() != null ?
-                    rule.getTolerance() :
-                    (coreGl != null ? coreGl.getTolerance() : BigDecimal.ZERO);
-
-            BigDecimal amount1 = helperMethods.safeBigDecimal(getFieldValue(coreTxn, rule.getSourceColumn()));
-            BigDecimal amount2 = helperMethods.safeBigDecimal(getFieldValue(thirdPartyTxn, rule.getDestinationColumn()));
-
-            if (amount1 == null || amount2 == null) {
-                return true;
+            BigDecimal tolerance;
+            if (coreGl != null && coreGl.getTolerance() != null && coreGl.getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                tolerance = coreGl.getTolerance();
+            } else {
+                tolerance = rule.getTolerance() != null ? rule.getTolerance() : BigDecimal.ZERO;
             }
+
+            BigDecimal amount1 = (BigDecimal) coreValue;
+            BigDecimal amount2 = (BigDecimal) thirdPartyValue;
 
             BigDecimal difference = amount1.subtract(amount2).abs();
             if (difference.compareTo(tolerance) > 0) {
@@ -1563,10 +1575,7 @@ public class ReconciliationEngine {
         }
 
 
-        boolean isNewTransaction = original.getReconDate() != null &&
-                original.getReconDate().toInstant()
-                        .truncatedTo(ChronoUnit.DAYS)
-                        .equals(processingDate.toInstant().truncatedTo(ChronoUnit.DAYS));
+        boolean isNewTransaction = original.getReconDate() != null && original.getReconDate().equals(processingDate);
 
         String desc;
         if (isNewTransaction) {
