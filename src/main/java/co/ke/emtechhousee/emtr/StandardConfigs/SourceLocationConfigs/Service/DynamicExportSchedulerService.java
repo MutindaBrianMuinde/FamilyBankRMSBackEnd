@@ -8,7 +8,6 @@ import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
 import co.ke.emtechhousee.emtr.Utils.mailutil.MailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
@@ -17,11 +16,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.NoSuchPaddingException;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -51,8 +45,7 @@ public class DynamicExportSchedulerService {
     private final Map<Long, ScheduledFuture<?>> scheduledTasks = new ConcurrentHashMap<>();
     private final ReentrantLock refreshLock = new ReentrantLock();
     private volatile boolean initialRefreshDone = false;
-    @Value("${secret.key}")
-    private  String secretHashKey;
+
     @EventListener(ContextRefreshedEvent.class)
     public void initializeSchedules() {
         refreshAllSchedules();
@@ -109,7 +102,7 @@ public class DynamicExportSchedulerService {
                                         log.warn("from scheduler from emails {}", source.getFromEmails());
                                         mailService.readInboxAndDownloadAttachments(cronToSeconds(cron),
                                                 source.getFromEmails(),source.getFileNames(),source.getLocalPath(),
-                                                source.getUsername(),safeDecrypt(source.getPassword()),source.getHostname(),source.getPort().toString());
+                                                source.getUsername(),sftpService.safeDecrypt(source.getPassword()),source.getHostname(),source.getPort().toString());
                                     }
                                     default -> log.warn("Unsupported source type: {}", source.getSourceType());
                                 }
@@ -170,31 +163,5 @@ public class DynamicExportSchedulerService {
         );
     }
 
-    private String safeDecrypt(String value)   {
-        if (value == null || value.isBlank()) {
-            return value;
-        }
-        String secretKey = secretHashKey;
-        byte[] keyBytes = HexFormat.of().parseHex(secretKey);
-        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
-
-        Cipher cipher = null;
-        try {
-            cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
-        } catch (NoSuchAlgorithmException | NoSuchPaddingException e) {
-            log.error("Encryption/Decryption failed", e);
-//            throw new RuntimeException(e);
-        }
-
-
-        try {
-            cipher.init(Cipher.DECRYPT_MODE, keySpec);
-            byte[] decodedBytes = Base64.getDecoder().decode(value);
-            return new String(cipher.doFinal(decodedBytes), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            log.warn("Failed to decrypt value, returning as-is: {}", value);
-            return value;
-        }
-    }
 
 }
