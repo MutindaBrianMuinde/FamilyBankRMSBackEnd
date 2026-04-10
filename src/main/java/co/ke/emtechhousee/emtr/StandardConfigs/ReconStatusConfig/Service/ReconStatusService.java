@@ -215,8 +215,14 @@ public class ReconStatusService {
             case Reject -> {
                 switch (reconStatus.getStatus()) {
                     case PENDING_ACTIVATION -> rejectReconStatus(reconStatus, user, reviewReason);
-                    case PENDING_DEACTIVATION, PENDING_DELETION -> restoreReconStatus(reconStatus, user, reviewReason);
                     case PENDING_RESTORATION -> deactivateReconStatus(reconStatus, user, reviewReason);
+                    case PENDING_DEACTIVATION, PENDING_DELETION -> {
+                        switch (reconStatus.getPrevStatus()) {
+                            case ACTIVE -> restoreReconStatus(reconStatus, user, reviewReason);
+                            case INACTIVE -> deactivateReconStatus(reconStatus, user, reviewReason);
+                            case REJECTED -> rejectReconStatus(reconStatus, user, reviewReason);
+                        }
+                    }
                 }
             }
         }

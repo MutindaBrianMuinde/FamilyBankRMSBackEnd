@@ -51,6 +51,10 @@ public class ReconStatus {
     @Column(name = "status")
     private ActivationStatus status = ActivationStatus.PENDING_ACTIVATION;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "prev_status")
+    private ActivationStatus prevStatus;
+
     @Column(name = "is_active")
     private Boolean isActive = false;
 
@@ -147,6 +151,7 @@ public class ReconStatus {
 
     public void markPendingDeactivation(String username) {
         this.isActive = false;
+        this.prevStatus = this.status;
         this.status = ActivationStatus.PENDING_DEACTIVATION;
 
         this.markedForDeletionAt = LocalDateTime.now();
@@ -197,6 +202,7 @@ public class ReconStatus {
 
     public void markPendingDeletion(String username) {
         this.isActive = false;
+        this.prevStatus = this.status;
         this.status = ActivationStatus.PENDING_DELETION;
 
         this.markedForDeletionAt = LocalDateTime.now();
