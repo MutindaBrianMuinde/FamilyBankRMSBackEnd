@@ -274,7 +274,7 @@ public class SourceLocationService {
                 .updatedBy(sourceLocation.getUpdatedBy())
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
                 .fileNames(sourceLocation.getFileNames())
-                .password(safeDecrypt(sourceLocation.getPassword()))
+//                .password(safeDecrypt(sourceLocation.getPassword()))
                 .build();
     }
 
@@ -327,30 +327,5 @@ public class SourceLocationService {
             throw new RuntimeException("Encryption/Decryption failed", e);
         }
     }
-    private String safeDecrypt(String value)   {
-        if (value == null || value.isBlank()) {
-            return value;
-        }
-        String secretKey = secretHashKey;
-        byte[] keyBytes = HexFormat.of().parseHex(secretKey);
-        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
 
-        Cipher cipher = null;
-        try {
-            cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
-        } catch (NoSuchAlgorithmException | NoSuchPaddingException e) {
-            log.error("Encryption/Decryption failed", e);
-//            throw new RuntimeException(e);
-        }
-
-
-        try {
-            cipher.init(Cipher.DECRYPT_MODE, keySpec);
-            byte[] decodedBytes = Base64.getDecoder().decode(value);
-            return new String(cipher.doFinal(decodedBytes), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            log.warn("Failed to decrypt value, returning as-is: {}", value);
-            return value;
-        }
-    }
 }
