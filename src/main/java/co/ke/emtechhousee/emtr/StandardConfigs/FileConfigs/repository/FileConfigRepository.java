@@ -87,14 +87,14 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
 
     List<FileConfig> findAllByGlMaintenanceIdAndSourceType(Long glMaintenanceId, SourceType sourceType);
 
-    boolean existsByFileTypeAndSourceType(
-            FileType fileType,
-            SourceType sourceType
+    boolean existsByFileNameAndFileType(
+            String fileName,
+            FileType fileType
     );
 
-    boolean existsByFileTypeAndSourceTypeAndIdNot(
+    boolean existsByFileNameAndFileTypeAndIdNot(
+            String fileName,
             FileType fileType,
-            SourceType sourceType,
             Long id
     );
 
