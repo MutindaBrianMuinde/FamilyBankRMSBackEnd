@@ -53,16 +53,16 @@ public class FileConfigService {
         ModuleType moduleType = glMaintenance.getModuleType();
 
         //  DUPLICATE CHECK
-         boolean exists = fileConfigRepository
-                .existsByFileTypeAndSourceType(
-                        dto.getFileType(),
-                        dto.getSourceType()
+        boolean exists = fileConfigRepository
+                .existsByFileNameAndFileType(
+                        dto.getFileName(),
+                        dto.getFileType()
                 );
 
         if (exists) {
             throw new DuplicateResourceException(
-                    "File Config already exists for FileType: " + dto.getFileType()
-                            + " and SourceType: " + dto.getSourceType()
+                    "File Config already exists for FileName: " + dto.getFileName()
+                            + " and FileType: " + dto.getFileType()
             );
         }
         
@@ -156,16 +156,16 @@ public class FileConfigService {
 
         //Duplicate check
         boolean exists = fileConfigRepository
-                .existsByFileTypeAndSourceTypeAndIdNot(
+                .existsByFileNameAndFileTypeAndIdNot(
+                        dto.getFileName(),
                         dto.getFileType(),
-                        dto.getSourceType(),
                         id
                 );
 
         if (exists) {
             throw new DuplicateResourceException(
-                    "File Config already exists for FileType: " + dto.getFileType()
-                            + " and SourceType: " + dto.getSourceType()
+                    "File Config already exists for FileName: " + dto.getFileName()
+                            + " and FileType: " + dto.getFileType()
             );
         }
 
