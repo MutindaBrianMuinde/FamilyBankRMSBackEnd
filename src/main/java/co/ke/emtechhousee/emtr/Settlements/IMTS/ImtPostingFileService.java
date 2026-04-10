@@ -151,10 +151,10 @@ public class ImtPostingFileService {
             redBoldStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             redBoldStyle.setFont(boldFont);
 
-            // Row 0: title row
+            // Row 0: title row — END immediately after the title cell (col 1)
             XSSFRow row0 = sheet.createRow(0);
             row0.createCell(0).setCellValue("FBLIVE.DETB_UPLOAD_DETAIL");
-            XSSFCell endTitle = row0.createCell(19);
+            XSSFCell endTitle = row0.createCell(1);
             endTitle.setCellValue("~~END~~");
             endTitle.setCellStyle(redStyle);
 
@@ -200,6 +200,14 @@ public class ImtPostingFileService {
                 XSSFCell endData = row.createCell(19);
                 endData.setCellValue("~~END~~");
                 endData.setCellStyle(redStyle);
+            }
+
+            // Trailing END row — all 20 columns filled with "~~END~~" on red background
+            XSSFRow trailingRow = sheet.createRow(rowIdx);
+            for (int col = 0; col <= 19; col++) {
+                XSSFCell cell = trailingRow.createCell(col);
+                cell.setCellValue("~~END~~");
+                cell.setCellStyle(redStyle);
             }
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
