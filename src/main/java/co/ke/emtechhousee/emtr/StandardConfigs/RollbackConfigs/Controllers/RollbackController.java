@@ -118,17 +118,17 @@ public class RollbackController {
     }
 
 
-    @PostMapping("/process-rollback")
-    public ResponseEntity<?> processRequest(@RequestParam Long id,@RequestParam LocalDate reconDate) {
-        GlobalRollbackRequest processedRequest = service.processRequest(id,reconDate);
-
-        if (processedRequest != null) {
-            return ResponseEntity.ok(ResponseBuilder.success(processedRequest, "Rollback transaction executed successfully."));
-        } else {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ResponseBuilder.failure("Processing failed: Request not found or not fully approved.", HttpStatus.BAD_REQUEST));
-        }
-    }
+//    @PostMapping("/process-rollback")
+//    public ResponseEntity<?> processRequest(@RequestParam Long id,@RequestParam LocalDate reconDate) {
+//        GlobalRollbackRequest processedRequest = service.processRequest(id,reconDate);
+//
+//        if (processedRequest != null) {
+//            return ResponseEntity.ok(ResponseBuilder.success(processedRequest, "Rollback transaction executed successfully."));
+//        } else {
+//            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+//                    .body(ResponseBuilder.failure("Processing failed: Request not found or not fully approved.", HttpStatus.BAD_REQUEST));
+//        }
+//    }
 
     @PutMapping("/update-rollback")
     public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody UpdateRollbackRequestDto dto) {
