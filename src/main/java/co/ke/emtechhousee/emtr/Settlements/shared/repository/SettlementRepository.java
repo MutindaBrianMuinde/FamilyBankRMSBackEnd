@@ -2,7 +2,6 @@ package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
