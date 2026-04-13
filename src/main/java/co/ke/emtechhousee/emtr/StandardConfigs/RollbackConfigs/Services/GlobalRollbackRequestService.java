@@ -23,7 +23,7 @@ public interface GlobalRollbackRequestService {
 
 //    Page<GlobalRollbackResponseDTO> getAllRequests(Pageable pageable);
 
-    Page<GlobalRollbackResponseDTO> getAllRequests(RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo,
+    Page<GlobalRollbackResponseDTO> getAllRequests(String searchTerm,RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo,
                                                    LocalDate reconDate, String requestedBy, String verifiedBy,
                                                    LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable);
 

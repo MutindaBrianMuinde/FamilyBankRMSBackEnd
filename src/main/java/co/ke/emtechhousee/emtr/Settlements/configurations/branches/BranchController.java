@@ -59,8 +59,9 @@ public class BranchController {
     }
 
     @PutMapping("/{id}/verify")
-    public ResponseEntity<ApiResponse<BranchResponse>> verify(@PathVariable Long id) {
-        return ResponseEntity.ok(branchService.verify(id));
+    public ResponseEntity<ApiResponse<BranchResponse>> verify(@PathVariable Long id,
+                                                            @RequestParam String action) {
+        return ResponseEntity.ok(branchService.verify(id, action));
     }
 
     @GetMapping("/template")

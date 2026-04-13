@@ -57,6 +57,7 @@ public class RollbackController {
             @RequestParam(required = false) String verifiedBy,
             @RequestParam(required = false) LocalDate verifiedFrom,
             @RequestParam(required = false) LocalDate verifiedTo,
+            @RequestParam(required = false)String searchTerm,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id,desc") String[] sortBy) {
@@ -66,7 +67,7 @@ public class RollbackController {
                 : Sort.Direction.DESC;
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy[0]));
-      var data = service.getAllRequests(requestStatus,dateFrom,dateTo,reconDate,requestedBy,
+      var data = service.getAllRequests(searchTerm,requestStatus,dateFrom,dateTo,reconDate,requestedBy,
               verifiedBy,verifiedFrom,verifiedTo,pageable);
 
         String message = data.getContent().isEmpty() ? "No rollback records found." : "Rollback history retrieved successfully.";

@@ -217,6 +217,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
     @Override
     public Page<GlobalRollbackResponseDTO> getAllRequests(
+            String searchTerm,
             RequestStatus requestStatus,
             LocalDate dateFrom,
             LocalDate dateTo,
@@ -229,7 +230,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         Specification<GlobalRollbackRequest> spec =
                 GlobalRollbackRequestSpecification.filter(
-                        requestStatus,
+                        searchTerm==null?null:searchTerm,
+                        requestStatus==null?null:requestStatus,
                         dateFrom == null ? null : dateFrom.atStartOfDay(),
                         dateTo == null ? null : dateTo.atTime(23, 59, 59),
                         reconDate == null ? null : reconDate.atStartOfDay(),
