@@ -109,12 +109,9 @@ public class RollbackController {
     public ResponseEntity<?> verifySettlementRollBackRequest( @RequestBody VerifyRollbackRequestDto verifyRollbackRequestDto) {
         GlobalRollbackRequest verifiedRequest = service.verifyRequest(verifyRollbackRequestDto,RollBackType.SETTLEMENT);
 
-        if (verifiedRequest != null) {
-            return ResponseEntity.ok(ResponseBuilder.success(null, "Rollback request verified and status updated."));
-        } else {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ResponseBuilder.failure("Unable to verify: Request ID " + verifyRollbackRequestDto.getEntityId() + " not found.", HttpStatus.NOT_FOUND));
-        }
+
+            return ResponseEntity.ok(ResponseBuilder.success(verifiedRequest, "Rollback request verified and status updated."));
+
     }
 
 
