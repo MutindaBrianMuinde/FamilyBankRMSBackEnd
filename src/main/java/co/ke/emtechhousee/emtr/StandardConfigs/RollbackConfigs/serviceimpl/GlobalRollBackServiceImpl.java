@@ -536,10 +536,11 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
         logBuilder.append(logMsg);
     }
 
+
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate,Long sessionId, StringBuilder logBuilder) {
 
 
-        reconMgtService.deleteByModuleTypeId(moduleType, targetDate);
+        reconMgtService.deleteByModuleTypeIdReconDateAndSessionId(moduleType, targetDate,sessionId);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 moduleType.getModuleName(), targetDate);
         log.info(logMsg);
@@ -555,7 +556,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
         logBuilder.append(logMsg);
     }
     private void performGlBalanceDeletion(Long glId, Date targetDate,Long sessionId, StringBuilder logBuilder) {
-        glBalanceRepository.deleteByGlMaintenance_IdAndReconDate(glId, targetDate);
+        glBalanceRepository.deleteByGlMaintenance_IdAndReconDateAndSession_Id(glId, targetDate,sessionId);
 
         String logMsg = String.format("SUCCESS: Deleted from 'gl_balance' for GL_ACC: %s and Date: %s.%n",
                 glId, targetDate);
