@@ -105,6 +105,14 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET,"/api/v1/branches").access(p.configPolicy("VIEW_BRANCH_CONFIG"))
                                 .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}/verify").access(p.configPolicy("APPROVE_BRANCH_CONFIG"))
 
+                               // Float Branch Config
+                                .requestMatchers(HttpMethod.POST,"/api/v1/float-recon/branch-config").access(p.configPolicy("CREATE_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.PUT,"/api/v1/float-recon/branch-config/{id}").access(p.configPolicy("EDIT_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/branch-config").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.DELETE,"/api/v1/float-recon/branch-config/{id}").access(p.configPolicy("DELETE_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/records").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/download").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+
                                 // Recon mgt
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
