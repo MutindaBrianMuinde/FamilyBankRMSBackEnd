@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Utils.CodeUtils;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -132,7 +133,9 @@ public class SettlementService {
 
                 for (ParticipantResponse resp : responses) {
                     if (resp.getPicCode() != null && resp.getSummary() != null) {
-                        summaryMap.put(resp.getPicCode(), resp.getSummary());
+                        String pic = resp.getPicCode();
+                        summaryMap.put(CodeUtils.normalize(pic), resp.getSummary());
+                        summaryMap.put(CodeUtils.stripLeadingZeros(pic), resp.getSummary());
                     }
                 }
             }
@@ -148,7 +151,7 @@ public class SettlementService {
                                 pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
                                         ? s.getReceiverPic() : "70";
                             }
-                            summary = summaryMap.get(pic);
+                            summary = summaryMap.get(CodeUtils.normalize(pic));
                         }
                         return toDto(
                                 s,
@@ -203,7 +206,9 @@ public class SettlementService {
 
                 for (ParticipantResponse resp : responses) {
                     if (resp.getPicCode() != null && resp.getSummary() != null) {
-                        summaryMap.put(resp.getPicCode(), resp.getSummary());
+                        String pic = resp.getPicCode();
+                        summaryMap.put(CodeUtils.normalize(pic), resp.getSummary());
+                        summaryMap.put(CodeUtils.stripLeadingZeros(pic), resp.getSummary());
                     }
                 }
             }
@@ -219,7 +224,7 @@ public class SettlementService {
                                 pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
                                         ? s.getReceiverPic() : "70";
                             }
-                            summary = summaryMap.get(pic);
+                            summary = summaryMap.get(CodeUtils.normalize(pic));
                         }
                         return toDto(
                                 s,

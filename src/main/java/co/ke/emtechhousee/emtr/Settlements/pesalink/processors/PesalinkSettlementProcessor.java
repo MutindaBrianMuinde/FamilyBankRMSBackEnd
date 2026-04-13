@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.Ra
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Utils.CodeUtils;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenance;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenanceRepository;
@@ -299,7 +300,11 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
 
     private Branch resolveParticipantBranch(String pic, ModuleType moduleType) {
+        String normalizedPic = CodeUtils.normalize(pic);
+        String strippedPic = CodeUtils.stripLeadingZeros(pic);
         Branch branch = branchRepository.findByBranchCodeAndTypeAndModuleType_Id(pic, BranchType.PARTICIPANT, moduleType.getId())
+                .or(() -> branchRepository.findByBranchCodeAndTypeAndModuleType_Id(normalizedPic, BranchType.PARTICIPANT, moduleType.getId()))
+                .or(() -> branchRepository.findByBranchCodeAndTypeAndModuleType_Id(strippedPic, BranchType.PARTICIPANT, moduleType.getId()))
                 .orElseThrow(() -> new ResourceValidationException(
                         "Participant PIC [" + pic + "] is not maintained "
                                 + "for module [" + moduleType.getModuleName() + "]. "
@@ -324,8 +329,11 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
     private Optional<Branch> tryResolveParticipantBranch(String pic, ModuleType moduleType) {
         if (pic == null || pic.isBlank()) return Optional.empty();
-        return branchRepository.findByBranchCodeAndTypeAndModuleType_Id(
-                pic, BranchType.PARTICIPANT, moduleType.getId());
+        String normalizedPic = CodeUtils.normalize(pic);
+        String strippedPic = CodeUtils.stripLeadingZeros(pic);
+        return branchRepository.findByBranchCodeAndTypeAndModuleType_Id(pic, BranchType.PARTICIPANT, moduleType.getId())
+                .or(() -> branchRepository.findByBranchCodeAndTypeAndModuleType_Id(normalizedPic, BranchType.PARTICIPANT, moduleType.getId()))
+                .or(() -> branchRepository.findByBranchCodeAndTypeAndModuleType_Id(strippedPic, BranchType.PARTICIPANT, moduleType.getId()));
     }
 
     private void validateDebitOriginators(List<TransactionRecord> records, ModuleType moduleType) {
@@ -437,8 +445,13 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                                                      Branch branch,
                                                      ModuleType moduleType) {
         String legacyCode = branch.getLegacyCode();
+        String normalizedLegacyCode = CodeUtils.normalize(legacyCode);
+        String strippedLegacyCode = CodeUtils.stripLeadingZeros(legacyCode);
 
-        RateMaintenance rate = rateMaintenanceRepository.findActiveRateByCodeAndModuleAndSubsidiary(legacyCode,moduleType.getId(), moduleType.getSubsidiary().getId()).orElseThrow(() -> new ResourceValidationException(
+        RateMaintenance rate = rateMaintenanceRepository.findActiveRateByCodeAndModuleAndSubsidiary(legacyCode, moduleType.getId(), moduleType.getSubsidiary().getId())
+                .or(() -> rateMaintenanceRepository.findActiveRateByCodeAndModuleAndSubsidiary(normalizedLegacyCode, moduleType.getId(), moduleType.getSubsidiary().getId()))
+                .or(() -> rateMaintenanceRepository.findActiveRateByCodeAndModuleAndSubsidiary(strippedLegacyCode, moduleType.getId(), moduleType.getSubsidiary().getId()))
+                .orElseThrow(() -> new ResourceValidationException(
                         "No active rate found with code [" + legacyCode + "] "
                                 + "for participant [" + branch.getName() + "], "
                                 + "module [" + moduleType.getModuleName() + "]. "

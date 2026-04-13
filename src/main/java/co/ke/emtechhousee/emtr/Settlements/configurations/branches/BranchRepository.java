@@ -46,9 +46,9 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			@Param("searchValue") String searchValue, Pageable pageable);
 
 	Optional<Branch> findByBranchCodeAndTypeAndModuleType_Id(String pic, BranchType branchType, Long id);
-	/** Look up a branch by its legacy code within a specific module. */
+
 	Optional<Branch> findFirstByLegacyCodeIgnoreCaseAndModuleType_Id(String legacyCode, Long moduleTypeId);
 
-	/** Look up a branch by its display name within a specific module. */
+
 	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
 }
