@@ -170,6 +170,8 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                         .subsidiary(moduleType.getSubsidiary().getSubsidiaryName())
                         .senderAccount(txn.getColumnF())
                         .receiverAccount(txn.getColumnG())
+                        .originatorPic(txn.getColumnH())
+                        .receiverPic(txn.getColumnI())
                         .currency(currency)
                         .valueDate(
                                 Optional.ofNullable(txn.getColumnR())

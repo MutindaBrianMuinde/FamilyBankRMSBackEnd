@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtPostingFileService;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
@@ -10,6 +11,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtReportRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtSettleRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -41,6 +43,7 @@ public class SettlementService {
     private final SettlementRepository settlementRepository;
     private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
     private final ImtSettlementService imtSettlementService;
+    private final ImtPostingFileService imtPostingFileService;
     private final GlMaintenanceRepository glMaintenanceRepository;
 
     public Object process(SettlementProcessRequest request) {
@@ -221,6 +224,10 @@ public class SettlementService {
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
             return pesalinkSettlementProcessor.generate(request);
+        }
+
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            return imtPostingFileService.generate(request, moduleType);
         }
 
         PostingFileGenerator generator = postingGenerators.get(

@@ -890,11 +890,16 @@ public class ReconStatusService {
 
     private boolean evaluatePairwiseCondition(Object valueA, Object valueB, StatusCondition condition) {
         try {
+            boolean isSourceVsDest = Objects.equals(condition.getConditionCategory(), ReconStatus.ConditionCategory.SOURCE_VS_DESTINATION);
+
             return switch (condition.getOperationType()) {
                 case DATE_COMPARISON -> evalDatePairwise(valueA, valueB, condition.getOperator());
-                case TEXT_PREFIX -> valueA.toString().trim().startsWith(valueB.toString().trim());
-                case TEXT_SUFFIX -> valueA.toString().trim().endsWith(valueB.toString().trim());
-                case TEXT_CONTAINS -> valueA.toString().trim().contains(valueB.toString().trim());
+                case TEXT_PREFIX -> valueA.toString().trim().startsWith(valueB.toString().trim())
+                        || (isSourceVsDest && valueB.toString().trim().startsWith(valueA.toString().trim()));
+                case TEXT_SUFFIX -> valueA.toString().trim().endsWith(valueB.toString().trim())
+                        || (isSourceVsDest && valueB.toString().trim().endsWith(valueA.toString().trim()));
+                case TEXT_CONTAINS -> valueA.toString().trim().contains(valueB.toString().trim())
+                        || (isSourceVsDest && valueB.toString().trim().contains(valueA.toString().trim()));
                 case TEXT_NOT_EQUALS -> !Objects.equals(valueA.toString().trim(), valueB.toString().trim());
                 case AMOUNT_DIFF -> !Objects.isNull(condition.getLiteralValue()) && evalAmountDiffPairwise(valueA, valueB, condition.getOperator(), condition.getLiteralValue());
                 case NUMERIC_COMPARISON -> evalNumericPairwise(valueA, valueB, condition.getOperator());

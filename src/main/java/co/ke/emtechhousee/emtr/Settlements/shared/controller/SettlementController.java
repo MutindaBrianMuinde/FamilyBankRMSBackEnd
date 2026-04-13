@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
@@ -107,6 +108,15 @@ public class SettlementController {
                     .contentType(MediaType.parseMediaType("text/csv"))
                     .contentLength(csv.length)
                     .body(csv);
+        }
+
+        if (result instanceof PostingFileResult pfr) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + pfr.filename() + "\"")
+                    .header("Content-Type", pfr.contentType())
+                    .contentLength(pfr.bytes().length)
+                    .body(pfr.bytes());
         }
 
         byte[] file = (byte[]) result;

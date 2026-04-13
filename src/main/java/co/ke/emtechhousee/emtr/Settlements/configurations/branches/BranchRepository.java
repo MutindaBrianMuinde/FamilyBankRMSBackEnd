@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
@@ -42,4 +43,10 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			""")
 	Page<Branch> fetchBranches( @Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId, @Param("status") String status,
 			@Param("searchValue") String searchValue, Pageable pageable);
+
+	/** Look up a branch by its legacy code within a specific module. */
+	Optional<Branch> findFirstByLegacyCodeIgnoreCaseAndModuleType_Id(String legacyCode, Long moduleTypeId);
+
+	/** Look up a branch by its display name within a specific module. */
+	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
 }
