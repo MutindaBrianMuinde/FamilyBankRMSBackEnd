@@ -61,6 +61,8 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
 
     ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(Long moduleTypeId, Date reconDate,Long sessionId);
+
 
     ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
             Long moduleTypeId, Date reconDate, ModuleSession session);

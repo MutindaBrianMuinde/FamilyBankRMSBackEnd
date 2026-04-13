@@ -790,7 +790,7 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
     public String resendOtp(String email) throws MailServiceException {
         UserData userData = getUserDetails(email).getUser();
 
-        String jwt = jwtUtils.generateJwtAccessToken(userData, false);
+        String jwt = jwtUtils.generateJwtOTPAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
         log.info("Your OTP is: {}", otp);
 

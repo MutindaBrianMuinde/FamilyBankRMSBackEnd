@@ -194,6 +194,12 @@ public class PermissionDefaults {
                 new Permissions(null,"VIEW_BRANCH_CONFIG","View branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
 
+                // FLOAT BRANCH CONFIG
+                new Permissions(null,"CREATE_FLOAT_BRANCH_CONFIG","Create float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"EDIT_FLOAT_BRANCH_CONFIG","Edit float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"VIEW_FLOAT_BRANCH_CONFIG","View float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"DELETE_FLOAT_BRANCH_CONFIG","Delete float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+
                 // RATE MAINTENANCE PERMISSIONS
                 new Permissions(null, "CREATE_RATE_MAINTANANCE", "Create rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
                 new Permissions(null, "EDIT_RATE_MAINTANANCE", "Edit rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
