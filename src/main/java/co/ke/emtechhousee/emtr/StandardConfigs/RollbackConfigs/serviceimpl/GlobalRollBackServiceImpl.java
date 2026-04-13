@@ -150,11 +150,19 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 requestRollBack.getReconDate()
                         .atStartOfDay(ZoneId.of("Africa/Nairobi"))
                         .toInstant());
-        if(requestRollBack.getSessionId() != null) {
-            settlementRepository.deleteByModuleTypeAndSettlementDateAndSession_Id(requestRollBack.getModuleType(), date,requestRollBack.getSessionId());
-        }else {
-            settlementRepository.deleteByModuleTypeAndSettlementDate(requestRollBack.getModuleType(), date);
+        if(verifyRollbackRequestDto.getAction()==VerificationAction.APPROVE) {
+            if (requestRollBack.getSessionId() != null) {
+                settlementRepository.deleteByModuleTypeAndSettlementDateAndSession_Id(requestRollBack.getModuleType(), date, requestRollBack.getSessionId());
+            } else {
+                settlementRepository.deleteByModuleTypeAndSettlementDate(requestRollBack.getModuleType(), date);
+            }
         }
+        requestRollBack.setVerifiedAt(LocalDateTime.now());
+        requestRollBack.setVerifiedBy(getCurrentEmail());
+        requestRollBack.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
+        requestRollBack.setProcessingStatus(ProcessingStatus.COMPLETED);
+        requestRollBack.setRequestStatus(verifyRollbackRequestDto.getAction()==VerificationAction.APPROVE?RequestStatus.APPROVED:RequestStatus.REJECTED);
+        globalRollbackRequestRepository.save(requestRollBack);
         return null;
     }
 
