@@ -1,11 +1,14 @@
 package co.ke.emtechhousee.emtr.Settlements.pesalink.dtos;
 
 import java.math.BigDecimal;
-
 public record ReviewSummary(
-        BigDecimal totalCredits,
-        BigDecimal totalDebits,
-        BigDecimal netSettlement,
-        long totalCreditCount,
-        long totalDebitCount
+        BigDecimal totalCreditAmount,
+        long       totalCreditCount,
+        BigDecimal totalDebitAmount,
+        long       totalDebitCount,
+        BigDecimal totalChargeAmount,
+        long       totalChargeCount,
+        boolean    vatApplicable,
+        BigDecimal vatAmount,
+        BigDecimal netSettlement
 ) {}

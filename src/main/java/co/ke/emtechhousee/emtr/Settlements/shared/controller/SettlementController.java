@@ -143,16 +143,20 @@ public class SettlementController {
         request.setSessionId(sessionId);
 
         Pageable pageable = PageRequest.of(page, size);
-        Page<ReviewRow> records = settlementService.getSettlementRecords(request, pageable);
+        Object records = settlementService.getSettlementRecords(request, pageable);
 
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("content", records.getContent());
-        response.put("page", records.getNumber());
-        response.put("size", records.getSize());
-        response.put("totalElements", records.getTotalElements());
-        response.put("totalPages", records.getTotalPages());
+        Map<String, Object> responseMap = new LinkedHashMap<>();
+        if (records instanceof Page<?> pageRecords) {
+            responseMap.put("content", pageRecords.getContent());
+            responseMap.put("page", pageRecords.getNumber());
+            responseMap.put("size", pageRecords.getSize());
+            responseMap.put("totalElements", pageRecords.getTotalElements());
+            responseMap.put("totalPages", pageRecords.getTotalPages());
+        } else {
+            responseMap.put("content", records);
+        }
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(responseMap);
     }
 
 
