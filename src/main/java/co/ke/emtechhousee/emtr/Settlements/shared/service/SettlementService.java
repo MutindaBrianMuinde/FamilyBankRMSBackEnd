@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtPostingFileService;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ParticipantResponse;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
@@ -50,7 +51,7 @@ public class SettlementService {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            pesalinkSettlementProcessor.save(request, moduleType);
+            pesalinkSettlementProcessor.settlePesalink(request, moduleType);
             return null;
         }
 
@@ -83,35 +84,15 @@ public class SettlementService {
         return processor.process(request);
     }
 
-    public Map<String, Object> previewSettlement(SettlementProcessRequest request, Pageable pageable) {
+    public Object previewSettlement(SettlementProcessRequest request, Pageable pageable) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
-        if (!ReconType.PESALINK.equals(moduleType.getReconType())) {
-            throw new ResourceValidationException(
-                    "Preview is only supported for PESALINK modules.");
+        if (ReconType.PESALINK.equals(moduleType.getReconType())) {
+            return pesalinkSettlementProcessor.previewReview(request, moduleType);
         }
 
-        // Build all rows once — summary computed from full list, pagination applied after
-        List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRowsFromFile(request, moduleType);
-
-        // Summary always reflects full dataset regardless of page
-        ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
-
-        // Paginate in memory
-        int start = (int) pageable.getOffset();
-        int end   = Math.min(start + pageable.getPageSize(), allRows.size());
-        List<ReviewRow> pageContent = start > allRows.size()
-                ? Collections.emptyList()
-                : allRows.subList(start, end);
-
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("content",       pageContent);
-        response.put("page",          pageable.getPageNumber());
-        response.put("size",          pageable.getPageSize());
-        response.put("totalElements", allRows.size());
-        response.put("totalPages",    (int) Math.ceil((double) allRows.size() / pageable.getPageSize()));
-        response.put("summary",       summary);   // always full dataset totals
-        return response;
+        throw new ResourceValidationException(
+                "Preview is only supported for PESALINK modules.");
     }
 
 
@@ -139,30 +120,44 @@ public class SettlementService {
                 return page.map(s -> toDto(s, null, null, null, null, null));
             }
 
-            // For Pesalink — compute summary across the full session then attach to every row
             Date finalSettlementDate = settlementDate;
-            List<Settlements> allForSession = (request.getSessionId() != null && finalSettlementDate != null)
-                    ? settlementRepository.findAllForSession(
-                    request.getModuleTypeId(), request.getSessionId(), finalSettlementDate)
-                    : page.getContent();
 
-            List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRows(
-                    request.getModuleTypeId(),
-                    request.getSessionId(),
-                    request.getSettlementDate(),
-                    finalSettlementDate,
-                    moduleType);
+            Map<String, ReviewSummary> summaryMap = new HashMap<>();
+            if (isPesalink && request.getSessionId() != null && finalSettlementDate != null) {
+                List<ParticipantResponse> responses = pesalinkSettlementProcessor.review(
+                        request.getModuleTypeId(),
+                        request.getSessionId(),
+                        request.getSettlementDate(),
+                        moduleType);
 
-            ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+                for (ParticipantResponse resp : responses) {
+                    if (resp.getPicCode() != null && resp.getSummary() != null) {
+                        summaryMap.put(resp.getPicCode(), resp.getSummary());
+                    }
+                }
+            }
 
             List<SettlementTransactionsDTO> dtos = page.getContent().stream()
-                    .map(s -> toDto(
-                            s,
-                            summary.totalCredits(),
-                            summary.totalDebits(),
-                            summary.netSettlement(),
-                            summary.totalCreditCount(),
-                            summary.totalDebitCount()))
+                    .map(s -> {
+                        ReviewSummary summary = null;
+                        if (isPesalink) {
+                            String pic;
+                            if ("D".equalsIgnoreCase(s.getTransactionType())) {
+                                pic = s.getOriginatorPic();
+                            } else {
+                                pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
+                                        ? s.getReceiverPic() : "70";
+                            }
+                            summary = summaryMap.get(pic);
+                        }
+                        return toDto(
+                                s,
+                                summary != null ? summary.totalCreditAmount() : null,
+                                summary != null ? summary.totalDebitAmount() : null,
+                                summary != null ? summary.netSettlement() : null,
+                                summary != null ? summary.totalCreditCount() : null,
+                                summary != null ? summary.totalDebitCount() : null);
+                    })
                     .toList();
 
             return new PageImpl<>(dtos, pageable, page.getTotalElements());
@@ -198,18 +193,42 @@ public class SettlementService {
 
             Date finalSettlementDate = settlementDate;
 
-            List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), finalSettlementDate, moduleType);
+            Map<String, ReviewSummary> summaryMap = new HashMap<>();
+            if (isPesalink && request.getSessionId() != null && finalSettlementDate != null) {
+                List<ParticipantResponse> responses = pesalinkSettlementProcessor.review(
+                        request.getModuleTypeId(),
+                        request.getSessionId(),
+                        request.getSettlementDate(),
+                        moduleType);
 
-            ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+                for (ParticipantResponse resp : responses) {
+                    if (resp.getPicCode() != null && resp.getSummary() != null) {
+                        summaryMap.put(resp.getPicCode(), resp.getSummary());
+                    }
+                }
+            }
 
             List<SettlementTransactionsDTO> dtos = page.getContent().stream()
-                    .map(s -> toDto(
-                            s,
-                            summary.totalCredits(),
-                            summary.totalDebits(),
-                            summary.netSettlement(),
-                            summary.totalCreditCount(),
-                            summary.totalDebitCount()))
+                    .map(s -> {
+                        ReviewSummary summary = null;
+                        if (isPesalink) {
+                            String pic;
+                            if ("D".equalsIgnoreCase(s.getTransactionType())) {
+                                pic = s.getOriginatorPic();
+                            } else {
+                                pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
+                                        ? s.getReceiverPic() : "70";
+                            }
+                            summary = summaryMap.get(pic);
+                        }
+                        return toDto(
+                                s,
+                                summary != null ? summary.totalCreditAmount() : null,
+                                summary != null ? summary.totalDebitAmount() : null,
+                                summary != null ? summary.netSettlement() : null,
+                                summary != null ? summary.totalCreditCount() : null,
+                                summary != null ? summary.totalDebitCount() : null);
+                    })
                     .toList();
 
             return new PageImpl<>(dtos, pageable, page.getTotalElements());
@@ -238,12 +257,11 @@ public class SettlementService {
         return generator.generate(request);
     }
 
-    public Page<ReviewRow> getSettlementRecords(SettlementProcessRequest request, Pageable pageable) {
+    public List<ParticipantResponse> getSettlementRecords(SettlementProcessRequest request, Pageable pageable) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            Date parsedDate = pesalinkSettlementProcessor.parseSettlementDate(request.getSettlementDate());
-            return pesalinkSettlementProcessor.getSettlementRows(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), moduleType, pageable);
+            return pesalinkSettlementProcessor.review(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), moduleType);
         }
 
         return null;
