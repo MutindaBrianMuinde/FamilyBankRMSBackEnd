@@ -12,8 +12,11 @@ import java.util.List;
 
 public record GlobalRollbackResponseDTO(
         Long id,
+        Long moduleTypeId,
+        String moduleTypeName,
 
         List<Long> glMaintenanceId,
+
 
         List<String> glMaintenanceName,
 
@@ -48,7 +51,10 @@ public record GlobalRollbackResponseDTO(
     public static GlobalRollbackResponseDTO fromGlobalRollbackRequest(GlobalRollbackRequest globalRollbackRequest, List<String> glMaintenanceName) {
 
         return new GlobalRollbackResponseDTO(
+
                 globalRollbackRequest.getId(),
+globalRollbackRequest.getModuleType().getId(),
+globalRollbackRequest.getModuleType().getModuleName(),
 globalRollbackRequest.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).toList(),
 //                globalRollbackRequest.getGlMaintenanceId(),
                 glMaintenanceName,globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
