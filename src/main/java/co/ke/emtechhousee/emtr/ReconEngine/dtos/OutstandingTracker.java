@@ -10,6 +10,7 @@ import java.util.Date;
 public record OutstandingTracker(
         String status,
         @Temporal(TemporalType.DATE)
-        Date reconDate
+        Date reconDate,
+        Long sessionId
 ) {
 }

@@ -1,8 +1,11 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -20,53 +23,82 @@ public class ReconStatusController {
     private final ReconStatusService reconStatusService;
 
     @PostMapping
-    public ResponseEntity<EntityResponse<?>> addNewReconStatus(@RequestBody ReconStatusDTO reconStatusDTO) {
+    public ResponseEntity<EntityResponse<?>> addNewReconStatus(@RequestBody @Valid ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = reconStatusService.addNewReconStatus(reconStatusDTO);
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping(path = "/review")
+    public ResponseEntity<EntityResponse<?>> reviewReconStatus(@RequestBody @Valid ReviewRequestDTO reviewRequestDTO) {
+        EntityResponse<?> response = reconStatusService.reviewReconStatus(reviewRequestDTO);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping(path = "/all")
-    public ResponseEntity<EntityResponse<Map<String, Object>>> getAllReconStatuses(@RequestParam Integer page, @RequestParam Integer size) {
+    public ResponseEntity<EntityResponse<Map<String, Object>>> getAllReconStatuses(
+            @RequestParam("page") Integer page,
+            @RequestParam("size") Integer size,
+            @RequestParam(required = false, name = "status") String status
+    ) {
         Pageable pageable = PageRequest.of(page, size);
-        EntityResponse<Map<String, Object>> response = reconStatusService.getAllReconStatuses(pageable);
+        EntityResponse<Map<String, Object>> response = reconStatusService.getAllReconStatuses(pageable, status);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping(path = "/fetch-by-module-type")
-    public ResponseEntity<EntityResponse<Map<String, Object>>> getByModuleType(@RequestParam Integer page, @RequestParam Integer size, @RequestParam("moduleTypeId") Long moduleTypeId) {
+    public ResponseEntity<EntityResponse<Map<String, Object>>> getByModuleType(
+            @RequestParam("page") Integer page,
+            @RequestParam("size") Integer size,
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(required = false, name = "status") String status
+    ) {
         Pageable pageable = PageRequest.of(page, size);
-        EntityResponse<Map<String, Object>> response = reconStatusService.getByModuleType(pageable, moduleTypeId);
+        EntityResponse<Map<String, Object>> response = reconStatusService.getByModuleType(pageable, moduleTypeId, status);
         return ResponseEntity.ok(response);
     }
 
     @PutMapping(path = "/update")
-    public ResponseEntity<EntityResponse<?>> updateReconStatus(@RequestBody ReconStatusDTO reconStatusDTO) {
+    public ResponseEntity<EntityResponse<?>> updateReconStatus(@RequestBody @Valid ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = reconStatusService.updateReconStatus(reconStatusDTO);
         return ResponseEntity.ok(response);
     }
 
     @PutMapping(path = "/soft-delete")
-    public ResponseEntity<EntityResponse<?>> softDeleteReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
-        EntityResponse<?> response = reconStatusService.softDeleteReconStatus(id);
+    public ResponseEntity<EntityResponse<?>> softDeleteReconStatus(
+            @RequestParam("id") Long id,
+            @RequestParam("moduleTypeId") Long moduleTypeId  //Used by Spring Security for module access control
+    ) {
+        EntityResponse<?> response = reconStatusService.markReconStatusForDeactivation(id);
         return ResponseEntity.ok(response);
     }
 
     @PutMapping(path = "/restore")
-    public ResponseEntity<EntityResponse<?>> restoreReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
-        EntityResponse<?> response = reconStatusService.restoreReconStatus(id);
+    public ResponseEntity<EntityResponse<?>> restoreReconStatus(
+            @RequestParam("id") Long id,
+            @RequestParam("moduleTypeId") Long moduleTypeId  //Used by Spring Security for module access control
+    ) {
+        EntityResponse<?> response = reconStatusService.markReconStatusForRestoration(id);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping(value = "/search")
-    public ResponseEntity<EntityResponse<Map<String, Object>>> search(@RequestParam Integer page, @RequestParam Integer size, @RequestParam String searchValue) {
+    public ResponseEntity<EntityResponse<Map<String, Object>>> search(
+            @RequestParam("page") Integer page,
+            @RequestParam("size") Integer size,
+            @RequestParam("searchValue") String searchValue,
+            @RequestParam(required = false, name = "status") String status
+    ) {
         Pageable pageable = PageRequest.of(page, size);
-        EntityResponse<Map<String, Object>> response = reconStatusService.search(pageable, searchValue);
+        EntityResponse<Map<String, Object>> response = reconStatusService.search(pageable, searchValue, status);
         return ResponseEntity.ok().body(response);
     }
 
     @DeleteMapping(path = "/permanent-delete")
-    public ResponseEntity<EntityResponse<?>> permanentlyDeleteReconStatus(@RequestParam("id") Long id, @RequestParam("moduleTypeId") Long moduleTypeId) {
-        EntityResponse<?> response = reconStatusService.permanentlyDeleteReconStatus(id);
+    public ResponseEntity<EntityResponse<?>> permanentlyDeleteReconStatus(
+            @RequestParam("id") Long id,
+            @RequestParam("moduleTypeId") Long moduleTypeId  //Used by Spring Security for module access control
+    ) {
+        EntityResponse<?> response = reconStatusService.markReconStatusForDeletion(id);
         return ResponseEntity.ok(response);
     }
 }
