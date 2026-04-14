@@ -218,8 +218,8 @@ public class ReconMgtService {
         }
     }
 
-    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType.getId(), reconDate);
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate,ReconMgtStatus reconMgtStatus) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndStatus(moduleType.getId(), reconDate,reconMgtStatus);
     }
 
     public void deleteByModuleTypeIdReconDateAndSessionId(@NonNull ModuleType moduleType,Date reconDate,Long sessionId) {

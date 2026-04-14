@@ -91,6 +91,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     List<Transactions> findByGlMaintenance(GlMaintenance glMaintenance);
     Page<Transactions> findByGlMaintenance(GlMaintenance glMaintenance,Pageable pageable);
+    Page<Transactions> findByGlMaintenanceAndProcessedDate(GlMaintenance glMaintenance, Date processingDate, Pageable pageable);
 
 
     @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
@@ -511,5 +512,18 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     Page<Transactions> findByGlMaintenanceAndSessionId(GlMaintenance glMaintenance, Long sessionId, Pageable attr0);
     Page<Transactions> findByGlMaintenanceAndSessionIdAndProcessedDate(GlMaintenance glMaintenance, Long sessionId, Date processDate,Pageable pageable);
-
+    @Modifying
+    @Transactional
+    @Query(value = """
+    DELETE FROM transaction_outstanding_tracker
+    WHERE transaction_id IN (
+        SELECT id FROM transactions
+        WHERE gl_maintenance_id = :glMaintenanceId
+        AND recon_date BETWEEN :startDate AND :endDate
+    )
+    """, nativeQuery = true)
+    void deleteTrackerByGlMaintenanceIdAndReconDate(
+            @Param("glMaintenanceId") Long glMaintenanceId,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate);
 }
