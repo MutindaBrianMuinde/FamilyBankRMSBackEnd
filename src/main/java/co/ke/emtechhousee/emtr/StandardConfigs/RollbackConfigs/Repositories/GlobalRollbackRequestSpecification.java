@@ -5,7 +5,6 @@ import org.springframework.data.jpa.domain.Specification;
 
 import jakarta.persistence.criteria.Predicate;
 
-import javax.mail.search.SearchTerm;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +27,16 @@ public class GlobalRollbackRequestSpecification {
         return (root, query, cb) -> {
 
             List<Predicate> predicates = new ArrayList<>();
+            assert query != null;
+            if (!Long.class.equals(query.getResultType())) {
+                query.orderBy(
+                        cb.desc(root.get("processedAt")),
+                        cb.desc(root.get("createdAt")),
+                        cb.desc(root.get("verifiedAt")),
+                        cb.asc(root.get("id"))
+                );
+            }
+
             if (searchTerm != null && !searchTerm.isBlank()) {
 
                 String likePattern = "%" + searchTerm.toLowerCase() + "%";

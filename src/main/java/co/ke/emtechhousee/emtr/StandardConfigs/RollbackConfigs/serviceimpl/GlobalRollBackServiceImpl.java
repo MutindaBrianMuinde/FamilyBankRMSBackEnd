@@ -461,7 +461,9 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
     Page<Transactions> page;
     do {
         Pageable pageable = PageRequest.of(pageNumber, batchSize);
-        page = transactionsRepository.findByGlMaintenance(glMaintance, pageable);
+//        page = transactionsRepository.findByGlMaintenance(glMaintance, pageable);
+          page = transactionsRepository.findByGlMaintenanceAndProcessedDate(glMaintance, targetDate,pageable);
+
 
         List<Transactions> batch = page.getContent();
         updateTransactionStatuses(batch, previousDate);
@@ -539,7 +541,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 
 
-        reconMgtService.deleteByModuleTypeId(moduleType, targetDate);
+        reconMgtService.deleteByModuleTypeId(moduleType, targetDate,ReconMgtStatus.COMPLETED);
         String logMsg = String.format("SUCCESS: Deleted from 'recon_mgt' for GL_NUM: %s and Date: %s.%n",
                 moduleType.getModuleName(), targetDate);
         log.info(logMsg);
