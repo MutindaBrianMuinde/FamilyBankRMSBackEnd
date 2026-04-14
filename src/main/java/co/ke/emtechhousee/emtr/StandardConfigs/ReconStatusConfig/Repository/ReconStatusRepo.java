@@ -24,10 +24,29 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     SELECT DISTINCT r FROM ReconStatus r
     JOIN FETCH r.moduleType m
     LEFT JOIN FETCH r.conditions
+    WHERE CAST(r.status AS string) LIKE CONCAT(:status, '%')
+    ORDER BY r.id DESC
+    """)
+    Page<ReconStatus> findAllReconStatuses(Pageable pageable, String status);
+
+    @Query("""
+    SELECT DISTINCT r FROM ReconStatus r
+    JOIN FETCH r.moduleType m
+    LEFT JOIN FETCH r.conditions
     WHERE r.moduleType.id = :moduleTypeId
     ORDER BY r.id DESC
     """)
     Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId);
+
+    @Query("""
+    SELECT DISTINCT r FROM ReconStatus r
+    JOIN FETCH r.moduleType m
+    LEFT JOIN FETCH r.conditions
+    WHERE r.moduleType.id = :moduleTypeId
+    AND CAST(r.status AS string) LIKE CONCAT(:status, '%')
+    ORDER BY r.id DESC
+    """)
+    Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId, String status);
 
     @Query(value = "SELECT DISTINCT r FROM ReconStatus r LEFT JOIN FETCH r.conditions WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
     List<ReconStatus> findActiveReconStatuses(Long moduleTypeId);
@@ -39,7 +58,8 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     SELECT DISTINCT r FROM ReconStatus r
     JOIN FETCH r.moduleType m
     LEFT JOIN FETCH r.conditions c
-    WHERE (:searchValue IS NULL OR :searchValue = ''
+    WHERE (:status IS NULL OR CAST(r.status AS string) LIKE CONCAT(:status, '%'))
+    AND (:searchValue IS NULL OR :searchValue = ''
         OR r.statusName LIKE CONCAT('%', :searchValue, '%')
         OR r.reason LIKE CONCAT('%', :searchValue, '%')
         OR CAST(r.priority AS string) LIKE CONCAT('%', :searchValue, '%')
@@ -57,13 +77,14 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
         OR CAST(c.sequenceOrder AS string) LIKE CONCAT('%', :searchValue, '%'))
     ORDER BY r.id DESC
     """)
-    Page<ReconStatus> search(Pageable pageable, String searchValue);
+    Page<ReconStatus> search(Pageable pageable, String searchValue, String status);
 
     @Query("""
     SELECT DISTINCT r.id FROM ReconStatus r
     JOIN r.conditions c
     WHERE LOWER(r.statusName) = LOWER(:statusName)
       AND r.moduleType.id = :moduleTypeId
+      AND r.isActive = true
       AND c.conditionCategory = :conditionCategory
     """)
     Optional<Long> findStatusIdByStatusNameAndModuleTypeIdAndConditionCategory(String statusName, Long moduleTypeId, String conditionCategory);
