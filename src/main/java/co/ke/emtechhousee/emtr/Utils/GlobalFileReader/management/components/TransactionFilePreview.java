@@ -151,8 +151,19 @@ public class TransactionFilePreview {
             log.info("Using session: {} (ID: {})", sessionName, sessionId);
         }
 
-        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
-                glMaintenanceId, sourceType);
+        List<FileConfig> reconFileConfigs;
+
+
+        if (sessionId != null) {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(glMaintenanceId, sourceType, sessionId);
+
+            if (reconFileConfigs.isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "No file configs found for session ID: " + sessionId);
+            }
+        } else {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(glMaintenanceId, sourceType);
+        }
 
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(
