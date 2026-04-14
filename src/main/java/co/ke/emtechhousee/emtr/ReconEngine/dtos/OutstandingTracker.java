@@ -7,6 +7,8 @@ import java.util.Date;
 @Embeddable
 public record OutstandingTracker(
         String status,
-        Date reconDate
+        Date reconDate,
+
+        Long sessionId
 ) {
 }

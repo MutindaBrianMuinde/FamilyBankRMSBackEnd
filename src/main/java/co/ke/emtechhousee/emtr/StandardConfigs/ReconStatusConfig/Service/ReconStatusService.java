@@ -638,9 +638,7 @@ public class ReconStatusService {
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
 
-            if (reconStatus.getIsCarriedForward()) {
-                reconHelperMethods.keepOutstandingStatuses(records.get(index), reconStatus.getStatusName(), reconDate);
-            }
+            reconHelperMethods.keepOutstandingStatuses(records.get(index), reconStatus.getStatusName(), reconDate);
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
                 globalProcessedIndicesToBeReUsed.add(index);
