@@ -510,4 +510,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("batchSize") int batchSize);
 
     Page<Transactions> findByGlMaintenanceAndSessionId(GlMaintenance glMaintenance, Long sessionId, Pageable attr0);
+    Page<Transactions> findByGlMaintenanceAndSessionIdAndProcessedDate(GlMaintenance glMaintenance, Long sessionId, Date processDate,Pageable pageable);
+
 }

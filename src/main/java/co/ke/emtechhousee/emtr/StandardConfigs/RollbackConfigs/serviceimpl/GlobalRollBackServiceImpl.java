@@ -502,7 +502,9 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
         Page<Transactions> page;
         do {
             Pageable pageable = PageRequest.of(pageNumber, batchSize);
-            page = transactionsRepository.findByGlMaintenanceAndSessionId(glMaintance, sessionId, pageable);
+//            page = transactionsRepository.findByGlMaintenanceAndSessionId(glMaintance, sessionId, pageable);
+                page = transactionsRepository.findByGlMaintenanceAndSessionIdAndProcessedDate(glMaintance, sessionId,targetDate, pageable);
+
 
             List<Transactions> batch = page.getContent();
             updateTransactionStatuses(batch, previousDate);
