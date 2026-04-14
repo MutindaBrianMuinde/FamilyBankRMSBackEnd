@@ -267,7 +267,8 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                 .stream()
                 .map(s -> new ModuleSessionResponseDTO(
                         s.getId(),
-                        s.getSessionName()
+                        s.getSessionName(),
+                        s.getSessionOrder()
                 ))
                 .toList();
     }
