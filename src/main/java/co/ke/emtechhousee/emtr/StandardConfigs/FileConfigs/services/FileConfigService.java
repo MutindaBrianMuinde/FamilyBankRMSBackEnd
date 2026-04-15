@@ -51,12 +51,14 @@ public class FileConfigService {
         }
 
         ModuleType moduleType = glMaintenance.getModuleType();
+        ModuleSession session = moduleSessionRepository.findById(dto.getSessionId()).orElseThrow(() -> new ResourceNotFoundException("Session not found"));
 
         //  DUPLICATE CHECK
         boolean exists = fileConfigRepository
-                .existsByFileNameAndFileType(
+                .existsByFileNameAndFileTypeAndSession(
                         dto.getFileName(),
-                        dto.getFileType()
+                        dto.getFileType(),
+                        session
                 );
 
         if (exists) {
@@ -72,7 +74,6 @@ public class FileConfigService {
                 throw new ResourceNotFoundException("Session is required for this module");
             }
 
-            ModuleSession session = moduleSessionRepository.findById(dto.getSessionId()).orElseThrow(() -> new ResourceNotFoundException("Session not found"));
 
             if (!session.getModuleType().getId().equals(moduleType.getId())) {
                 throw new ResourceValidationException("Session does not belong to this module");
