@@ -502,7 +502,7 @@ public class ReconciliationEngine {
         }
 
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate);
+            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, session.getId());
 
         }
 

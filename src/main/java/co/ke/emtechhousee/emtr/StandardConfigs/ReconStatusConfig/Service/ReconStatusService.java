@@ -550,7 +550,7 @@ public class ReconStatusService {
     }
 
 
-    public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate) {
+    public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate, Long sessionId) {
         List<ReconStatus> reconStatuses = reconStatusRepo.findActiveReconStatuses(moduleTypeId);
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
@@ -604,7 +604,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getSourceIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate
+                            reconStatus, recordsMatched, i, reconDate, sessionId
                     );
                 }
             }
@@ -613,7 +613,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getDestIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate
+                            reconStatus, recordsMatched, i, reconDate, sessionId
                     );
                 }
             }
@@ -631,14 +631,15 @@ public class ReconStatusService {
             ReconStatus reconStatus,
             int recordsMatched,
             Integer index,
-            Date reconDate
+            Date reconDate,
+            Long sessionId
     ) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
 
-            reconHelperMethods.keepOutstandingStatuses(records.get(index), reconStatus.getStatusName(), reconDate);
+            reconHelperMethods.keepOutstandingStatuses(records.get(index), reconStatus.getStatusName(), reconDate, sessionId);
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
                 globalProcessedIndicesToBeReUsed.add(index);
