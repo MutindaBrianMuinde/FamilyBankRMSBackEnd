@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.Ra
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.Fees;
 import co.ke.emtechhousee.emtr.Utils.CodeUtils;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance.RateMaintenance;
@@ -107,7 +108,11 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
             throw new ResourceValidationException("No saved records found. Please save settlement first.");
         }
 
-        return buildParticipantResponses(allEntities, settlementDate, moduleType, session);
+        List<TransactionRecord> allCharges = new ArrayList<>();
+        getFeesReport(moduleType, sessionId, settlementDate, allCharges);
+        List<Fees> feesReport = feesMapper(allCharges);
+
+        return buildParticipantResponses(allEntities, settlementDate, moduleType, session, feesReport);
     }
 
     public List<ParticipantResponse> previewReview(SettlementProcessRequest request,
@@ -155,13 +160,18 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                         .build())
                 .toList();
 
-        return buildParticipantResponses(shells, request.getSettlementDate(), moduleType, session);
+        List<TransactionRecord> allCharges = new ArrayList<>();
+        getFeesReport(moduleType, request.getSessionId(), request.getSettlementDate(), allCharges);
+        List<Fees> feesReport = feesMapper(allCharges);
+
+        return buildParticipantResponses(shells, request.getSettlementDate(), moduleType, session, feesReport);
     }
 
     private List<ParticipantResponse> buildParticipantResponses(List<Settlements> entities,
                                                                       String settlementDate,
                                                                       ModuleType moduleType,
-                                                                      ModuleSession session) {
+                                                                      ModuleSession session,
+                                                                      List<Fees> feesReport) {
         String finCycle      = deriveFinCycle(settlementDate);
         String periodCode    = derivePeriodCode(settlementDate);
         String initDate      = formatInitiationDate(settlementDate);
@@ -199,6 +209,15 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
         List<ParticipantResponse> responses = new ArrayList<>();
 
+        Map<String, Fees> feesReportMap = new HashMap<>();
+        if (feesReport != null) {
+            for (Fees f : feesReport) {
+                if (f.getPic() != null) {
+                    feesReportMap.put(CodeUtils.stripLeadingZeros(f.getPic()), f);
+                }
+            }
+        }
+
         for (Map.Entry<String, List<Settlements>> entry : picEntitiesMap.entrySet()) {
             String           pic      = entry.getKey();
             Branch           branch   = picBranchMap.get(pic);
@@ -231,10 +250,44 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                 BigDecimal txnAmt     = scaled(s.getSettlementAmount());
                 BigDecimal chargeAmt  = calculateChargeAmountByBranch(txnAmt, branch, moduleType);
                 totalChargeAmount = totalChargeAmount.add(chargeAmt);
-                String narration = formatNarration("Charges", narrationDate,
-                        s.getSenderAccount(), s.getReceiverAccount(), s.getReferenceNumber());
-                rows.add(buildRow(s, chargeAmt, rowNo++, finCycle, periodCode,
-                        initDate, currency, narration, glAccount));
+            }
+
+            Fees reportFee = feesReportMap.get(CodeUtils.stripLeadingZeros(pic));
+            BigDecimal reportedFeeAmount = reportFee != null ? reportFee.getFeeAmount() : null;
+            String warning = null;
+            boolean useReportedFee = false;
+
+            if (reportedFeeAmount != null) {
+                BigDecimal difference = totalChargeAmount.subtract(reportedFeeAmount).abs();
+                if (difference.compareTo(BigDecimal.ONE) > 0) {
+                    // Out of tolerance
+                    if ("70".equals(CodeUtils.stripLeadingZeros(pic))) {
+                        warning = "The feesreport does not reflect what the system got after calculating the charges";
+                    } else {
+                        useReportedFee = true;
+                        totalChargeAmount = reportedFeeAmount;
+                    }
+                }
+            }
+
+            if (useReportedFee) {
+                // Display single line for charges
+                if (!debits.isEmpty()) {
+                    Settlements s = debits.getFirst();
+                    String narration = "Charges for PIC " + pic;
+                    rows.add(buildRow(s, totalChargeAmount, rowNo++, finCycle, periodCode,
+                            initDate, currency, narration, glAccount));
+                }
+            } else {
+                // Display breakdown
+                for (Settlements s : debits) {
+                    BigDecimal txnAmt     = scaled(s.getSettlementAmount());
+                    BigDecimal chargeAmt  = calculateChargeAmountByBranch(txnAmt, branch, moduleType);
+                    String narration = formatNarration("Charges", narrationDate,
+                            s.getSenderAccount(), s.getReceiverAccount(), s.getReferenceNumber());
+                    rows.add(buildRow(s, chargeAmt, rowNo++, finCycle, periodCode,
+                            initDate, currency, narration, glAccount));
+                }
             }
 
             boolean    vatApplicable = false;
@@ -254,9 +307,11 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                             + "% VAT on Pesalink Settlements dd "
                             + vatDatePart + "_" + sessionName;
 
-                    Settlements vatTemplate = debits.getFirst();
-                    rows.add(buildRow(vatTemplate, vatAmount, rowNo++, finCycle, periodCode,
-                            initDate, currency, vatNarration, glAccount));
+                    if (!debits.isEmpty()) {
+                        Settlements vatTemplate = debits.getFirst();
+                        rows.add(buildRow(vatTemplate, vatAmount, rowNo++, finCycle, periodCode,
+                                initDate, currency, vatNarration, glAccount));
+                    }
                 }
             }
 
@@ -291,6 +346,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                     .participantName(branch.getName())
                     .rows(rows)
                     .summary(summary)
+                    .warning(warning)
                     .build());
         }
 
@@ -361,12 +417,80 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
         }
     }
 
+    @SneakyThrows
+    private void getFeesReport(ModuleType moduleType, Long sessionId, String settlementDate, List<TransactionRecord> allCharges) {
+        for (GlMaintenance glMaintenance : moduleType.getGlMaintenances()) {
+            FileProcessingResult result = transactionFilePreview.processReconciliationFileWithBalances(SourceType.COMMISSION, glMaintenance.getId(), settlementDate, sessionId, moduleType);
+            if (result != null && result.getTransactions() != null) {
+                allCharges.addAll(result.getTransactions());
+            }
+        }
+    }
 
-    private List<Settlements> settlementsMapper(List<TransactionRecord> rawRecords,
-                                                Date settlementDate,
-                                                ModuleType moduleType,
-                                                GlMaintenance glMaintenance,
-                                                ModuleSession session) {
+    private List<Fees> feesMapper(List<TransactionRecord> allCharges) {
+        if (allCharges == null || allCharges.isEmpty()) return Collections.emptyList();
+        List<Fees> fees = new ArrayList<>();
+
+        int i = 0;
+        while (i < allCharges.size()) {
+            TransactionRecord current = allCharges.get(i);
+            boolean isHeaderRow = isParticipantHeaderRow(current);
+
+            if (isHeaderRow && i + 1 < allCharges.size()) {
+                TransactionRecord detailRow = allCharges.get(i + 1);
+
+                if (!isParticipantHeaderRow(detailRow)) {
+                    fees.add(Fees.builder()
+                            .participantName(extractParticipantName(current))
+                            .pic(extractPic(current))
+                            .transferType(detailRow.getTranType())
+                            .feeAmount(detailRow.getFeeAmount())
+                            .totalFeeAmount(detailRow.getTotalAmount())
+                            .count(detailRow.getColumnV())
+                            .build());
+                    i += 2;
+                    continue;
+                }
+            }
+            i++;
+        }
+
+        return fees;
+    }
+
+    private boolean isParticipantHeaderRow(TransactionRecord record) {
+        boolean hasNoAmount = record.getTotalAmount() == null || record.getTotalAmount().compareTo(BigDecimal.ZERO) == 0;
+        boolean hasNoCount  = record.getColumnV() == null || record.getColumnV() == 0;
+        boolean hasNoType   = record.getTranType() == null || record.getTranType().isBlank();
+        return hasNoAmount && hasNoCount && hasNoType;
+    }
+
+    private String extractParticipantName(TransactionRecord record) {
+        if (record.getChannel() != null && !record.getChannel().isBlank() && !record.getChannel().equals("\"\"")) {
+            return record.getChannel();
+        }
+        if (record.getTranParticular() != null && !record.getTranParticular().isBlank()) {
+            return record.getTranParticular();
+        }
+        if (record.getColumnF() != null && !record.getColumnF().isBlank()) {
+            return record.getColumnF();
+        }
+        return null;
+    }
+
+    private String extractPic(TransactionRecord record) {
+        if (record.getPaymentTrackingId() != null && !record.getPaymentTrackingId().isBlank()
+                && !record.getPaymentTrackingId().equals("\"\"")) {
+            return record.getPaymentTrackingId();
+        }
+        if (record.getColumnG() != null && !record.getColumnG().isBlank()) {
+            return record.getColumnG();
+        }
+        return null;
+    }
+
+
+    private List<Settlements> settlementsMapper(List<TransactionRecord> rawRecords, Date settlementDate, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
         if (rawRecords == null || rawRecords.isEmpty()) return Collections.emptyList();
         String currency = glMaintenance.getCurrency().getCurrencyName();
 
@@ -497,8 +621,12 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                 throw new RuntimeException("No settlement records found to generate posting file");
             }
 
+            List<TransactionRecord> allCharges = new ArrayList<>();
+            getFeesReport(moduleType, request.getSessionId(), request.getSettlementDate(), allCharges);
+            List<Fees> feesReport = feesMapper(allCharges);
+
             List<ParticipantResponse> participantResponses =
-                    buildParticipantResponses(entities, request.getSettlementDate(), moduleType, session);
+                    buildParticipantResponses(entities, request.getSettlementDate(), moduleType, session, feesReport);
 
             InputStream templateStream = getClass().getClassLoader()
                     .getResourceAsStream("templates/sample_posting_batch.xlsm");
