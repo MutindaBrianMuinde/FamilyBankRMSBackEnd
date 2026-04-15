@@ -12,4 +12,5 @@ public class ParticipantResponse {
     private final String participantName;
     private final List<ReviewRow> rows;
     private final ReviewSummary summary;
+    private final String warning;
 }
