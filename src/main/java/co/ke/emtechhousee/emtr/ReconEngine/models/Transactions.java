@@ -223,7 +223,7 @@ public class Transactions {
         ),
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_txn_date",
-                columnNames = {"transaction_id", "recon_date"}
+                columnNames = {"transaction_id", "recon_date", "session_id"}
         ),
         indexes = {
                 @Index(

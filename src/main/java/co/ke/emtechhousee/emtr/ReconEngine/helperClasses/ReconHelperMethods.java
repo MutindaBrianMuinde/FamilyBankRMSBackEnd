@@ -276,18 +276,6 @@ public class ReconHelperMethods {
 
                     if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
                         coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
-
-                        boolean exists = coreRecords.stream()
-                                .anyMatch(t -> "260324723940".equals(t.getRrn()));
-
-                        if (exists) {
-                            coreRecords.stream()
-                                    .filter(t -> "260324723940".equals(t.getRrn()))
-                                    .findAny()
-                                    .ifPresent(t -> log.info("Found transaction with RRN 260324723940: {}", t));
-                        } else {
-                            log.warn("Transaction with RRN 260324723940 NOT found in processed coreRecords");
-                        }
                     }
 
                     allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl, session));
@@ -862,13 +850,13 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(reconDate, moduleType, ReconMgtStatus.COMPLETED);
     }
 
-    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate) {
+    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
 
         if (txn.getOutstandingTracker() == null) {
             txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, Objects.isNull(txn.getSession()) ? null : txn.getSession().getId());
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
         txn.getOutstandingTracker().add(tracker);
     }
 
