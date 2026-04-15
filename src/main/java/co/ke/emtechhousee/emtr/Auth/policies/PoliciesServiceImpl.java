@@ -179,7 +179,7 @@ private final DraftsService draftsService;
 //        policy.setNumberOfPermissions(dto.permissionIds().size());
 //        if (policy.getNumberOfPermissions() < 1) {
 //        }
-        policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
+//        policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
         draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY,new PolicyModulePermissions(
                 policy,dto.moduleIds(),dto.permissionIds()
         ));

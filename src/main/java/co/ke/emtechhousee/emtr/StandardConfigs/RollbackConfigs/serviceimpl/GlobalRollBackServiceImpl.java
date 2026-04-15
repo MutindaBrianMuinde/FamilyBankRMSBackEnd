@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepositor
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
@@ -63,6 +64,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
     private final SettlementRepository settlementRepository;
+    private final ModuleSessionRepository moduleSessionRepository;
 
     @Transactional
     @Override
@@ -466,7 +468,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
 
 
         List<Transactions> batch = page.getContent();
-        updateTransactionStatuses(batch, previousDate);
+        updateTransactionStatuses(batch, previousDate,targetDate);
 
         transactionsRepository.saveAll(batch);
         log.info("Updated batch {} of {} transactions for GL Number: {}",
@@ -509,7 +511,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
 
 
             List<Transactions> batch = page.getContent();
-            updateTransactionStatuses(batch, previousDate);
+            updateTransactionStatuses(batch, previousDate,targetDate);
 
             transactionsRepository.saveAll(batch);
             log.info("Updated batch {} of {} transactions for GL Number: {} and Session: {}",
@@ -525,19 +527,92 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
     }
 
 
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate) {
-        for (Transactions transaction : transactions) {
-            if (transaction.getOutstandingTracker() == null) {
-                continue;
-            }
+    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate) {
 
+        LocalDate previousLocalDate = previousDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
+        LocalDate targetLocalDate = targetDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
+        for (Transactions transaction : transactions) {
+            if (transaction.getOutstandingTracker() == null) continue;
+
+            // Restore previous status
             transaction.getOutstandingTracker().stream()
-                    .filter(ot -> previousDate.equals(ot.reconDate()))
+                    .filter(ot -> {
+                        LocalDate reconLocal = ot.reconDate().toInstant()
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate();
+                        return previousLocalDate.equals(reconLocal);
+                    })
                     .findFirst()
                     .map(OutstandingTracker::status)
                     .ifPresent(transaction::setStatus);
+
+            // Remove ONLY target date
+            transaction.getOutstandingTracker().removeIf(ot -> {
+                LocalDate reconLocal = ot.reconDate().toInstant()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate();
+                return reconLocal.equals(targetLocalDate);
+            });
         }
     }
+    private String findPreviousStatus(Transactions transaction, Date previousDate, Date targetDate) {
+        LocalDate previousLocalDate = previousDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
+        LocalDate targetLocalDate = targetDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
+        if (transaction.getSession() != null) {
+            var sessionsList = moduleSessionRepository.findByModuleType_Id(transaction.getModuleTypeId());
+            var sessionOrder = transaction.getSession().getSessionOrder();
+
+            if (sessionOrder.equals(1)) {
+                // Get the last session's ID to filter by
+                var lastSession = sessionsList.getLast();
+
+                return transaction.getOutstandingTracker().stream()
+                        .filter(ot -> {
+                            LocalDate reconLocal = ot.reconDate().toInstant()
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalDate();
+                            // Match by date AND by the last session
+                            return previousLocalDate.equals(reconLocal)
+                                    && ot.sessionId().equals(lastSession.getId()); // adjust getter as needed
+                        })
+                        .findFirst()
+                        .map(OutstandingTracker::status)
+                        .orElse(null);
+
+            } else {
+                // Find the tracker entry whose sessionId is one before the current session
+                Long currentSessionId = transaction.getSession().getId(); // adjust getter as needed
+
+                return transaction.getOutstandingTracker().stream()
+                        .filter(ot -> {
+                            LocalDate reconLocal = ot.reconDate().toInstant()
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalDate();
+                            // Match previous date AND the session immediately before current
+                            return previousLocalDate.equals(reconLocal)
+                                    && ot.sessionId().equals(currentSessionId - 1);
+                        })
+                        .findFirst()
+                        .map(OutstandingTracker::status)
+                        .orElse(null);
+            }
+        }
+
+        return null; // fallback if no session
+    }
+
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 
 
