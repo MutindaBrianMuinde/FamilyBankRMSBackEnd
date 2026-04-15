@@ -856,7 +856,8 @@ public class ReconHelperMethods {
             txn.setOutstandingTracker(new ArrayList<>());
         }
 
-        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
+//        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
         txn.getOutstandingTracker().add(tracker);
     }
 
