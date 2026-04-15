@@ -253,21 +253,22 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
             }
 
             Fees reportFee = feesReportMap.get(CodeUtils.stripLeadingZeros(pic));
-            BigDecimal reportedFeeAmount = reportFee != null ? reportFee.getFeeAmount() : null;
+            BigDecimal reportedFeeAmount = reportFee.getFeeAmount();
             String warning = null;
             boolean useReportedFee = false;
 
             if (reportedFeeAmount != null) {
                 BigDecimal difference = totalChargeAmount.subtract(reportedFeeAmount).abs();
-                if (difference.compareTo(BigDecimal.ONE) > 0) {
+                if (difference.compareTo(BigDecimal.valueOf(0.01)) > 0) {
                     // Out of tolerance
-                    if ("70".equals(CodeUtils.stripLeadingZeros(pic))) {
-                        warning = "The feesreport does not reflect what the system got after calculating the charges";
-                    } else {
+                    warning = "The feesreport does not reflect what the system got after calculating the charges. (Calculated: " + totalChargeAmount + ", Reported: " + reportedFeeAmount + ")";
+                    if (!"70".equals(CodeUtils.stripLeadingZeros(pic))) {
                         useReportedFee = true;
                         totalChargeAmount = reportedFeeAmount;
                     }
                 }
+            } else {
+                warning = "No fee report entry found for PIC " + pic;
             }
 
             if (useReportedFee) {
@@ -431,49 +432,70 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
         if (allCharges == null || allCharges.isEmpty()) return Collections.emptyList();
         List<Fees> fees = new ArrayList<>();
 
-        int i = 0;
-        while (i < allCharges.size()) {
-            TransactionRecord current = allCharges.get(i);
-            boolean isHeaderRow = isParticipantHeaderRow(current);
+        String currentPic = null;
+        String currentName = null;
 
-            if (isHeaderRow && i + 1 < allCharges.size()) {
-                TransactionRecord detailRow = allCharges.get(i + 1);
+        for (TransactionRecord record : allCharges) {
+            String name = extractParticipantName(record);
+            String pic = extractPic(record);
 
-                if (!isParticipantHeaderRow(detailRow)) {
-                    fees.add(Fees.builder()
-                            .participantName(extractParticipantName(current))
-                            .pic(extractPic(current))
-                            .transferType(detailRow.getTranType())
-                            .feeAmount(detailRow.getFeeAmount())
-                            .totalFeeAmount(detailRow.getTotalAmount())
-                            .count(detailRow.getColumnV())
-                            .build());
-                    i += 2;
+            if (name != null || pic != null) {
+                // Potential header row: update current participant info
+                currentPic = pic;
+                currentName = name;
+                log.debug("Found participant header: pic={}, name={}", currentPic, currentName);
+            }
+
+            // Detail row: build Fees object using current participant info
+            BigDecimal feeAmt = record.getFeeAmount() != null && record.getFeeAmount().compareTo(BigDecimal.ZERO) != 0 
+                            ? record.getFeeAmount() : record.getTranAmount();
+            
+            if (feeAmt != null && feeAmt.compareTo(BigDecimal.ZERO) != 0) {
+                // If the channel or particulars is "TOTAL", skip it
+                if (isTotalRow(record)) {
+                    log.debug("Skipping total row: amount={}", feeAmt);
                     continue;
                 }
+
+                if (currentPic != null || currentName != null) {
+                    fees.add(Fees.builder()
+                        .participantName(currentName)
+                        .pic(currentPic)
+                        .transferType(record.getTranType())
+                        .feeAmount(feeAmt)
+                        .totalFeeAmount(record.getTotalAmount() != null ? record.getTotalAmount() : record.getFeeAmount())
+                        .count(record.getColumnV())
+                        .build());
+                    log.debug("Added fee entry for pic={}: amount={}", currentPic, feeAmt);
+                } else {
+                    log.warn("Found detail row without a preceding header row: {}", record);
+                }
             }
-            i++;
         }
 
         return fees;
     }
 
-    private boolean isParticipantHeaderRow(TransactionRecord record) {
-        boolean hasNoAmount = record.getTotalAmount() == null || record.getTotalAmount().compareTo(BigDecimal.ZERO) == 0;
-        boolean hasNoCount  = record.getColumnV() == null || record.getColumnV() == 0;
-        boolean hasNoType   = record.getTranType() == null || record.getTranType().isBlank();
-        return hasNoAmount && hasNoCount && hasNoType;
+    private boolean isTotalRow(TransactionRecord record) {
+        if (record.getChannel() != null && record.getChannel().equalsIgnoreCase("TOTAL")) return true;
+        if (record.getTranParticular() != null && record.getTranParticular().equalsIgnoreCase("TOTAL")) return true;
+        if (record.getColumnF() != null && record.getColumnF().equalsIgnoreCase("TOTAL")) return true;
+        return false;
     }
+
 
     private String extractParticipantName(TransactionRecord record) {
         if (record.getChannel() != null && !record.getChannel().isBlank() && !record.getChannel().equals("\"\"")) {
             return record.getChannel();
         }
-        if (record.getTranParticular() != null && !record.getTranParticular().isBlank()) {
+        if (record.getTranParticular() != null && !record.getTranParticular().isBlank() && !record.getTranParticular().equals("\"\"")) {
             return record.getTranParticular();
         }
-        if (record.getColumnF() != null && !record.getColumnF().isBlank()) {
+        if (record.getColumnF() != null && !record.getColumnF().isBlank() && !record.getColumnF().equals("\"\"")) {
             return record.getColumnF();
+        }
+        if (record.getAccountNumber() != null && !record.getAccountNumber().isBlank() && !record.getAccountNumber().equals("\"\"")) {
+            return record.getAccountNumber();
         }
         return null;
     }
@@ -483,7 +505,22 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                 && !record.getPaymentTrackingId().equals("\"\"")) {
             return record.getPaymentTrackingId();
         }
-        if (record.getColumnG() != null && !record.getColumnG().isBlank()) {
+        if (record.getBranch() != null && !record.getBranch().isBlank() && !record.getBranch().equals("\"\"")) {
+            return record.getBranch();
+        }
+        if (record.getBranchCode() != null && !record.getBranchCode().isBlank() && !record.getBranchCode().equals("\"\"")) {
+            return record.getBranchCode();
+        }
+        if (record.getGlAccount() != null && !record.getGlAccount().isBlank() && !record.getGlAccount().equals("\"\"")) {
+            return record.getGlAccount();
+        }
+        if (record.getColumnH() != null && !record.getColumnH().isBlank() && !record.getColumnH().equals("\"\"")) {
+            return record.getColumnH();
+        }
+        if (record.getColumnI() != null && !record.getColumnI().isBlank() && !record.getColumnI().equals("\"\"")) {
+            return record.getColumnI();
+        }
+        if (record.getColumnG() != null && !record.getColumnG().isBlank() && !record.getColumnG().equals("\"\"")) {
             return record.getColumnG();
         }
         return null;

@@ -198,6 +198,8 @@ public class ReconHelperMethods {
         List<PreprocessingConfigurations> tpConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleTypeId, SourceType.DESTINATION);
         List<PreprocessingConfigurations> bridgeConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleTypeId, SourceType.BRIDGE);
 
+        boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+
         Map<Long, ReconData> cachedReconData = transactionsCacheService.getReconData(moduleTypeId);
         boolean cacheAvailable = !cachedReconData.isEmpty();
 
@@ -301,7 +303,7 @@ public class ReconHelperMethods {
         }
 
 
-        if (isThirdPartyCombined) {
+        if (isThirdPartyCombined && !isControlledGl) {
             Long firstGlId = validatedGls.getFirst().getId();
             ReconData cachedFirst = cachedReconData.get(firstGlId);
 
@@ -337,7 +339,7 @@ public class ReconHelperMethods {
                 }
             }
 
-        } else {
+        } else if (!isControlledGl) {
             if (!Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)) {
                 for (GlMaintenance gl : validatedGls) {
                     ReconData cachedGl = cachedReconData.get(gl.getId());
