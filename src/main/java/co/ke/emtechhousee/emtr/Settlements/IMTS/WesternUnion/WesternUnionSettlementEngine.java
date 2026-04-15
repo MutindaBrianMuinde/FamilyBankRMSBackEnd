@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionCommissionRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionSummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -58,22 +60,28 @@ public class WesternUnionSettlementEngine {
 
     /**
      * Portion of {@code totalCommission} booked as FX Gain per commission record.
+     * Loaded from DB: RateType.EXCHANGE for the WU module.
      */
-    private static final BigDecimal COMM_FX_GAIN_RATE = new BigDecimal("0.45");
+    // COMM_FX_GAIN_RATE — loaded from RatesConfig at runtime
     /**
      * Portion of {@code totalCommission} booked as Comm Account per commission record.
+     * Loaded from DB: RateType.COMMISSION for the WU module.
      */
-    private static final BigDecimal COMM_ACCOUNT_RATE = new BigDecimal("0.45");
+    // COMM_ACCOUNT_RATE — loaded from RatesConfig at runtime
+    // Note: Market Share (RateType.MARKET_SHARE) is also loaded from DB.
+    // EXCHANGE + COMMISSION + MARKET_SHARE must equal 100.
 
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
-    // Note: the remaining 10% market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
+    private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
+    // Note: market-share is derived as totalAbs - fxGain - commAmt (exact remainder, avoids rounding drift).
 
     private static final String ACCOUNTING_FORMAT = "#,##0.00_);(#,##0.00)";
     private static final String PLAIN_AMOUNT_FORMAT = "#,##0.00";
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
     private final SettlementRepository settlementRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final RatesConfigRepository ratesConfigRepository;
 
     private static BigDecimal computeSettlementAmount(WesternUnionActivityRecord r) {
         BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
@@ -123,7 +131,29 @@ public class WesternUnionSettlementEngine {
 
         reconcile(enriched, commission, summary, reconDate);
 
-        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate);
+        // Load rates from DB
+        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "GL Maintenance not found: " + glMaintenanceId))
+                .getModuleType().getId();
+
+        BigDecimal fxGainPct  = loadRatePct(moduleTypeId, RateType.EXCHANGE);
+        BigDecimal commPct    = loadRatePct(moduleTypeId, RateType.COMMISSION);
+        BigDecimal mktPct     = loadRatePct(moduleTypeId, RateType.MARKET_SHARE);
+
+        BigDecimal rateSum = fxGainPct.add(commPct).add(mktPct);
+        if (rateSum.compareTo(ONE_HUNDRED) != 0) {
+            throw new IllegalStateException(String.format(
+                    "WU commission rates must sum to 100 for moduleTypeId=%d, but EXCHANGE(%.4f) "
+                    + "+ COMMISSION(%.4f) + MARKET_SHARE(%.4f) = %.4f",
+                    moduleTypeId,
+                    fxGainPct, commPct, mktPct, rateSum));
+        }
+
+        BigDecimal fxGainRate = fxGainPct.divide(ONE_HUNDRED, 4, ROUNDING);
+        BigDecimal commRate   = commPct.divide(ONE_HUNDRED, 4, ROUNDING);
+
+        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate);
 
         saveToDatabase(rows, glMaintenanceId, reconDate);
     }
@@ -216,7 +246,9 @@ public class WesternUnionSettlementEngine {
     private List<WuSettlementRow> buildSettlementRows(
             List<WesternUnionActivityRecord> activity,
             List<WesternUnionCommissionRecord> commission,
-            String formattedDate) {
+            String formattedDate,
+            BigDecimal fxGainRate,
+            BigDecimal commRate) {
 
         List<WuSettlementRow> payRows = new ArrayList<>();
         List<WuSettlementRow> exciseDutyRows = new ArrayList<>();
@@ -271,8 +303,8 @@ public class WesternUnionSettlementEngine {
 
             BigDecimal totalAbs = total.abs();
 
-            // FX Gain: 45% of totalCommission [absolute, credit]
-            BigDecimal fxGain = totalAbs.multiply(COMM_FX_GAIN_RATE).setScale(AMOUNT_SCALE, ROUNDING);
+            // FX Gain: fxGainRate % of totalCommission [absolute, credit]
+            BigDecimal fxGain = totalAbs.multiply(fxGainRate).setScale(AMOUNT_SCALE, ROUNDING);
             fxGainRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
@@ -280,8 +312,8 @@ public class WesternUnionSettlementEngine {
                     "C", account,
                     "COMM FXGAIN " + formattedDate));
 
-            // Comm Account: 45% of totalCommission [absolute, credit]
-            BigDecimal commAmt = totalAbs.multiply(COMM_ACCOUNT_RATE).setScale(AMOUNT_SCALE, ROUNDING);
+            // Comm Account: commRate % of totalCommission [absolute, credit]
+            BigDecimal commAmt = totalAbs.multiply(commRate).setScale(AMOUNT_SCALE, ROUNDING);
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
@@ -289,7 +321,7 @@ public class WesternUnionSettlementEngine {
                     "C", account,
                     "COMM " + formattedDate));
 
-            // Market Share: remainder = totalAbs - fxGain - commAmt  (no rounding — guaranteed exact)
+            // Market Share: remainder = totalAbs - fxGain - commAmt (avoids rounding drift)
             BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
             mktShareAccumulator = mktShareAccumulator.add(mktShareThis);
         }
@@ -369,6 +401,20 @@ public class WesternUnionSettlementEngine {
             String tranType,
             String account,
             String remarks) {
+    }
+
+    /**
+     * Loads the stored percentage (e.g. 45) for {@code rateType} / {@code moduleTypeId} from DB.
+     * Returns the raw percentage value — divide by 100 at the call site to get a decimal rate.
+     */
+    private BigDecimal loadRatePct(Long moduleTypeId, RateType rateType) {
+        return ratesConfigRepository
+                .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
+                .map(r -> r.getPercentage())
+                .orElseThrow(() -> new IllegalStateException(
+                        "No RatesConfig found for moduleTypeId=" + moduleTypeId
+                        + ", rateType=" + rateType
+                        + ". Please configure this rate before running settlement."));
     }
 
     public static class ReconciliationMismatchException extends RuntimeException {

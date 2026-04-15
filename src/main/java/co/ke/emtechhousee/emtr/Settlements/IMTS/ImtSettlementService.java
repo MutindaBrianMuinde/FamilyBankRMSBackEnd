@@ -129,10 +129,10 @@ public class ImtSettlementService {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
-            MgDailySummaryData data = mgMonthlyReportService.computeDailySummary(activity, summary, date);
 
             GlMaintenance gl = glMaintenanceRepository.findById(glId)
                     .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glId));
+            MgDailySummaryData data = mgMonthlyReportService.computeDailySummary(activity, summary, date, gl.getModuleType().getId());
 
             DailySettlementSummary entity = dailySettlementSummaryRepository
                     .findByGlMaintenance_IdAndSettlementDate(glId, sqlDay)
@@ -163,11 +163,11 @@ public class ImtSettlementService {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
-            WuDailySummaryData data =
-                    wuMonthlyReportService.computeDailySummary(activity, commission, summary, date);
 
             GlMaintenance gl = glMaintenanceRepository.findById(glId)
                     .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glId));
+            WuDailySummaryData data =
+                    wuMonthlyReportService.computeDailySummary(activity, commission, summary, date, gl.getModuleType().getId());
 
             DailySettlementSummary entity = dailySettlementSummaryRepository
                     .findByGlMaintenance_IdAndSettlementDate(glId, sqlDay)

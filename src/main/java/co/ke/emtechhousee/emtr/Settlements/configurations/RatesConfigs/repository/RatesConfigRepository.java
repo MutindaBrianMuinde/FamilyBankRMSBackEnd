@@ -13,6 +13,8 @@ import java.util.Optional;
 
 public interface RatesConfigRepository extends JpaRepository<RatesConfig, Long> {
 
+    Optional<RatesConfig> findFirstByModuleType_IdAndRateType(Long moduleTypeId, RateType rateType);
+
     List<RatesConfig> findByStatus(Boolean status);
 
     Page<RatesConfig> findByRateType(RateType rateType, Pageable pageable);
