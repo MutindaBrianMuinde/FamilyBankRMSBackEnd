@@ -159,7 +159,7 @@ public class SettlementGlConfigServiceImpl implements SettlementGlConfigService 
         audit.log("Settlement GL Config",
                 isApprove ? AuditEventType.APPROVE : AuditEventType.REJECT,
                 AuditEventStatus.SUCCESS,
-                Map.of("id", id, "reason", reason),
+                isApprove ? Map.of("id", id) : Map.of("id", id, "reason", reason),
                 (isApprove ? "Approved" : "Rejected") + " by " + currentUser);
 
         return mapToDTO(entity);
