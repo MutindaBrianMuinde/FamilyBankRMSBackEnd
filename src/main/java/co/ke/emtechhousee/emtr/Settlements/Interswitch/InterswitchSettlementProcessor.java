@@ -84,7 +84,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                             "No GL Maintenance linked to ModuleType id: " + request.getModuleTypeId()));
 
             List<FileConfig> fileConfigs = fileConfigRepository
-                    .findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.DESTINATION);
+                    .findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.SETTLEMENT);
 
             if (fileConfigs.isEmpty()) {
                 throw new RuntimeException(
@@ -155,7 +155,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                     "Expected a directory but found a file: " + folder.getAbsolutePath());
         }
 
-        String extension     = (config.getFileExtension() != null
+        String extension = (config.getFileExtension() != null
                 ? config.getFileExtension() : ".pdf").toLowerCase();
         String requiredPrefix = resolvePrefix(config.getFileName());
 
@@ -309,8 +309,10 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             String finCycle   = "FY" + cal.get(Calendar.YEAR);
             String periodCode = new SimpleDateFormat("MMM").format(settlementDate);
 
-            BigDecimal totalDebits  = BigDecimal.ZERO;
-            BigDecimal totalCredits = BigDecimal.ZERO;
+            BigDecimal totalDebits           = BigDecimal.ZERO;
+            BigDecimal totalCredits          = BigDecimal.ZERO;
+            BigDecimal totalCommissionDebits  = BigDecimal.ZERO;
+            BigDecimal totalCommissionCredits = BigDecimal.ZERO;
             int rowNum = 1;
             int currNo = 1;
 
@@ -336,26 +338,26 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                         writeCommissionRow(commCreditRow, s, currNo++, finCycle, periodCode,
                                 displayDateFmt, settlementDate, lastColIndex, endCellValue,
                                 endCellStyle, CWD_COMMISSION_CREDIT, "C");
-                        totalCredits = totalCredits.add(CWD_COMMISSION_CREDIT);
+                        totalCommissionCredits = totalCommissionCredits.add(CWD_COMMISSION_CREDIT);
 
                     } else if ("D".equalsIgnoreCase(s.getPartTranType())) {
                         Row commDebitRow = sheet.createRow(rowNum++);
                         writeCommissionRow(commDebitRow, s, currNo++, finCycle, periodCode,
                                 displayDateFmt, settlementDate, lastColIndex, endCellValue,
                                 endCellStyle, CWD_COMMISSION_DEBIT, "D");
-                        totalDebits = totalDebits.add(CWD_COMMISSION_DEBIT);
+                        totalCommissionDebits = totalCommissionDebits.add(CWD_COMMISSION_DEBIT);
                     }
                 }
             }
 
-            //  3. Balancing row when debits ≠ credits 
+            //  3. Balancing row when transaction debits ≠ credits 
             BigDecimal difference = totalDebits.subtract(totalCredits);
             if (difference.compareTo(BigDecimal.ZERO) != 0) {
                 BigDecimal balancingAmount = difference.abs();
-                String     balancingType   = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
+                String balancingType   = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
 
                 Row row = sheet.createRow(rowNum++);
-                String label = "Pesa Point Net Settlement "
+                String label = "PesaPoint Net Settlement "
                         + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
 
                 populateBaseColumns(row, currNo++, finCycle, periodCode, displayDateFmt, settlementDate);
@@ -373,6 +375,32 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 endCell.setCellValue(endCellValue);
                 endCell.setCellStyle(endCellStyle);
             }
+
+            //  4. Balancing row when commission debits ≠ credits 
+            // BigDecimal commissionDifference = totalCommissionDebits.add(totalCommissionCredits);
+            // if (commissionDifference.compareTo(BigDecimal.ZERO) != 0) {
+            //    BigDecimal commBalancingAmount = commissionDifference.abs();
+            //    String commBalancingType = commissionDifference.compareTo(BigDecimal.ZERO) > 0 ? "D" : "C";
+
+            //    Row commBalRow = sheet.createRow(rowNum++);
+            //    String commLabel = "PesaPoint Net Settlement Commissions "
+            //            + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
+
+            //    populateBaseColumns(commBalRow, currNo++, finCycle, periodCode, displayDateFmt, settlementDate);
+            //    commBalRow.createCell(9).setCellValue(commBalancingAmount.doubleValue());
+            //    commBalRow.createCell(10).setCellValue(commBalancingAmount.doubleValue());
+            //    commBalRow.createCell(11).setCellValue(1);
+            //    commBalRow.createCell(12).setCellValue("L50210026");
+            //    commBalRow.createCell(13).setCellValue("000");
+            //    commBalRow.createCell(14).setCellValue("ATA");
+            //    commBalRow.createCell(15).setCellValue(commBalancingType);
+            //    commBalRow.createCell(16).setCellValue(displayDateFmt.format(settlementDate));
+            //    commBalRow.createCell(17).setCellValue(commLabel);
+            //    commBalRow.createCell(lastColIndex - 1).setCellValue("");
+            //    Cell commEndCell = commBalRow.createCell(lastColIndex);
+            //    commEndCell.setCellValue(endCellValue);
+            //    commEndCell.setCellStyle(endCellStyle);
+            //}
 
             for (int i = 0; i <= lastColIndex; i++) sheet.autoSizeColumn(i);
 

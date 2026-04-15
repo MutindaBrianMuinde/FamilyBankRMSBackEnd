@@ -45,6 +45,9 @@ public class PesaConnectTransactionsReader {
     private static final String TX_TYPE_POS             = "INTERSWITCH_POS_TRANSACTION";
     private static final String TX_TYPE_CASH_WITHDRAWAL = "INTERSWITCH_CASH_WITHDRAWAL";
 
+    private static final String GL_POS             = "A20020040";
+    private static final String GL_DEFAULT         = "L50210049";
+
 
     public List<Settlements> readTransactionFile(File pesaConnectFile, Date settlementDate) {
         List<Settlements> settlements = new ArrayList<>();
@@ -110,11 +113,16 @@ public class PesaConnectTransactionsReader {
                             + " Amount " + amountStr + " TID " + terminal;
                     BigDecimal settlementAmount = new BigDecimal(amountStr.replace(",", ""));
 
+                    String glAccount = transactionType.equals(TX_TYPE_POS) 
+                            ? GL_POS 
+                            : GL_DEFAULT;
+
+
                     settlements.add(Settlements.builder()
                             .transactionType(transactionType)
                             .cardNumber(pan)
                             .accountNumber(acctNum)
-                            .gl_account("L50210049")
+                            .gl_account(glAccount)
                             .terminalNumber(terminal)
                             .settlementDate(settlementDate)
                             .settlementTimeStamp(dateTimeStr)

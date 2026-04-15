@@ -58,9 +58,9 @@ public class ImtSettlementService {
         log.info("[MG] Starting settlement for glId={}, date={}", glId, reconDate);
 
         List<MoneyGramTransactionRecord> activity =
-                mgActivityReader.readMoneyGramActivityFiles(SourceType.DESTINATION, glId, reconDate);
+                mgActivityReader.readMoneyGramActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
         List<MoneyGamDailySummaryRecord> summary =
-                mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.BRIDGE, glId, reconDate);
+                mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
         // Save individual transactions
         mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
@@ -76,11 +76,11 @@ public class ImtSettlementService {
         String reconDate = request.getReconDate();
 
         List<WesternUnionActivityRecord> activity =
-                wuActivityReader.readWesternUnionActivityFiles(SourceType.SOURCE, glId, reconDate);
+                wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
         List<WesternUnionCommissionRecord> commission =
-                wuCommissionReader.readWesternUnionCommissionFiles(SourceType.DESTINATION, glId, reconDate);
+                wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, glId, reconDate);
         List<WesternUnionSummaryRecord> summary =
-                wuSummaryReader.readWesternUnionSummaryFiles(SourceType.BRIDGE, glId, reconDate);
+                wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
         // Save individual transactions
         wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
