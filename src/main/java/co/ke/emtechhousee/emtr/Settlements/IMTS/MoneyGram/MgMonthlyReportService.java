@@ -4,6 +4,8 @@ import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MgDailySummaryData
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
@@ -63,14 +65,17 @@ public class MgMonthlyReportService {
     private static final String DATE_PATTERN = "dd.MM.yyyy";
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(DATE_PATTERN);
 
-    private static final BigDecimal SEND_FEE_INCLUSION_RATE = new BigDecimal("0.40");
-    private static final BigDecimal SEND_COMMISSION_RATE = new BigDecimal("0.20");
+    // SEND_FEE_INCLUSION_RATE (RateType.SETTLEMENT) and SEND_COMMISSION_RATE (RateType.COMMISSION)
+    // are loaded from RatesConfig at runtime — no longer hardcoded.
+    private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
 
     private static final int SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
 
     private static final String ACCOUNTING_FMT = "#,##0.00_);(#,##0.00)";
     private static final String PLAIN_FMT = "#,##0.00";
+
+    private final RatesConfigRepository ratesConfigRepository;
 
     private static final String[] TXN_HEADERS = {
             "Ref", "Branch Name", "File Amount", "Posting Amount",
@@ -148,7 +153,8 @@ public class MgMonthlyReportService {
             List<MoneyGramTransactionRecord> activity,
             List<MoneyGamDailySummaryRecord> summary,
             String reconDate,
-            String reportDir) {
+            String reportDir,
+            Long moduleTypeId) {
 
         LocalDate date = LocalDate.parse(reconDate);
         String formattedDay = date.format(FMT);
@@ -161,7 +167,10 @@ public class MgMonthlyReportService {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
 
-        MgDailySummaryData todayData = computeDailySummary(activity, summary, date);
+        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
+
+        MgDailySummaryData todayData = computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
         log.info("MG Monthly [{}] receive={} excise={} commission={} send={} loc={}",
                 formattedDay,
                 todayData.getReceiveSett(), todayData.getExciseDuty(),
@@ -183,14 +192,14 @@ public class MgMonthlyReportService {
                     ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null, styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                            Collections.emptyList(), styles, true);
+                            Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
                 }
             }
 
             // Write today
             ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, summary, styles, false);
+            writeDaySheet(workbook, formattedDay, activity, summary, styles, false, sendFeeRate, sendCommRate);
 
             // Save
             if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
@@ -215,6 +224,9 @@ public class MgMonthlyReportService {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadMgAccounts(moduleTypeId);
+
+        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
         // Group settlement rows by day
         Map<LocalDate, List<Settlements>> byDay = new java.util.LinkedHashMap<>();
@@ -256,7 +268,7 @@ public class MgMonthlyReportService {
                     writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
                 }
             }
 
@@ -303,7 +315,19 @@ public class MgMonthlyReportService {
     public MgDailySummaryData computeDailySummary(
             List<MoneyGramTransactionRecord> activity,
             List<MoneyGamDailySummaryRecord> summary,
-            LocalDate date) {
+            LocalDate date,
+            Long moduleTypeId) {
+        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
+        return computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
+    }
+
+    public MgDailySummaryData computeDailySummary(
+            List<MoneyGramTransactionRecord> activity,
+            List<MoneyGamDailySummaryRecord> summary,
+            LocalDate date,
+            BigDecimal sendFeeRate,
+            BigDecimal sendCommRate) {
 
         // Receive: Σ |totalAmount| for C records
         BigDecimal receiveSett = activity.stream()
@@ -317,22 +341,22 @@ public class MgMonthlyReportService {
                 .map(r -> r.getCommAmount() != null ? r.getCommAmount().abs() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Commission: Σ |SEND_COMMISSION_RATE × feeAmount| for D records
+        // Commission: Σ |sendCommRate × feeAmount| for D records
         BigDecimal commission = activity.stream()
                 .filter(r -> "D".equals(r.getTranType()))
                 .map(r -> {
                     BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
-                    return fee.multiply(SEND_COMMISSION_RATE).setScale(SCALE, ROUNDING).abs();
+                    return fee.multiply(sendCommRate).setScale(SCALE, ROUNDING).abs();
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Send: Σ -(|baseAmount + SEND_FEE_INCLUSION_RATE × feeAmount|) for D records
+        // Send: Σ -(|baseAmount + sendFeeRate × feeAmount|) for D records
         BigDecimal sendSett = activity.stream()
                 .filter(r -> "D".equals(r.getTranType()))
                 .map(r -> {
                     BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
                     BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
-                    BigDecimal feePart = fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(SCALE, ROUNDING);
+                    BigDecimal feePart = fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING);
                     return base.add(feePart).abs().negate();
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -425,7 +449,9 @@ public class MgMonthlyReportService {
             List<MoneyGramTransactionRecord> activity,
             List<MoneyGamDailySummaryRecord> summary,
             Styles s,
-            boolean empty) {
+            boolean empty,
+            BigDecimal sendFeeRate,
+            BigDecimal sendCommRate) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -470,7 +496,7 @@ public class MgMonthlyReportService {
             for (MoneyGramTransactionRecord r : activity) {
                 if (!"D".equals(r.getTranType())) continue;
                 BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
-                BigDecimal commPosting = fee.multiply(SEND_COMMISSION_RATE)
+                BigDecimal commPosting = fee.multiply(sendCommRate)
                         .setScale(SCALE, ROUNDING).abs();
                 if (commPosting.compareTo(BigDecimal.ZERO) == 0) continue;
                 rowIdx = writeTxnRow(sheet, rowIdx,
@@ -486,7 +512,7 @@ public class MgMonthlyReportService {
                 BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
                 BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
                 BigDecimal rawFile = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
-                BigDecimal feePart = fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(SCALE, ROUNDING);
+                BigDecimal feePart = fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING);
                 BigDecimal posting = base.add(feePart).abs().negate();
                 rowIdx = writeTxnRow(sheet, rowIdx,
                         ref(r), r.getBranchName(),
@@ -498,6 +524,16 @@ public class MgMonthlyReportService {
 
         // Auto-size all columns
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
+    }
+
+    private BigDecimal loadRate(Long moduleTypeId, RateType rateType) {
+        return ratesConfigRepository
+                .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
+                .map(r -> r.getPercentage().divide(ONE_HUNDRED, 4, ROUNDING))
+                .orElseThrow(() -> new IllegalStateException(
+                        "No RatesConfig found for moduleTypeId=" + moduleTypeId
+                        + ", rateType=" + rateType
+                        + ". Please configure this rate before generating the report."));
     }
 
     private int writeSectionHeader(Sheet sheet, int rowIdx, String title, CellStyle bold) {

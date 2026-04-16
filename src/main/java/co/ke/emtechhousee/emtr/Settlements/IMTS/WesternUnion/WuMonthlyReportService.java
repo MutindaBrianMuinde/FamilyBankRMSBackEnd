@@ -10,6 +10,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.Approv
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -47,6 +49,7 @@ import java.util.*;
 public class WuMonthlyReportService {
 
     private final SettlementGlConfigRepository settlementGlConfigRepository;
+    private final RatesConfigRepository         ratesConfigRepository;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Summary sheet layout constants
@@ -82,12 +85,12 @@ public class WuMonthlyReportService {
     private static final String DATE_PATTERN     = "dd.MM.yyyy";
     private static final DateTimeFormatter FMT   = DateTimeFormatter.ofPattern(DATE_PATTERN);
 
-    // Rate constants — must stay in sync with WesternUnionSettlementEngine
-    private static final BigDecimal COMMS_RATE     = new BigDecimal("0.90");
-    // MKT_SHARE_RATE (0.10) is not declared; derived as remainder = total - COMMS portion
-    private static final BigDecimal RATE_FX_GAIN   = new BigDecimal("0.45");
-    private static final BigDecimal RATE_COMM_ACCT = new BigDecimal("0.45");
-    // Note: the remaining 10% market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
+    // Rates loaded from DB (RatesConfigRepository) — COMMS_RATE, RATE_FX_GAIN, RATE_COMM_ACCT removed.
+    // RateType.EXCHANGE   → fxGainRate (divide DB % by ONE_HUNDRED)
+    // RateType.COMMISSION → commRate   (divide DB % by ONE_HUNDRED)
+    // commsRate = fxGainRate + commRate  (= EXCHANGE + COMMISSION combined, formerly 0.90)
+    // The remaining market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
+    private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
     private static final int          SCALE    = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
@@ -106,7 +109,8 @@ public class WuMonthlyReportService {
             List<WesternUnionCommissionRecord> commission,
             List<WesternUnionSummaryRecord>    summary,
             String reconDate,
-            String reportDir) {
+            String reportDir,
+            Long moduleTypeId) {
 
         LocalDate date         = LocalDate.parse(reconDate);
         String    formattedDay = date.format(FMT);
@@ -119,7 +123,11 @@ public class WuMonthlyReportService {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
 
-        WuDailySummaryData todayData = computeDailySummary(activity, commission, summary, date);
+        BigDecimal fxGainRate = loadRatePct(moduleTypeId, RateType.EXCHANGE).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
+        BigDecimal commRate   = loadRatePct(moduleTypeId, RateType.COMMISSION).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
+        BigDecimal commsRate  = fxGainRate.add(commRate);
+
+        WuDailySummaryData todayData = computeDailySummary(activity, commission, summary, date, commsRate);
         log.info("WU Monthly [{}] receiveSett={} comms={} mkt={} excise={} send={} loc={}",
                 formattedDay,
                 todayData.getReceiveSett(), todayData.getCommsTotal(),
@@ -141,14 +149,14 @@ public class WuMonthlyReportService {
                     ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null,   styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                                  Collections.emptyList(), styles, true);
+                                  Collections.emptyList(), styles, true, fxGainRate, commRate);
                 }
             }
 
             // Write today
             ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, commission, styles, false);
+            writeDaySheet(workbook, formattedDay, activity, commission, styles, false, fxGainRate, commRate);
 
             // Save
             if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
@@ -180,6 +188,9 @@ public class WuMonthlyReportService {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadWuAccounts(moduleTypeId);
+
+        BigDecimal fxGainRate = loadRatePct(moduleTypeId, RateType.EXCHANGE).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
+        BigDecimal commRate   = loadRatePct(moduleTypeId, RateType.COMMISSION).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
 
         Map<LocalDate, List<Settlements>> byDay = new java.util.LinkedHashMap<>();
         for (Settlements s : rows) {
@@ -218,7 +229,7 @@ public class WuMonthlyReportService {
                     writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, fxGainRate, commRate);
                 }
             }
 
@@ -298,7 +309,20 @@ public class WuMonthlyReportService {
             List<WesternUnionActivityRecord>   activity,
             List<WesternUnionCommissionRecord> commission,
             List<WesternUnionSummaryRecord>    summary,
-            LocalDate date) {
+            LocalDate date,
+            Long moduleTypeId) {
+        BigDecimal fxGainRatePct = loadRatePct(moduleTypeId, RateType.EXCHANGE);
+        BigDecimal commRatePct   = loadRatePct(moduleTypeId, RateType.COMMISSION);
+        BigDecimal commsRate     = fxGainRatePct.add(commRatePct).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
+        return computeDailySummary(activity, commission, summary, date, commsRate);
+    }
+
+    public WuDailySummaryData computeDailySummary(
+            List<WesternUnionActivityRecord>   activity,
+            List<WesternUnionCommissionRecord> commission,
+            List<WesternUnionSummaryRecord>    summary,
+            LocalDate date,
+            BigDecimal commsRate) {
 
         BigDecimal receiveSett = activity.stream()
                 .filter(r -> "P".equalsIgnoreCase(r.getTranType()))
@@ -325,7 +349,7 @@ public class WuMonthlyReportService {
         BigDecimal totalCommAbs = commission.stream()
                 .map(r -> r.getTotalCommission() != null ? r.getTotalCommission().abs() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal commsTotal = totalCommAbs.multiply(COMMS_RATE).setScale(SCALE, ROUNDING);
+        BigDecimal commsTotal = totalCommAbs.multiply(commsRate).setScale(SCALE, ROUNDING);
         BigDecimal mktShare   = totalCommAbs.subtract(commsTotal); // remainder — exact, zero rounding loss
 
         BigDecimal locTotal = summary.stream()
@@ -418,7 +442,9 @@ public class WuMonthlyReportService {
             List<WesternUnionActivityRecord>   activity,
             List<WesternUnionCommissionRecord> commission,
             Styles s,
-            boolean empty) {
+            boolean empty,
+            BigDecimal fxGainRate,
+            BigDecimal commRate) {
 
         // Avoid overwriting an already-populated sheet on subsequent runs
         if (workbook.getSheet(sheetName) != null) {
@@ -497,8 +523,8 @@ public class WuMonthlyReportService {
 
                 // Remainder approach: fxGain + commAmt + mktShareThis == totalAbs exactly
                 BigDecimal totalAbs    = total.abs();
-                BigDecimal fxGain      = totalAbs.multiply(RATE_FX_GAIN).setScale(SCALE, ROUNDING);
-                BigDecimal commAmt     = totalAbs.multiply(RATE_COMM_ACCT).setScale(SCALE, ROUNDING);
+                BigDecimal fxGain      = totalAbs.multiply(fxGainRate).setScale(SCALE, ROUNDING);
+                BigDecimal commAmt     = totalAbs.multiply(commRate).setScale(SCALE, ROUNDING);
                 BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
 
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO, fxGain,
@@ -517,6 +543,15 @@ public class WuMonthlyReportService {
 
         // Auto-size all transaction columns
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
+    }
+
+    /** Returns the raw DB percentage (e.g. 45) for the given module+rate combination. Divide by ONE_HUNDRED at call site. */
+    private BigDecimal loadRatePct(Long moduleTypeId, RateType rateType) {
+        return ratesConfigRepository
+                .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
+                .map(rc -> rc.getPercentage() != null ? rc.getPercentage() : BigDecimal.ZERO)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No RatesConfig found for moduleTypeId=" + moduleTypeId + ", rateType=" + rateType));
     }
 
     private int writeSectionHeader(Sheet sheet, int rowIdx, String title, CellStyle bold) {

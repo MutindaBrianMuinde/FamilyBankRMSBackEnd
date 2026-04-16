@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -29,24 +31,28 @@ public class MoneyGramSettlementEngine {
     /**
      * Portion of {@code feeAmount} included in the send transaction's posted total.
      * Formula: sendTotal = baseAmount + (SEND_FEE_INCLUSION_RATE × feeAmount)
+     * Loaded from DB: RateType.SETTLEMENT for the MoneyGram module.
      */
-    private static final BigDecimal SEND_FEE_INCLUSION_RATE = new BigDecimal("0.40");
+    // SEND_FEE_INCLUSION_RATE — loaded from RatesConfig at runtime
     /**
      * Portion of {@code feeAmount} used for the standalone Commission settlement row.
      * Formula: commissionTotal = SEND_COMMISSION_RATE × feeAmount
+     * Loaded from DB: RateType.COMMISSION for the MoneyGram module.
      */
-    private static final BigDecimal SEND_COMMISSION_RATE = new BigDecimal("0.20");
+    // SEND_COMMISSION_RATE — loaded from RatesConfig at runtime
     /**
      * Decimal scale applied to all derived amounts (2 d.p., HALF_UP).
      */
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
+    private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
     /**
      * Date format used for Excel sheet names and narration strings.
      */
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
     private final SettlementRepository settlementRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final RatesConfigRepository ratesConfigRepository;
 
     private static MoneyGramTransactionRecord settlementRow(
             MoneyGramTransactionRecord r,
@@ -124,7 +130,16 @@ public class MoneyGramSettlementEngine {
 
         // ── Step 4: build ordered settlement rows and write report ────────────
         String formattedDate = formatSettlementDate(reconDate);
-        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate);
+
+        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "GL Maintenance not found: " + glMaintenanceId))
+                .getModuleType().getId();
+
+        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
+
+        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate, sendFeeRate, sendCommRate);
 
         long sendCount = activity.stream().filter(r -> "D".equals(r.getTranType())).count();
         long receiveCount = activity.stream().filter(r -> "C".equals(r.getTranType())).count();
@@ -135,7 +150,8 @@ public class MoneyGramSettlementEngine {
     }
 
     private List<MoneyGramTransactionRecord> buildSettlementRows(
-            List<MoneyGramTransactionRecord> activity, String formattedDate) {
+            List<MoneyGramTransactionRecord> activity, String formattedDate,
+            BigDecimal sendFeeRate, BigDecimal sendCommRate) {
 
         List<MoneyGramTransactionRecord> receiveRows = new ArrayList<>();
         List<MoneyGramTransactionRecord> exciseDutyRows = new ArrayList<>();
@@ -168,7 +184,7 @@ public class MoneyGramSettlementEngine {
                 // ── Commission row ───────────────────────────────────────────
                 // File amount  : ZERO (derived row)
                 // Posting amount: |20% × feeAmount| — positive credit
-                BigDecimal commPosting = fee.multiply(SEND_COMMISSION_RATE)
+                BigDecimal commPosting = fee.multiply(sendCommRate)
                         .setScale(AMOUNT_SCALE, ROUNDING)
                         .abs();
                 commissionRows.add(settlementRow(r, BigDecimal.ZERO, commPosting, "C",
@@ -176,10 +192,10 @@ public class MoneyGramSettlementEngine {
 
                 // ── Modified Send row ────────────────────────────────────────
                 // File amount  : raw totalAmount from the activity file
-                // Posting amount: -(|baseAmount + 40% × feeAmount|) — negative debit
+                // Posting amount: -(|baseAmount + sendFeeRate × feeAmount|) — negative debit
                 BigDecimal rawFileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
                 BigDecimal sendPosting = base.add(
-                                fee.multiply(SEND_FEE_INCLUSION_RATE).setScale(AMOUNT_SCALE, ROUNDING))
+                                fee.multiply(sendFeeRate).setScale(AMOUNT_SCALE, ROUNDING))
                         .abs().negate();  // always a negative debit
                 sendRows.add(settlementRow(r, rawFileAmt, sendPosting, "D",
                         "REF: " + ref(r) + "  " + formattedDate));
@@ -250,6 +266,20 @@ public class MoneyGramSettlementEngine {
             log.error("Failed to save MoneyGram settlement rows to DB for {}: {}",
                     reconDate, e.getMessage(), e);
         }
+    }
+
+    /**
+     * Loads the stored percentage for {@code rateType} / {@code moduleTypeId} from DB
+     * and converts it to a decimal fraction (e.g. 40 → 0.40).
+     */
+    private BigDecimal loadRate(Long moduleTypeId, RateType rateType) {
+        return ratesConfigRepository
+                .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
+                .map(r -> r.getPercentage().divide(ONE_HUNDRED, 4, ROUNDING))
+                .orElseThrow(() -> new IllegalStateException(
+                        "No RatesConfig found for moduleTypeId=" + moduleTypeId
+                        + ", rateType=" + rateType
+                        + ". Please configure this rate before running settlement."));
     }
 
     public static class ReconciliationMismatchException extends RuntimeException {
