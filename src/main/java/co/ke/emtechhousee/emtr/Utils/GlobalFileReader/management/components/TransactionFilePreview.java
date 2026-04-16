@@ -159,12 +159,16 @@ public class TransactionFilePreview {
                     sourceType + " file for selected date not available for processing");
         }
 
+//        FileProcessingResult combinedResult = FileProcessingResult.builder()
+//                .transactions(new ArrayList<>())
+//                .balances(Balances.builder()
+//                        .openingBalance(0.0)
+//                        .closingBalance(0.0)
+//                        .build())
+//                .build();
         FileProcessingResult combinedResult = FileProcessingResult.builder()
                 .transactions(new ArrayList<>())
-                .balances(Balances.builder()
-                        .openingBalance(0.0)
-                        .closingBalance(0.0)
-                        .build())
+                .balances(null)
                 .build();
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
@@ -237,7 +241,7 @@ public class TransactionFilePreview {
             combinedResult.getTransactions().addAll(result.getTransactions());
 
             // Use the last file's balances (or you could implement aggregation logic)
-            if (result.getBalances() != null) {
+            if (result.getBalances() != null ) {
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
                 if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
                     combinedResult.setBalances(result.getBalances());

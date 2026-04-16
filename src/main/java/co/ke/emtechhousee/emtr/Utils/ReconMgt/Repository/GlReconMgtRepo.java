@@ -17,4 +17,6 @@ public interface GlReconMgtRepo extends JpaRepository<GLReconMgt, Long> {
         WHERE g.reconMgt.id IN :reconMgtIds
     """)
     List<GLReconMgt> findAllByReconMgtIdIn(Collection<Long> reconMgtIds);
+    void deleteByReconMgtId(Long reconMgtId);
+
 }
