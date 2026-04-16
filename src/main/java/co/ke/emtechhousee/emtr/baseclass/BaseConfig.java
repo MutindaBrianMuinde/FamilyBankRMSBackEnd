@@ -12,13 +12,13 @@ import java.util.UUID;
 
 @Service
 public class BaseConfig {
-    protected void setCookies(HttpServletResponse response,String name,String value) {
+    protected void setCookies(HttpServletResponse response,String name,String value,Integer ageInSeconds) {
         ResponseCookie cookie = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(true)
                 .sameSite("Strict")
                 .path("/")
-                .maxAge(86400)
+                .maxAge(ageInSeconds)
                 .build();
         response.addHeader("Set-Cookie", cookie.toString());
 

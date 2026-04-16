@@ -85,6 +85,10 @@ public class UserService extends BaseConfig {
     private boolean production;
     @Value("${jwt.otpExpiryInSeconds}")
     private Integer otpExpiryTime;
+    @Value("${jwt.jwtExpirationMinutes}")
+    private Integer jwtExpiryInMinutes;
+    @Value("${jwt.refreshTokenDays}")
+    private Integer refreshTokenExpiryInDays;
 
 
     public RoleConfig validateUser(@NonNull String email) {
@@ -104,7 +108,7 @@ public class UserService extends BaseConfig {
     }
 
 
-    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest) {
+    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) {
 
         User user = userRepository.findByEmail(email.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
@@ -163,6 +167,7 @@ public class UserService extends BaseConfig {
         String token = jwtUtils.generateJwtOTPAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), token);
         log.info("OTP generated for: {} OTP IS ::::   {}", email,otp);
+        setCookies(httpServletResponse,"otp_acces", token,otpExpiryTime);
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -577,86 +582,8 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
         }
     }
 
-//    public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
-//        String otpEmail = otp.getEmail();
-//        AtomicReference<LoginResponse> response = new AtomicReference<>();
-//        UserData userData = getUserDetails(otpEmail).getUser();
-//        Boolean tokenIsValid = this.otpService.validateOtp(otpEmail, otp.getOtp());
-//        String refreshToken = "";
-//        if (tokenIsValid) {
-//
-//            String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
-//            refreshToken = jwtUtils.generateJwtRefreshToken(userData);
-//            otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
-//
-//            //update last login
-//            User user = userRepository.findByEmail(otp.getEmail()).orElseThrow(() -> {
-//                audit.log(
-//                        SYSTEM_MODULES.AUTHENTICATION,
-//                        AuditEventType.LOGIN,
-//                        AuditEventStatus.FAILED,
-//                        null,
-//                        "Login attempt failed; account not found for user: ", otpEmail
-//                );
-//
-//                throw new UserNotFoundException("Something went wrong. Please wait and try again.");
-//            });
-//
-//            if (!user.getHasAcceptedTerms()) {
-//                audit.log(
-//                        "AUTHENTICATION",
-//                        AuditEventType.LOGIN,
-//                        AuditEventStatus.FAILED,
-//                        null,
-//                        "Login attempt failed; user has not accepted terms and conditions: ", otpEmail
-//                );
-//
-//                throw new TermsNotAcceptedException();
-//            }
-//
-//            user.setLastLogin(new Timestamp(System.currentTimeMillis()));
-//            user.setIsLoggedIn(1);
-//            var deviceId = setDeviceId();
-//
-//
-//            LoginData authResponse = LoginData.builder()
-//                    .token(accessToken)
-//                    .refreshToken(refreshToken)
-//                    .id(userData.getId())
-//                    .firstName(userData.getFirstName())
-//                    .lastName(userData.getLastName())
-//                    .email(userData.getEmail())
-//                    .firstLogin(userData.getFirstLogin())
-//                    .hasAcceptedTerms(userData.getHasAcceptedTerms())
-//                    .roles(userData.getRoles())
-//                    .build();
-//            response.set(LoginResponse.builder().status(HttpStatus.OK.value()).message("Login successful").user(authResponse).build());
-//            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "User logged in successfully");
-//           var deviceIdCookieValue= getCookieValue(httpServletRequest,"deviceId");
-//            if (deviceIdCookieValue== null) {
-//                setCookies(httpServletResponse, "deviceId", deviceId);
-//
-//              var deviceIdRecord=  setDeviceIdList(httpServletRequest,deviceId);
-//              var userDeviceIds= user.getDeviceId();
-//                userDeviceIds.add(deviceIdRecord);
-//                user.setDeviceId(userDeviceIds);
-//
-//            }
-//
-//
-////            userRepository.save(user);
-//
-//
-//        } else {
-//            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Login attempt failed for user: ", otpEmail, " invalid OTP");
-//            throw new ResourceValidationException("Invalid OTP please resend or try to login in again");
-//        }
-//        return response.get();
-//    }
 public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
-//    log.warn("headers request {}",httpServletRequest.toString());
     var token=httpServletRequest.getHeader("Authorization");
-//    log.warn("TOKEN :::::::::::: {}",token);
    if( !jwtUtils.validateJwtAccessToken(token.substring(7),"OTP_access")){
        throw new IllegalArgumentException("Invalid session");
    }
@@ -697,7 +624,9 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
     String existingDeviceId = getCookieValue(httpServletRequest, "deviceId");
     if (existingDeviceId == null) {
         String newDeviceId = setDeviceId();
-        setCookies(httpServletResponse, "deviceId", newDeviceId);
+        setCookies(httpServletResponse, "deviceId", newDeviceId,604800);
+        setCookies(httpServletResponse,"accessToken", accessToken,jwtExpiryInMinutes*60);
+        setCookies(httpServletResponse,"refreshToken", refreshToken,refreshTokenExpiryInDays*24*60*60);
 
         var deviceIdRecord = setDeviceIdList(httpServletRequest, newDeviceId);
         user.getDeviceId().add(deviceIdRecord);
