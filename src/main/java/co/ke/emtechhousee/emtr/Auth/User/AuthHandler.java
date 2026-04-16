@@ -45,9 +45,9 @@ public class AuthHandler  {
     UserService userService;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest) {
+    public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) {
 //        try {
-            InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword(),httpServletRequest);
+            InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword(),httpServletRequest,httpServletResponse);
             return ResponseEntity.ok().body(response);
 //        } catch (Exception e) {
 //            System.out.println("Error");
