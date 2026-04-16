@@ -12,4 +12,10 @@ public class SummaryConfigCreateRequest {
     private Map<String, Object> customBalances;
     private List<Map<String, Object>> balances;
     private List<Map<String, Object>> statuses;
+    private String submissionSource;
+    private String summaryScope;
+    private Long glMaintenanceId;
+    private java.util.List<Long> glMaintenanceIds;
+    private java.util.List<java.util.Map<String, Object>> headerConfig;
+    private String headerOrientation;
 }
