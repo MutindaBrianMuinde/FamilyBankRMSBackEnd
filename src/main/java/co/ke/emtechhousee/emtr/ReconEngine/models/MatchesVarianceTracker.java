@@ -12,11 +12,11 @@ import java.util.Date;
 
 @Entity
 @RequiredArgsConstructor
-@Table(name = "variance_tracker")
+@Table(name = "matches_variance_tracker")
 @Data
 @Builder
 @AllArgsConstructor
-public class VarianceTracker {
+public class MatchesVarianceTracker {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
