@@ -137,9 +137,11 @@ public class SmsReportReader {
 
     // FEE line: "... FEE LEVEL: ATM NO AF     1.069068CR"
     // group 1 = fee level name, group 2 = amount (full precision), group 3 = CR|DB (optional)
+    // NOTE: separator relaxed to \s+ (was \s{2,}) so lines with only one space between
+    //       the fee-level name and the amount are not silently skipped (missing commission bug).
     private static final Pattern FEE_AMT_PATTERN =
-            Pattern.compile("FEE LEVEL:\\s+(\\S.*?)\\s{2,}([\\d.]+)(CR|DB)?\\s*$");
-
+            Pattern.compile("FEE LEVEL:\\s+(\\S.*?)\\s+([\\d.]+)(CR|DB|DR)?\\s*$");
+    //                                                           ^^^^ add DR here
     // Settlement date header: "ONLINE SETTLMNT DATE:  04MAR26"
     private static final Pattern SETTL_DATE_PATTERN =
             Pattern.compile("ONLINE SETTLMNT DATE:\\s+(\\d{2}\\w{3}\\d{2})");
@@ -232,6 +234,12 @@ public class SmsReportReader {
                     // Fix: CR is the default; DR only when suffix is explicitly DB or DR
                     boolean isCredit = !rawSettl.endsWith("DB") && !rawSettl.endsWith("DR");
 
+                    // For DR transactions, negate the settlement amount so the ledger
+                    // correctly reflects the reversal/debit direction (mirrors commission logic)
+                    if (!isCredit) {
+                        settlAmt = settlAmt.negate();
+                    }
+
                     // ── FIX 3: full timestamp for valueDate ───────────────
                     // Old: parseTransactionDate returned a midnight date equal to
                     //      the settlement date for every transaction.
@@ -257,6 +265,7 @@ public class SmsReportReader {
                             .batchNumber(batch)
                             .transactionType(tranCode)         // raw code e.g. "0200"
                             .cardNumber(cardNo)
+                            .amount(pendingTxAmt)
                             .referenceNumber(ref)
                             .accountNumber(trace)
                             .settlementDate(settlementDate)
@@ -299,7 +308,12 @@ public class SmsReportReader {
                     Matcher fem = FEE_AMT_PATTERN.matcher(line);
                     if (fem.find()) {
                         pendingFeeLevel = fem.group(1).trim();
-                        pendingFeeAmt   = parsePlain(fem.group(2).trim());
+                        BigDecimal feeAmt = parsePlain(fem.group(2).trim());
+                        String feeDir = fem.group(3); // "CR", "DR", "DB", or null
+                        // For reversal (DR/DB) fees, store as negative so the ledger nets correctly
+                        pendingFeeAmt = (feeDir != null && (feeDir.equals("DR") || feeDir.equals("DB")))
+                                ? feeAmt.negate()
+                                : feeAmt;
                     }
 
                 } else if (firstNonMatch && !line.trim().isEmpty()) {
@@ -317,6 +331,48 @@ public class SmsReportReader {
         }
 
         log.info("[SmsReportReader] Parsed {} records from {}", results.size(), fileName);
+
+        // ── Post-processing filter 1: drop zero-amount records ───────────────
+        // Drop any transaction where BOTH settlementAmount AND commission are 0
+        // (or null) – these are no-op entries that add no value to the ledger.
+        int beforeZero = results.size();
+        results.removeIf(s -> {
+            BigDecimal settl = s.getSettlementAmount();
+            BigDecimal comm  = s.getCommission();
+            boolean settlZero = settl == null || settl.compareTo(BigDecimal.ZERO) == 0;
+            boolean commZero  = comm  == null || comm .compareTo(BigDecimal.ZERO) == 0;
+            return settlZero && commZero;
+        });
+        if (results.size() != beforeZero) {
+            log.info("[SmsReportReader] Dropped {} zero-amount record(s) (settlementAmount=0 AND commission=0)",
+                    beforeZero - results.size());
+        }
+
+        // ── Post-processing filter 2: deduplicate ────────────────────────────
+        // When multiple rows share the same (cardNumber, gl_account/glMaintenance,
+        // partTranType, referenceNumber, settlementAmount) key, keep only the first
+        // occurrence and discard the rest.
+        // NOTE: gl_account is not populated by this reader (it is set downstream);
+        //       the glMaintenance object is the same for every record in this batch,
+        //       so we key on (cardNumber, partTranType, referenceNumber, settlementAmount).
+        java.util.LinkedHashMap<String, Settlements> seen = new java.util.LinkedHashMap<>();
+        for (Settlements s : results) {
+            String key = s.getCardNumber() + "|"
+                    + s.getPartTranType() + "|"
+                    + s.getReferenceNumber() + "|"
+                    + (s.getSettlementAmount() != null
+                            ? s.getSettlementAmount().toPlainString() : "0");
+            seen.putIfAbsent(key, s);
+        }
+        int beforeDedup = results.size();
+        results = new ArrayList<>(seen.values());
+        if (beforeDedup != results.size()) {
+            log.info("[SmsReportReader] Deduplication removed {} duplicate record(s) "
+                    + "(same cardNumber/partTranType/referenceNumber/settlementAmount)",
+                    beforeDedup - results.size());
+        }
+
+        log.info("[SmsReportReader] Final record count after filters: {}", results.size());
         return results;
     }
 

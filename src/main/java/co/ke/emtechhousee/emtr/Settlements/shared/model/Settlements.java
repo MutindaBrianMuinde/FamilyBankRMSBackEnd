@@ -51,6 +51,7 @@ public class Settlements {
     private String responseCode;
     private String senderAccount;
     private BigDecimal commission;
+    private BigDecimal amount;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;

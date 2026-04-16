@@ -60,10 +60,13 @@ public class EpinFileReader {
     private static final Set<String> CREDIT_CODES = Set.of("0600", "0620", "1500", "3300");
 
     private static final int COL_TRAN_TYPE_START  = 0,  COL_TRAN_TYPE_END  = 4;
-    private static final int COL_CARD_START       = 4,  COL_CARD_END       = 24;
-    private static final int COL_REF_START        = 24, COL_REF_END        = 49;
+    private static final int COL_CARD_START       = 4,  COL_CARD_END       = 20;
+    private static final int COL_ENTRY_START      = 20,  COL_ENTRY_END     = 26;
+    private static final int COL_REF_START        = 26, COL_REF_END        = 49;
     private static final int COL_DATE_START       = 49, COL_DATE_END       = 57;
+    private static final int COL_REASON_START     = 57, COL_REASON_END     = 61;
     private static final int COL_AMOUNT_START     = 61, COL_AMOUNT_END     = 73;
+    private static final int COL_PROCESSING_START = 73, COL_PROCESSING_END = 76;
     private static final int COL_SETTL_AMT_START  = 76, COL_SETTL_AMT_END  = 88;
     private static final int COL_SETTL_CURR_START = 88, COL_SETTL_CURR_END = 91;
     private static final int COL_MERCHANT_START   = 91, COL_MERCHANT_END   = 131;
@@ -88,10 +91,13 @@ public class EpinFileReader {
                 if (!ALLOWED_TRAN_TYPES.containsKey(tranCode)) { totalSkipped++; continue; }
 
                 try {
-                    String cardNumber   = sub(line, COL_CARD_START, COL_CARD_END).trim();
+                    String cardNumber      = sub(line, COL_CARD_START, COL_CARD_END).trim();
+                    String entryMode    = sub(line, COL_ENTRY_START, COL_ENTRY_END).trim();
                     String reference    = sub(line, COL_REF_START, COL_REF_END).trim();
                     String dateStr      = sub(line, COL_DATE_START, COL_DATE_END).trim();
+                    String reasonCode   = sub(line, COL_REASON_START, COL_REASON_END).trim();
                     String amountStr    = sub(line, COL_AMOUNT_START, COL_AMOUNT_END).trim();
+                    String processingCode = sub(line, COL_PROCESSING_START, COL_PROCESSING_END).trim();
                     String settlAmtStr  = sub(line, COL_SETTL_AMT_START, COL_SETTL_AMT_END).trim();
                     String settlCurrStr = sub(line, COL_SETTL_CURR_START, COL_SETTL_CURR_END).trim();
                     String merchant     = sub(line, COL_MERCHANT_START, COL_MERCHANT_END).trim();
@@ -124,6 +130,9 @@ public class EpinFileReader {
                             .partTranType(partTranType)
                             .terminalNumber(terminalId)
                             .transParticular(particular)
+                            .entryMode(entryMode.isBlank() ? null : entryMode)
+                            .reasonCode(reasonCode.isBlank() ? null : reasonCode)
+                            .processingCode(processingCode.isBlank() ? null : processingCode)
                             .moduleType(moduleType)
                             .glMaintenance(glMaintenance)
                             .build());

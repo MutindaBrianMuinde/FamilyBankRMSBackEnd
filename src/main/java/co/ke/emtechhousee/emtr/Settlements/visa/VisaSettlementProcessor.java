@@ -25,35 +25,151 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Visa Settlement processor.
  *
- * File resolution follows the same pattern used across the codebase:
- *  1. Get all FileConfigs for the module's GL via
- *     {@code fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glId, DESTINATION)}
- *  2. Match each config's fileName against the 5 Visa file tags (VSS, VSS1, SMS, EPIN, FBLK)
- *  3. Resolve the actual directory via
- *     {@code sourceLocationRepository.findByReconFileConfigId(configId)} → localPath
- *  4. List matching files via {@code transactionFilePreview.listMatchingFiles()}
- *  5. Pass the resolved {@link File} to the appropriate reader.
+ * ── HOW THE SCHEMA WORKS ─────────────────────────────────────────────────────
+ *
+ * The schema is defined using two types of entries — no amounts, no entity names:
+ *
+ *   EXACT entries  (type = EXACT)
+ *     Match a single fixed label. If not found in the reader output → zero-filled.
+ *     Used for ROOT records that are always expected (e.g. FUNDS TRANSFER AMOUNT).
+ *
+ *   PATTERN entries  (type = PATTERN)
+ *     Match ALL reader records whose label matches a regex pattern.
+ *     Used for CHILD records whose entity names are discovered dynamically from the file.
+ *     If none match → nothing emitted for that pattern (no zero-filling needed because
+ *     we don't know which entities will appear on a given day).
+ *
+ * This means the schema works correctly for ANY set of entities — adding a new Visa
+ * sub-entity automatically appears without any code change.
+ *
+ * ── EVNG (USD evening) SCHEMA ────────────────────────────────────────────────
+ *
+ *  EXACT   VSS-110 FUNDS TRANSFER AMOUNT                 DR USD  (root)
+ *  EXACT   VSS-110 REIMBURSEMENT FEES TOTAL ISSUER       CR USD  (root)
+ *  EXACT   VSS-110 TOTAL VISA CHARGES                    DR USD  (root)
+ *  PATTERN VSS-110 NET SETTLEMENT AMOUNT .*              varies  (any child, any name)
+ *  EXACT   VSS-120 TOTAL ACQUIRER INTERCHANGE            CR USD  (root KES clearing)
+ *  PATTERN VSS-120 TOTAL ISSUER INTERCHANGE .+           varies  (child only — base label alone
+ *                                                                 is excluded by the .+ pattern)
+ *
+ * ── MNG (KES morning) SCHEMA ─────────────────────────────────────────────────
+ *
+ *  EXACT   VSS-110 FUNDS TRANSFER AMOUNT                 DR KES  (root)
+ *  EXACT   VSS-110 REIMBURSEMENT FEES TOTAL ISSUER       CR KES  (root)
+ *  PATTERN VSS-110 INTERCHANGE VALUE TOTAL ISSUER .+     varies  (child only)
+ *  PATTERN VSS-130 NET ISSUER REIMB FEES .+              varies  (child only)
  */
 @Service("VISASETTLEMENTS")
 @RequiredArgsConstructor
 @Slf4j
 public class VisaSettlementProcessor implements SettlementProcessor, PostingFileGenerator {
 
-    private final SettlementRepository       settlementRepository;
-    private final ModuleTypeRepo             moduleTypeRepo;
-    private final FileConfigRepository       fileConfigRepository;
-    private final SourceLocationRepository   sourceLocationRepository;
-    private final TransactionFilePreview     transactionFilePreview;
-    private final VssReportReader   vssReader;
-    private final SmsReportReader   smsReader;
-    private final EpinFileReader    epinReader;
-    private final FblkCsvReader     fblkReader;
+    // ── Dependencies ──────────────────────────────────────────────────────────
+
+    private final SettlementRepository     settlementRepository;
+    private final ModuleTypeRepo           moduleTypeRepo;
+    private final FileConfigRepository     fileConfigRepository;
+    private final SourceLocationRepository sourceLocationRepository;
+    private final TransactionFilePreview   transactionFilePreview;
+    private final VssReportReader          vssReader;
+    private final SmsReportReader          smsReader;
+    private final EpinFileReader           epinReader;
+    private final FblkCsvReader            fblkReader;
+
+    // ── Schema definition ─────────────────────────────────────────────────────
+
+    /** Schema entry type */
+    private enum MatchType { EXACT, PATTERN }
+
+    /**
+     * A schema entry.
+     *
+     * @param rep       VSS report type, e.g. "VSS-110"
+     * @param labelSpec For EXACT: the exact referenceNumber label.
+     *                  For PATTERN: a regex applied to the referenceNumber.
+     * @param type      EXACT or PATTERN
+     * @param dir       Expected posting direction "DR" or "CR" (used for zero-fill only)
+     * @param ccy       Expected currency (used for zero-fill only)
+     */
+    private record SchemaEntry(String rep, String labelSpec, MatchType type, String dir, String ccy) {
+        /** Compiled regex — only used when type == PATTERN */
+        Pattern compiled() { return Pattern.compile(labelSpec, Pattern.CASE_INSENSITIVE); }
+    }
+
+    /**
+     * EVNG schema — USD evening settlement.
+     *
+     * EXACT entries:  always expected; zero-filled if missing.
+     * PATTERN entries: collect all reader records whose label matches the regex;
+     *                  emit them all as-is; no zero-filling.
+     *
+     * Patterns ending in ".+" match only child records (which always have an
+     * entity name appended after a space). The base ROOT label like
+     * "TOTAL ISSUER INTERCHANGE" does NOT match ".+" — so it is excluded.
+     * Use ".*" if you want to include the root record too.
+     */
+    private static final List<SchemaEntry> EVNG_SCHEMA = List.of(
+            // ── VSS-110 ROOT — EXACT ──────────────────────────────────────────────
+            new SchemaEntry("VSS-110", "FUNDS TRANSFER AMOUNT",              MatchType.EXACT,   "DR", "USD"),
+            new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER",    MatchType.EXACT,   "CR", "USD"),
+            new SchemaEntry("VSS-110", "TOTAL VISA CHARGES",                 MatchType.EXACT,   "DR", "USD"),
+            new SchemaEntry("VSS-110", "INTERCHANGE VALUE TOTAL OTHER",      MatchType.EXACT,   "DR", "USD"),
+            // ── VSS-120 ROOT — EXACT ──────────────────────────────────────────────
+            // Summary interchange totals
+            new SchemaEntry("VSS-120", "TOTAL ACQUIRER INTERCHANGE",         MatchType.EXACT,   "CR", "USD"),
+            new SchemaEntry("VSS-120", "TOTAL OTHER INTERCHANGE",            MatchType.EXACT,   "DR", "USD"),
+            // Transaction-type detail lines from ACQUIRER section (KES clearing)
+            // Label format: "<SECTION> <CLEARING_CCY> <TYPE>" e.g. "ACQ KES TOTAL PURCHASE"
+            new SchemaEntry("VSS-120", "ACQ KES TOTAL PURCHASE",             MatchType.EXACT,   "CR", "USD"),
+            new SchemaEntry("VSS-120", "ACQ KES TOTAL ATM CASH",             MatchType.EXACT,   "CR", "USD"),
+            // Transaction-type detail lines from ISSUER section (KES clearing)
+            new SchemaEntry("VSS-120", "ISS KES DISPUTE FIN",                MatchType.EXACT,   "CR", "USD"),
+            new SchemaEntry("VSS-120", "ISS KES DISPUTE RESP FIN",           MatchType.EXACT,   "DR", "USD"),
+            // Transaction-type detail lines from ACQUIRER section (USD clearing)
+            new SchemaEntry("VSS-120", "ACQ USD DISPUTE FIN",                MatchType.EXACT,   "DR", "USD"),
+            // ── VSS-130 ROOT — EXACT ──────────────────────────────────────────────
+            // Per-transaction-type NET reimb fee debits (acquirer section)
+            new SchemaEntry("VSS-130", "ACQ NET PURCHASE",                   MatchType.EXACT,   "DR", "USD"),
+            // ── VSS-110 CHILDREN — PATTERN ───────────────────────────────────────
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT .+",           MatchType.PATTERN, "DR", "USD"),
+            new SchemaEntry("VSS-110", "INTERCHANGE VALUE TOTAL OTHER .+",   MatchType.PATTERN, "DR", "USD"),
+            // ── VSS-120 CHILDREN — PATTERN ───────────────────────────────────────
+            new SchemaEntry("VSS-120", "TOTAL ISSUER INTERCHANGE .+",        MatchType.PATTERN, "DR", "USD"),
+            new SchemaEntry("VSS-120", "TOTAL OTHER INTERCHANGE .+",         MatchType.PATTERN, "DR", "USD")
+    );
+
+    /**
+     * MNG schema — KES morning settlement.
+     */
+    private static final List<SchemaEntry> MNG_SCHEMA = List.of(
+            // ── VSS-110 ROOT — EXACT ──────────────────────────────────────────────
+            new SchemaEntry("VSS-110", "FUNDS TRANSFER AMOUNT",              MatchType.EXACT,   "DR", "KES"),
+            new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER",    MatchType.EXACT,   "CR", "KES"),
+            // ── VSS-120 ROOT — EXACT ──────────────────────────────────────────────
+            // Transaction-type detail lines from ACQUIRER section (KES clearing)
+            new SchemaEntry("VSS-120", "ACQ KES TOTAL PURCHASE",             MatchType.EXACT,   "CR", "KES"),
+            new SchemaEntry("VSS-120", "ACQ KES TOTAL ATM CASH",             MatchType.EXACT,   "CR", "KES"),
+            // Transaction-type detail lines from ISSUER section (KES clearing)
+            new SchemaEntry("VSS-120", "ISS KES DISPUTE FIN",                MatchType.EXACT,   "CR", "KES"),
+            // ── VSS-130 ROOT — EXACT ──────────────────────────────────────────────
+            // Per-transaction-type NET reimb fee debits (acquirer section)
+            new SchemaEntry("VSS-130", "ACQ NET PURCHASE",                   MatchType.EXACT,   "DR", "KES"),
+            // ── VSS-110 CHILDREN — PATTERN ───────────────────────────────────────
+            new SchemaEntry("VSS-110", "INTERCHANGE VALUE TOTAL ISSUER .+",  MatchType.PATTERN, "DR", "KES"),
+            // ── VSS-130 CHILDREN — PATTERN ───────────────────────────────────────
+            new SchemaEntry("VSS-130", "NET ISSUER REIMB FEES .+",           MatchType.PATTERN, "CR", "KES")
+    );
+
+    // ── Main processor ────────────────────────────────────────────────────────
 
     @Override
     @Transactional
@@ -62,138 +178,211 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
         List<Settlements> batch = new ArrayList<>();
 
         try {
-            ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
+            ModuleType mt = moduleTypeRepo.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new RuntimeException(
                             "ModuleType not found: " + request.getModuleTypeId()));
+            GlMaintenance gl = mt.getGlMaintenances().stream().findFirst()
+                    .orElseThrow(() -> new RuntimeException("No GL Maintenance linked"));
 
-            GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
-                    .findFirst()
-                    .orElseThrow(() -> new RuntimeException(
-                            "No GL Maintenance linked to module"));
+            String dateStr = request.getSettlementDate();
+            log.info("[VisaSettlementProcessor] START date='{}'", dateStr);
 
-            String settlementDateStr = request.getSettlementDate(); // "yyyy-MM-dd"
+            for (FileConfig cfg : fileConfigRepository
+                    .findAllByGlMaintenanceIdAndFileType(gl.getId(), SourceType.SETTLEMENT)) {
 
-            log.info("[VisaSettlementProcessor] START — moduleTypeId={} glMaintenanceId={} settlementDate='{}'",
-                    moduleType.getId(), glMaintenance.getId(), settlementDateStr);
-
-            // Fetch all DESTINATION FileConfigs for the GL
-            List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
-                    glMaintenance.getId(), SourceType.SETTLEMENT);
-
-            log.info("[VisaSettlementProcessor] Found {} FileConfig(s) for GL id={}",
-                    configs.size(), glMaintenance.getId());
-
-            for (FileConfig config : configs) {
-                log.info("[VisaSettlementProcessor] Evaluating FileConfig id={} fileName='{}' extension='{}' fileType='{}'",
-                        config.getId(), config.getFileName(),
-                        config.getFileExtension(), config.getFileType());
-
-                String tag = resolveTag(config.getFileName());
+                String tag = resolveTag(cfg.getFileName());
                 if (tag == null) {
-                    log.info("[VisaSettlementProcessor] fileName='{}' does not match any Visa tag (VSS/VSS1/SMS/EPIN/FBLK) — skipping",
-                            config.getFileName());
+                    log.info("[VisaSettlementProcessor] '{}' — no Visa tag, skipping",
+                            cfg.getFileName());
                     continue;
                 }
-                log.info("[VisaSettlementProcessor] fileName='{}' matched tag={}", config.getFileName(), tag);
+                log.info("[VisaSettlementProcessor] '{}' → tag={}", cfg.getFileName(), tag);
 
-                // Get local directory from SourceLocation
-                SourceLocation sourceLocation = sourceLocationRepository
-                        .findByReconFileConfigId(config.getId())
-                        .orElse(null);
-
-                if (sourceLocation == null || sourceLocation.getLocalPath() == null) {
-                    log.warn("[VisaSettlementProcessor] [{}] No SourceLocation found for FileConfig id={} — skipping",
-                            tag, config.getId());
-                    continue;
-                }
-                log.info("[VisaSettlementProcessor] [{}] Raw localPath='{}'", tag, sourceLocation.getLocalPath());
-
-                // Resolve path placeholders (e.g. {year:yyyy}, {month:MMM})
-                String localPath = sourceLocation.getLocalPath();
-                if (localPath.contains("{")) {
-                    localPath = transactionFilePreview.resolvePath(localPath, settlementDateStr, null);
-                    log.info("[VisaSettlementProcessor] [{}] Resolved localPath='{}'", tag, localPath);
-                }
-
-                File dir = new File(localPath);
-                log.info("[VisaSettlementProcessor] [{}] Checking directory: exists={} isDirectory='{}'",
-                        tag, dir.exists(), dir.getAbsolutePath());
-
-                if (!dir.exists() || !dir.isDirectory()) {
-                    log.warn("[VisaSettlementProcessor] [{}] Directory not found or not a directory: '{}'",
-                            tag, dir.getAbsolutePath());
-                    continue;
-                }
-
-                // Find matching files in the directory
-                List<File> matchingFiles = transactionFilePreview.listMatchingFiles(
-                        dir, config, settlementDateStr, null);
-
-                log.info("[VisaSettlementProcessor] [{}] Found {} matching file(s) in '{}'",
-                        tag, matchingFiles.size(), dir.getAbsolutePath());
-
-                if (matchingFiles.isEmpty()) {
-                    log.warn("[VisaSettlementProcessor] [{}] No files matched pattern='{}' date='{}' ext='{}' in '{}'",
-                            tag, config.getFileName(), settlementDateStr,
-                            config.getFileExtension(), dir.getAbsolutePath());
-                    continue;
-                }
-
-                for (File file : matchingFiles) {
-                    log.info("[VisaSettlementProcessor] [{}] Reading file: '{}' (size={} bytes)",
-                            tag, file.getAbsolutePath(), file.length());
-                    List<Settlements> rows = readFile(tag, file, settlementDateStr,
-                            moduleType, glMaintenance);
-                    batch.addAll(rows);
-                    totalRead += rows.size();
-                    log.info("[VisaSettlementProcessor] [{}] Finished '{}' → {} records parsed",
-                            tag, file.getName(), rows.size());
-                }
+                List<Settlements> rows = processTag(tag, cfg, dateStr, mt, gl);
+                batch.addAll(rows);
+                totalRead += rows.size();
+                log.info("[VisaSettlementProcessor] [{}] {} record(s) after enforcement", tag, rows.size());
             }
 
             if (!batch.isEmpty()) {
                 settlementRepository.saveAll(batch);
                 totalInserted = batch.size();
-                log.info("[VisaSettlementProcessor] Saved {} records total", totalInserted);
+                log.info("[VisaSettlementProcessor] Saved {} record(s)", totalInserted);
             } else {
-                log.warn("[VisaSettlementProcessor] No records found across all Visa files");
+                log.warn("[VisaSettlementProcessor] No records produced");
             }
 
             return SettlementProcessResponse.builder()
-                    .status("SUCCESS")
-                    .message("VISA SETTLEMENT processed successfully")
-                    .totalLinesRead(totalRead)
-                    .totalInserted(totalInserted)
-                    .totalSkipped(totalRead - totalInserted)
-                    .build();
+                    .status("SUCCESS").message("VISA SETTLEMENT processed successfully")
+                    .totalLinesRead(totalRead).totalInserted(totalInserted)
+                    .totalSkipped(totalRead - totalInserted).build();
 
         } catch (Exception ex) {
-            log.error("[VisaSettlementProcessor] Processing failed", ex);
+            log.error("[VisaSettlementProcessor] Failed", ex);
             return SettlementProcessResponse.builder()
-                    .status("FAILED")
-                    .message(ex.getMessage())
-                    .totalLinesRead(totalRead)
-                    .totalInserted(totalInserted)
-                    .totalSkipped(0)
-                    .build();
+                    .status("FAILED").message(ex.getMessage())
+                    .totalLinesRead(totalRead).totalInserted(totalInserted)
+                    .totalSkipped(0).build();
         }
     }
 
     @Override
     @Transactional(readOnly = true)
-    public byte[] generate(SettlementProcessRequest request) {
-        throw new UnsupportedOperationException("Visa posting file generation not yet implemented");
+    public byte[] generate(SettlementProcessRequest r) {
+        throw new UnsupportedOperationException("Not yet implemented");
     }
 
-    // ── File dispatch ──────────────────────────────────────────────────────────
+    // ── Per-tag orchestration ─────────────────────────────────────────────────
 
-    private List<Settlements> readFile(String tag, File file, String settlementDateStr,
-                                       ModuleType moduleType, GlMaintenance glMaintenance) {
+    private List<Settlements> processTag(String tag, FileConfig cfg, String dateStr,
+                                         ModuleType mt, GlMaintenance gl) {
+        boolean isVss = "VSS".equals(tag) || "VSS1".equals(tag);
+
+        SourceLocation sl = sourceLocationRepository
+                .findByReconFileConfigId(cfg.getId()).orElse(null);
+        if (sl == null || sl.getLocalPath() == null) {
+            log.warn("[VisaSettlementProcessor] [{}] No SourceLocation", tag);
+            return isVss ? zeroRoots(tag, mt, gl, dateStr) : List.of();
+        }
+
+        String path = sl.getLocalPath();
+        if (path.contains("{")) path = transactionFilePreview.resolvePath(path, dateStr, null);
+
+        File dir = new File(path);
+        if (!dir.exists() || !dir.isDirectory()) {
+            log.warn("[VisaSettlementProcessor] [{}] Dir not found: '{}'", tag, path);
+            return isVss ? zeroRoots(tag, mt, gl, dateStr) : List.of();
+        }
+
+        List<File> files = transactionFilePreview.listMatchingFiles(dir, cfg, dateStr, null);
+        if (files.isEmpty()) {
+            log.warn("[VisaSettlementProcessor] [{}] No files for date='{}'", tag, dateStr);
+            return isVss ? zeroRoots(tag, mt, gl, dateStr) : List.of();
+        }
+
+        List<Settlements> combined = new ArrayList<>();
+        for (File f : files) {
+            log.info("[VisaSettlementProcessor] [{}] Reading '{}'", tag, f.getName());
+            List<Settlements> raw = readFile(tag, f, dateStr, mt, gl);
+            log.info("[VisaSettlementProcessor] [{}] '{}' → {} raw records",
+                    tag, f.getName(), raw.size());
+            combined.addAll(raw);
+        }
+
+        return isVss ? enforce(combined, tag, mt, gl, dateStr) : combined;
+    }
+
+    // ── Schema enforcement (pattern-based) ────────────────────────────────────
+
+    /**
+     * Applies the schema to the reader's raw output.
+     *
+     * For each EXACT entry:
+     *   - If a matching record exists → include it
+     *   - If not → emit a zero-filled placeholder with the correct direction/currency
+     *
+     * For each PATTERN entry:
+     *   - Collect every raw record whose (report, label) matches the regex
+     *   - Emit them all (no zero-fill — we don't know which entities appear today)
+     *
+     * Records produced by the reader that do not match ANY schema entry are dropped.
+     */
+    private List<Settlements> enforce(List<Settlements> raw, String tag,
+                                      ModuleType mt, GlMaintenance gl, String dateStr) {
+
+        List<SchemaEntry> schema = "VSS".equals(tag) ? EVNG_SCHEMA : MNG_SCHEMA;
+        String fileName = "VSS".equals(tag) ? "VSS_EVNG" : "VSS_MNG";
+
+        List<Settlements> result = new ArrayList<>();
+
+        // Date metadata for zero-fill placeholders
+        String proc = "-", rptDate = "-";
+        Date sd = null;
+        if (!raw.isEmpty()) {
+            Settlements first = raw.get(0);
+            proc    = first.getProcDate()    != null ? first.getProcDate()    : "-";
+            rptDate = first.getReportDate()  != null ? first.getReportDate()  : "-";
+            sd      = first.getSettlementDate();
+        } else {
+            try { sd = new SimpleDateFormat("yyyy-MM-dd").parse(dateStr); }
+            catch (Exception ignored) {}
+        }
+
+        for (SchemaEntry entry : schema) {
+
+            if (entry.type() == MatchType.EXACT) {
+                // Find the one matching record (case-insensitive label compare)
+                Optional<Settlements> found = raw.stream()
+                        .filter(s -> entry.rep().equalsIgnoreCase(s.getTransactionType())
+                                && entry.labelSpec().equalsIgnoreCase(s.getReferenceNumber()))
+                        .findFirst();
+
+                if (found.isPresent()) {
+                    log.info("[VisaSettlementProcessor] [{}] ✔ EXACT {}|{} = {}",
+                            tag, entry.rep(), entry.labelSpec(),
+                            found.get().getSettlementAmount());
+                    result.add(found.get());
+                } else {
+                    log.warn("[VisaSettlementProcessor] [{}] ✘ EXACT {}|{} — ZERO",
+                            tag, entry.rep(), entry.labelSpec());
+                    // Zero-fill placeholder — direction and currency from schema definition
+                    result.add(Settlements.builder()
+                            .fileName(fileName)
+                            .transactionType(entry.rep())
+                            .referenceNumber(entry.labelSpec())
+                            .settlementAmount(BigDecimal.ZERO)
+                            .partTranType(entry.dir())
+                            .currency(entry.ccy())
+                            .transParticular(entry.rep() + " | " + entry.labelSpec() + " | 0.00")
+                            .terminalNumber(fileName)
+                            .transactionCount(null)
+                            .moduleType(mt)
+                            .glMaintenance(gl)
+                            .reportingFor("-").rollupTo("-").fundsXferEntity("-")
+                            .procDate(proc).reportDate(rptDate).settlementDate(sd)
+                            .build());
+                }
+
+            } else { // PATTERN
+                Pattern p = entry.compiled();
+                List<Settlements> matches = raw.stream()
+                        .filter(s -> entry.rep().equalsIgnoreCase(s.getTransactionType())
+                                && p.matcher(s.getReferenceNumber()).matches())
+                        .collect(Collectors.toList());
+
+                if (matches.isEmpty()) {
+                    log.info("[VisaSettlementProcessor] [{}] PATTERN {}|{} — no matches on this date",
+                            tag, entry.rep(), entry.labelSpec());
+                } else {
+                    matches.forEach(s -> log.info(
+                            "[VisaSettlementProcessor] [{}] ✔ PATTERN {}|{} = {}",
+                            tag, s.getTransactionType(), s.getReferenceNumber(),
+                            s.getSettlementAmount()));
+                    result.addAll(matches);
+                }
+            }
+        }
+
+        log.info("[VisaSettlementProcessor] [{}] {} record(s) after enforcement", tag, result.size());
+        return result;
+    }
+
+    /**
+     * Returns zero-filled ROOT records only (EXACT entries) when no file is available.
+     * PATTERN entries produce nothing — we can't know which entities to zero-fill.
+     */
+    private List<Settlements> zeroRoots(String tag, ModuleType mt, GlMaintenance gl, String dateStr) {
+        log.warn("[VisaSettlementProcessor] [{}] No source file — emitting zero roots only", tag);
+        return enforce(Collections.emptyList(), tag, mt, gl, dateStr);
+    }
+
+    // ── File dispatch ─────────────────────────────────────────────────────────
+
+    private List<Settlements> readFile(String tag, File f, String dateStr,
+                                       ModuleType mt, GlMaintenance gl) {
         try {
-            Date settlementDate = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDateStr);
-
-            // Human-readable file name stored on every Settlements record
-            String fileName = switch (tag) {
+            Date d = new SimpleDateFormat("yyyy-MM-dd").parse(dateStr);
+            String fn = switch (tag) {
                 case "VSS"  -> "VSS_EVNG";
                 case "VSS1" -> "VSS_MNG";
                 case "SMS"  -> "ATM";
@@ -201,36 +390,30 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
                 case "FBLK" -> "FBLK";
                 default     -> tag;
             };
-
             return switch (tag) {
-                case "VSS"  -> vssReader.read(file.getAbsolutePath(), fileName, moduleType, glMaintenance);
-                case "VSS1" -> vssReader.read(file.getAbsolutePath(), fileName, moduleType, glMaintenance);
-                case "SMS"  -> smsReader.read(file.getAbsolutePath(), fileName, moduleType, glMaintenance);
-                case "EPIN" -> epinReader.read(file.getAbsolutePath(), fileName, settlementDate, moduleType, glMaintenance);
-                case "FBLK" -> fblkReader.read(file.getAbsolutePath(), fileName, settlementDate, moduleType, glMaintenance);
-                default     -> { log.warn("Unknown tag: {}", tag); yield List.of(); }
+                case "VSS", "VSS1" -> vssReader.read(f.getAbsolutePath(), fn, mt, gl);
+                case "SMS"         -> smsReader.read(f.getAbsolutePath(), fn, mt, gl);
+                case "EPIN"        -> epinReader.read(f.getAbsolutePath(), fn, d, mt, gl);
+                case "FBLK"        -> fblkReader.read(f.getAbsolutePath(), fn, d, mt, gl);
+                default -> { log.warn("[VisaSettlementProcessor] Unknown tag: {}", tag); yield List.of(); }
             };
         } catch (Exception e) {
-            log.error("[VisaSettlementProcessor] Failed reading {} file {}: {}",
-                    tag, file.getName(), e.getMessage());
+            log.error("[VisaSettlementProcessor] Failed reading '{}': {}",
+                    f.getName(), e.getMessage());
             return List.of();
         }
     }
 
-    // ── Tag resolution ─────────────────────────────────────────────────────────
+    // ── Tag resolution ────────────────────────────────────────────────────────
 
-    /**
-     * Match a FileConfig fileName against the 5 Visa file tags.
-     * Returns null if no match (config belongs to a different file type).
-     */
-    private String resolveTag(String configFileName) {
-        if (configFileName == null) return null;
-        String lower = configFileName.toLowerCase();
-        if (lower.contains("vss1") || lower.contains("vss_1")) return "VSS1";
-        if (lower.contains("vss"))                              return "VSS";
-        if (lower.contains("sms"))                              return "SMS";
-        if (lower.contains("epin"))                             return "EPIN";
-        if (lower.contains("fblk") || lower.contains("visa incoming")) return "FBLK";
+    private String resolveTag(String fn) {
+        if (fn == null) return null;
+        String l = fn.toLowerCase();
+        if (l.contains("vss1") || l.contains("vss_1")) return "VSS1";
+        if (l.contains("vss"))                          return "VSS";
+        if (l.contains("sms"))                          return "SMS";
+        if (l.contains("epin"))                         return "EPIN";
+        if (l.contains("fblk") || l.contains("visa incoming")) return "FBLK";
         return null;
     }
 }
