@@ -83,7 +83,14 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
     List<Transactions> findAllById(@Param("ids") List<Long> ids);
 
-    @Query("SELECT t FROM Transactions t JOIN FETCH t.glMaintenance WHERE t.glMaintenance.id IN :glIds AND t.status IN :statuses")
+    @Query("""
+                SELECT DISTINCT t FROM Transactions t
+                JOIN FETCH t.glMaintenance
+                LEFT JOIN FETCH t.session
+                LEFT JOIN FETCH t.outstandingTracker
+                WHERE t.glMaintenance.id IN :glIds
+                AND t.status IN :statuses
+            """)
     List<Transactions> findByGlMaintenance_IdInAndStatusIn(
             @Param("glIds") Set<Long> glIds,
             @Param("statuses") List<String> statuses

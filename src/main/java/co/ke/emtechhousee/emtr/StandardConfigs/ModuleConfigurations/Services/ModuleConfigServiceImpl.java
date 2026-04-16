@@ -259,10 +259,6 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found"));
         ModuleType moduleType = gl.getModuleType();
 
-        if (!Boolean.TRUE.equals(moduleType.getHasSessions())) {
-            throw new ResourceValidationException("The module linked to this GL Maintenance does not support sessions");
-        }
-
         return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
                 .stream()
                 .map(s -> new ModuleSessionResponseDTO(
