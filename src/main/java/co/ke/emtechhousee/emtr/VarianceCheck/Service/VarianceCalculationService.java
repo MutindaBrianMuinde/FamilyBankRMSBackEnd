@@ -667,7 +667,7 @@ public class VarianceCalculationService {
         dto.setNetComputedVariance(netVariance);
     }
 
-    private BigDecimal computeNetVariance(
+    public BigDecimal computeNetVariance(
             BigDecimal sourceCredits,
             BigDecimal sourceDebits,
             BigDecimal destCredits,
@@ -715,7 +715,7 @@ public class VarianceCalculationService {
                         "MODULE_TYPE_NOT_FOUND"
                 ));
 
-        if (!moduleType.getVarianceCheck()) {
+        if (!moduleType.getHasVarianceCheck()) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Module not configured for variance computation!",
