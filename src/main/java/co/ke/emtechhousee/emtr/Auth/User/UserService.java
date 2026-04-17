@@ -403,7 +403,6 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
      RoleConfig roleConfig =roleConfigRepository.findById(roleId).orElseThrow(()->new ResourceNotFoundException("Role not found"));
      user.setEmail(email);
      user.setRoleConfig(roleConfig);
-
         draftsService.createDraft(id,UpdateRecordsType.USER, user);
 
 }
@@ -602,7 +601,7 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
     // Generate tokens
     String accessToken  = jwtUtils.generateJwtAccessToken(userData, true);
     String refreshToken = jwtUtils.generateJwtRefreshToken(userData);
-    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
+//    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
     User user = userRepository.findByEmail(otpEmail).orElseThrow(() -> {
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
@@ -622,11 +621,12 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
     user.setIsLoggedIn(1);
 
     String existingDeviceId = getCookieValue(httpServletRequest, "deviceId");
+    setCookies(httpServletResponse,"accessToken", accessToken,jwtExpiryInMinutes*60);
+    setCookies(httpServletResponse,"refreshToken", refreshToken,refreshTokenExpiryInDays*24*60*60);
+
     if (existingDeviceId == null) {
         String newDeviceId = setDeviceId();
         setCookies(httpServletResponse, "deviceId", newDeviceId,604800);
-        setCookies(httpServletResponse,"accessToken", accessToken,jwtExpiryInMinutes*60);
-        setCookies(httpServletResponse,"refreshToken", refreshToken,refreshTokenExpiryInDays*24*60*60);
 
         var deviceIdRecord = setDeviceIdList(httpServletRequest, newDeviceId);
         user.getDeviceId().add(deviceIdRecord);
@@ -660,7 +660,7 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
             .user(authResponse)
             .build();
 }
-    public AuthResponse refreshToken(AuthRequest authRequest) throws MaximumRetriesException {
+    public AuthResponse refreshToken(AuthRequest authRequest,HttpServletResponse httpServletResponse) throws MaximumRetriesException {
         otpService.validateJwtToken(authRequest.getAccessToken(),"Access");
         if (ObjectUtils.isEmpty(authRequest.getRefreshToken())) {
             throw new TokenValidationException("Session expired, Please logout and login back in");
@@ -676,7 +676,8 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
         String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
         String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
 
-        otpService.saveToken(email, accessToken, newRefreshToken);
+//        otpService.saveToken(email, accessToken, newRefreshToken);
+        setCookies(httpServletResponse,"accessToken", accessToken,jwtExpiryInMinutes*60);
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
@@ -716,11 +717,13 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
         }
     }
 
-    public String resendOtp(String email) throws MailServiceException {
+    public String resendOtp(String email,HttpServletResponse httpServletResponse) throws MailServiceException {
         UserData userData = getUserDetails(email).getUser();
 
         String jwt = jwtUtils.generateJwtOTPAccessToken(userData, false);
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
+        setCookies(httpServletResponse,"otp_acces", jwt,otpExpiryTime);
+
         log.info("Your OTP is: {}", otp);
 
 //        if (production)
@@ -732,26 +735,33 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
         } catch (MessagingException e) {
             throw new RuntimeException(e);
         }
+
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
         return jwt;
 
     }
 
-    public void logOut(String refreshToken) {
+    public void logOut(String refreshToken,HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
         String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
 
         Optional<User> userOpt = userRepository.findByEmail(email);
         String userEmail = "";
 
         if (userOpt.isPresent()) {
+            var deviceId=getCookieValue(httpServletRequest,"deviceId");
             userEmail = userOpt.get().getEmail();
             User user = userOpt.get();
             user.setIsLoggedIn(0);
+            if(deviceId!=null && user.getDeviceId()!=null){
+                user.getDeviceId().removeIf(d->deviceId.equals(d.deviceId()));
+            }
             userRepository.save(user);
+
         }
 
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
         this.otpService.deletePreviousTokens(email);
+        clearAllCookies(httpServletRequest,httpServletResponse);
 
     }
 

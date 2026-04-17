@@ -606,57 +606,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
             });
         }
     }
-    private String findPreviousStatus(Transactions transaction, Date previousDate, Date targetDate) {
-        LocalDate previousLocalDate = previousDate.toInstant()
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate();
 
-        LocalDate targetLocalDate = targetDate.toInstant()
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate();
-
-        if (transaction.getSession() != null) {
-            var sessionsList = moduleSessionRepository.findByModuleType_Id(transaction.getModuleTypeId());
-            var sessionOrder = transaction.getSession().getSessionOrder();
-
-            if (sessionOrder.equals(1)) {
-                // Get the last session's ID to filter by
-                var lastSession = sessionsList.getLast();
-
-                return transaction.getOutstandingTracker().stream()
-                        .filter(ot -> {
-                            LocalDate reconLocal = ot.reconDate().toInstant()
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDate();
-                            // Match by date AND by the last session
-                            return previousLocalDate.equals(reconLocal)
-                                    && ot.sessionId().equals(lastSession.getId()); // adjust getter as needed
-                        })
-                        .findFirst()
-                        .map(OutstandingTracker::status)
-                        .orElse(null);
-
-            } else {
-                // Find the tracker entry whose sessionId is one before the current session
-                Long currentSessionId = transaction.getSession().getId(); // adjust getter as needed
-
-                return transaction.getOutstandingTracker().stream()
-                        .filter(ot -> {
-                            LocalDate reconLocal = ot.reconDate().toInstant()
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDate();
-                            // Match previous date AND the session immediately before current
-                            return previousLocalDate.equals(reconLocal)
-                                    && ot.sessionId().equals(currentSessionId - 1);
-                        })
-                        .findFirst()
-                        .map(OutstandingTracker::status)
-                        .orElse(null);
-            }
-        }
-
-        return null; // fallback if no session
-    }
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 

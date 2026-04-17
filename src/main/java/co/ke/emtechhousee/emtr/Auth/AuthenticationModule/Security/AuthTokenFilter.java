@@ -17,6 +17,7 @@ import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -58,93 +59,15 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Autowired
     private PolicyRoleRepository policyRoleRepository;
 
-//    @Override
-//    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-//            throws ServletException, IOException {
-//        log.error("request {} ", request.toString());
-//        try {
-//            log.info("-------------------------------Authentication Entry");
-//            String accessToken = request.getHeader("Authorization");
-//
-//            log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
-//            if (!Objects.isNull(accessToken)) {
-//                accessToken = accessToken.replaceAll("Bearer ", "");
-//            }
-//
-//            EntityRequestContext.setCurrentEntityId(request.getHeader("entityId"));
-//
-//            // Bypass authentication for specific endpoints
-//            if (request.getRequestURI().matches("/api/v1/authentication/(logout|refresh|resend-otp|validate-token|forgot-password|confirm-forgot-password)")
-//                    || request.getRequestURI().matches("/auth/(signin|signup)")
-//
-//                    || request.getRequestURI().matches("/swagger-ui/.*")) {
-//                if (request.getRequestURI().matches("/auth/(signin|signup)") || request.getRequestURI().matches("/swagger-ui/.*")) {
-//                    UserRequestContext.setCurrentUser("Guest");
-//                    EntityRequestContext.setCurrentEntityId("001");
-//                }
-//                filterChain.doFilter(request, response); // Proceed without token validation
-//                return;
-//            }
-//
-//            String jwt = accessToken;
-//            clientinformation.getClientInformation(request);
-//
-//            try {
-//                if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
-//                    String email = jwtUtils.getUserNameFromJwtToken(jwt);
-//                    Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
-//                    Optional<User> user = usersRepository.findByEmail(email);
-//
-//                    UserRequestContext.setCurrentUser(email);
-//                    if (user.isPresent() && (
-//                            (user.get().getFirstLogin() == 0 && user.get().getHasAcceptedTerms())
-//                                    || ((user.get().getFirstLogin() == 1 || !user.get().getHasAcceptedTerms())
-//                                    && request.getRequestURI().matches("/api/v1/authentication/(update-password|otp|resend-otp|forgot-password|confirm-forgot-password)|/users/accept-terms")
-//                            )
-//                    )) {
-//
-//                        Boolean isOtpAuthenticated = (Boolean) jwtHeaders.get("otpAuthenticated");
-//                        if (isOtpAuthenticated || request.getRequestURI().matches("/api/v1/authentication/(otp|resend-otp)|/users/accept-terms")) {
-//                            UserRequestContext.setCurrentUser(email);
-//                            EntityRequestContext.setCurrentEntityId(String.valueOf(user.get().getId()));
-//
-//                            UserData userData = userService.getUserDetails(email).getUser();
-//
-//                            setCustomAuthentication(user.orElse(null));
-//
-//                        } else {
-//                            SecurityContextHolder.clearContext();
-//                        }
-//                    } else {
-////                        SecurityContextHolder.clearContext();
-//                    }
-//                }
-//            } catch (TokenValidationException e) {
-//                e.printStackTrace();
-//                handleTokenException(response, e);
-//                return;
-//            }
-//        } catch (Exception e) {
-//            SecurityContextHolder.clearContext();
-//            handleGeneralException(response, e);
-//            return;
-//        } finally {
-//            try {
-//                getLogs(request);
-//            } catch (Exception ignored) {
-//            }
-//        }
-//        filterChain.doFilter(request, response);
-//    }
-
-
 @Override
 protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
         throws ServletException, IOException {
     log.error("request {} ", request.toString());
     try {
         log.info("-------------------------------Authentication Entry");
-        String accessToken = request.getHeader("Authorization");
+//        String accessToken = request.getHeader("Authorization");
+                String accessToken = getValueFromCookie(request,"accessToken");
+
 
         log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
         if (!Objects.isNull(accessToken)) {
