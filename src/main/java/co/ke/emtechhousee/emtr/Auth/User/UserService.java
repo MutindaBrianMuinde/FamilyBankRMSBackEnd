@@ -270,6 +270,7 @@ public class UserService extends BaseConfig {
         draftSnapshot.setLastName(lastName);
         draftSnapshot.setEmail(email);
         draftSnapshot.setRoleConfig(roleConfig);
+        draftSnapshot.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
 
         draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
 
@@ -403,6 +404,7 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
      RoleConfig roleConfig =roleConfigRepository.findById(roleId).orElseThrow(()->new ResourceNotFoundException("Role not found"));
      user.setEmail(email);
      user.setRoleConfig(roleConfig);
+     user.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
         draftsService.createDraft(id,UpdateRecordsType.USER, user);
 
 }
