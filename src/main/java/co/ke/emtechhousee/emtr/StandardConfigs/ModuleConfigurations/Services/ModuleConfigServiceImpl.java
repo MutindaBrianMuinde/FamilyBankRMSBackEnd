@@ -200,7 +200,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setIsCoreCombinedFiles(moduleType.getIsCoreCombinedFiles());
         dto.setHasManyToManyMatching(moduleType.getHasManyToManyMatching());
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
-        dto.setVarianceCheck(moduleType.getVarianceCheck());
+        dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
         dto.setHasBridgeFile(moduleType.getHasBridgeFile());

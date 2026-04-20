@@ -188,7 +188,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
 
         List<FileMissChoiceException.MissingFileInfo> missingFileInfos = new ArrayList<>();
         Long moduleTypeId = moduleType.getId();
@@ -225,7 +225,6 @@ public class ReconHelperMethods {
                 log.info("No outstanding transactions found for module={}", moduleTypeId);
             }
         }
-        List<GLBalance> allGlBalances = new ArrayList<>();
 
         Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
         if (isCoreCombined || isThirdPartyCombined) {
@@ -747,7 +746,7 @@ public class ReconHelperMethods {
             }
         }
 
-        if (moduleType.getVarianceCheck() && Objects.equals(action, PreConditionAction.RECON)) {
+        if (moduleType.getHasVarianceCheck() && Objects.equals(action, PreConditionAction.RECON)) {
             String reconDateString = formatReconDate(reconDate);
             LocalDate date = parseLocalDate(reconDateString);
 
