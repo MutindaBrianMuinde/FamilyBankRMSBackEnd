@@ -27,6 +27,18 @@ public class SummaryConfig {
     private String statuses;
     @Column(name = "balances", columnDefinition =  "TEXT")
     private String balances;
+    @Column(name = "submission_source")
+    private String submissionSource;
+    @Column(name = "summary_scope")
+    private String summaryScope;
+    @Column(name = "gl_maintenance_id")
+    private Long glMaintenanceId;
+    @Column(name = "gl_maintenance_ids", columnDefinition = "TEXT")
+    private String glMaintenanceIds;
+    @Column(name = "header_config", columnDefinition = "TEXT")
+    private String headerConfig;
+    @Column(name = "header_orientation")
+    private String headerOrientation;
     private Boolean isActive;
     private String createdBy;
     private Date createdAt;
