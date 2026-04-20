@@ -48,19 +48,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Orchestrates the FLOAT reconciliation.
- *
- * File location uses the existing FileConfig + SourceLocation configs (path, filename,
- * date format, session placeholder) — exactly as configured by the user.
- * Files are read directly by FloatCoreFileReader / FloatThirdPartyFileReader
- * without going through the GFR column-mapping layer.
- *
- *  1. Resolve files from disk using FileConfig + SourceLocation
- *  2. Log every resolved path and filename
- *  3. Read files via the float-specific readers → CoreFileRow / ThirdPartyFileRow
- *  4. Aggregate balances, compute variances, save FloatReconRecord, return response
- */
+
 @Service
 @Slf4j
 @RequiredArgsConstructor

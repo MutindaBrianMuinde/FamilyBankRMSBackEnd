@@ -550,6 +550,7 @@ public class ReconStatusService {
     }
 
 
+    @Transactional
     public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate, Long sessionId) {
         List<ReconStatus> reconStatuses = reconStatusRepo.findActiveReconStatuses(moduleTypeId);
 
@@ -604,7 +605,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getSourceIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate, sessionId
+                            reconStatus, recordsMatched, i
                     );
                 }
             }
@@ -613,7 +614,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getDestIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate, sessionId
+                            reconStatus, recordsMatched, i
                     );
                 }
             }
@@ -621,7 +622,25 @@ public class ReconStatusService {
             log.info("----- Done Processing ReconStatus: {}. Records Matched: {} -----", reconStatus.getStatusName(), recordsMatched);
         }
 
+        log.info("----- Creating Outstanding Trackers -----");
+
+        for (Transactions sourceRecord : sourceRecords) {
+            createOutstandingTracker(reconDate, sessionId, sourceRecord);
+        }
+
+        for (Transactions destinationRecord : destinationRecords) {
+            createOutstandingTracker(reconDate, sessionId, destinationRecord);
+        }
+
+        log.info("----- Done Creating Outstanding Trackers -----");
+
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
+    }
+
+    private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
+        if (!Objects.equals(transaction.getStatus(), "Match")) {
+            reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
+        }
     }
 
     private int markIndexAsProcessed(
@@ -630,16 +649,12 @@ public class ReconStatusService {
             Set<Integer> globalProcessedIndicesToBeReUsed,
             ReconStatus reconStatus,
             int recordsMatched,
-            Integer index,
-            Date reconDate,
-            Long sessionId
+            Integer index
     ) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
-
-            reconHelperMethods.keepOutstandingStatuses(records.get(index), reconStatus.getStatusName(), reconDate, sessionId);
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
                 globalProcessedIndicesToBeReUsed.add(index);

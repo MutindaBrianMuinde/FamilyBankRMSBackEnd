@@ -200,7 +200,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setIsCoreCombinedFiles(moduleType.getIsCoreCombinedFiles());
         dto.setHasManyToManyMatching(moduleType.getHasManyToManyMatching());
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
-        dto.setVarianceCheck(moduleType.getVarianceCheck());
+        dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
         dto.setHasBridgeFile(moduleType.getHasBridgeFile());
@@ -258,10 +258,6 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found"));
         ModuleType moduleType = gl.getModuleType();
-
-        if (!Boolean.TRUE.equals(moduleType.getHasSessions())) {
-            throw new ResourceValidationException("The module linked to this GL Maintenance does not support sessions");
-        }
 
         return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
                 .stream()

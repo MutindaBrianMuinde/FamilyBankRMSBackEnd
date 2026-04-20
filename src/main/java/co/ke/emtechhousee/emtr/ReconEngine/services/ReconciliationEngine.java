@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
@@ -14,7 +15,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepo
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.SerialService;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.components.BoundaryHandler;
-import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.models.SerialTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.repositories.SerialTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -41,6 +41,7 @@ import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -59,7 +60,6 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -93,6 +93,7 @@ public class ReconciliationEngine {
     private final GlBalanceService glBalanceService;
     private final BoundaryHandler boundaryHandler;
     private final FloatReconService floatReconService;
+    private final VarianceCalculationService varianceCalculationService;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -129,6 +130,9 @@ public class ReconciliationEngine {
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("Failed to initiate recon for date " + processingDate + " For Module ", moduleType.getModuleName()),
+                        "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail() + ": No active gls configured under this module");
                 throw new ResourceNotFoundException("No active gls configured under this module");
             }
             log.info("Found {} GLs under this module: {}", gls.size(), gls.stream().map(GlMaintenance::getGlName).collect(Collectors.toList()));
@@ -161,11 +165,12 @@ public class ReconciliationEngine {
             List<Transactions> allCoreRecords = new ArrayList<>();
             List<Transactions> allThirdPartyRecords = new ArrayList<>();
             List<Transactions> bridgedRecords = new ArrayList<>();
+            List<GLBalance> allGlBalances = new ArrayList<>();
 
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
-            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss);
+            helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
 
 
             if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
@@ -379,7 +384,7 @@ public class ReconciliationEngine {
                 reconcile(moduleType, gls,
                         uniqueCore, uniqueThirdParty,
                         coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate,
-                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session);
+                        coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session, allGlBalances);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
@@ -438,7 +443,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords, ModuleSession session) {
+    private void reconcile(ModuleType moduleType, List<GlMaintenance> gls, Map<String, Transactions> uniqueCoreTransactions, Map<String, Transactions> uniqueThirdPartyTransactions, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeRecords, ModuleSession session, List<GLBalance> allGlBalances) {
 
         for (GlMaintenance gl : gls) {
             varianceTracking.trackPerGl(gl);
@@ -448,6 +453,7 @@ public class ReconciliationEngine {
         boolean glNumberMatchWithStatementAccount = Boolean.TRUE.equals(moduleType.getGlNumberMatchWithStatementAccount());
         boolean isStreamEnabled = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageValueStreamingTrue(moduleType.getId());
         boolean isMultiPairerResolution = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(moduleType.getId());
+        boolean applyVarianceCheck = Boolean.TRUE.equals(moduleType.getHasVarianceCheck());
 
         MatchResult matchResult;
         List<Transactions> unmatchedCore = new ArrayList<>();
@@ -501,29 +507,72 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
+        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty())) {
+            for (Transactions txn : unmatchedCore) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
+            }
+            for (Transactions txn : unmatchedThirdParty) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
+            }
+        }
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
-
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
-
-
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
 
         audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
                 "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
 
-        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult,
-                unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
+        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
             String reconDateStr = processingDate.toInstant()
                     .atZone(java.time.ZoneId.of("Africa/Nairobi"))
                     .toLocalDate().toString();
-            boundaryHandler.pushReconComplete(
-                    moduleType.getId(), session.getId(), reconDateStr);
+            boundaryHandler.pushReconComplete(moduleType.getId(), session.getId(), reconDateStr);
+        }
+        varianceTracking.persistAllVariances(gls, processingDate);
+        if (applyVarianceCheck) {
+            try {
+                Map<Long, UnmatchedTotals> unmatchedPerGl = varianceTracking.getUnmatchedTotalsPerGl();
+                Map<Long, List<GLBalance>> balancesByGl = allGlBalances.stream().collect(Collectors.groupingBy(b -> b.getGlMaintenance().getId()));
+                Map<Long, BigDecimal> sourceClosingByGl = new HashMap<>();
+                Map<Long, BigDecimal> destClosingByGl   = new HashMap<>();
+                Map<Long, BigDecimal> netVarianceByGl   = new HashMap<>();
+
+                for (GlMaintenance gl : gls) {
+                    UnmatchedTotals totals = unmatchedPerGl.get(gl.getId());
+                    if (totals == null) {
+                        log.warn("No unmatched totals found for GL={}, skipping variance computation", gl.getGlName());
+                        continue;
+                    }
+
+                    List<GLBalance> glBalanceList = balancesByGl.getOrDefault(gl.getId(), Collections.emptyList());
+                    BigDecimal sourceClosing = glBalanceList.stream()
+                            .filter(b -> SourceType.SOURCE.equals(b.getSourceType()))
+                            .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    BigDecimal destClosing = glBalanceList.stream()
+                            .filter(b -> SourceType.DESTINATION.equals(b.getSourceType()))
+                            .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    BigDecimal netVariance = varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+
+                    sourceClosingByGl.put(gl.getId(), sourceClosing);
+                    destClosingByGl.put(gl.getId(), destClosing);
+                    netVarianceByGl.put(gl.getId(), netVariance);
+                }
+
+                varianceTracking.persistUnmatchedVariances(gls, processingDate, sourceClosingByGl, destClosingByGl, netVarianceByGl);
+
+            } catch (Exception e) {
+                log.error("Variance check computation failed — recon results unaffected", e);
+            }
         }
 
     }

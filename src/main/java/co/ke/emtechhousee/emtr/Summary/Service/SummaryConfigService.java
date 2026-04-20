@@ -18,9 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -39,12 +37,24 @@ public class SummaryConfigService {
             ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
 
+            String summaryScope = normalizeSummaryScope(request.getSummaryScope());
+            Long glMaintenanceId = "PER_GL".equalsIgnoreCase(summaryScope) ? request.getGlMaintenanceId() : null;
+            List<Long> requestedGlIds = normalizeGlIds(summaryScope, glMaintenanceId, request.getGlMaintenanceIds());
+
+            enforceSummaryScopeUniqueness(null, moduleType.getId(), summaryScope, requestedGlIds);
+
             SummaryConfig config = SummaryConfig.builder()
                     .moduleType(moduleType)
                     .summaryComputationTree(toJson(request.getSummaryComputationTree()))
                     .customBalances(toJson(request.getCustomBalances()))
                     .balances(toJson(request.getBalances()))
                     .statuses(toJson(request.getStatuses()))
+                    .submissionSource(request.getSubmissionSource())
+                    .summaryScope(summaryScope)
+                    .glMaintenanceId(glMaintenanceId)
+                    .glMaintenanceIds(toJsonSafe(request.getGlMaintenanceIds()))
+                    .headerConfig(toJsonSafe(request.getHeaderConfig()))
+                    .headerOrientation(normalizeHeaderOrientation(request.getHeaderOrientation()))
                     .isActive(true)
                     .createdBy(userService.getFullNameOrEmail())
                     .createdAt(new Date())
@@ -116,6 +126,12 @@ public class SummaryConfigService {
         dto.setId(config.getId());
         dto.setModuleTypeId(config.getModuleType().getId());
         dto.setIsActive(config.getIsActive());
+        dto.setSubmissionSource(config.getSubmissionSource());
+        dto.setSummaryScope(config.getSummaryScope());
+        dto.setGlMaintenanceId(config.getGlMaintenanceId());
+        dto.setGlMaintenanceIds(readLongList(config.getGlMaintenanceIds()));
+        dto.setHeaderConfig(readJsonSafely(config.getHeaderConfig()));
+        dto.setHeaderOrientation(config.getHeaderOrientation());
         dto.setCreatedBy(config.getCreatedBy());
         dto.setCreatedAt(config.getCreatedAt());
         dto.setUpdatedBy(config.getUpdatedBy());
@@ -157,6 +173,35 @@ public class SummaryConfigService {
             if (request.getStatuses() != null) {
                 config.setStatuses(toJson(request.getStatuses()));
             }
+            if (request.getSubmissionSource() != null) {
+                config.setSubmissionSource(request.getSubmissionSource());
+            }
+            if (request.getSummaryScope() != null) {
+                String scope = normalizeSummaryScope(request.getSummaryScope());
+                config.setSummaryScope(scope);
+                if (!"PER_GL".equalsIgnoreCase(scope)) {
+                    config.setGlMaintenanceId(null);
+                    config.setGlMaintenanceIds(null);
+                }
+            }
+            if (request.getGlMaintenanceId() != null) {
+                config.setGlMaintenanceId(request.getGlMaintenanceId());
+            }
+            if (request.getGlMaintenanceIds() != null) {
+                config.setGlMaintenanceIds(toJsonSafe(request.getGlMaintenanceIds()));
+            }
+            List<Long> requestedGlIds = normalizeGlIds(
+                    config.getSummaryScope(),
+                    config.getGlMaintenanceId(),
+                    request.getGlMaintenanceIds() != null ? request.getGlMaintenanceIds() : readLongList(config.getGlMaintenanceIds())
+            );
+            enforceSummaryScopeUniqueness(config.getId(), config.getModuleType().getId(), config.getSummaryScope(), requestedGlIds);
+            if (request.getHeaderConfig() != null) {
+                config.setHeaderConfig(toJsonSafe(request.getHeaderConfig()));
+            }
+            if (request.getHeaderOrientation() != null) {
+                config.setHeaderOrientation(normalizeHeaderOrientation(request.getHeaderOrientation()));
+            }
 
             if (request.getIsActive() != null) {
                 config.setIsActive(request.getIsActive());
@@ -182,6 +227,95 @@ public class SummaryConfigService {
                     .entity(null)
                     .build();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+    private String normalizeSummaryScope(String summaryScope) {
+        if (summaryScope == null || summaryScope.isBlank()) {
+            return "GENERAL";
+        }
+        return summaryScope.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private List<Long> normalizeGlIds(String scope, Long glMaintenanceId, List<Long> glMaintenanceIds) {
+        if (!"PER_GL".equalsIgnoreCase(scope)) {
+            return List.of();
+        }
+        if (glMaintenanceIds != null && !glMaintenanceIds.isEmpty()) {
+            return glMaintenanceIds.stream().filter(Objects::nonNull).toList();
+        }
+        if (glMaintenanceId != null) {
+            return List.of(glMaintenanceId);
+        }
+        return List.of();
+    }
+
+    private String normalizeHeaderOrientation(String headerOrientation) {
+        if (headerOrientation == null || headerOrientation.isBlank()) {
+            return "HORIZONTAL";
+        }
+        String value = headerOrientation.trim().toUpperCase(Locale.ROOT);
+        return "VERTICAL".equals(value) ? "VERTICAL" : "HORIZONTAL";
+    }
+
+    private void enforceSummaryScopeUniqueness(Long currentId, Long moduleTypeId, String scope, List<Long> requestedGlIds) {
+        List<SummaryConfig> existing = summaryConfigRepo.findAllByModuleTypeIdAndSummaryScope(moduleTypeId, scope);
+        if (existing == null || existing.isEmpty()) {
+            return;
+        }
+
+        for (SummaryConfig config : existing) {
+            if (currentId != null && currentId.equals(config.getId())) {
+                continue;
+            }
+
+            if (!"PER_GL".equalsIgnoreCase(scope)) {
+                throw new IllegalStateException("A GENERAL summary configuration already exists for this module");
+            }
+
+            List<Long> existingIds = new ArrayList<>();
+            if (config.getGlMaintenanceId() != null) {
+                existingIds.add(config.getGlMaintenanceId());
+            }
+            existingIds.addAll(readLongList(config.getGlMaintenanceIds()));
+
+            boolean overlaps = requestedGlIds.stream().anyMatch(existingIds::contains);
+            if (overlaps) {
+                throw new IllegalStateException("A PER_GL summary configuration already exists for one or more selected GLs");
+            }
+        }
+    }
+
+    private String toJsonSafe(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return toJson(value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> readLongList(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<?> parsed = objectMapper.readValue(raw, List.class);
+            return parsed.stream()
+                    .map(value -> {
+                        if (value instanceof Number number) {
+                            return number.longValue();
+                        }
+                        try {
+                            return Long.parseLong(Objects.toString(value, "0"));
+                        } catch (Exception e) {
+                            return null;
+                        }
+                    })
+                    .filter(Objects::nonNull)
+                    .toList();
+        } catch (Exception e) {
+            log.warn("Failed to parse glMaintenanceIds JSON", e);
+            return List.of();
         }
     }
 

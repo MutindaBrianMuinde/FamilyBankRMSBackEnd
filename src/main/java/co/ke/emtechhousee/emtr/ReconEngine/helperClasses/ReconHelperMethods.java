@@ -188,7 +188,7 @@ public class ReconHelperMethods {
     }
 
 
-    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss) throws Exception {
+    public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
 
         List<FileMissChoiceException.MissingFileInfo> missingFileInfos = new ArrayList<>();
         Long moduleTypeId = moduleType.getId();
@@ -225,7 +225,6 @@ public class ReconHelperMethods {
                 log.info("No outstanding transactions found for module={}", moduleTypeId);
             }
         }
-        List<GLBalance> allGlBalances = new ArrayList<>();
 
         Map<String, GlMaintenance> glNoStatementAccMap = new HashMap<>();
         if (isCoreCombined || isThirdPartyCombined) {
@@ -347,7 +346,8 @@ public class ReconHelperMethods {
                                     processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         }
 
-                    } else {
+                    }
+                    else {
                         try {
                             FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                             List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
@@ -367,24 +367,41 @@ public class ReconHelperMethods {
                     }
                 }
 
-            } else {
-                Map<Long, GlMaintenance> glMaintenanceMap = new HashMap<>();
-                for (GlMaintenance glMaintenance : validatedGls) {
-                    glMaintenanceMap.put(glMaintenance.getId(), glMaintenance);
+            }
+        } else {
+            Map<Long, GlMaintenance> glMaintenanceMap = new HashMap<>();
+            for (GlMaintenance glMaintenance : validatedGls) {
+                glMaintenanceMap.put(glMaintenance.getId(), glMaintenance);
+            }
+            Set<Long> glIds = glMaintenanceMap.keySet();
+
+            boolean allFromCache = true;
+
+            for (Long glId : glIds) {
+                ReconData cachedGl = cachedReconData.get(glId);
+
+                if (cachedGl != null && cachedGl.getTransactionData() != null && cachedGl.getTransactionData().getDestTransactions() != null && !cachedGl.getTransactionData().getDestTransactions().isEmpty()) {
+                    GlMaintenance gl = glMaintenanceMap.get(glId);
+                    List<Transactions> cachedTpTxns = transactionsMapper(cachedGl.getTransactionData().getDestTransactions(), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
+                    allThirdPartyRecords.addAll(cachedTpTxns);
+                    if (cachedGl.getBalanceData() != null && cachedGl.getBalanceData().getDestBalances() != null) {
+                        allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                    }
+                } else {
+                    allFromCache = false;
+                    break;
                 }
-                Set<Long> glIds = glMaintenanceMap.keySet();
+            }
+            if (!allFromCache) {
+                NostroStmtReaderOutput nostroStmtReaderOutput = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon");
 
-                NostroStmtReaderOutput nostroStmtReaderOutput = nostroFileReader.processNostroFiles(
-                        validatedGls, glIds, moduleType, reconDateStr, "Recon");
-
-                Map<Long, List<TransactionRecord>> destTransactionsByGl =
-                        nostroStmtReaderOutput.destTransactionsByGl();
+                Map<Long, List<TransactionRecord>> destTransactionsByGl = nostroStmtReaderOutput.destTransactionsByGl();
                 Map<Long, Balances> balancesByGl = nostroStmtReaderOutput.balancesByGl();
-
                 for (Long glId : glIds) {
                     GlMaintenance gl = glMaintenanceMap.get(glId);
                     List<Transactions> thirdPartyRecords = transactionsMapper(Optional.of(destTransactionsByGl.get(glId)).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
-                    allGlBalances.addAll(balancesMapper(balancesByGl.get(glId), processingDate, SourceType.DESTINATION, moduleType, gl, session));
+
+                    allGlBalances.addAll(balancesMapper(balancesByGl.get(glId),processingDate, SourceType.DESTINATION, moduleType, gl, session));
                     allThirdPartyRecords.addAll(thirdPartyRecords);
                 }
             }
@@ -396,22 +413,15 @@ public class ReconHelperMethods {
 
         if (hasBridgeFile) {
             LocalDate current = processingDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            Date previousDate = Date.from(current.minusDays(1)
-                    .atStartOfDay(ZoneId.systemDefault()).toInstant());
+            Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
 
             List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository
-                    .findUnusedBridgeRecordsByDateAndGls(glIds, previousDate, SourceType.BRIDGE);
-            Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream()
-                    .collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByDateAndGls(glIds, previousDate, SourceType.BRIDGE);
+            Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fp = transactionFilePreview
-                        .processReconciliationFileWithBalances(SourceType.BRIDGE,
-                                gl.getId(), reconDateStr, sessionId, moduleType);
-                List<Transactions> bridgeFileRecords = transactionsMapper(
-                        Optional.of(fp.getTransactions()).orElse(Collections.emptyList()),
-                        processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
+                FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType);
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
 
                 bridgeFileRecords.forEach(t -> {
                     t.setGlMaintenance(gl);
@@ -736,7 +746,7 @@ public class ReconHelperMethods {
             }
         }
 
-        if (moduleType.getVarianceCheck() && Objects.equals(action, PreConditionAction.RECON)) {
+        if (moduleType.getHasVarianceCheck() && Objects.equals(action, PreConditionAction.RECON)) {
             String reconDateString = formatReconDate(reconDate);
             LocalDate date = parseLocalDate(reconDateString);
 
@@ -856,8 +866,7 @@ public class ReconHelperMethods {
             txn.setOutstandingTracker(new ArrayList<>());
         }
 
-//        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
-        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate);
+        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
         txn.getOutstandingTracker().add(tracker);
     }
 

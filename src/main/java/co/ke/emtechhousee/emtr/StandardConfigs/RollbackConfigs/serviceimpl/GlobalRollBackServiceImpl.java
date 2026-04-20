@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepositor
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
@@ -45,6 +46,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Calendar;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
@@ -63,6 +65,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
     private final SettlementRepository settlementRepository;
+    private final ModuleSessionRepository moduleSessionRepository;
 
     @Transactional
     @Override
@@ -466,7 +469,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
 
 
         List<Transactions> batch = page.getContent();
-        updateTransactionStatuses(batch, previousDate);
+        updateTransactionStatuses(batch, previousDate,targetDate);
 
         transactionsRepository.saveAll(batch);
         log.info("Updated batch {} of {} transactions for GL Number: {}",
@@ -509,7 +512,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
 
 
             List<Transactions> batch = page.getContent();
-            updateTransactionStatuses(batch, previousDate);
+            updateTransactionStatuses(batch, previousDate,targetDate);
 
             transactionsRepository.saveAll(batch);
             log.info("Updated batch {} of {} transactions for GL Number: {} and Session: {}",
@@ -525,19 +528,86 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
     }
 
 
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate) {
+    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate) {
+
+        LocalDate previousLocalDate = previousDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
+        LocalDate targetLocalDate = targetDate.toInstant()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+
         for (Transactions transaction : transactions) {
-            if (transaction.getOutstandingTracker() == null) {
-                continue;
+            if (transaction.getOutstandingTracker() == null) continue;
+
+            if (transaction.getSession() != null) {
+                // --- Session-aware status restoration ---
+                int sessionOrder = transaction.getSession().getSessionOrder();
+                String previousStatus;
+
+                if (sessionOrder == 1) {
+                    // First session: go to previousDate and find the LAST session used on that date
+                    // We don't know the last session ID upfront, so we scan all tracker entries
+                    // for previousDate and pick the one with the highest sessionId
+                    previousStatus = transaction.getOutstandingTracker().stream()
+                            .filter(ot -> {
+                                LocalDate reconLocal = ot.reconDate().toInstant()
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate();
+                                return previousLocalDate.equals(reconLocal);
+                            })
+                            .max(Comparator.comparingLong(OutstandingTracker::sessionId))
+                            .map(OutstandingTracker::status)
+                            .orElse(null);
+                } else {
+                    // Not the first session: go to same date, previous session (sessionOrder - 1)
+                    // Find the tracker entry matching previousDate's sessionId by order proximity
+                    Long currentSessionId = transaction.getSession().getId();
+
+                    previousStatus = transaction.getOutstandingTracker().stream()
+                            .filter(ot -> {
+                                LocalDate reconLocal = ot.reconDate().toInstant()
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate();
+                                // Same date (targetLocalDate), session just before current
+                                return targetLocalDate.equals(reconLocal)
+                                        && ot.sessionId().equals(currentSessionId - 1);
+                            })
+                            .findFirst()
+                            .map(OutstandingTracker::status)
+                            .orElse(null);
+                }
+
+                if (previousStatus != null) {
+                    transaction.setStatus(previousStatus);
+                }
+
+            } else {
+                //  No session:
+                transaction.getOutstandingTracker().stream()
+                        .filter(ot -> {
+                            LocalDate reconLocal = ot.reconDate().toInstant()
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalDate();
+                            return previousLocalDate.equals(reconLocal);
+                        })
+                        .findFirst()
+                        .map(OutstandingTracker::status)
+                        .ifPresent(transaction::setStatus);
             }
 
-            transaction.getOutstandingTracker().stream()
-                    .filter(ot -> previousDate.equals(ot.reconDate()))
-                    .findFirst()
-                    .map(OutstandingTracker::status)
-                    .ifPresent(transaction::setStatus);
+            // Always remove the target date's tracker entry (regardless of session)
+            transaction.getOutstandingTracker().removeIf(ot -> {
+                LocalDate reconLocal = ot.reconDate().toInstant()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate();
+                return reconLocal.equals(targetLocalDate);
+            });
         }
     }
+
+
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 
 
