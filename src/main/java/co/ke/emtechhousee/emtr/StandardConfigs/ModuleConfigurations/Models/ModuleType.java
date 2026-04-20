@@ -29,6 +29,7 @@ public class ModuleType {
     private Boolean isThirdPartyCombinedFiles;
     private Boolean isCoreCombinedFiles;
     private Boolean hasManyToManyMatching;
+    private Boolean hasManyToManyManualMatching = false;
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean hasSessions;
     private Boolean status = true;

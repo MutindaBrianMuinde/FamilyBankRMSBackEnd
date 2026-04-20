@@ -479,6 +479,7 @@ public class DynamicAnalyticsService {
                 .glMaintenanceId(t.getGlMaintenance() != null ? t.getGlMaintenance().getId() : null)
                 .glName(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlName() : null)
                 .glNumber(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlNumber() : null)
+                .glTolerance(t.getGlMaintenance().getTolerance())
                 .createdAt(t.getCreatedAt())
                 .updatedAt(t.getUpdatedAt())
                 .createdBy(t.getCreatedBy())

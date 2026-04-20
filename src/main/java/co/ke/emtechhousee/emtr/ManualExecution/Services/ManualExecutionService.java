@@ -76,10 +76,7 @@ public class ManualExecutionService {
             formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
         }
 
-        List<Long> glIds = null;
-        if (moduleId != null || glMaintenanceId != null) {
-            glIds = dynamicAnalyticsService.resolveGlIds(moduleId, glMaintenanceId);
-        }
+        List<Long> glIds = resolveManualMatchingGlIds(moduleId, glMaintenanceId);
 
         List<String> statuses = null;
         if (moduleId != null) {
@@ -118,6 +115,21 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+    private List<Long> resolveManualMatchingGlIds(Long moduleId, Long glMaintenanceId) {
+        // Optional GL filter: if a GL is explicitly provided, use it directly.
+        if (glMaintenanceId != null) {
+            return List.of(glMaintenanceId);
+        }
+
+        // Fallback to existing module-based resolution.
+        if (moduleId != null) {
+            return dynamicAnalyticsService.resolveGlIds(moduleId, null);
+        }
+
+        // Keep existing "no filter" behavior when neither module nor GL is provided.
+        return null;
     }
 
     @Transactional
