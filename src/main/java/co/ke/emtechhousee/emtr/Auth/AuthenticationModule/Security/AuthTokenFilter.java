@@ -65,8 +65,8 @@ protected void doFilterInternal(HttpServletRequest request, HttpServletResponse 
     log.error("request {} ", request.toString());
     try {
         log.info("-------------------------------Authentication Entry");
-//        String accessToken = request.getHeader("Authorization");
-                String accessToken = getValueFromCookie(request,"accessToken");
+        String accessToken = request.getHeader("Authorization");
+//                String accessToken = getValueFromCookies(request,"accessToken");
 
 
         log.info("[1]:: {} {}", request.getRequestURI(), request.getMethod());
