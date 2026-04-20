@@ -504,25 +504,19 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
-        if(applyVarianceCheck) {
-            if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-                for (Transactions transactions : unmatchedCore) {
-                    varianceTracking.recordUnmatchedTxn(SourceType.SOURCE, transactions.getTranType(), transactions.getTranAmount());
-                }
-
-                for (Transactions transactions : unmatchedThirdParty) {
-                    varianceTracking.recordUnmatchedTxn(SourceType.DESTINATION, transactions.getTranType(), transactions.getTranAmount());
-                }
+        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty())) {
+            for (Transactions txn : unmatchedCore) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
             }
+            for (Transactions txn : unmatchedThirdParty) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
+            }
+        }
+        if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
-        } else if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
-            reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
-
         }
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
-
-
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
 
         audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
@@ -539,15 +533,42 @@ public class ReconciliationEngine {
         }
         varianceTracking.persistAllVariances(gls, processingDate);
         if (applyVarianceCheck) {
-
             try {
-                UnmatchedTotals totals = varianceTracking.getUnmatchedTotals();
-                BigDecimal sourceClosing = extractClosingBalance(allGlBalances, SourceType.SOURCE);
-                BigDecimal destClosing   = extractClosingBalance(allGlBalances, SourceType.DESTINATION);
-                BigDecimal netVariance = varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+                Map<Long, UnmatchedTotals> unmatchedPerGl = varianceTracking.getUnmatchedTotalsPerGl();
+                Map<Long, List<GLBalance>> balancesByGl = allGlBalances.stream().collect(Collectors.groupingBy(b -> b.getGlMaintenance().getId()));
+                Map<Long, BigDecimal> sourceClosingByGl = new HashMap<>();
+                Map<Long, BigDecimal> destClosingByGl   = new HashMap<>();
+                Map<Long, BigDecimal> netVarianceByGl   = new HashMap<>();
+
+                for (GlMaintenance gl : gls) {
+                    UnmatchedTotals totals = unmatchedPerGl.get(gl.getId());
+                    if (totals == null) {
+                        log.warn("No unmatched totals found for GL={}, skipping variance computation", gl.getGlName());
+                        continue;
+                    }
+
+                    List<GLBalance> glBalanceList = balancesByGl.getOrDefault(gl.getId(), Collections.emptyList());
+                    BigDecimal sourceClosing = glBalanceList.stream()
+                            .filter(b -> SourceType.SOURCE.equals(b.getSourceType()))
+                            .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    BigDecimal destClosing = glBalanceList.stream()
+                            .filter(b -> SourceType.DESTINATION.equals(b.getSourceType()))
+                            .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    BigDecimal netVariance = varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+
+                    sourceClosingByGl.put(gl.getId(), sourceClosing);
+                    destClosingByGl.put(gl.getId(), destClosing);
+                    netVarianceByGl.put(gl.getId(), netVariance);
+                }
+
+                varianceTracking.persistUnmatchedVariances(gls, processingDate, sourceClosingByGl, destClosingByGl, netVarianceByGl);
+
             } catch (Exception e) {
                 log.error("Variance check computation failed — recon results unaffected", e);
-                throw new ResourceValidationException("System could not compute variance for some gls in this module");
             }
         }
 
@@ -1878,21 +1899,6 @@ public class ReconciliationEngine {
                         "  3. Alternatively, enrich the file before upload.",
                 side, fieldName, rrn, tranId, refNum, narration, remarks, amount, tranDate, fieldName
         );
-    }
-
-    private BigDecimal extractClosingBalance(List<GLBalance> allGlBalances, SourceType sourceType) {
-        if (allGlBalances == null || allGlBalances.isEmpty()) {
-            log.warn("No GL balances available for {}. Using 0.00 as closing balance.", sourceType);
-            return BigDecimal.ZERO;
-        }
-
-        return allGlBalances.stream()
-                .filter(balance -> sourceType.equals(balance.getSourceType()))
-                .map(GLBalance::getClosingBalance)
-                .filter(Objects::nonNull)
-                .map(BigDecimal::valueOf)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
     }
 
 }
