@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.models.MatchesVarianceTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.models.OutstandingVarianceTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -23,9 +25,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public class VarianceTracking {
 
     private final VarianceTrackerRepository varianceTrackerRepository;
+    private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
 
-    private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> varianceAccumulators =
-            ThreadLocal.withInitial(ConcurrentHashMap::new);
+    private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> varianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
+
+    private static final ThreadLocal<ConcurrentHashMap<Long, UnmatchedVarianceAccumulator>> unmatchedAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
 
     @Data
     private static class GlVarianceAccumulator {
@@ -34,7 +38,6 @@ public class VarianceTracking {
 
         public void addTransaction(String tranType, BigDecimal amount) {
             if (amount == null) return;
-//            BigDecimal absoluteAmount = amount.abs();
             if ("C".equalsIgnoreCase(tranType)) {
                 totalCredits.accumulateAndGet(amount, BigDecimal::add);
             } else if ("D".equalsIgnoreCase(tranType)) {
@@ -52,35 +55,64 @@ public class VarianceTracking {
         }
     }
 
+    @Data
+    private static class UnmatchedVarianceAccumulator {
+        private final AtomicReference<BigDecimal> sourceCredits = new AtomicReference<>(BigDecimal.ZERO);
+        private final AtomicReference<BigDecimal> sourceDebits  = new AtomicReference<>(BigDecimal.ZERO);
+        private final AtomicReference<BigDecimal> destCredits   = new AtomicReference<>(BigDecimal.ZERO);
+        private final AtomicReference<BigDecimal> destDebits    = new AtomicReference<>(BigDecimal.ZERO);
+
+        public void record(SourceType source, String tranType, BigDecimal amount) {
+            if (amount == null || tranType == null) return;
+            boolean isCredit = "C".equalsIgnoreCase(tranType);
+            boolean isSource = SourceType.SOURCE.equals(source);
+
+            if (isSource && isCredit)  sourceCredits.accumulateAndGet(amount, BigDecimal::add);
+            else if (isSource)         sourceDebits.accumulateAndGet(amount, BigDecimal::add);
+            else if (isCredit)         destCredits.accumulateAndGet(amount, BigDecimal::add);
+            else                       destDebits.accumulateAndGet(amount, BigDecimal::add);
+        }
+
+        public void reset() {
+            sourceCredits.set(BigDecimal.ZERO);
+            sourceDebits.set(BigDecimal.ZERO);
+            destCredits.set(BigDecimal.ZERO);
+            destDebits.set(BigDecimal.ZERO);
+        }
+    }
+
     public void trackPerGl(GlMaintenance glMaintenance) {
-        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = varianceAccumulators.get();
-        accumulators.computeIfAbsent(glMaintenance.getId(), k -> new GlVarianceAccumulator());
+        varianceAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new GlVarianceAccumulator());
+        unmatchedAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new UnmatchedVarianceAccumulator());
         log.debug("Tracking variance for GL: {}", glMaintenance.getGlName());
     }
 
     public void recordMatchedTxn(GlMaintenance glMaintenance, String tranType, BigDecimal amount) {
-        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = varianceAccumulators.get();
-        GlVarianceAccumulator accumulator = accumulators.get(glMaintenance.getId());
+        GlVarianceAccumulator accumulator = varianceAccumulators.get().get(glMaintenance.getId());
         if (accumulator != null && amount != null) {
             accumulator.addTransaction(tranType, amount);
         }
     }
 
-    public void recordUnmatchedTxn(SourceType sourceType, String tranType, BigDecimal amount) {
-        UnmatchedVarianceAccumulator accumulator = unmatchedAccumulator.get();
-        accumulator.record(sourceType, tranType, amount);
+    public void recordUnmatchedTxn(GlMaintenance gl, SourceType source, String tranType, BigDecimal amount) {
+        if (gl == null) return;
+        UnmatchedVarianceAccumulator acc = unmatchedAccumulators.get().get(gl.getId());
+        if (acc != null) {
+            acc.record(source, tranType, amount);
+        }
     }
 
-    public UnmatchedTotals getUnmatchedTotals() {
-        UnmatchedVarianceAccumulator accumulator = unmatchedAccumulator.get();
-        return new UnmatchedTotals(
-                accumulator.sourceCredits.get(),
-                accumulator.sourceDebits.get(),
-                accumulator.destinationCredits.get(),
-                accumulator.destinationDebits.get()
-
+    public Map<Long, UnmatchedTotals> getUnmatchedTotalsPerGl() {
+        Map<Long, UnmatchedTotals> result = new HashMap<>();
+        unmatchedAccumulators.get().forEach((glId, acc) ->
+                result.put(glId, new UnmatchedTotals(
+                        acc.getSourceCredits().get(),
+                        acc.getSourceDebits().get(),
+                        acc.getDestCredits().get(),
+                        acc.getDestDebits().get()
+                ))
         );
-
+        return result;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -106,37 +138,54 @@ public class VarianceTracking {
         if (!trackers.isEmpty()) {
             varianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
             varianceTrackerRepository.saveAll(trackers);
-            log.info("Persisted variances for {} GLs", trackers.size());
+            log.info("Persisted matched variances for {} GLs", trackers.size());
+        }
+    }
+
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistUnmatchedVariances(List<GlMaintenance> gls, Date reconDate, Map<Long, BigDecimal> sourceClosingByGl, Map<Long, BigDecimal> destClosingByGl, Map<Long, BigDecimal> netVarianceByGl) {
+
+        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> accumulators = unmatchedAccumulators.get();
+        List<OutstandingVarianceTracker> trackers = new ArrayList<>();
+
+        for (GlMaintenance gl : gls) {
+            UnmatchedVarianceAccumulator acc = accumulators.get(gl.getId());
+            if (acc == null) continue;
+
+            BigDecimal sourceClosing = sourceClosingByGl.getOrDefault(gl.getId(), BigDecimal.ZERO);
+            BigDecimal destClosing   = destClosingByGl.getOrDefault(gl.getId(), BigDecimal.ZERO);
+            BigDecimal netVariance   = netVarianceByGl.getOrDefault(gl.getId(), BigDecimal.ZERO);
+
+            trackers.add(OutstandingVarianceTracker.builder()
+                    .glMaintenance(gl)
+                    .reconDate(reconDate)
+                    .totalSourceCredits(acc.getSourceCredits().get())
+                    .totalSourceDebits(acc.getSourceDebits().get())
+                    .totalDestinationCredits(acc.getDestCredits().get())
+                    .totalDestinationDebits(acc.getDestDebits().get())
+                    .sourceClosingBalance(sourceClosing)
+                    .destinationClosingBalance(destClosing)
+                    .netVariance(netVariance)
+                    .build());
+
+            acc.reset();
+        }
+
+        if (!trackers.isEmpty()) {
+            outstandingVarianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
+            outstandingVarianceTrackerRepository.saveAll(trackers);
+            log.info("Persisted unmatched variances for {} GLs", trackers.size());
         }
     }
 
     public void cleanUp() {
         ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = varianceAccumulators.get();
-        if (accumulators != null) {
-            accumulators.clear();
-        }
+        if (accumulators != null) accumulators.clear();
         varianceAccumulators.remove();
-        unmatchedAccumulator.remove();
+
+        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> unmatched = unmatchedAccumulators.get();
+        if (unmatched != null) unmatched.clear();
+        unmatchedAccumulators.remove();
     }
-
-    private static  class UnmatchedVarianceAccumulator {
-        private final AtomicReference<BigDecimal> sourceCredits = new AtomicReference<>(BigDecimal.ZERO);
-        private final AtomicReference<BigDecimal> sourceDebits = new AtomicReference<>(BigDecimal.ZERO);
-        private final AtomicReference<BigDecimal> destinationCredits = new AtomicReference<>(BigDecimal.ZERO);
-        private final AtomicReference<BigDecimal> destinationDebits = new AtomicReference<>(BigDecimal.ZERO);
-
-        public void record(SourceType sourceType, String tranType, BigDecimal amount) {
-            if (amount == null || tranType == null) return;
-            boolean isCredit = "C".equalsIgnoreCase(tranType);
-            boolean isSource = SourceType.SOURCE == sourceType;
-
-            if (isSource && isCredit) sourceCredits.accumulateAndGet(amount, BigDecimal::add);
-            else if (isSource) sourceDebits.accumulateAndGet(amount, BigDecimal::add);
-            else if (isCredit) destinationCredits.accumulateAndGet(amount, BigDecimal::add);
-            else destinationDebits.accumulateAndGet(amount, BigDecimal::add);
-        }
-    }
-
-    private static final ThreadLocal<UnmatchedVarianceAccumulator> unmatchedAccumulator = ThreadLocal.withInitial(UnmatchedVarianceAccumulator::new);
-
 }
