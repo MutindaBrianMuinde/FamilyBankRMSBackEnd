@@ -403,7 +403,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 String balancingType   = difference.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
 
                 Row row = sheet.createRow(rowNum++);
-                String label = "PesaPoint Net Settlement "
+                String label = "Pesapoint Net Settlement dd "
                         + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
 
                 populateBaseColumns(row, currNo++, finCycle, periodCode, displayDateFmt, settlementDate);
@@ -581,6 +581,9 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
 
         // ── Row 2: Transaction Charges ────────────────────────────────────────
         if (txnChargesOpt.isPresent()) {
+            String commission_label = "Pesapoint Settlement Comm dd "
+                        + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
+
             Settlements tc = txnChargesOpt.get();
             Row row = sheet.createRow(rowNum++);
             populateBaseColumns(row, currNo++, finCycle, periodCode, dateFmt, settlementDate);
@@ -592,7 +595,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             row.createCell(14).setCellValue("ATA");
             row.createCell(15).setCellValue(tc.getPartTranType());
             row.createCell(16).setCellValue(dateFmt.format(settlementDate));
-            row.createCell(17).setCellValue("Transaction Charges");
+            row.createCell(17).setCellValue(commission_label);
             row.createCell(lastColIndex - 1).setCellValue(tc.getReferenceNumber());
             Cell end2 = row.createCell(lastColIndex);
             end2.setCellValue(endCellValue);
