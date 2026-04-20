@@ -114,7 +114,7 @@ public class UserService extends BaseConfig {
                 .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
 
         // Check account status
-        if (!Objects.equals(user.getStatus(), "Active")) {
+        if (!Objects.equals(user.getStatus(), "Active")&& user.getFirstLogin()!=1) {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
                     "Login attempt on inactive account for user: ", email);
             throw new IllegalArgumentException("Account is inactive. Please contact your system admin.");
@@ -424,6 +424,7 @@ public void makeUpdateUserRole(@NonNull Long id,@NonNull String email, @NonNull 
                     .message("No Users Found")
                     .build();
         }
+
 
         Page<UserData> userDataPage = usersPage.map(user -> UserData.builder()
                 .id(user.getId())
