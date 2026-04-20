@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Summary.Controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
@@ -17,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
+import java.util.Optional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -26,17 +29,34 @@ import java.util.Date;
 public class SummaryController {
     private final SummaryService summaryService;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final GlMaintenanceRepository glMaintenanceRepository;
     private final SummaryConfigService summaryConfigService;
 
     @GetMapping("/get-summary-file")
     public ResponseEntity<?> geSummaryFile(
             @RequestParam("reconDate")
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
-            @RequestParam("moduleTypeId") Long moduleTypeId) {
+            @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
+            @RequestParam(value = "glMaintenanceId", required = false) Long glMaintenanceId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId) {
         try {
+            Long resolvedModuleTypeId = moduleTypeId;
+            String moduleName = "UnknownModule";
 
-            String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("UnknownModule");
-            byte[] excelData = summaryService.generateSummaryExcel(reconDate, moduleTypeId, moduleName);
+            if (resolvedModuleTypeId == null && glMaintenanceId != null) {
+                GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId).orElse(null);
+                if (gl != null && gl.getModuleType() != null) {
+                    resolvedModuleTypeId = gl.getModuleType().getId();
+                    moduleName = gl.getModuleType().getModuleName();
+                }
+            }
+
+            if (resolvedModuleTypeId != null) {
+                moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
+            }
+            byte[] excelData = glMaintenanceId != null
+                    ? summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId)
+                    : summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             headers.setContentDispositionFormData("attachment",
@@ -45,7 +65,7 @@ public class SummaryController {
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
 
         } catch (Exception e) {
-            log.info("Error generating summary file: {}", e.getMessage());
+            log.info("Error generating summary file: {}", e);
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(null);

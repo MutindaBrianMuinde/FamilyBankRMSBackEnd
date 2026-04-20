@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
-import co.ke.emtechhousee.emtr.Settlements.MoneyGram.dto.MoneyGamDailySummaryRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -201,7 +201,12 @@ public class MoneyGramDailySummaryFileReader {
 
         // tranCount: columns G / H – numeric string; null for the Settlement (USD) row.
         Integer tranCount = parseTranCount(row, rowIdx);
+        // Column D holds "Send"/"Receive"; for the "Net Total" / "Settlement Amount" rows
+        // column D is blank — fall back to column B (product) so the engine can identify them.
         String tranType = readCell(row, COL_TRAN_TYPE);
+        if (tranType == null || tranType.isBlank()) {
+            tranType = readCell(row, COL_PRODUCT);
+        }
         BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COLS_BASE_AMOUNT);
         BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COL_FEE_AMOUNT);
         BigDecimal fxRevShare  = parseAmount(row, rowIdx, "fxRevShare",  COL_FX_REV_SHARE);
@@ -247,21 +252,30 @@ public class MoneyGramDailySummaryFileReader {
             return null;
         }
 
-        // Strip thousand separators and whitespace; keep digits, decimal point,
-        // and a leading minus sign only.
-        String cleaned = raw
+        String trimmed = raw.trim();
+
+        // Detect negative in all common formats:
+        //   leading minus:          -1,234.56
+        //   trailing minus:          1,234.56-
+        //   parenthetical negative: (1,234.56)
+        boolean negative = trimmed.startsWith("-")
+                || trimmed.endsWith("-")
+                || (trimmed.startsWith("(") && trimmed.endsWith(")"));
+
+        String digitsOnly = trimmed
                 .replaceAll("[,\\s]", "")
-                .replaceAll("[^0-9.\\-]", "")
+                .replaceAll("[^0-9.]", "")
                 .trim();
 
-        if (cleaned.isBlank()) {
+        if (digitsOnly.isBlank()) {
             throw new FileCorruptedException(
                     "File corrupted: field '" + fieldName + "' at row " + (rowIdx + 1) +
                     " contains a non-numeric value '" + raw + "'. Expected a numeric amount.");
         }
 
         try {
-            return new BigDecimal(cleaned);
+            BigDecimal value = new BigDecimal(digitsOnly);
+            return negative ? value.negate() : value;
         } catch (NumberFormatException e) {
             throw new FileCorruptedException(
                     "File corrupted: cannot parse '" + raw + "' as a number for field '" +
@@ -321,9 +335,9 @@ public class MoneyGramDailySummaryFileReader {
                     : cell.getCellType();
             if (type == CellType.BLANK) continue;
 
-            // Native Excel date – most reliable path
+            // Native Excel date – read local date to avoid timezone/locale day-month swap
             if (type == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
-                return cell.getDateCellValue();
+                return java.sql.Date.valueOf(cell.getLocalDateTimeCellValue().toLocalDate());
             }
 
             String raw = CELL_FORMATTER.formatCellValue(cell).trim();

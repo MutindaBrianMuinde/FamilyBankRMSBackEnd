@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ManualExecution.DTO.TransactionMatchPairDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,33 @@ import java.util.Map;
 @CrossOrigin
 public class ManualExecutionController {
     private final ManualExecutionService manualExecutionService;
+
+    @GetMapping("/transactions/")
+    public ResponseEntity<EntityResponse<?>> getTransactionsForManualMatching(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+
+            EntityResponse<?> response =
+                    manualExecutionService.getTransactionsForManualMatching(
+                            reconDate, moduleId, glMaintenanceId, sessionId, pageable
+                    );
+
+            return ResponseEntity
+                    .status(HttpStatus.valueOf(response.getStatusCode()))
+                    .body(response);
+
+        } catch (Exception e) {
+            log.error("Error getting transactions: {}", e.getMessage(), e);
+            throw new RuntimeException("Error retrieving transactions.");
+        }
+    }
     @PostMapping("/manual-match")
     public ResponseEntity<?> createManualMatch(@RequestBody @Valid ManualMatchRequestDTO request) {
         try {

@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
 import co.ke.emtechhousee.emtr.Auth.Utilities.SendCredentialsToEmail;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.config.DefaultPolicySeeder;
 import co.ke.emtechhousee.emtr.Auth.policies.config.PermissionSeederService;
 import com.ulisesbocchio.jasyptspringboot.annotation.EnableEncryptableProperties;
@@ -188,6 +189,9 @@ public class EmtReconMasterApplication {
                 superUser.setStatus("Active");
                 superUser.setFirstLogin(1);
                 superUser.setRoleConfig(roleConfig);
+                superUser.setStatus("Active");
+                superUser.setApprovalStatus(ApprovalStatus.APPROVED);
+                superUser.setApprovalRemarks("Approved by SYSTEM");
 
                 UserPassword userPassword = new UserPassword();
                 userPassword.setPassword(passwordUtil.encode("12345678"));

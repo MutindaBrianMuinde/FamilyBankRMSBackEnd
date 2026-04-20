@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
@@ -42,4 +44,11 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			""")
 	Page<Branch> fetchBranches( @Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId, @Param("status") String status,
 			@Param("searchValue") String searchValue, Pageable pageable);
+
+	Optional<Branch> findByBranchCodeAndTypeAndModuleType_Id(String pic, BranchType branchType, Long id);
+
+	Optional<Branch> findFirstByLegacyCodeIgnoreCaseAndModuleType_Id(String legacyCode, Long moduleTypeId);
+
+
+	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
 }

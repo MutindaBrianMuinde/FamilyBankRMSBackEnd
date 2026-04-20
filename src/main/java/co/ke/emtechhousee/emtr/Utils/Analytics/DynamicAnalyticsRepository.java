@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -237,6 +238,232 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             Pageable pageable
     );
 
+    // ─── Match-date-based queries ─────────────────────────────────────────────
+    // Matched transactions are identified by match_date = :date.
+    // They never have outstanding tracker entries (tracker is skipped for Match).
+
+    /** Count of matched transactions on :date for the given GL IDs. */
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countMatchesByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Sum of tran_amount for matched transactions on :date. */
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    java.math.BigDecimal sumMatchAmountByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Paginated matched transactions on :date. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findMatchesByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /** Paginated matched transactions on :date filtered by source. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:source IS NULL OR t.source = :source)
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findMatchesByDateAndGlIdsAndSource(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("source")    SourceType source,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /** List of matched transactions on :date (for Excel). */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findMatchesByDateAndGlIdsForExcel(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Search matched transactions on :date with keyword and optional source filter. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchMatchesByDateAndGlIds(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("source")    SourceType source,
+            @Param("search")    String search,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    // ─── Combined ALL queries (matches + tracker-based non-match records) ─────
+    // These mirror the "All Records" SQL:
+    //   match_date = :date
+    //   OR (recon_date <= :date AND last_checked_date >= :date
+    //       AND (match_date IS NULL OR match_date > :date))
+
+    /** Paginated ALL records: matched on :date OR still-outstanding on :date. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (
+            t.matchDate = :date
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date)
+              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+            )
+          )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findAllByDateAndGlIdsAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /** Paginated ALL records with source filter. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+            t.matchDate = :date
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date)
+              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+            )
+          )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findAllByDateAndGlIdsAndSourceAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("source")    SourceType source,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /** List of ALL records on :date (for Excel). */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (
+            t.matchDate = :date
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date)
+              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+            )
+          )
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findAllByDateAndGlIdsAndSessionForExcel(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /** Search ALL records on :date with keyword and optional source filter. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+            t.matchDate = :date
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date)
+              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+            )
+          )
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchAllByDateAndGlIdsAndSourceAndSession(
+            @Param("date")      Date date,
+            @Param("glIds")     List<Long> glIds,
+            @Param("source")    SourceType source,
+            @Param("search")    String search,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
     // ─── Session-aware queries (kept for matched/current-status use-cases) ────
 
     /** Paginated transactions filtered by GL IDs, status, and optionally session. */
@@ -325,9 +552,59 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
           AND (:source IS NULL OR t.source = :source)
           AND (
                :search IS NULL OR :search = ''
-               OR LOWER(t.tranId)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.rrn)           LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)               LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.solId)              LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.customerAccount)    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranId)             LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.branch)             LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.agentCode)          LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.refNum)             LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranRemarks)        LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular)     LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular2)    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranType)           LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.refCurrency)        LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.accountCurrency)    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.transactionCurrency) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.channel)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.invoiceId)          LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.consumerId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranEventCode)      LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.paymentTrackingId)  LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranStatus)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.statementAccount)   LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.glAccount)          LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.phoneNumber)        LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.cardNumber)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.serialNumber)       LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.status)             LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.description)        LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.exceptionReason)    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnF)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnG)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnH)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnI)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnJ)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnK)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnL)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnM)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnN)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnW)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnX)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnY)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.columnZ)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.postedFlag)                    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.verifiedForPosting)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.postedComent)                  LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.VerifiedBy)                    LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.markedBy)                      LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.manualMatchReason)              LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.manualMatchRequestedBy)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.manualMatchReviewedBy)          LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.uniqueRef)                     LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.correspondingRef)              LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.createdBy)                     LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.updatedBy)                     LIKE LOWER(CONCAT('%', :search, '%'))
               )
           AND (:sessionId IS NULL OR t.session.id = :sessionId)
         ORDER BY t.tranDate DESC
@@ -483,5 +760,25 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("reconDate")  Date reconDate,
             @Param("glId")       Long glId,
             @Param("sessionId")  Long sessionId
+    );
+
+    @Query("""
+    SELECT t FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+      AND t.glMaintenance.id IN :glIds
+      AND t.status IN :statuses
+      AND (:source IS NULL OR t.source = :source)
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    ORDER BY t.tranAmount DESC
+""")
+    Page<Transactions> findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
+            @Param("reconDate")  String reconDate,
+            @Param("glIds")      List<Long> glIds,
+            @Param("statuses")   List<String> statuses,
+            @Param("source")     SourceType source,
+            @Param("sessionId")  Long sessionId,
+            Pageable pageable
     );
 }

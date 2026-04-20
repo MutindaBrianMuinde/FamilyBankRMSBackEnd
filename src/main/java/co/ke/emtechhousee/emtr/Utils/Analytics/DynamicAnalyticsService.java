@@ -50,7 +50,7 @@ public class DynamicAnalyticsService {
     //               null = all sessions included.
     // ─────────────────────────────────────────────────────────────────────────
 
-    private List<Long> resolveGlIds(Long moduleId, Long glMaintenanceId) {
+    public List<Long> resolveGlIds(Long moduleId, Long glMaintenanceId) {
         if (moduleId == null) {
             throw new IllegalArgumentException("moduleId is required");
         }
@@ -190,6 +190,19 @@ public class DynamicAnalyticsService {
             statusDetails.put(status, d);
         }
 
+        // Add Match count — matched transactions use match_date not the tracker
+        long matchCount = analyticsRepository.countMatchesByDateAndGlIds(date, glIds, sessionId);
+        if (matchCount > 0) {
+            BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateAndGlIds(date, glIds, sessionId);
+            if (matchAmount == null) matchAmount = BigDecimal.ZERO;
+            totalCount  += matchCount;
+            totalAmount  = totalAmount.add(matchAmount);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  matchCount);
+            d.put("amount", matchAmount);
+            statusDetails.put("Match", d);
+        }
+
         final long finalTotal = totalCount;
         Map<String, Map<String, Object>> statusSummary = new LinkedHashMap<>();
         statusDetails.forEach((status, data) -> {
@@ -228,9 +241,16 @@ public class DynamicAnalyticsService {
         try {
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-            Page<Transactions> page = analyticsRepository
-                    .findByTrackerDateAndGlIdsAndStatusAndSession(
-                            date, glIds, status, sessionId, pageable);
+            String upperStatus = status.toUpperCase();
+            Page<Transactions> page;
+            if ("MATCH".equals(upperStatus)) {
+                page = analyticsRepository.findMatchesByDateAndGlIds(date, glIds, sessionId, pageable);
+            } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+                page = analyticsRepository.findAllByDateAndGlIdsAndSession(date, glIds, sessionId, pageable);
+            } else {
+                page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSession(
+                        date, glIds, status, sessionId, pageable);
+            }
 
             List<TransactionDTO> dtoList = page.getContent().stream()
                     .map(this::convertToDTO).collect(Collectors.toList());
@@ -277,9 +297,16 @@ public class DynamicAnalyticsService {
         try {
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-            Page<Transactions> page = analyticsRepository
-                    .findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
-                            date, glIds, status, sourceType, sessionId, pageable);
+            String upperStatus = status.toUpperCase();
+            Page<Transactions> page;
+            if ("MATCH".equals(upperStatus)) {
+                page = analyticsRepository.findMatchesByDateAndGlIdsAndSource(date, glIds, sourceType, sessionId, pageable);
+            } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+                page = analyticsRepository.findAllByDateAndGlIdsAndSourceAndSession(date, glIds, sourceType, sessionId, pageable);
+            } else {
+                page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
+                        date, glIds, status, sourceType, sessionId, pageable);
+            }
 
             List<TransactionDTO> dtoList = page.getContent().stream()
                     .map(this::convertToDTO).collect(Collectors.toList());
@@ -312,9 +339,18 @@ public class DynamicAnalyticsService {
                                                 String search, Pageable pageable) {
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
-        Page<Transactions> page = analyticsRepository
-                .searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
-                        reconDate, glIds, status, source, search, sessionId, pageable);
+        String upperStatus = status.toUpperCase();
+        Page<Transactions> page;
+        if ("MATCH".equals(upperStatus)) {
+            page = analyticsRepository.searchMatchesByDateAndGlIds(
+                    reconDate, glIds, source, search, sessionId, pageable);
+        } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+            page = analyticsRepository.searchAllByDateAndGlIdsAndSourceAndSession(
+                    reconDate, glIds, source, search, sessionId, pageable);
+        } else {
+            page = analyticsRepository.searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
+                    reconDate, glIds, status, source, search, sessionId, pageable);
+        }
 
         List<TransactionDTO> dtoList = page.getContent().stream()
                 .map(this::convertToDTO).collect(Collectors.toList());
@@ -343,9 +379,16 @@ public class DynamicAnalyticsService {
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
-        List<Transactions> transactions = allStatuses
-                ? analyticsRepository.findByTrackerDateAndGlIdsAndSession(date, glIds, sessionId)
-                : analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcel(date, glIds, status, sessionId);
+        boolean matchStatus  = "match".equalsIgnoreCase(status);
+
+        List<Transactions> transactions;
+        if (allStatuses) {
+            transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
+        } else if (matchStatus) {
+            transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcel(date, glIds, sessionId);
+        } else {
+            transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcel(date, glIds, status, sessionId);
+        }
 
         if (transactions == null || transactions.isEmpty()) {
             throw new RuntimeException("No data found for the specified criteria");

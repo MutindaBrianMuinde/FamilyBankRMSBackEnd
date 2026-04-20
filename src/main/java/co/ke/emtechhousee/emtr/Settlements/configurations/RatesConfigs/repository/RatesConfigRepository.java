@@ -9,8 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface RatesConfigRepository extends JpaRepository<RatesConfig, Long> {
+
+    Optional<RatesConfig> findFirstByModuleType_IdAndRateType(Long moduleTypeId, RateType rateType);
 
     List<RatesConfig> findByStatus(Boolean status);
 
@@ -30,4 +33,12 @@ public interface RatesConfigRepository extends JpaRepository<RatesConfig, Long> 
            OR LOWER(r.subsidiary.subsidiaryName) LIKE LOWER(CONCAT('%', :keyword, '%'))
     """)
     Page<RatesConfig> search(@Param("keyword") String keyword, Pageable pageable);
+
+    @Query("""
+            SELECT rc FROM RatesConfig rc
+            WHERE rc.moduleType.id = :moduleTypeId
+              AND rc.rateType      = :rateType
+              AND rc.status        = true
+            """)
+    Optional<RatesConfig> findActiveByModuleTypeAndRateType(@Param("moduleTypeId") Long     moduleTypeId, @Param("rateType")     RateType rateType);
 }

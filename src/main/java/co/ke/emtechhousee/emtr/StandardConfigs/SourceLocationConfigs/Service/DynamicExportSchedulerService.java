@@ -1,9 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig;
-import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.services.SchedulerConfigService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
-import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.repository.SchedulerConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
 
@@ -104,7 +102,7 @@ public class DynamicExportSchedulerService {
                                         log.warn("from scheduler from emails {}", source.getFromEmails());
                                         mailService.readInboxAndDownloadAttachments(cronToSeconds(cron),
                                                 source.getFromEmails(),source.getFileNames(),source.getLocalPath(),
-                                                source.getUsername(),source.getPassword(),source.getHostname(),source.getPort().toString());
+                                                source.getUsername(),sftpService.safeDecrypt(source.getPassword()),source.getHostname(),source.getPort().toString());
                                     }
                                     default -> log.warn("Unsupported source type: {}", source.getSourceType());
                                 }
@@ -164,5 +162,6 @@ public class DynamicExportSchedulerService {
                 "Cron expression cannot be converted to fixed seconds: " + cron
         );
     }
+
 
 }

@@ -53,8 +53,8 @@ public class ReconMgtService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlReconMgtRepo glReconMgtRepo;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
-    public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
-       return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
+    public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
+       return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
 
     @Transactional
@@ -73,25 +73,41 @@ public class ReconMgtService {
             retryCount = reconMgt.getRetryCount() == null ? 1L : reconMgt.getRetryCount() + 1;
         }
 
-
         String initiatedBy = userService.getFullNameOrEmail();
         long processingTimeSeconds = Duration.between(startTime, endTime).getSeconds();
 
-        // create new reconMgt record
-        ReconMgt newReconMgt = ReconMgt.builder()
-                .moduleType(moduleType)
-                .reconDate(reconDate)
-                .session(session)
-                .status(status)
-                .startTime(startTime)
-                .endTime(endTime)
-                .processingTimeSeconds(processingTimeSeconds)
-                .initiatedBy(initiatedBy)
-                .retryCount(retryCount)
-                .glCount((long) validatedGls.size())
-                .build();
+        // update existing record if found, otherwise create new
+        ReconMgt targetReconMgt;
+        if (reconMgt != null) {
+            targetReconMgt = reconMgt;
+            targetReconMgt.setModuleType(moduleType);
+            targetReconMgt.setReconDate(reconDate);
+            targetReconMgt.setSession(session);
+            targetReconMgt.setStatus(status);
+            targetReconMgt.setStartTime(startTime);
+            targetReconMgt.setEndTime(endTime);
+            targetReconMgt.setProcessingTimeSeconds(processingTimeSeconds);
+            targetReconMgt.setInitiatedBy(initiatedBy);
+            targetReconMgt.setRetryCount(retryCount);
+            targetReconMgt.setGlCount((long) validatedGls.size());
+        } else {
+            targetReconMgt = ReconMgt.builder()
+                    .moduleType(moduleType)
+                    .reconDate(reconDate)
+                    .session(session)
+                    .status(status)
+                    .startTime(startTime)
+                    .endTime(endTime)
+                    .processingTimeSeconds(processingTimeSeconds)
+                    .initiatedBy(initiatedBy)
+                    .retryCount(retryCount)
+                    .glCount((long) validatedGls.size())
+                    .build();
+        }
 
-        List<GLReconMgt> glreconMgtList = new ArrayList<>(validatedGls.size());
+        ReconMgt savedReconMgt = reconMgtRepo.save(targetReconMgt);
+
+        List<GLReconMgt> glReconMgtList = new ArrayList<>(validatedGls.size());
 
         for (GlMaintenance glMaintenance : validatedGls) {
             GeneralAnalyticsByGl analytics = session != null
@@ -100,18 +116,22 @@ public class ReconMgtService {
                     : dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
                     reconDate, glMaintenance.getId());
 
-            glreconMgtList.add(
+            glReconMgtList.add(
                     GLReconMgt.builder()
                             .glMaintenance(glMaintenance)
                             .totalRecords(analytics != null ? analytics.getTotalRecords() : 0L)
                             .totalMatches(analytics != null ? analytics.getTotalMatches() : 0L)
                             .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() : 0L)
-                            .reconMgt(newReconMgt)
+                            .reconMgt(savedReconMgt)
                             .build()
             );
         }
-        reconMgtRepo.save(newReconMgt);
-        glReconMgtRepo.saveAll(glreconMgtList);
+
+        if (reconMgt != null) {
+            glReconMgtRepo.deleteByReconMgtId(savedReconMgt.getId());
+        }
+
+        glReconMgtRepo.saveAll(glReconMgtList);
     }
 
 
@@ -218,8 +238,12 @@ public class ReconMgtService {
         }
     }
 
-    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType.getId(), reconDate);
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate,ReconMgtStatus reconMgtStatus) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndStatus(moduleType.getId(), reconDate,reconMgtStatus);
+    }
+
+    public void deleteByModuleTypeIdReconDateAndSessionId(@NonNull ModuleType moduleType,Date reconDate,Long sessionId) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(moduleType.getId(), reconDate,sessionId);
     }
     public void deleteById(@NonNull Long id) {
         reconMgtRepo.deleteById(id);

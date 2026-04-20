@@ -1,18 +1,27 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtPostingFileService;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
+import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ParticipantResponse;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewSummary;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtReportRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.ImtSettleRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Utils.CodeUtils;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -23,9 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -37,13 +44,38 @@ public class SettlementService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final SettlementRepository settlementRepository;
     private final PesalinkSettlementProcessor pesalinkSettlementProcessor;
+    private final ImtSettlementService imtSettlementService;
+    private final ImtPostingFileService imtPostingFileService;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
     public Object process(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            pesalinkSettlementProcessor.save(request, moduleType);
+            pesalinkSettlementProcessor.settlePesalink(request, moduleType);
             return null;
+        }
+
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            Long glId = moduleType.getGlMaintenances().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException(
+                            "No GL Maintenance linked to module: " + moduleType.getModuleName()))
+                    .getId();
+            ImtSettleRequest imtReq = new ImtSettleRequest();
+            imtReq.setGlMaintenanceId(glId);
+            imtReq.setReconDate(request.getSettlementDate());
+            // Normalise: strip underscores/spaces then match substring
+            String name = moduleType.getModuleName().toUpperCase().replaceAll("[_\\s]", "");
+            String message;
+            if (name.contains("MONEYGRAM")) {
+                message = imtSettlementService.settleMoneygram(imtReq);
+            } else if (name.contains("WESTERNUNION") || name.contains("WESTERN")) {
+                message = imtSettlementService.settleWesternUnion(imtReq);
+            } else {
+                throw new RuntimeException("Unknown IMTS module: " + moduleType.getModuleName());
+            }
+            return Map.of("status", "SUCCESS", "message", message, "module", moduleType.getModuleName());
         }
 
         SettlementProcessor processor = processors.get(moduleType.getModuleName().toUpperCase());
@@ -52,6 +84,19 @@ public class SettlementService {
         }
         return processor.process(request);
     }
+
+    public Object previewSettlement(SettlementProcessRequest request, Pageable pageable) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+
+        if (ReconType.PESALINK.equals(moduleType.getReconType())) {
+            return pesalinkSettlementProcessor.previewReview(request, moduleType);
+        }
+
+        throw new ResourceValidationException(
+                "Preview is only supported for PESALINK modules.");
+    }
+
+
 
     @Transactional(readOnly = true)
     public Page<SettlementTransactionsDTO> fetchSettlementsPaged(
@@ -76,30 +121,46 @@ public class SettlementService {
                 return page.map(s -> toDto(s, null, null, null, null, null));
             }
 
-            // For Pesalink — compute summary across the full session then attach to every row
             Date finalSettlementDate = settlementDate;
-            List<Settlements> allForSession = (request.getSessionId() != null && finalSettlementDate != null)
-                    ? settlementRepository.findAllForSession(
-                    request.getModuleTypeId(), request.getSessionId(), finalSettlementDate)
-                    : page.getContent();
 
-            List<ReviewRow> allRows = pesalinkSettlementProcessor.buildAllRows(
-                    request.getModuleTypeId(),
-                    request.getSessionId(),
-                    request.getSettlementDate(),
-                    finalSettlementDate,
-                    moduleType);
+            Map<String, ReviewSummary> summaryMap = new HashMap<>();
+            if (isPesalink && request.getSessionId() != null && finalSettlementDate != null) {
+                List<ParticipantResponse> responses = pesalinkSettlementProcessor.review(
+                        request.getModuleTypeId(),
+                        request.getSessionId(),
+                        request.getSettlementDate(),
+                        moduleType);
 
-            ReviewSummary summary = pesalinkSettlementProcessor.computeReviewSummary(allRows);
+                for (ParticipantResponse resp : responses) {
+                    if (resp.getPicCode() != null && resp.getSummary() != null) {
+                        String pic = resp.getPicCode();
+                        summaryMap.put(CodeUtils.normalize(pic), resp.getSummary());
+                        summaryMap.put(CodeUtils.stripLeadingZeros(pic), resp.getSummary());
+                    }
+                }
+            }
 
             List<SettlementTransactionsDTO> dtos = page.getContent().stream()
-                    .map(s -> toDto(
-                            s,
-                            summary.totalCredits(),
-                            summary.totalDebits(),
-                            summary.netSettlement(),
-                            summary.totalCreditCount(),
-                            summary.totalDebitCount()))
+                    .map(s -> {
+                        ReviewSummary summary = null;
+                        if (isPesalink) {
+                            String pic;
+                            if ("D".equalsIgnoreCase(s.getTransactionType())) {
+                                pic = s.getOriginatorPic();
+                            } else {
+                                pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
+                                        ? s.getReceiverPic() : "70";
+                            }
+                            summary = summaryMap.get(CodeUtils.normalize(pic));
+                        }
+                        return toDto(
+                                s,
+                                summary != null ? summary.totalCreditAmount() : null,
+                                summary != null ? summary.totalDebitAmount() : null,
+                                summary != null ? summary.netSettlement() : null,
+                                summary != null ? summary.totalCreditCount() : null,
+                                summary != null ? summary.totalDebitCount() : null);
+                    })
                     .toList();
 
             return new PageImpl<>(dtos, pageable, page.getTotalElements());
@@ -111,15 +172,86 @@ public class SettlementService {
         }
     }
 
+
+    @Transactional(readOnly = true)
+    public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search,  Pageable pageable) {
+
+        try {
+            ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId()).orElse(null);
+
+            boolean isPesalink = moduleType != null
+                    && ReconType.PESALINK.equals(moduleType.getReconType());
+
+            Date settlementDate = null;
+            if (request.getSettlementDate() != null) {
+                settlementDate = new SimpleDateFormat("yyyy-MM-dd")
+                        .parse(request.getSettlementDate());
+            }
+
+            Page<Settlements> page = settlementRepository.searchSettlements(request.getModuleTypeId(), request.getSessionId(), settlementDate, search, pageable);
+
+            if (!isPesalink) {
+                return page.map(s -> toDto(s, null, null, null, null, null));
+            }
+
+            Date finalSettlementDate = settlementDate;
+
+            Map<String, ReviewSummary> summaryMap = new HashMap<>();
+            if (isPesalink && request.getSessionId() != null && finalSettlementDate != null) {
+                List<ParticipantResponse> responses = pesalinkSettlementProcessor.review(
+                        request.getModuleTypeId(),
+                        request.getSessionId(),
+                        request.getSettlementDate(),
+                        moduleType);
+
+                for (ParticipantResponse resp : responses) {
+                    if (resp.getPicCode() != null && resp.getSummary() != null) {
+                        String pic = resp.getPicCode();
+                        summaryMap.put(CodeUtils.normalize(pic), resp.getSummary());
+                        summaryMap.put(CodeUtils.stripLeadingZeros(pic), resp.getSummary());
+                    }
+                }
+            }
+
+            List<SettlementTransactionsDTO> dtos = page.getContent().stream()
+                    .map(s -> {
+                        ReviewSummary summary = null;
+                        if (isPesalink) {
+                            String pic;
+                            if ("D".equalsIgnoreCase(s.getTransactionType())) {
+                                pic = s.getOriginatorPic();
+                            } else {
+                                pic = (s.getReceiverPic() != null && !s.getReceiverPic().isBlank())
+                                        ? s.getReceiverPic() : "70";
+                            }
+                            summary = summaryMap.get(CodeUtils.normalize(pic));
+                        }
+                        return toDto(
+                                s,
+                                summary != null ? summary.totalCreditAmount() : null,
+                                summary != null ? summary.totalDebitAmount() : null,
+                                summary != null ? summary.netSettlement() : null,
+                                summary != null ? summary.totalCreditCount() : null,
+                                summary != null ? summary.totalDebitCount() : null);
+                    })
+                    .toList();
+
+            return new PageImpl<>(dtos, pageable, page.getTotalElements());
+
+        } catch (Exception e) {
+            throw new RuntimeException("Error searching settlements: " + e.getMessage(), e);
+        }
+    }
+
     public Object generatePostingFile(SettlementProcessRequest request) {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
-            Date parsedDate = pesalinkSettlementProcessor
-                    .parseSettlementDate(request.getSettlementDate());
-            return pesalinkSettlementProcessor.buildAllRows(
-                    moduleType.getId(), request.getSessionId(),
-                    request.getSettlementDate(), parsedDate, moduleType);
+            return pesalinkSettlementProcessor.generate(request);
+        }
+
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            return imtPostingFileService.generate(request, moduleType);
         }
 
         PostingFileGenerator generator = postingGenerators.get(
@@ -128,6 +260,16 @@ public class SettlementService {
             throw new RuntimeException("No posting generator for module: " + moduleType.getModuleName());
         }
         return generator.generate(request);
+    }
+
+    public List<ParticipantResponse> getSettlementRecords(SettlementProcessRequest request, Pageable pageable) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+
+        if (ReconType.PESALINK.equals(moduleType.getReconType())) {
+            return pesalinkSettlementProcessor.review(request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate(), moduleType);
+        }
+
+        return null;
     }
 
     public ModuleType resolveAndValidateModule(Long moduleTypeId) {
@@ -161,13 +303,56 @@ public class SettlementService {
                 .partTranType(s.getPartTranType())
                 .transParticular(s.getTransParticular())
                 .terminalNumber(s.getTerminalNumber())
-                .moduleTypeId(s.getModuleType().getId())
-                .glMaintenanceId(s.getGlMaintenance().getId())
+                .moduleName(s.getModuleType() != null ? s.getModuleType().getModuleName() : null)
+                .glName(s.getGlMaintenance() != null ? s.getGlMaintenance().getGlName() : null)
+                .moduleTypeId(s.getModuleType() != null ? s.getModuleType().getId() : null)
+                .glMaintenanceId(s.getGlMaintenance() != null ? s.getGlMaintenance().getId() : null)
                 .totalCredits(totalCredits)
                 .totalDebits(totalDebits)
                 .netSettlement(netSettlement)
                 .totalCreditCount(totalCreditCount)
                 .totalDebitCount(totalDebitCount)
+                // IMT-specific fields
+                .tranId(s.getTranId())
+                .legacyId(s.getLegacyId())
+                .branchCode(s.getBranchCode())
+                .branchName(s.getBranchName())
+                .baseAmount(s.getBaseAmount())
+                .feeAmount(s.getFeeAmount())
+                .commAmount(s.getCommAmount())
+                .totalAmount(s.getTotalAmount())
                 .build();
     }
+
+    public Object generateMonthlyReport(SettlementProcessRequest request) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+        if (ReconType.IMTS.equals(moduleType.getReconType())) {
+            return imtSettlementService.generateMonthlyReport(
+                    buildImtReportRequest(moduleType, request.getSettlementDate()));
+        }
+        throw new ResourceValidationException(
+                "Monthly report not supported for module: " + moduleType.getModuleName());
+    }
+
+    private ImtReportRequest buildImtReportRequest(ModuleType moduleType, String settlementDate) {
+        Long glId = glMaintenanceRepository
+                .findActiveReconciliationGlsManagedUnderModuleType(moduleType.getId())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceValidationException(
+                        "No active GL Maintenance linked to module: " + moduleType.getModuleName()))
+                .getId();
+        String name = moduleType.getModuleName().toUpperCase().replaceAll("[_\\s]", "");
+        String imtType;
+        if (name.contains("MONEYGRAM")) {
+            imtType = "MONEYGRAM";
+        } else if (name.contains("WESTERNUNION") || name.contains("WESTERN")) {
+            imtType = "WESTERN_UNION";
+        } else {
+            throw new ResourceValidationException(
+                    "Cannot determine IMT type for module: " + moduleType.getModuleName());
+        }
+        return new ImtReportRequest(glId, settlementDate, imtType);
+    }
+
 }

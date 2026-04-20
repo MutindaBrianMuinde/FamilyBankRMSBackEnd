@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbac
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,22 +19,21 @@ import java.time.LocalDate;
 public interface GlobalRollbackRequestService {
 
 
-    @Transactional
-    GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto);
+    GlobalRollbackResponseDTO createRequest(CreateRollbackRequestDto dto, RollBackType rollBackType);
 
 //    Page<GlobalRollbackResponseDTO> getAllRequests(Pageable pageable);
 
-    Page<GlobalRollbackResponseDTO> getAllRequests(RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo,
+    Page<GlobalRollbackResponseDTO> getAllRequests(String searchTerm,RequestStatus requestStatus, LocalDate dateFrom, LocalDate dateTo,
                                                    LocalDate reconDate, String requestedBy, String verifiedBy,
                                                    LocalDate verifiedFrom, LocalDate verifiedTo, Pageable pageable);
 
     GlobalRollbackResponseDTO getRequestById(Long id);
 
     @Transactional
-    GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto);
-
-    @Transactional
-    GlobalRollbackRequest processRequest(Long id, LocalDate lastRollBackDate);
+    GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto,RollBackType rollBackType);
+//
+//    @Transactional
+//    GlobalRollbackRequest processRequest(Long id, LocalDate lastRollBackDate);
 
     GlobalRollbackRequest updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto);
 }

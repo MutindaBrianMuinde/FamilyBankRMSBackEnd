@@ -49,7 +49,7 @@ public class ModuleType {
     private ProcessType processType;
 
     @Column(name = "variance_check", nullable = false)
-    private Boolean varianceCheck = true;
+    private Boolean hasVarianceCheck = true;
 
     @Column(name = "has_source_balance", nullable = false)
     private Boolean hasSourceBalance = true;
@@ -67,6 +67,8 @@ public class ModuleType {
     private Boolean hasBridgeFile = false;
 
     private LocalDate lastRollBackDate;
+
+    private LocalDate lastRollBackVerificationDate;
 
 
     @CreationTimestamp

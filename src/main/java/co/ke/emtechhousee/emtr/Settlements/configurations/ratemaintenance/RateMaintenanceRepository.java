@@ -46,13 +46,18 @@ public interface RateMaintenanceRepository extends JpaRepository<RateMaintenance
             """)
     RateMaintenance findByIdWithRanges(@Param("id") Long id);
 
+
     @Query("""
-        SELECT rm FROM RateMaintenance rm
-        LEFT JOIN FETCH rm.rmRanges
-        WHERE rm.moduleType.id = :moduleTypeId
-          AND rm.subsidiary.id = :subsidiaryId
-          AND rm.status = 'VERIFIED'
-          AND rm.rangeType = 'FIXED_VALUE'
-        """)
-    Optional<RateMaintenance> findActiveFixedRateForModule(@Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId);
+    SELECT rm FROM RateMaintenance rm
+    LEFT JOIN FETCH rm.rmRanges
+    WHERE LOWER(rm.rateCode) = LOWER(:rateCode)
+      AND rm.moduleType.id = :moduleTypeId
+      AND rm.subsidiary.id = :subsidiaryId
+      AND rm.status = 'VERIFIED'
+""")
+    Optional<RateMaintenance> findActiveRateByCodeAndModuleAndSubsidiary(
+            @Param("rateCode") String rateCode,
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("subsidiaryId") Long subsidiaryId
+    );
 }

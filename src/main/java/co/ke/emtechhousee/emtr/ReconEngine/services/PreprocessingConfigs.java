@@ -44,6 +44,7 @@ public class PreprocessingConfigs {
                 .description(dto.description())
                 .engageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : false)
                 .engageMultiPairerResolution(dto.engageMultiPairerResolution() != null ? dto.engageMultiPairerResolution() : false)
+                .isControlledGl(dto.isControlledGl() != null ? dto.isControlledGl() : false)
                 .build();
 
         return PreprocessingConfigurationDTO.fromEntity(repository.save(config));
@@ -60,13 +61,14 @@ public class PreprocessingConfigs {
 
         existing.setModuleType(moduleType);
         existing.setSourceType(dto.sourceType());
-        existing.setColumnName(dto.columnName().toLowerCase().trim());
+        existing.setColumnName(dto.columnName() == null ? null : dto.columnName().toLowerCase().trim());
         existing.setOperation(dto.operation());
         existing.setOperationValue(dto.operationValue());
         existing.setActive(dto.active() != null ? dto.active() : existing.getActive());
         existing.setDescription(dto.description());
         existing.setEngageValueStreaming(dto.engageValueStreaming() != null ? dto.engageValueStreaming() : existing.getEngageValueStreaming());
         existing.setEngageMultiPairerResolution(dto.engageMultiPairerResolution() != null ? dto.engageMultiPairerResolution() : existing.getEngageMultiPairerResolution());
+        existing.setIsControlledGl(dto.isControlledGl() != null ? dto.isControlledGl() : existing.getIsControlledGl());
 
         return PreprocessingConfigurationDTO.fromEntity(repository.save(existing));
     }
@@ -148,6 +150,7 @@ public class PreprocessingConfigs {
         responseDTO.setActive(configurations.getActive());
         responseDTO.setEngageValueStreaming(configurations.getEngageValueStreaming());
         responseDTO.setEngageMultiPairerResolution(configurations.getEngageMultiPairerResolution());
+        responseDTO.setIsControlledGl(configurations.getIsControlledGl());
         responseDTO.setActive(configurations.getActive());
         return responseDTO;
 

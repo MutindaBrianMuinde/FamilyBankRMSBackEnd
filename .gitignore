@@ -44,3 +44,4 @@ Dockerfile
 
 ### VS Code ###
 .vscode/
+.codex

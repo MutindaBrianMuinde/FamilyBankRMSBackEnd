@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -107,8 +108,8 @@ public class TransactionFilePreview {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
                         reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
-                throw new FileNotFoundException(String.format("No reconciliation file found for prefix %s, date %s, and extension %s",
-                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
+                throw new FileNotFoundException(String.format("Recon file %s not found for date %s",
+                        resolvedFileName, dateStr));
             }
 
             // Load configuration from database and process with action "Process"
@@ -139,6 +140,7 @@ public class TransactionFilePreview {
     public FileProcessingResult processReconciliationFileWithBalances(
             SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
             throws FilerException, FileNotFoundException {
+        List<String> missingFiles = new ArrayList<>();
 
         // Fetch session name if sessionId is provided
         String sessionName = null;
@@ -149,20 +151,35 @@ public class TransactionFilePreview {
             log.info("Using session: {} (ID: {})", sessionName, sessionId);
         }
 
-        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
-                glMaintenanceId, sourceType);
+        List<FileConfig> reconFileConfigs;
+
+
+        if (sessionId != null) {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(glMaintenanceId, sourceType, sessionId);
+
+            if (reconFileConfigs.isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "No file configs found for session ID: " + sessionId);
+            }
+        } else {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(glMaintenanceId, sourceType);
+        }
 
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(
                     sourceType + " file for selected date not available for processing");
         }
 
+//        FileProcessingResult combinedResult = FileProcessingResult.builder()
+//                .transactions(new ArrayList<>())
+//                .balances(Balances.builder()
+//                        .openingBalance(0.0)
+//                        .closingBalance(0.0)
+//                        .build())
+//                .build();
         FileProcessingResult combinedResult = FileProcessingResult.builder()
                 .transactions(new ArrayList<>())
-                .balances(Balances.builder()
-                        .openingBalance(0.0)
-                        .closingBalance(0.0)
-                        .build())
+                .balances(null)
                 .build();
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
@@ -188,7 +205,7 @@ public class TransactionFilePreview {
 
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
-                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+                throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
             log.info("Processing recon files in local path: {}", localPath);
@@ -204,14 +221,18 @@ public class TransactionFilePreview {
             }
 
             if (reconFiles.isEmpty()) {
-                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                String resolvedFileName = resolveFileName(
+                        reconFileConfig.getFileName(), reconDate, sessionName);
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
-                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
-                throw new FileNotFoundException(String.format(
-                        "No reconciliation file found for prefix %s, date %s, and extension %s",
-                        resolvedFileName, dateStr, reconFileConfig.getFileExtension()));
+                        reconFileConfig.getFileName(), resolvedFileName,
+                        dateStr, reconFileConfig.getFileExtension());
+
+                missingFiles.add(String.format("Recon file '%s' not found for date '%s'",
+                        resolvedFileName, dateStr));
+                continue;
             }
+
 
             // Load configuration from database and process with balance extraction
             log.info("Processing file with balance extraction for config ID: {}", reconFileConfig.getId());
@@ -231,13 +252,47 @@ public class TransactionFilePreview {
             combinedResult.getTransactions().addAll(result.getTransactions());
 
             // Use the last file's balances (or you could implement aggregation logic)
-            if (result.getBalances() != null) {
-                combinedResult.setBalances(result.getBalances());
+            if (result.getBalances() != null ) {
+                result.getBalances().setFileType(reconFileConfig.getFileType().name());
+                if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
+                    combinedResult.setBalances(result.getBalances());
+                    log.info("Selected {} balance file type for {} balances", reconFileConfig.getFileType(), sourceType);
+                }
                 log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
             }
         }
 
+        if (!missingFiles.isEmpty()) {
+            throw new FileNotFoundException(String.join("\n", missingFiles));
+        }
+
         return combinedResult;
+    }
+
+    private boolean shouldReplaceCombinedBalance(Balances currentBalances, Balances candidateBalances) {
+        if (candidateBalances == null) {
+            return false;
+        }
+        if (currentBalances == null) {
+            return true;
+        }
+        boolean currentIsFloat = isFileType(currentBalances.getFileType(), FileType.FLOAT);
+        boolean candidateIsFloat = isFileType(candidateBalances.getFileType(), FileType.FLOAT);
+
+        // Prefer non-float balances when both exist for the same side.
+        if (currentIsFloat && !candidateIsFloat) {
+            return true;
+        }
+        if (!currentIsFloat && candidateIsFloat) {
+            return false;
+        }
+
+        // Otherwise keep the first extracted balance.
+        return false;
+    }
+
+    private boolean isFileType(String fileType, FileType expected) {
+        return fileType != null && expected.name().equalsIgnoreCase(fileType);
     }
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> checkReconciliationFile(

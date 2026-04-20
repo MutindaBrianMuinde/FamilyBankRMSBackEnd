@@ -114,13 +114,13 @@ public abstract class ReconEngineBaseTests {
         doNothing().when(varianceTracking).cleanUp();
 
         // reconStatusService.classifyRecords — void, do nothing
-        doNothing().when(reconStatusService).classifyRecords(any(), any(), anyLong(), any(Date.class));
+        doNothing().when(reconStatusService).classifyRecords(any(), any(), anyLong(), any(Date.class), anyLong());
 
         // audit.log — void, do nothing
         doNothing().when(audit).log(any(), any(), any(), any(), any());
 
         // helperMethods — void stubs
-        doNothing().when(helperMethods).keepOutstandingStatuses(any(), any(), any());
+        doNothing().when(helperMethods).keepOutstandingStatuses(any(), any(), any(), any());
         when(helperMethods.isAmountColumn(any())).thenAnswer(inv -> {
             String col = inv.getArgument(0);
             return col != null && col.toLowerCase().contains("amount");

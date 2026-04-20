@@ -40,8 +40,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         );
 
 
-
-    Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);
+    Optional<ReconMgt> findByModuleTypeAndReconDateAndStatus(ModuleType moduleType, Date reconDate, ReconMgtStatus status);
     Optional<ReconMgt> findByModuleTypeAndStatus(ModuleType moduleType, ReconMgtStatus status);
 // change status to ReconMgtStatus
     Optional<ReconMgt> findTopByModuleTypeAndStatusTrueOrderByReconDateDesc(ModuleType moduleType);
@@ -61,7 +60,9 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
-    ReconMgt deleteReconMgtByModuleType_IdAndReconDate(Long moduleTypeId, Date reconDate);
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDateAndStatus(Long moduleTypeId, Date reconDate, ReconMgtStatus status);
+    ReconMgt deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(Long moduleTypeId, Date reconDate,Long sessionId);
+
 
     ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
             Long moduleTypeId, Date reconDate, ModuleSession session);
@@ -71,7 +72,7 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     Optional<ReconMgt> findByModuleTypeAndStatusAndReconDateAndSession(ModuleType moduleType, ReconMgtStatus reconMgtStatus, Date reconDate, ModuleSession session);
 
-    boolean existsByModuleTypeAndSession(ModuleType moduleType, ModuleSession session);
+    boolean existsByModuleTypeAndSessionAndStatus(ModuleType moduleType, ModuleSession session, ReconMgtStatus status);
 
     Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(Long id, ReconMgtStatus reconMgtStatus, Long id1);
 
