@@ -1,4 +1,4 @@
-project-dir: /home/kennyweche/DevApps/Springboot/recon_data
+project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
 
 production: false
 
@@ -58,7 +58,7 @@ spring:
   datasource:
 
     url: jdbc:postgresql://localhost:5432/famrecon
-    username: root
+    username: recon_user
     password: admin
 
 
@@ -157,6 +157,27 @@ app:
       - "http://localhost:3040"
       - "https://reconmaster.emtechhouse.co.ke:3040/"
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,heapdump,threaddump,caches
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+    heapdump:
+      enabled: true
+    caches:
+      enabled: true
+  health:
+    mail:
+      enabled: false
+  metrics:
+    enable:
+      jvm: true
+
 #Cron Jobs
 files:
   cron:
@@ -223,28 +244,6 @@ mail:
   imap-username: noreply-ib@emtechhouse.co.ke
   imap-password:  N8r!X9v#Q2z@L5m
   use-imap: false
-
-#management:
-#  endpoint:
-#    health:
-#      show-details: always
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,metrics
-management:
-  endpoint:
-    health:
-      show-details: always
-      probes:
-        enabled: true
-  health:
-    mail:
-      enabled: false
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics
 
 folder:
   cron:
