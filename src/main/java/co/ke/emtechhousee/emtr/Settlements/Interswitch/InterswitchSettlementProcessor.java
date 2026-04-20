@@ -42,16 +42,19 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
 
     private final AgencyTransactionsReader agencyReader;
     private final PesaConnectTransactionsReader pesaConnectReader;
-    private final MpesaTransactionsReader mpesaReader;
     private final InterswitchReversalRefundReader reversalReader;
     private final MpesaReversalRefundReader mpesaRefundReader;
+    private final MpesaTransactionsReader mpesaReader;
+    private final PesaPointStatementReader statementReader;
+
 
     // File name prefixes — single source of truth, avoids repeated toLowerCase() scatter
     private static final String PREFIX_PESACONNECT  = "pesaconnect transaction details_family_";
     private static final String PREFIX_AGENCY       = "interswitch agency transaction details_family_";
-    private static final String PREFIX_MPESA        = "mpesa transaction details_family mpesa_";
     private static final String PREFIX_REFUND       = "refund details v2_family_";
     private static final String PREFIX_MPESA_REFUND = "mpesa refund details_family mpesa_";
+    private static final String PREFIX_MPESA        = "mpesa transaction details_family mpesa_";
+    private static final String PREFIX_STATEMENT    = "pesapoint statement_family_";
 
     private static final String TX_TYPE_CASH_WITHDRAWAL = "INTERSWITCH_CASH_WITHDRAWAL";
 
@@ -62,6 +65,14 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     private static final BigDecimal CWD_COMMISSION_DEBIT  = new BigDecimal("50");
 
     private static final String DATE_FOLDER_FORMAT = "yyyyMMdd";
+
+    private static final Set<String> PESAPOINT_STATEMENT_TYPES = Set.of(
+            "MERCHANT_ACQ_FAMILY",
+            "MERCHANT_ACQ_OTHERS",
+            "CASH_MERCHANT_ACQ",
+            "MANUAL_REVERSAL_ACQ_FAMILY",
+            "TXN_CHARGES"
+    );
 
 
     @Override
@@ -157,6 +168,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
 
         String extension = (config.getFileExtension() != null
                 ? config.getFileExtension() : ".pdf").toLowerCase();
+
         String requiredPrefix = resolvePrefix(config.getFileName());
 
         File[] matched = folder.listFiles(f -> {
@@ -215,6 +227,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         if (lower.contains("refund"))       return PREFIX_REFUND;
         if (lower.contains("pesaconnect")) return PREFIX_PESACONNECT;
         if (lower.contains("agency"))       return PREFIX_AGENCY;
+        if (lower.contains("pesapoint statement")) return PREFIX_STATEMENT;
 
         throw new RuntimeException(
                 "Cannot resolve file prefix for FileConfig fileName: " + configFileName);
@@ -224,14 +237,33 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     private List<Settlements> dispatchToReader(File file, Date settlementDate) {
         String name = file.getName().toLowerCase();
 
-        if (name.startsWith(PREFIX_MPESA_REFUND)) return mpesaRefundReader.readTransactionFile(file, settlementDate);
-        if (name.startsWith(PREFIX_MPESA))        return mpesaReader.readTransactionFile(file, settlementDate);
-        if (name.startsWith(PREFIX_PESACONNECT))  return pesaConnectReader.readTransactionFile(file, settlementDate);
-        if (name.startsWith(PREFIX_AGENCY))       return agencyReader.readTransactionFile(file, settlementDate);
-        if (name.startsWith(PREFIX_REFUND))       return reversalReader.readTransactionFile(file, settlementDate);
+        try {
+            if (name.startsWith(PREFIX_MPESA_REFUND)) {
+                return mpesaRefundReader.readTransactionFile(file, settlementDate);
+            }
+            if (name.startsWith(PREFIX_MPESA)) {
+                return mpesaReader.readTransactionFile(file, settlementDate);
+            }
+            if (name.startsWith(PREFIX_PESACONNECT)) {
+                return pesaConnectReader.readTransactionFile(file, settlementDate);
+            }
+            if (name.startsWith(PREFIX_AGENCY)) {
+                return agencyReader.readTransactionFile(file, settlementDate);
+            }
+            if (name.startsWith(PREFIX_REFUND)) {
+                return reversalReader.readTransactionFile(file, settlementDate);
+            }
+            if (name.startsWith(PREFIX_STATEMENT)) {
+                return statementReader.readTransactionFile(file, settlementDate);
+            }
 
-        throw new ResourceNotFoundException(
-                "No reader matched file (unrecognised name pattern): " + file.getAbsolutePath());
+            throw new ResourceNotFoundException(
+                    "No reader matched file (unrecognised name pattern): " + file.getAbsolutePath());
+
+        } catch (IOException e) {
+            log.error("Failed to read PDF/Excel file: {} - {}", file.getAbsolutePath(), e.getMessage(), e);
+            throw new RuntimeException("Error reading settlement file: " + file.getName(), e);
+        }
     }
 
 
@@ -318,6 +350,12 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
 
             for (Settlements s : settlements) {
 
+                // ── Skip PesaPoint statement lines — they are written as 3 consolidated
+                //    summary rows by writePesaPointSummaryRows(); exclude from balancing totals too
+                if (PESAPOINT_STATEMENT_TYPES.contains(s.getTransactionType())) {
+                    continue;
+                }
+
                 //  1. Write the main settlement row 
                 Row mainRow = sheet.createRow(rowNum++);
                 writeDataRow(mainRow, s, currNo++, finCycle, periodCode,
@@ -350,6 +388,14 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 }
             }
 
+            // Write the 3 PesaPoint summary rows AFTER the main loop
+            // Pass current rowNum back; currNo is local to the helper so bump it here
+            int[] result = writePesaPointSummaryRows(sheet, settlements, rowNum, currNo,
+                    finCycle, periodCode, displayDateFmt, settlementDate,
+                    lastColIndex, endCellValue, endCellStyle);
+            rowNum = result[0];
+            currNo = result[1];
+
             //  3. Balancing row when transaction debits ≠ credits 
             BigDecimal difference = totalDebits.subtract(totalCredits);
             if (difference.compareTo(BigDecimal.ZERO) != 0) {
@@ -370,37 +416,13 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 row.createCell(15).setCellValue(balancingType);
                 row.createCell(16).setCellValue(displayDateFmt.format(settlementDate));
                 row.createCell(17).setCellValue(label);
-                row.createCell(lastColIndex - 1).setCellValue("");
+                row.createCell(lastColIndex - 1).setCellValue(new SimpleDateFormat("ddMMyyyy").format(settlementDate));
                 Cell endCell = row.createCell(lastColIndex);
                 endCell.setCellValue(endCellValue);
                 endCell.setCellStyle(endCellStyle);
             }
 
-            //  4. Balancing row when commission debits ≠ credits 
-            // BigDecimal commissionDifference = totalCommissionDebits.add(totalCommissionCredits);
-            // if (commissionDifference.compareTo(BigDecimal.ZERO) != 0) {
-            //    BigDecimal commBalancingAmount = commissionDifference.abs();
-            //    String commBalancingType = commissionDifference.compareTo(BigDecimal.ZERO) > 0 ? "D" : "C";
-
-            //    Row commBalRow = sheet.createRow(rowNum++);
-            //    String commLabel = "PesaPoint Net Settlement Commissions "
-            //            + new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
-
-            //    populateBaseColumns(commBalRow, currNo++, finCycle, periodCode, displayDateFmt, settlementDate);
-            //    commBalRow.createCell(9).setCellValue(commBalancingAmount.doubleValue());
-            //    commBalRow.createCell(10).setCellValue(commBalancingAmount.doubleValue());
-            //    commBalRow.createCell(11).setCellValue(1);
-            //    commBalRow.createCell(12).setCellValue("L50210026");
-            //    commBalRow.createCell(13).setCellValue("000");
-            //    commBalRow.createCell(14).setCellValue("ATA");
-            //    commBalRow.createCell(15).setCellValue(commBalancingType);
-            //    commBalRow.createCell(16).setCellValue(displayDateFmt.format(settlementDate));
-            //    commBalRow.createCell(17).setCellValue(commLabel);
-            //    commBalRow.createCell(lastColIndex - 1).setCellValue("");
-            //    Cell commEndCell = commBalRow.createCell(lastColIndex);
-            //    commEndCell.setCellValue(endCellValue);
-            //    commEndCell.setCellStyle(endCellStyle);
-            //}
+            
 
             for (int i = 0; i <= lastColIndex; i++) sheet.autoSizeColumn(i);
 
@@ -488,4 +510,124 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         row.createCell(7).setCellValue("KES");
         row.createCell(8).setCellValue(dateFmt.format(settlementDate));
     }
+
+    /**
+     * Writes up to three PesaPoint-specific summary rows after the main data rows:
+     *
+     *  1. Merchant TXNs Acquired By Family Bank  (DEBIT,  GL L50210026)
+     *  2. Transaction Charges                    (D or C, GL L50210026)
+     *  3. Net PesaConnect Credit                 (CREDIT, GL L50210049)
+     *       = Merchant TXNs Acquired By Others
+     *       + Cash Merchant Txns Acq By Family Bank
+     *       - Manual Reversals PesaConnect Acq By Family Bank (if present)
+     *
+     * @return the next available row number after writing these rows
+     */
+
+    private int[] writePesaPointSummaryRows(Sheet sheet,
+                                        List<Settlements> settlements,
+                                        int rowNum,
+                                        int currNo,
+                                        String finCycle,
+                                        String periodCode,
+                                        SimpleDateFormat dateFmt,
+                                        Date settlementDate,
+                                        int lastColIndex,
+                                        String endCellValue,
+                                        CellStyle endCellStyle) {
+
+        Optional<Settlements> merchantFamilyOpt = settlements.stream()
+                .filter(s -> "MERCHANT_ACQ_FAMILY".equals(s.getTransactionType()))
+                .findFirst();
+
+        Optional<Settlements> txnChargesOpt = settlements.stream()
+                .filter(s -> "TXN_CHARGES".equals(s.getTransactionType()))
+                .findFirst();
+
+        BigDecimal othersAmount = settlements.stream()
+                .filter(s -> "MERCHANT_ACQ_OTHERS".equals(s.getTransactionType()))
+                .map(Settlements::getSettlementAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal cashMerchantAmount = settlements.stream()
+                .filter(s -> "CASH_MERCHANT_ACQ".equals(s.getTransactionType()))
+                .map(Settlements::getSettlementAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal manualReversalAmount = settlements.stream()
+                .filter(s -> "MANUAL_REVERSAL_ACQ_FAMILY".equals(s.getTransactionType()))
+                .map(Settlements::getSettlementAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // ── Row 1: Merchant TXNs Acquired By Family Bank ─────────────────────
+        if (merchantFamilyOpt.isPresent()) {
+            Settlements mf = merchantFamilyOpt.get();
+            Row row = sheet.createRow(rowNum++);
+            populateBaseColumns(row, currNo++, finCycle, periodCode, dateFmt, settlementDate);
+            row.createCell(9).setCellValue(mf.getSettlementAmount().doubleValue());
+            row.createCell(10).setCellValue(mf.getSettlementAmount().doubleValue());
+            row.createCell(11).setCellValue(1);
+            row.createCell(12).setCellValue("L50210026");
+            row.createCell(13).setCellValue("000");
+            row.createCell(14).setCellValue("ATA");
+            row.createCell(15).setCellValue("D");
+            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(17).setCellValue("Merchant TXNs Acquired By Family Bank");
+            row.createCell(lastColIndex - 1).setCellValue(mf.getReferenceNumber());
+            Cell end1 = row.createCell(lastColIndex);
+            end1.setCellValue(endCellValue);
+            end1.setCellStyle(endCellStyle);
+        }
+
+        // ── Row 2: Transaction Charges ────────────────────────────────────────
+        if (txnChargesOpt.isPresent()) {
+            Settlements tc = txnChargesOpt.get();
+            Row row = sheet.createRow(rowNum++);
+            populateBaseColumns(row, currNo++, finCycle, periodCode, dateFmt, settlementDate);
+            row.createCell(9).setCellValue(tc.getSettlementAmount().doubleValue());
+            row.createCell(10).setCellValue(tc.getSettlementAmount().doubleValue());
+            row.createCell(11).setCellValue(1);
+            row.createCell(12).setCellValue("L50210026");
+            row.createCell(13).setCellValue("000");
+            row.createCell(14).setCellValue("ATA");
+            row.createCell(15).setCellValue(tc.getPartTranType());
+            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(17).setCellValue("Transaction Charges");
+            row.createCell(lastColIndex - 1).setCellValue(tc.getReferenceNumber());
+            Cell end2 = row.createCell(lastColIndex);
+            end2.setCellValue(endCellValue);
+            end2.setCellStyle(endCellStyle);
+        }
+
+        // ── Row 3: Net PesaConnect (Others + Cash - Manual Reversals) ─────────
+        BigDecimal netPesaConnect = othersAmount.add(cashMerchantAmount).subtract(manualReversalAmount);
+        if (netPesaConnect.compareTo(BigDecimal.ZERO) != 0) {
+            String partTranType = netPesaConnect.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D";
+            String referenceNumber = settlements.stream()
+                    .map(Settlements::getReferenceNumber)
+                    .filter(r -> r != null && !r.isBlank())
+                    .findFirst()
+                    .orElse("");
+
+            Row row = sheet.createRow(rowNum++);
+            populateBaseColumns(row, currNo++, finCycle, periodCode, dateFmt, settlementDate);
+            row.createCell(9).setCellValue(netPesaConnect.abs().doubleValue());
+            row.createCell(10).setCellValue(netPesaConnect.abs().doubleValue());
+            row.createCell(11).setCellValue(1);
+            row.createCell(12).setCellValue("I03006044");
+            row.createCell(13).setCellValue("000");
+            row.createCell(14).setCellValue("ATA");
+            row.createCell(15).setCellValue(partTranType);
+            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(17).setCellValue(
+                    "Merchant TXNs Acquired By Others + Cash Merchant - Manual Reversals");
+            row.createCell(lastColIndex - 1).setCellValue(new SimpleDateFormat("ddMMyyyy").format(settlementDate));
+            Cell end3 = row.createCell(lastColIndex);
+            end3.setCellValue(endCellValue);
+            end3.setCellStyle(endCellStyle);
+        }
+
+        return new int[]{rowNum, currNo};  // ← return both counters
+    }
+    
 }
