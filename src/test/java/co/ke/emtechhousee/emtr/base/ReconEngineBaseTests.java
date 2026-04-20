@@ -18,6 +18,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
@@ -111,6 +112,10 @@ public abstract class ReconEngineBaseTests {
         // varianceTracking — void methods, do nothing by default
         doNothing().when(varianceTracking).trackPerGl(any());
         doNothing().when(varianceTracking).recordMatchedTxn(any(), any(), any());
+        doNothing().when(varianceTracking).recordUnmatchedTxn(any(), any(), any(), any());
+        doNothing().when(varianceTracking).persistAllVariances(any(), any());
+        doNothing().when(varianceTracking).persistUnmatchedVariances(any(), any(), any(), any(), any());
+        when(varianceTracking.getUnmatchedTotalsPerGl()).thenReturn(Collections.emptyMap());
         doNothing().when(varianceTracking).cleanUp();
 
         // reconStatusService.classifyRecords — void, do nothing
@@ -150,7 +155,7 @@ public abstract class ReconEngineBaseTests {
                 List.of(), List.of(),
                 tpis, rules,
                 new Date(),
-                rrnKeyFn(), rrnKeyFn());
+                rrnKeyFn(), rrnKeyFn(), Collections.emptyList());
     }
 
     /**
@@ -166,7 +171,8 @@ public abstract class ReconEngineBaseTests {
                                    List<MatchingRuleConfig> rules,
                                    Date processingDate,
                                    Function<Transactions, String> coreKeyFn,
-                                   Function<Transactions, String> tpKeyFn) {
+                                   Function<Transactions, String> tpKeyFn,
+                                   List<GLBalance> glBalances) {
         try {
             Method reconcile = ReconciliationEngine.class.getDeclaredMethod(
                     "reconcile",
@@ -184,7 +190,8 @@ public abstract class ReconEngineBaseTests {
                     List.class,      // chargesCore
                     List.class,      // chargesThirdParty
                     List.class,      //   bridgeRecords
-                    ModuleSession.class//
+                    ModuleSession.class,//
+                    List.class
             );
             reconcile.setAccessible(true);
             reconcile.invoke(engine,
@@ -202,7 +209,8 @@ public abstract class ReconEngineBaseTests {
                     List.of(),   // chargesCore
                     List.of(),   // chargesThirdParty
                     List.of(),
-                    null// bridgeRecords
+                    null,//
+                    glBalances
             );
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
