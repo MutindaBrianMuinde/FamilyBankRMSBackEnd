@@ -131,6 +131,8 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             // Label format: "<SECTION> <CLEARING_CCY> <TYPE>" e.g. "ACQ KES TOTAL PURCHASE"
             new SchemaEntry("VSS-120", "ACQ KES TOTAL PURCHASE",             MatchType.EXACT,   "CR", "USD"),
             new SchemaEntry("VSS-120", "ACQ KES TOTAL ATM CASH",             MatchType.EXACT,   "CR", "USD"),
+            // Transaction-type detail lines from ACQUIRER section (USD clearing)
+            new SchemaEntry("VSS-120", "ACQ USD TOTAL PURCHASE",             MatchType.EXACT,   "CR", "USD"),
             // Transaction-type detail lines from ISSUER section (KES clearing)
             new SchemaEntry("VSS-120", "ISS KES DISPUTE FIN",                MatchType.EXACT,   "CR", "USD"),
             new SchemaEntry("VSS-120", "ISS KES DISPUTE RESP FIN",           MatchType.EXACT,   "DR", "USD"),

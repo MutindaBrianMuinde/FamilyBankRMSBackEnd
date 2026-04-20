@@ -440,6 +440,9 @@ public class VssReportReader {
         // For children: collect only NET ISSUER REIMB FEES (with entity name appended)
         Map<String, String[]> staged = new LinkedHashMap<>();
         String section130 = "ACQ"; // tracks ACQ vs ISS within VSS-130
+        // Column positions determined from the CREDITS/DEBITS header line.
+        // Bare amounts are assigned CR or DR based on proximity to these headers.
+        int creditsCol = -1, debitsCol = -1;
 
         while (it.hasNext()) {
             String line = next(it);
@@ -462,6 +465,13 @@ public class VssReportReader {
 
             String t = line.trim();
             if (t.isEmpty() || t.startsWith("---") || t.startsWith("PAGE")) continue;
+
+            // Detect CREDITS/DEBITS column header to know positions for direction resolution
+            if (creditsCol < 0 && line.contains("CREDITS") && line.contains("DEBITS")) {
+                creditsCol = line.indexOf("CREDITS");
+                debitsCol  = line.indexOf("DEBITS");
+                continue;
+            }
 
             if (!isRoot) {
                 // Child: only NET ISSUER REIMB FEES
@@ -487,32 +497,40 @@ public class VssReportReader {
             // Track section for net detail lines
             if (t.equals("ACQUIRER TRANSACTIONS")) { /* section already tracked */ }
 
-            // Root: also capture NET PURCHASE, NET ATM CASH (per-transaction-type reimb fees)
-            // These appear within ACQUIRER or ISSUER sections before the TOTAL ACQUIRER REIMB FEES line.
-            // The value is in the REIMB FEE DEBITS column (last numeric token on the line).
+            // Root: capture NET PURCHASE / NET ATM CASH (per-transaction-type reimb fees).
+            // VSS-130 column layout: COUNT | INTERCHANGE AMOUNT | REIMB FEE CREDITS | REIMB FEE DEBITS
+            //
+            // NET lines (e.g. "NET   PURCHASE   1,531.51"):
+            //   The single bare value is in REIMB FEE CREDITS column -> direction always CR.
+            //   These bare numbers have no CR/DB suffix but represent credit amounts.
+            //
+            // We explicitly enforce direction=CR from the column name, not from a CR/DB suffix.
             Matcher ndm = VSS130_NET_DETAIL_RE.matcher(t);
             if (ndm.find() && isRoot) {
                 List<String> namts = allAmts(t);
-                // Filter: want the reimb fee debit value = last amount that is not CR
-                String nraw = null;
-                for (int k = namts.size() - 1; k >= 0; k--) {
-                    if (!namts.get(k).endsWith("CR")) { nraw = namts.get(k); break; }
-                }
-                if (nraw == null && !namts.isEmpty()) nraw = namts.get(namts.size() - 1);
-                if (nraw != null) {
+                if (!namts.isEmpty()) {
+                    String nraw = namts.get(namts.size() - 1);
                     BigDecimal nav = parseAmt(nraw);
                     if (nav.compareTo(BigDecimal.ZERO) != 0) {
-                        // Use section prefix; section must be tracked in caller context
-                        // Since VSS-130 has ACQUIRER TRANSACTIONS header, we detect it from position
-                        // Find current section by scanning backward through staged keys
                         String nsec = staged.isEmpty() ? "ACQ" :
                                 staged.containsKey("TOTAL ACQUIRER REIMB FEES") ? "ISS" : "ACQ";
                         String nlbl = nsec + " NET " + ndm.group(1).trim();
-                        boolean ndb = nraw.endsWith("DB");
-                        log.info("[VssReportReader] #{} [{}][130root] detail '{}' = {} {}",
-                                bn, rep, nlbl, nav, ndb ? "DR" : "CR");
-                        emit(out, fn, rep, nlbl, nav, ndb ? "DR" : "CR",
-                                ccy, nraw, null, mt, gl, h);
+                        // Use character position vs column headers to determine CR or DR.
+                        // Bare numbers (no CR/DB suffix) sit in either REIMB FEE CREDITS or
+                        // REIMB FEE DEBITS column — the column name determines the direction.
+                        String dir;
+                        // Search for the amount WITH commas as it appears in the raw line
+                        int amtPos = line.lastIndexOf(nraw.replaceAll("(CR|DB)$", ""));
+                        if (creditsCol >= 0 && debitsCol >= 0 && amtPos >= 0) {
+                            dir = Math.abs(amtPos - creditsCol) <= Math.abs(amtPos - debitsCol)
+                                    ? "CR" : "DR";
+                        } else {
+                            // Fallback: CR/DB suffix if present, else CR
+                            dir = nraw.endsWith("DB") ? "DR" : "CR";
+                        }
+                        log.info("[VssReportReader] #{} [{}][130root] detail '{}' = {} {} (col-pos)",
+                                bn, rep, nlbl, nav, dir);
+                        emit(out, fn, rep, nlbl, nav, dir, ccy, nraw, null, mt, gl, h);
                     }
                 }
                 continue;
