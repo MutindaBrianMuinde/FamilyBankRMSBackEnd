@@ -268,6 +268,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public List<GlMaintenanceDTO> getActiveGlMaintenanceByModuleTypeId(Long moduleTypeId) {
+        return glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
     private GlMaintenanceDTO mapToDTO(GlMaintenance entity) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
         dto.setId(entity.getId());

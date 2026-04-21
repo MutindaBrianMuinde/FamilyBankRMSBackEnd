@@ -1002,6 +1002,9 @@ public class SummaryService {
             case "glNumber" -> gl != null ? gl.getGlNumber() : "";
             case "glName" -> gl != null ? gl.getGlName() : "";
             case "moduleName" -> gl != null && gl.getModuleType() != null ? gl.getModuleType().getModuleName() : "";
+            case "statementAccount" -> gl != null ? gl.getStatementAccountNumber() : "";
+            case "transactionCurrency", "currency" ->
+                    gl != null && gl.getCurrency() != null ? gl.getCurrency().getCurrencyName() : "";
             default -> "";
         };
     }
