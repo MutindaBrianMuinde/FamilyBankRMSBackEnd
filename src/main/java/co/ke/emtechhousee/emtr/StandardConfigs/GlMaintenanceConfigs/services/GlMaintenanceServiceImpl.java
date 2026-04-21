@@ -148,9 +148,9 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
         String checker = getFullNameOrEmail();
 
-//       if (checker.equals(gl.getRequestedBy())) {
-//           throw new ResourceNotFoundException("Maker cannot approve own request");
-//       }
+       if (checker.equals(gl.getRequestedBy())) {
+           throw new ResourceNotFoundException("Maker cannot approve own request");
+       }
 
         gl.setApprovalStatus(ApprovalStatus.APPROVED);
         gl.setStatus(true);
@@ -264,6 +264,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     @Override
     public List<GlMaintenanceDTO> getGlMaintenanceByStatus(Boolean status) {
         return glMaintenanceRepository.findByStatus(status).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<GlMaintenanceDTO> getActiveGlMaintenanceByModuleTypeId(Long moduleTypeId) {
+        return glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId).stream()
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
     }

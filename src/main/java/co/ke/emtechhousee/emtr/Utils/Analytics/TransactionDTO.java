@@ -58,6 +58,7 @@ public class TransactionDTO {
 
     // GL Maintenance info (instead of the full entity)
     private Long glMaintenanceId;
+    private BigDecimal glTolerance;
     private String glName;
     private String glNumber;
 

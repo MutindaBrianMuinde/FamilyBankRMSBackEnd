@@ -63,8 +63,8 @@ public class FloatReconExportService {
     private static final int COL_SA_FLOAT    = 3;   // Super Agency Float Account
     private static final int COL_GL_FLOAT    = 4;   // GL Branch Float Account
     private static final int COL_FLOAT_TOTAL = 5;   // Branch Float Total
-    private static final int COL_SA_DIFF     = 6;   // SuperAgency Difference (Phone – GL)
-    private static final int COL_FLOAT_DIFF  = 7;   // Float Difference (Phone – GL)
+    private static final int COL_SA_DIFF     = 6;   // SuperAgency Difference (GL – Phone)
+    private static final int COL_FLOAT_DIFF  = 7;   // Float Difference (GL – Phone)
     private static final int COL_REMARKS     = 8;
 
     // ── Special GL pair constants ──────────────────────────────────────────
@@ -262,8 +262,8 @@ public class FloatReconExportService {
         }
 
         // DIFFS — null treated as ZERO so diff is always computed when at least one side exists
-        BigDecimal saDiff    = hasSa    ? subtract(totalSaTp,        coreSaBal)    : null;
-        BigDecimal floatDiff = hasFloat ? subtract(branchFloatTotal, coreFloatBal) : null;
+        BigDecimal saDiff    = hasSa    ? subtract(coreSaBal,    totalSaTp)        : null;
+        BigDecimal floatDiff = hasFloat ? subtract(coreFloatBal, branchFloatTotal) : null;
 
         // ── 1. Super-agency main row (skip if SA not configured) ──────────
         if (hasSa) {
@@ -397,7 +397,7 @@ public class FloatReconExportService {
         // ── Pair 1: H/O Main Float ───────────────────────────────────────
         BigDecimal tpHoMain   = getTpBalance(TP_STORE_HO_MAIN, moduleTypeId, reconDate);
         BigDecimal coreHoMain = getCoreFloatBalance(CORE_NAME_HO_MAIN, moduleTypeId, reconDate);
-        BigDecimal diffHoMain = subtract(tpHoMain, coreHoMain);
+        BigDecimal diffHoMain = subtract(coreHoMain, tpHoMain);
 
         // TP row
         rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
@@ -417,7 +417,7 @@ public class FloatReconExportService {
         // ── Pair 2: MPesa Float For Corporates ───────────────────────────
         BigDecimal tpMpesaCorp   = getTpBalance(TP_STORE_MPESA_CORP, moduleTypeId, reconDate);
         BigDecimal coreMpesaCorp = getCoreFloatBalance(CORE_NAME_MPESA_CORP, moduleTypeId, reconDate);
-        BigDecimal diffMpesaCorp = subtract(tpMpesaCorp, coreMpesaCorp);
+        BigDecimal diffMpesaCorp = subtract(coreMpesaCorp, tpMpesaCorp);
 
         // TP row
         rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
@@ -455,7 +455,7 @@ public class FloatReconExportService {
      *   Total branch float       |  Σ float-side TP balances (main + EXTs)
      *   Balance as per safaricom |  Σ all TP balances                    |  SUPERAGENCY DIFF + FLOAT DIFF
      *   [blank]
-     *   DIFF  |  tpSaTotal − coreSaTotal  |  (glFloat − floatTotal) + (saDiff + floatDiff)
+     *   DIFF  |  tpSaTotal − coreSaTotal  |  (glFloat − floatTotal) − (saDiff + floatDiff)
      */
     private int writeSummaryRows(Sheet sheet, int rowNum,
                                  Totals t,
@@ -517,10 +517,10 @@ public class FloatReconExportService {
         rowNum++;
 
         // ── DIFF row ─────────────────────────────────────────────────────
-        // diff1: tpSaTotal − core SA balance
-        BigDecimal diff1 = t.tpSaTotal.subtract(t.saFloat);
-        // diff2: (GL Branch Float − BRANCH FLOAT TOTAL) + (SUPERAGENCY DIFF + FLOAT DIFF)
-        BigDecimal diff2 = glMinusFloatTotal.add(totalDiffs);
+        // diff1: core SA balance − tpSaTotal
+        BigDecimal diff1 = t.saFloat.subtract(t.tpSaTotal);
+        // diff2: (GL Branch Float − BRANCH FLOAT TOTAL) − (SUPERAGENCY DIFF + FLOAT DIFF)
+        BigDecimal diff2 = glMinusFloatTotal.subtract(totalDiffs);
 
         Row diffRow = sheet.createRow(rowNum++);
         setText(diffRow, COL_BRANCH, "DIFF", textStyle);

@@ -1,22 +1,14 @@
 package co.ke.emtechhousee.emtr.ManualExecution.Services;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ManualExecution.DTO.*;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
-import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionRequest;
-import co.ke.emtechhousee.emtr.ReconEngine.models.ManualExecutionTransaction;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.ReconEngine.models.VarianceTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.ManualExecutionRequestRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
-import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
@@ -26,12 +18,8 @@ import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsService;
 import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
-import lombok.Builder;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
@@ -44,8 +32,6 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
-
-import static ch.qos.logback.core.joran.JoranConstants.NULL;
 
 @Service
 @RequiredArgsConstructor
@@ -76,10 +62,7 @@ public class ManualExecutionService {
             formattedDate = new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
         }
 
-        List<Long> glIds = null;
-        if (moduleId != null || glMaintenanceId != null) {
-            glIds = dynamicAnalyticsService.resolveGlIds(moduleId, glMaintenanceId);
-        }
+        List<Long> glIds = resolveManualMatchingGlIds(moduleId, glMaintenanceId);
 
         List<String> statuses = null;
         if (moduleId != null) {
@@ -118,6 +101,21 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+    private List<Long> resolveManualMatchingGlIds(Long moduleId, Long glMaintenanceId) {
+        // Optional GL filter: if a GL is explicitly provided, use it directly.
+        if (glMaintenanceId != null) {
+            return List.of(glMaintenanceId);
+        }
+
+        // Fallback to existing module-based resolution.
+        if (moduleId != null) {
+            return dynamicAnalyticsService.resolveGlIds(moduleId, null);
+        }
+
+        // Keep existing "no filter" behavior when neither module nor GL is provided.
+        return null;
     }
 
     @Transactional

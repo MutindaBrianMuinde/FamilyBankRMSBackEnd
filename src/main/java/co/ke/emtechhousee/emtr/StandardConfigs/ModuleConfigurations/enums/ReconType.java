@@ -8,5 +8,7 @@ public enum ReconType {
     ATM,
     PESALINK,
     CONTROLLED,
-    FLOAT
+    FLOAT,
+    VISASETTLEMENTS
+
 }
