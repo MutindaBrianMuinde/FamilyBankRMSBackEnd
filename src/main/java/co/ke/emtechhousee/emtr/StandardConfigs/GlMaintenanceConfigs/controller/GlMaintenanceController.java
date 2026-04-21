@@ -166,6 +166,12 @@ public class GlMaintenanceController {
         return ResponseEntity.ok(list);
     }
 
+    @GetMapping("/module-type/{moduleTypeId}")
+    public ResponseEntity<List<GlMaintenanceDTO>> getActiveGlMaintenanceByModuleTypeId(@PathVariable Long moduleTypeId) {
+        List<GlMaintenanceDTO> list = service.getActiveGlMaintenanceByModuleTypeId(moduleTypeId);
+        return ResponseEntity.ok(list);
+    }
+
 
     @GetMapping("/download-template")
     public ResponseEntity<Resource> downloadTemplate() 
@@ -203,5 +209,7 @@ public class GlMaintenanceController {
     public ResponseEntity<GlMaintenanceDTO> reject(@PathVariable Long id, @RequestParam String reason) {
         return ResponseEntity.ok(service.reject(id, reason));
     }
+
+
 
 }
