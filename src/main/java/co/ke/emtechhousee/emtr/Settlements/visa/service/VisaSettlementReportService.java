@@ -122,7 +122,7 @@ public class VisaSettlementReportService {
      * @param settlementDate yyyy-MM-dd
      * @param fxRateUsdKes   displayed in the title block only (no conversion applied)
      * @param batchNumber    IBOS batch number override (default "0050")
-     * @return raw .xlsx bytes
+     * @return raw .xlsm bytes
      */
     public byte[] generateReport(Long moduleTypeId,
                                  String settlementDate,
@@ -150,7 +150,7 @@ public class VisaSettlementReportService {
         List<Settlements> mngList  = byFile.getOrDefault(FILE_VSS_MNG,  Collections.emptyList());
         List<Settlements> vcbList  = byFile.getOrDefault(FILE_VCB,      Collections.emptyList());
 
-        try (XSSFWorkbook wb = new XSSFWorkbook();
+        try (XSSFWorkbook wb = new XSSFWorkbook(XSSFWorkbookType.XLSM);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
             StyleKit sk = new StyleKit(wb);
