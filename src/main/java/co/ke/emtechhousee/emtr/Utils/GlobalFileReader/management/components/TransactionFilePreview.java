@@ -151,8 +151,19 @@ public class TransactionFilePreview {
             log.info("Using session: {} (ID: {})", sessionName, sessionId);
         }
 
-        List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(
-                glMaintenanceId, sourceType);
+        List<FileConfig> reconFileConfigs;
+
+
+        if (sessionId != null) {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(glMaintenanceId, sourceType, sessionId);
+
+            if (reconFileConfigs.isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "No file configs found for session ID: " + sessionId);
+            }
+        } else {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(glMaintenanceId, sourceType);
+        }
 
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(
@@ -194,7 +205,7 @@ public class TransactionFilePreview {
 
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
-                throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+                throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
             log.info("Processing recon files in local path: {}", localPath);

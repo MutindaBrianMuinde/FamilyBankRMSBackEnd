@@ -3,8 +3,10 @@ package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlResponse;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -18,6 +20,7 @@ import java.util.List;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
+@Builder
 public class GlobalRollbackRequest {
 
     @Id
@@ -63,7 +66,12 @@ public class GlobalRollbackRequest {
 
     private LocalDate lastRollBackDate;
 
-    private  String lastRollbackrequestDateModuleId;
+    private String lastRollbackrequestDateModuleId;
+
+    private Long sessionId;
+
+    @Enumerated(EnumType.STRING)
+    private RollBackType rollBackType;
 
     @Column(columnDefinition = "TEXT")
     private String processingLog;

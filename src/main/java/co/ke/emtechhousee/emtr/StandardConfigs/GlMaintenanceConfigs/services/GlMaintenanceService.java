@@ -16,7 +16,7 @@ public interface GlMaintenanceService {
     void deleteGlMaintenance(Long id);
     List<GlMaintenanceDTO> getGlMaintenanceByStatus(Boolean status);
     List<GlMaintenanceDTO> getActiveGlMaintenanceByModuleTypeId(Long moduleTypeId);
-    Page<GlMaintenanceDTO> search(String keyword, Pageable pageable);
+    Page<GlMaintenanceDTO> search(String keyword, Boolean activeOnly, Pageable pageable);
     GlMaintenanceDTO approve(Long id);
     GlMaintenanceDTO reject(Long id, String reason);
 

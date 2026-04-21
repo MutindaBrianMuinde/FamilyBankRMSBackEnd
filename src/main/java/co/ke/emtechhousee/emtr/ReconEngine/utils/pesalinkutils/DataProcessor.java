@@ -16,8 +16,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 @Component
@@ -30,69 +31,69 @@ public class DataProcessor {
     private final GlBalanceService glBalanceService;
     private final SerialService serialService;
 
-    public List<Transactions> processPesalinkTransactions(List<Transactions> coreRecords, ModuleType moduleType,ModuleSession session, Date processingDate, List<GlMaintenance> gls) {
+    private static final String IPSL_SETTLEMENT_KEYWORD = "IPSL SETTLEMENT";
+    private static final int MIN_SETTLEMENT_IN_WINDOW = 90;
 
-        if (coreRecords == null || coreRecords.size() < 2) {
-            return coreRecords == null ? Collections.emptyList() : coreRecords;
+    public List<Transactions> processPesalinkTransactions(
+            List<Transactions> coreRecords,
+            ModuleType moduleType,
+            ModuleSession session,
+            Date processingDate,
+            List<GlMaintenance> gls) {
+
+        if (coreRecords == null || coreRecords.isEmpty()) {
+            return coreRecords == null ? new ArrayList<>() : coreRecords;
         }
 
+        List<Transactions> newCoreRecords = prepareMutableSortedList(coreRecords);
+        assignSequenceNumbers(newCoreRecords);
 
-        sorter.sort(coreRecords);
-        assignSequenceNumbers(coreRecords);
-        log.info("Pesalink: sorted {} core records by serialNumber", coreRecords.size());
+        log.info("Pesalink: sorted {} records for session {}", newCoreRecords.size(), session.getSessionName());
 
-        Optional<SerialTracker> serialOpt = resolvePreviousSerial(
-                moduleType, session, processingDate);
-
+        Optional<SerialTracker> serialOpt = resolvePreviousSerial(moduleType, session, processingDate);
         if (serialOpt.isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "SerialTracker not found for previous session. " +
-                            "Ensure the previous session was fully reconciled.");
+            throw new ResourceNotFoundException("SerialTracker not found for previous session. " +
+                    "Ensure the previous session was fully reconciled.");
         }
 
         SerialTracker previousTracker = serialOpt.get();
-        String anchorTranId      = previousTracker.getBoundaryTranId();
+        String anchorTranId = previousTracker.getBoundaryTranId();
         BigDecimal anchorBalance = previousTracker.getClosingRunningBalance();
 
-        int anchorIndex = findAnchorByTranIdAndBalance(
-                coreRecords, anchorTranId, anchorBalance);
-
+        int anchorIndex = findAnchorByTranIdAndBalance(newCoreRecords, anchorTranId, anchorBalance);
         int sliceStart = anchorIndex + 1;
-        if (sliceStart >= coreRecords.size()) {
-            throw new RuntimeException(
-                    "Anchor record [" + anchorTranId + "] is the last record in the file. " +
-                            "Verify the correct file was uploaded for this session and date.");
+
+        if (sliceStart >= newCoreRecords.size()) {
+            throw new RuntimeException("Anchor record [" + anchorTranId + "] is the last record in the file. " +
+                    "Verify the correct file was uploaded for this session and date.");
         }
 
-        List<Transactions> workingSlice = coreRecords.subList(sliceStart, coreRecords.size());
+        List<Transactions> workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
+        log.info("Pesalink: working slice has {} records for session {}", workingSlice.size(), session.getSessionName());
 
-        log.info("Pesalink: working slice has {} records (anchor excluded, " +
-                        "from index={} to end of file).",
-                workingSlice.size(), sliceStart);
-
-        int upperBoundIndex = findUpperBound(workingSlice);
+        int upperBoundIndex = findLastSettlementBatchEnd(workingSlice, session);
 
         if (upperBoundIndex < 0) {
-
+            log.warn("No valid settlement batch end found for session {}. Returning full working slice.",
+                    session.getSessionName());
             return new ArrayList<>(workingSlice);
         }
 
         Transactions detectedBoundary = workingSlice.get(upperBoundIndex);
-
 
         Set<String> validTranIds = workingSlice.stream()
                 .map(Transactions::getTranId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Transactions confirmedBoundary = serialService.findBoundary(workingSlice, detectedBoundary, processingDate, session, moduleType.getId(), validTranIds);
+        Transactions confirmedBoundary = serialService.findBoundary(
+                workingSlice, detectedBoundary, processingDate, session, moduleType.getId(), validTranIds);
 
         if (confirmedBoundary == null) {
             return new ArrayList<>(workingSlice);
         }
 
-        final Transactions finalBoundary = resolveFullBoundaryRecord(
-                confirmedBoundary, workingSlice);
+        final Transactions finalBoundary = resolveFullBoundaryRecord(confirmedBoundary, workingSlice);
 
         serialTrackerRepository
                 .findByModuleTypeAndSessionOrderAndReconDate(
@@ -101,13 +102,11 @@ public class DataProcessor {
                         existing -> {
                             existing.setBoundaryTranId(finalBoundary.getTranId());
                             existing.setClosingRunningBalance(
-                                    finalBoundary.getRunningBalance());
+                                    finalBoundary.getRunningBalance() == null ? null :
+                                            finalBoundary.getRunningBalance().setScale(2, RoundingMode.HALF_UP));
                             serialTrackerRepository.save(existing);
-                            log.info("Pesalink: updated SerialTracker — tranId=[{}] " +
-                                            "balance=[{}] session=[{}]",
-                                    finalBoundary.getTranId(),
-                                    finalBoundary.getRunningBalance(),
-                                    session.getSessionName());
+                            log.info("Pesalink: updated SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
+                                    finalBoundary.getTranId(), finalBoundary.getRunningBalance(), session.getSessionName());
                         },
                         () -> {
                             serialTrackerRepository.save(
@@ -117,35 +116,12 @@ public class DataProcessor {
                                             .reconDate(processingDate)
                                             .boundaryTranId(finalBoundary.getTranId())
                                             .closingRunningBalance(
-                                                    finalBoundary.getRunningBalance())
+                                                    finalBoundary.getRunningBalance() == null ? null :
+                                                            finalBoundary.getRunningBalance().setScale(2, RoundingMode.HALF_UP))
                                             .build());
-                            log.info("Pesalink: created SerialTracker — tranId=[{}] " +
-                                            "balance=[{}] session=[{}]",
-                                    finalBoundary.getTranId(),
-                                    finalBoundary.getRunningBalance(),
-                                    session.getSessionName());
+                            log.info("Pesalink: created SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
+                                    finalBoundary.getTranId(), finalBoundary.getRunningBalance(), session.getSessionName());
                         });
-
-        if (finalBoundary.getRunningBalance() != null && !gls.isEmpty()) {
-            GlMaintenance gl = gls.getFirst();
-            try {
-                GLBalance closingBal = GLBalance.builder()
-                        .glAccount(gl.getGlNumber())
-                        .glMaintenance(gl)
-                        .moduleType(moduleType)
-                        .session(session)
-                        .reconDate(processingDate)
-                        .sourceType(SourceType.SOURCE)
-                        .closingBalance(finalBoundary.getRunningBalance().doubleValue())
-                        .build();
-                glBalanceService.saveGlBalances(List.of(closingBal));
-                log.info("Pesalink: saved closing balance=[{}] for session=[{}].",
-                        finalBoundary.getRunningBalance(), session.getSessionName());
-            } catch (Exception e) {
-                log.error("Pesalink: failed to save closing balance for session=[{}] — {}",
-                        session.getSessionName(), e.getMessage(), e);
-            }
-        }
 
         int boundaryIndexInSlice = -1;
         for (int i = 0; i < workingSlice.size(); i++) {
@@ -155,52 +131,54 @@ public class DataProcessor {
             }
         }
 
-        List<Transactions> finalSlice;
-        if (boundaryIndexInSlice >= 0) {
-            finalSlice = new ArrayList<>(
-                    workingSlice.subList(0, boundaryIndexInSlice + 1));
-        } else {
-            log.warn("Pesalink: confirmed boundary tranId=[{}] not found in working " +
-                            "slice — returning full working slice.",
-                    finalBoundary.getTranId());
-            finalSlice = new ArrayList<>(workingSlice);
-        }
+        List<Transactions> finalSlice = (boundaryIndexInSlice >= 0)
+                ? new ArrayList<>(workingSlice.subList(0, boundaryIndexInSlice + 1))
+                : new ArrayList<>(workingSlice);
 
-        log.info("Pesalink: final slice has {} records for session=[{}] " +
-                        "(anchor excluded, boundary included).",
+        log.info("Pesalink: final slice has {} new records for session=[{}] (boundary included).",
                 finalSlice.size(), session.getSessionName());
 
         if (!finalSlice.isEmpty() && !gls.isEmpty()) {
-            final GlMaintenance gl     = gls.getFirst();
-            final Transactions first   = finalSlice.getFirst();
+            final GlMaintenance gl = gls.getFirst();
+            final Transactions first = finalSlice.getFirst();
             final BigDecimal openingBal = first.getRunningBalance();
 
             if (openingBal != null) {
-                CompletableFuture.runAsync(() -> {
-                    try {
-                        GLBalance openingBalance = GLBalance.builder()
-                                .glAccount(gl.getGlNumber())
-                                .glMaintenance(gl)
-                                .moduleType(moduleType)
-                                .session(session)
-                                .reconDate(processingDate)
-                                .sourceType(SourceType.SOURCE)
-                                .openingBalance(openingBal.doubleValue())
-                                .build();
-                        glBalanceService.saveGlBalances(List.of(openingBalance));
-                        log.info("Pesalink: saved opening balance=[{}] for session=[{}] " +
-                                        "from first record tranId=[{}].",
-                                openingBal, session.getSessionName(), first.getTranId());
-                    } catch (Exception e) {
-                        log.error("Pesalink: failed to save opening balance for " +
-                                        "session=[{}] — {}", session.getSessionName(),
-                                e.getMessage(), e);
-                    }
-                });
-            } else {
-                log.warn("Pesalink: first record tranId=[{}] has null runningBalance. " +
-                                "Opening balance NOT saved for session=[{}].",
-                        first.getTranId(), session.getSessionName());
+                try {
+                    GLBalance openingBalance = GLBalance.builder()
+                            .glAccount(gl.getGlNumber())
+                            .glMaintenance(gl)
+                            .moduleType(moduleType)
+                            .session(session)
+                            .reconDate(processingDate)
+                            .sourceType(SourceType.SOURCE)
+                            .openingBalance(openingBal.doubleValue())
+                            .build();
+                    glBalanceService.saveGlBalances(List.of(openingBalance));
+                    log.info("Pesalink: saved opening balance=[{}] for session=[{}]",
+                            openingBal, session.getSessionName());
+                } catch (Exception e) {
+                    log.error("Failed to save opening balance for session=[{}]", session.getSessionName(), e);
+                }
+            }
+
+            if (finalBoundary.getRunningBalance() != null) {
+                try {
+                    GLBalance closingBal = GLBalance.builder()
+                            .glAccount(gl.getGlNumber())
+                            .glMaintenance(gl)
+                            .moduleType(moduleType)
+                            .session(session)
+                            .reconDate(processingDate)
+                            .sourceType(SourceType.SOURCE)
+                            .closingBalance(finalBoundary.getRunningBalance().doubleValue())
+                            .build();
+                    glBalanceService.saveGlBalances(List.of(closingBal));
+                    log.info("Pesalink: saved closing balance=[{}] for session=[{}]",
+                            finalBoundary.getRunningBalance(), session.getSessionName());
+                } catch (Exception e) {
+                    log.error("Failed to save closing balance for session=[{}]", session.getSessionName(), e);
+                }
             }
         }
 
@@ -208,90 +186,138 @@ public class DataProcessor {
     }
 
 
+    private int findLastSettlementBatchEnd(List<Transactions> slice, ModuleSession session) {
+        if (slice.size() < 2) return -1;
+
+        String sessionName = session.getSessionName();
+
+        for (int i = slice.size() - 2; i >= 0; i--) {
+            Transactions current = slice.get(i);
+            Transactions nextRow = slice.get(i + 1);
+
+            if (current.getColumnR() != null) continue;
+            if (nextRow.getColumnR() == null) continue;
+
+            if (!isTimestampInSessionWindow(nextRow.getColumnR(), sessionName)) continue;
+
+            int ipslCount = countIpslSettlementInWindow(slice, i, 100);
+            if (ipslCount < MIN_SETTLEMENT_IN_WINDOW) continue;
+
+            log.info("SUCCESS: Settlement batch end for session [{}] at index {} | tranId={} | next DT={} | IPSL={}/100",
+                    sessionName, i, current.getTranId(), nextRow.getColumnR(), ipslCount);
+
+            return i;
+        }
+
+        log.warn("No valid settlement batch end found for session [{}]", sessionName);
+        return -1;
+    }
+
+    private boolean isTimestampInSessionWindow(LocalDateTime timestamp, String sessionName) {
+        if (timestamp == null) return false;
+
+        int hour = timestamp.getHour();
+        int minute = timestamp.getMinute();
+
+        if ("0830".equals(sessionName)) {
+            return (hour == 8 && minute >= 30) || (hour > 8 && hour < 14) || (hour == 14 && minute == 0);
+        } else if ("1430".equals(sessionName)) {
+            return (hour == 14 && minute >= 30) || (hour > 14 && hour < 18) || (hour == 18 && minute == 0);
+        }
+
+        return false;
+    }
+
+    private int countIpslSettlementInWindow(List<Transactions> slice, int endIndex, int windowSize) {
+        int count = 0;
+        int start = Math.max(0, endIndex - windowSize + 1);
+
+        for (int j = start; j <= endIndex; j++) {
+            String particular = slice.get(j).getTranParticular();
+            if (particular != null && particular.contains(IPSL_SETTLEMENT_KEYWORD)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+
+    private List<Transactions> prepareMutableSortedList(List<Transactions> coreRecords) {
+        List<Transactions> newCoreRecords;
+        try {
+            newCoreRecords = coreRecords;
+            if (coreRecords.size() >= 2) {
+                sorter.sort(newCoreRecords);
+            }
+        } catch (UnsupportedOperationException e) {
+            log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
+            newCoreRecords = new ArrayList<>(coreRecords);
+            if (newCoreRecords.size() >= 2) {
+                sorter.sort(newCoreRecords);
+            }
+        }
+        return newCoreRecords;
+    }
+
     private void assignSequenceNumbers(List<Transactions> sorted) {
         for (int i = 0; i < sorted.size(); i++) {
             sorted.get(i).setSequenceNumber(i + 1);
         }
     }
 
-
-    private int findUpperBound(List<Transactions> slice) {
-        for (int i = slice.size() - 1; i >= 0; i--) {
-            Transactions t = slice.get(i);
-            if (t.getGlAccount() != null && !t.getGlAccount().trim().isEmpty()) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-
-    private Transactions resolveFullBoundaryRecord(
-            Transactions confirmedBoundary, List<Transactions> workingSlice) {
-
+    private Transactions resolveFullBoundaryRecord(Transactions confirmedBoundary, List<Transactions> workingSlice) {
         if (confirmedBoundary.getSequenceNumber() != null) {
             return confirmedBoundary;
         }
 
+        BigDecimal rb = confirmedBoundary.getRunningBalance();
+        BigDecimal rb2 = rb == null ? null : rb.setScale(2, RoundingMode.HALF_UP);
+
+        for (Transactions t : workingSlice) {
+            if (confirmedBoundary.getTranId().equals(t.getTranId())) {
+                if (rb2 != null && t.getRunningBalance() != null) {
+                    if (rb2.compareTo(t.getRunningBalance().setScale(2, RoundingMode.HALF_UP)) == 0) {
+                        return t;
+                    }
+                }
+            }
+        }
         return workingSlice.stream()
                 .filter(t -> confirmedBoundary.getTranId().equals(t.getTranId()))
                 .findFirst()
                 .orElse(confirmedBoundary);
     }
 
-    private Optional<SerialTracker> resolvePreviousSerial(
-            ModuleType moduleType, ModuleSession session, Date reconDate) {
-
+    private Optional<SerialTracker> resolvePreviousSerial(ModuleType moduleType, ModuleSession session, Date reconDate) {
         int currentSessionOrder = session.getSessionOrder();
-
         if (currentSessionOrder > 1) {
-            Optional<SerialTracker> sameDatePrevious =
-                    serialTrackerRepository.findByModuleTypeAndSessionOrderAndReconDate(
-                            moduleType, currentSessionOrder - 1, reconDate);
-            if (sameDatePrevious.isEmpty()) {
-                throw new ResourceNotFoundException(
-                        "SerialTracker not found for session order [" +
-                                (currentSessionOrder - 1) + "] on date [" + reconDate + "]. " +
-                                "Ensure the previous session completed successfully.");
-            }
-            return sameDatePrevious;
+            return serialTrackerRepository.findByModuleTypeAndSessionOrderAndReconDate(
+                    moduleType, currentSessionOrder - 1, reconDate);
         } else {
-            return serialTrackerRepository.findPreviousDateLastBoundary(
-                    moduleType, reconDate);
+            return serialTrackerRepository.findPreviousDateLastBoundary(moduleType, reconDate);
         }
     }
 
-    private int findAnchorByTranIdAndBalance(
-            List<Transactions> records,
-            String anchorTranId,
-            BigDecimal anchorBalance) {
+    private int findAnchorByTranIdAndBalance(List<Transactions> records, String anchorTranId, BigDecimal anchorBalance) {
+        BigDecimal anchor2dp = anchorBalance == null ? null : anchorBalance.setScale(2, RoundingMode.HALF_UP);
 
         for (int i = 0; i < records.size(); i++) {
             Transactions t = records.get(i);
-            boolean tranIdMatches  = anchorTranId.equals(t.getTranId());
-            boolean balanceMatches = anchorBalance != null
-                    && t.getRunningBalance() != null
-                    && anchorBalance.compareTo(t.getRunningBalance()) == 0;
-            if (tranIdMatches && balanceMatches) {
-                log.info("Pesalink: anchor matched by tranId+balance at index=[{}].", i);
-                return i;
+            if (anchorTranId.equals(t.getTranId())) {
+                BigDecimal fileBal = t.getRunningBalance();
+                if (anchor2dp != null && fileBal != null &&
+                        anchor2dp.compareTo(fileBal.setScale(2, RoundingMode.HALF_UP)) == 0) {
+                    return i;
+                }
             }
         }
 
-        log.warn("Pesalink: no record matched tranId=[{}] AND balance=[{}]. " +
-                "Falling back to tranId-only match.", anchorTranId, anchorBalance);
         for (int i = 0; i < records.size(); i++) {
             if (anchorTranId.equals(records.get(i).getTranId())) {
-                log.warn("Pesalink: tranId-only match at index=[{}]. " +
-                                "File balance=[{}] vs expected=[{}].",
-                        i, records.get(i).getRunningBalance(), anchorBalance);
                 return i;
             }
         }
 
-        throw new ResourceNotFoundException(
-                "Anchor record not found — tranId=[" + anchorTranId + "] " +
-                        "balance=[" + anchorBalance + "] not in sorted records. " +
-                        "File may be incorrect or belong to a different date.");
+        throw new ResourceNotFoundException("Anchor record not found — tranId=[" + anchorTranId + "]");
     }
 }

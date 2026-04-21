@@ -29,6 +29,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
+    void deleteByGlMaintenance_IdAndReconDateAndSession_Id(Long glId,Date reconDate,Long sessionId);
 
     Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(String glAccount, Date reconDate, SourceType sourceType);
     Optional<GLBalance> findByGlAccountAndReconDateAndSourceTypeAndSession_Id(String glAccount, Date reconDate, SourceType sourceType, Long sessionId);

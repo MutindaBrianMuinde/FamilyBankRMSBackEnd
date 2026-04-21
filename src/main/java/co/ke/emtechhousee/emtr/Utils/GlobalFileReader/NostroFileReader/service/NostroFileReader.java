@@ -54,6 +54,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static java.util.Map.entry;
 
@@ -495,7 +496,7 @@ public class NostroFileReader {
         fileStmtNumbers.putAll(stmtNumbers);
 
         //Dump files in The right folders
-        dumpMTFilesCorrectly(reconDate, filesToMove);
+        dumpMTFilesCorrectly(reconDate, filesToMove, new HashSet<>(glIdFromStmtAcMap.values()));
 
     }
 
@@ -1514,7 +1515,7 @@ public class NostroFileReader {
         return fileIsForTheGivenReconDate;
     }
 
-    private void dumpMTFilesCorrectly(String date, Map<String, Path> filesToMove) {
+    private void dumpMTFilesCorrectly(String date, Map<String, Path> filesToMove, Set<Long> glIds) {
         if (!filesToMove.isEmpty()) {
 
             log.info("\n");
@@ -1544,7 +1545,22 @@ public class NostroFileReader {
                             .findFirst()
                             .orElse(null);
 
-                    if (Objects.isNull(sourceLocation)) continue;
+                    if (Objects.isNull(sourceLocation)) {
+                        Set<Long> filteredGlIds = glIds
+                                .stream()
+                                .filter(id -> !glId.equals(id))
+                                .collect(Collectors.toSet());
+
+                        if (!filteredGlIds.isEmpty()) {
+                            sourceLocation = sourceLocationRepository
+                                    .findDistinctThirdParty(filteredGlIds)
+                                    .stream()
+                                    .findFirst()
+                                    .orElse(null);
+                        }
+
+                        if (Objects.isNull(sourceLocation)) continue;
+                    }
 
                     String directoryPath = sourceLocation.getLocalPath();
 

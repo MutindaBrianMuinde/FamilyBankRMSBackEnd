@@ -73,13 +73,13 @@ public class PermissionDefaults {
                 new Permissions(null,"APPROVE_MATCHING_CONFIGURATION","Approve matching configuration",PERMISSION_CATEGORY.CONFIG,"MATCHING_CONFIGURATION"),
 
                 // STATUS CLASSIFICATION
-                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"CREATE_STATUS_CLASSIFICATION","Create status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"EDIT_STATUS_CLASSIFICATION","Edit status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
                 new Permissions(null,"VIEW_STATUS_CLASSIFICATION","View status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Soft delete status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
-                new Permissions(null,"APPROVE_STATUS_CLASSIFICATION","Approve status classification",PERMISSION_CATEGORY.CONFIG,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DELETE_STATUS_CLASSIFICATION","Delete status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"DEACTIVATE_STATUS_CLASSIFICATION","Soft delete status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"RESTORE_STATUS_CLASSIFICATION","Restore status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
+                new Permissions(null,"REVIEW_STATUS_CLASSIFICATION","Review status classification",PERMISSION_CATEGORY.MODULE,"STATUS_CLASSIFICATION"),
 
                 // GLOBAL FILE READER
                 new Permissions(null,"CREATE_GLOBAL_FILE_READER","Create global file reader",PERMISSION_CATEGORY.CONFIG,"GLOBAL_FILE_READER"),
@@ -141,6 +141,7 @@ public class PermissionDefaults {
                 // SETTLEMENTS
                 new Permissions(null,"INITIALIZE_SETTLEMENT","Initialize settlements", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
                 new Permissions(null,"DOWNLOAD_SETTLEMENTS_POSTING_FILE","Download settlements posting file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
+                new Permissions(null,"DOWNLOAD_SETTLEMENTS_ACTIVITY_FILE","Download settlements activity file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
 
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
                 new Permissions(null,"FETCH_VARIANCE_CHECKS","Fetch variance checks",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
@@ -192,6 +193,12 @@ public class PermissionDefaults {
                 new Permissions(null,"EDIT_BRANCH_CONFIG","Edit branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"VIEW_BRANCH_CONFIG","View branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
                 new Permissions(null,"APPROVE_BRANCH_CONFIG","Delete branch config",PERMISSION_CATEGORY.CONFIG,"BRANCH_CONFIG"),
+
+                // FLOAT BRANCH CONFIG
+                new Permissions(null,"CREATE_FLOAT_BRANCH_CONFIG","Create float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"EDIT_FLOAT_BRANCH_CONFIG","Edit float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"VIEW_FLOAT_BRANCH_CONFIG","View float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
+                new Permissions(null,"DELETE_FLOAT_BRANCH_CONFIG","Delete float branch config",PERMISSION_CATEGORY.CONFIG,"FLOAT_BRANCH_CONFIG"),
 
                 // RATE MAINTENANCE PERMISSIONS
                 new Permissions(null, "CREATE_RATE_MAINTANANCE", "Create rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),

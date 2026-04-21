@@ -53,8 +53,8 @@ public class GlBalanceService {
         for (GLBalance incoming : glBalances) {
             findExisting(incoming)
                     .ifPresentOrElse(existing -> {
-                        existing.setOpeningBalance(incoming.getOpeningBalance());
-                        existing.setClosingBalance(incoming.getClosingBalance());
+                        existing.setOpeningBalance(incoming.getOpeningBalance() != null ? incoming.getOpeningBalance() : existing.getOpeningBalance());
+                        existing.setClosingBalance(incoming.getClosingBalance() != null ? incoming.getClosingBalance() : existing.getClosingBalance());
                         existing.setGlMaintenance(incoming.getGlMaintenance());
                         existing.setModuleType(incoming.getModuleType());
                         existing.setFileType(incoming.getFileType());

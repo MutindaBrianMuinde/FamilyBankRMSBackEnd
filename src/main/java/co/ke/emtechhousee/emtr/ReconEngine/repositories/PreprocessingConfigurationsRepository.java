@@ -37,8 +37,9 @@ public interface PreprocessingConfigurationsRepository extends JpaRepository<Pre
 
     boolean existsByModuleType_IdAndActiveTrueAndEngageValueStreamingTrue(Long moduleTypeId);
 
-
     Page<PreprocessingConfigurations> findAll(Pageable pageable);
 
     boolean existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(Long moduleType_id);
+
+    boolean existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(Long moduleTypeId);
 }

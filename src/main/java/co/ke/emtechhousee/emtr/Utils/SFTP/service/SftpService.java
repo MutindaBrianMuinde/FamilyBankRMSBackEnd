@@ -16,11 +16,17 @@ import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SftpException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.Cipher;
+import javax.crypto.NoSuchPaddingException;
+import javax.crypto.spec.SecretKeySpec;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -32,6 +38,8 @@ public class SftpService {
 
     private final SourceHandlerFactory handlerFactory;
     private final DownloadProgressTracker progressTracker;
+    @Value("${secret.key}")
+    private  String secretHashKey;
 
     public void processSftpFiles(SourceLocation location, Date date) throws Exception {
         validateSourceType(location);
@@ -74,7 +82,7 @@ public class SftpService {
                 .hostname(location.getHostname())
                 .port(location.getPort())
                 .username(location.getUsername())
-                .password(location.getPassword())
+                .password(safeDecrypt(location.getPassword()))
                 .remotePath(location.getRemotePath())
                 .localPath(location.getLocalPath())
                 .fileDateFormat(fileConfig.getFileDateFormat())
@@ -400,6 +408,33 @@ public class SftpService {
             return "Invalid SSH key (if using key authentication)";
         } else {
             return message;
+        }
+    }
+
+    public String safeDecrypt(String value)   {
+        if (value == null || value.isBlank()) {
+            return value;
+        }
+        String secretKey = secretHashKey;
+        byte[] keyBytes = HexFormat.of().parseHex(secretKey);
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+
+        Cipher cipher = null;
+        try {
+            cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        } catch (NoSuchAlgorithmException | NoSuchPaddingException e) {
+            log.error("Encryption/Decryption failed", e);
+//            throw new RuntimeException(e);
+        }
+
+
+        try {
+            cipher.init(Cipher.DECRYPT_MODE, keySpec);
+            byte[] decodedBytes = Base64.getDecoder().decode(value);
+            return new String(cipher.doFinal(decodedBytes), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.warn("Failed to decrypt value, returning as-is: {}", value);
+            return value;
         }
     }
 }

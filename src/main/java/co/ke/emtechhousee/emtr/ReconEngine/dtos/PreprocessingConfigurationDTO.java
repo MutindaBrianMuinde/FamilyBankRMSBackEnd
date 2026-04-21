@@ -17,7 +17,8 @@ public record PreprocessingConfigurationDTO(
         Boolean active,
         String description,
         Boolean engageValueStreaming,
-        Boolean engageMultiPairerResolution
+        Boolean engageMultiPairerResolution,
+        Boolean isControlledGl
 ) {
     @JsonCreator
     public static PreprocessingConfigurationDTO create(
@@ -29,18 +30,20 @@ public record PreprocessingConfigurationDTO(
             @JsonProperty("active") Boolean active,
             @JsonProperty("description") String description,
             @JsonProperty("engageValueStreaming") Boolean engageValueStreaming,
-            @JsonProperty("engageMultiPairerResolution") Boolean engageMultiPairerResolution
+            @JsonProperty("engageMultiPairerResolution") Boolean engageMultiPairerResolution,
+            @JsonProperty("isControlledGl") Boolean isControlledGl
     ) {
         return new PreprocessingConfigurationDTO(
                 moduleTypeId,
-                (sourceType == null || sourceType.isBlank()) ? null : SourceType.valueOf(sourceType.trim().toUpperCase()),
+                (sourceType == null || sourceType.isBlank() || sourceType.trim().equalsIgnoreCase("null")) ? null : SourceType.valueOf(sourceType.trim().toUpperCase()),
                 columnName,
-                (operation == null || operation.isBlank()) ? null : AmountOperation.valueOf(operation.trim().toUpperCase()),
+                (operation == null || operation.isBlank() || operation.trim().equalsIgnoreCase("null")) ? null : AmountOperation.valueOf(operation.trim().toUpperCase()),
                 operationValue,
                 active,
                 description,
                 engageValueStreaming,
-                engageMultiPairerResolution
+                engageMultiPairerResolution,
+                isControlledGl
         );
     }
 
@@ -54,7 +57,8 @@ public record PreprocessingConfigurationDTO(
                 entity.getActive(),
                 entity.getDescription(),
                 entity.getEngageValueStreaming(),
-                entity.getEngageMultiPairerResolution()
+                entity.getEngageMultiPairerResolution(),
+                entity.getIsControlledGl()
         );
     }
 }

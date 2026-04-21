@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
@@ -109,6 +110,15 @@ public class SettlementController {
                     .body(csv);
         }
 
+        if (result instanceof PostingFileResult pfr) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + pfr.filename() + "\"")
+                    .header("Content-Type", pfr.contentType())
+                    .contentLength(pfr.bytes().length)
+                    .body(pfr.bytes());
+        }
+
         byte[] file = (byte[]) result;
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=posting_file.xlsm")
@@ -133,16 +143,20 @@ public class SettlementController {
         request.setSessionId(sessionId);
 
         Pageable pageable = PageRequest.of(page, size);
-        Page<ReviewRow> records = settlementService.getSettlementRecords(request, pageable);
+        Object records = settlementService.getSettlementRecords(request, pageable);
 
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("content", records.getContent());
-        response.put("page", records.getNumber());
-        response.put("size", records.getSize());
-        response.put("totalElements", records.getTotalElements());
-        response.put("totalPages", records.getTotalPages());
+        Map<String, Object> responseMap = new LinkedHashMap<>();
+        if (records instanceof Page<?> pageRecords) {
+            responseMap.put("content", pageRecords.getContent());
+            responseMap.put("page", pageRecords.getNumber());
+            responseMap.put("size", pageRecords.getSize());
+            responseMap.put("totalElements", pageRecords.getTotalElements());
+            responseMap.put("totalPages", pageRecords.getTotalPages());
+        } else {
+            responseMap.put("content", records);
+        }
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(responseMap);
     }
 
 
@@ -160,5 +174,33 @@ public class SettlementController {
     }
 
 
+    @PostMapping("/activity-report")
+    public ResponseEntity<byte[]> generateActivityReport(
+            @RequestBody SettlementProcessRequest request) {
+        log.info("Activity report — moduleTypeId: {}, date: {}",
+                request.getModuleTypeId(), request.getSettlementDate());
+
+        Object result = settlementService.generateMonthlyReport(request);
+
+        if (result instanceof List<?> rows) {
+            @SuppressWarnings("unchecked")
+            byte[] csv = csvGenerator.generate((List<ReviewRow>) rows);
+            String filename = "activity_report_" + request.getSettlementDate() + ".csv";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.parseMediaType("text/csv"))
+                    .contentLength(csv.length)
+                    .body(csv);
+        }
+
+        byte[] file = (byte[]) result;
+        String filename = "activity_report_" + request.getSettlementDate() + ".xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(file.length)
+                .body(file);
+    }
 
 }

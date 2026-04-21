@@ -29,6 +29,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                  // Settlements  
                                 .requestMatchers("/api/v1/settlements/process").access(p.modulePolicy("INITIALIZE_SETTLEMENT"))
                                 .requestMatchers("/api/v1/settlements/posting-file").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_POSTING_FILE"))
+                                .requestMatchers("/api/v1/settlements/activity-report").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_ACTIVITY_FILE"))
 
                                 // Variance Check
                                 .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
@@ -41,7 +42,6 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/subsidiary-config/getAll").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/{id}").access(p.configPolicy("VIEW_SUBSIDIARY"))
                                 .requestMatchers("/api/v1/subsidiary-config/soft-delete/{id}").access(p.configPolicy("DELETE_SUBSIDIARY"))
-                                .requestMatchers("/api/v1/recon-status-config/**").access(p.configPolicy("CREATE_STATUS_CLASSIFICATION"))
 
                                     // GL MAINTENANCE
                                 .requestMatchers(HttpMethod.POST, "/api/v1/gl-maintenance").access(p.configPolicy("CREATE_GL_MAINTENANCE"))
@@ -104,14 +104,24 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET,"/api/v1/branches").access(p.configPolicy("VIEW_BRANCH_CONFIG"))
                                 .requestMatchers(HttpMethod.PUT,"/api/v1/branches/{id}/verify").access(p.configPolicy("APPROVE_BRANCH_CONFIG"))
 
+                               // Float Branch Config
+                                .requestMatchers(HttpMethod.POST,"/api/v1/float-recon/branch-config").access(p.configPolicy("CREATE_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.PUT,"/api/v1/float-recon/branch-config/{id}").access(p.configPolicy("EDIT_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/branch-config").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.DELETE,"/api/v1/float-recon/branch-config/{id}").access(p.configPolicy("DELETE_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/records").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+                                .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/download").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
+
                                 // Recon mgt
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+
                                 // Status Config
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/review").access(p.modulePolicy("REVIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
@@ -120,7 +130,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
 
-//
+
                                 .anyRequest().authenticated()
 
                 );

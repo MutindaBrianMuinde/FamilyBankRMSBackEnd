@@ -53,8 +53,8 @@ public class ReconMgtService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlReconMgtRepo glReconMgtRepo;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
-    public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType) {
-       return reconMgtRepo.findByModuleTypeAndReconDate(moduleType,date).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
+    public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
+       return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
 
     @Transactional
@@ -238,8 +238,12 @@ public class ReconMgtService {
         }
     }
 
-    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDate(moduleType.getId(), reconDate);
+    public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate,ReconMgtStatus reconMgtStatus) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndStatus(moduleType.getId(), reconDate,reconMgtStatus);
+    }
+
+    public void deleteByModuleTypeIdReconDateAndSessionId(@NonNull ModuleType moduleType,Date reconDate,Long sessionId) {
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(moduleType.getId(), reconDate,sessionId);
     }
     public void deleteById(@NonNull Long id) {
         reconMgtRepo.deleteById(id);

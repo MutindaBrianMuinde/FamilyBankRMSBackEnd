@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
 
 production: false
 
@@ -43,7 +43,7 @@ spring:
       hibernate:
         jdbc:
           batch_size: 20000
-          fetch_size: 100
+          fetch_size: 10000
           batch_versioned_data: true
         order_inserts: true
         order_updates: true
@@ -56,9 +56,10 @@ spring:
       platform: all
 
   datasource:
+
     url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
+    username: dev
+    password: portmore
 
 
 
@@ -104,7 +105,8 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMinutes: 5
+  jwtExpirationMinutes: 10
+  otpExpiryInSeconds: 180
   jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
   refreshTokenDays: 7
 

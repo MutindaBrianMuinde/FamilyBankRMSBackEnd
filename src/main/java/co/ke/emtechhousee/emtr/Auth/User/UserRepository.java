@@ -35,13 +35,20 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     @Query("""
     SELECT u FROM User u
-    WHERE (:approvalStatus IS NULL OR u.approvalStatus = :approvalStatus)  
-      AND (:status IS NULL OR u.status = :status) 
-     
+    WHERE (:approvalStatus IS NULL OR u.approvalStatus = :approvalStatus)
+      AND (:status IS NULL OR u.status = :status)
+      AND (
+            COALESCE(:searchValue, '') = '' OR
+            LOWER(u.firstName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) OR
+            LOWER(u.lastName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%'))
+          )
 """)
-    Page<User> searchUser(@Param("approvalStatus") ApprovalStatus approvalStatus, @Param("status") String status
-//                          @Param("searchValue")String searchValue
-            , Pageable pageable);
+    Page<User> searchUser(
+            @Param("approvalStatus") ApprovalStatus approvalStatus,
+            @Param("status") String status,
+            @Param("searchValue") String searchValue,
+            Pageable pageable
+    );
     interface Analytics {
         String getStatus();
 

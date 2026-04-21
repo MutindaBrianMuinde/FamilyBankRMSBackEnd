@@ -20,8 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import javax.crypto.Cipher;
+import javax.crypto.NoSuchPaddingException;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -140,7 +142,7 @@ public class SourceLocationService {
         sourceLocation.setHostname(request.getHostname());
         sourceLocation.setPort(request.getPort());
         sourceLocation.setUsername(request.getUsername());
-        sourceLocation.setPassword(encryptPassword(request.getPassword(),false));
+        sourceLocation.setPassword(encryptPassword(request.getPassword(),Boolean.TRUE));
         sourceLocation.setApiKey(request.getApiKey());
         sourceLocation.setQuery(request.getQuery());
         sourceLocation.setBodyType(request.getBodyType());
@@ -325,4 +327,5 @@ public class SourceLocationService {
             throw new RuntimeException("Encryption/Decryption failed", e);
         }
     }
+
 }

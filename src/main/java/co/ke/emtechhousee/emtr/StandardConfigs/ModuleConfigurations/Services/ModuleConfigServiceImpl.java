@@ -201,7 +201,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setHasManyToManyMatching(moduleType.getHasManyToManyMatching());
         dto.setHasManyToManyManualMatching(moduleType.getHasManyToManyManualMatching());
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
-        dto.setVarianceCheck(moduleType.getVarianceCheck());
+        dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
         dto.setHasBridgeFile(moduleType.getHasBridgeFile());
@@ -252,6 +252,22 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     @Override
     public List<ModuleType> findAllByIds(Set<Long> ids) {
         return moduleTypeRepo.findAllById(ids);
+    }
+
+    @Override
+    public List<ModuleSessionResponseDTO> getSessionsByGlMaintenance(Long glMaintenanceId) {
+        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
+                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found"));
+        ModuleType moduleType = gl.getModuleType();
+
+        return moduleSessionRepository.findByModuleType_IdOrderBySessionNameAsc(moduleType.getId())
+                .stream()
+                .map(s -> new ModuleSessionResponseDTO(
+                        s.getId(),
+                        s.getSessionName(),
+                        s.getSessionOrder()
+                ))
+                .toList();
     }
 
     @Override

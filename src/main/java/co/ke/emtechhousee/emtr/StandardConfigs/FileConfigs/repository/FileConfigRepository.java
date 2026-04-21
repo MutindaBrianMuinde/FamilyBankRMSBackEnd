@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -86,6 +87,35 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     Optional<FileConfig> findByGlMaintenanceIdAndSourceType(Long glMaintenanceId, SourceType sourceType);
 
     List<FileConfig> findAllByGlMaintenanceIdAndSourceType(Long glMaintenanceId, SourceType sourceType);
+
+    boolean existsByFileNameAndFileTypeAndSession(
+            String fileName, FileType fileType, ModuleSession session
+    );
+
+    boolean existsByFileNameAndFileTypeAndIdNot(
+            String fileName,
+            FileType fileType,
+            Long id
+    );
+
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(Long glMaintenanceId, SourceType sourceType, Long sessionId);
+
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(Long glMaintenanceId, SourceType sourceType);
+
+    boolean existsByFileNameAndFileTypeAndSessionAndIdNot(
+        String fileName,
+        FileType fileType,
+        ModuleSession session,
+        Long id
+    );
+
+    boolean existsByFileNameAndFileTypeAndSessionIsNullAndIdNot(
+            String fileName,
+            FileType fileType,
+            Long id
+    );
+
+    boolean existsByFileNameAndFileTypeAndSessionIsNull(String fileName, FileType fileType);
 
 
 }

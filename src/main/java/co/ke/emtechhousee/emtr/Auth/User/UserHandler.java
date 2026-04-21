@@ -97,7 +97,7 @@ public class UserHandler {
     }
 
     @GetMapping("/all-accounts")
-    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(required = false)ApprovalStatus approvalStatus, @RequestParam(required = false) String  status,@RequestParam(required = false)String searchTerm,@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
+    public ResponseEntity<UsersResponse> getAllAccounts(@RequestParam(required = false)ApprovalStatus approvalStatus, @RequestParam(required = false) String  status,@RequestParam(required = false) String searchTerm,@RequestParam(defaultValue = "50") int pageSize, @RequestParam(defaultValue = "0") int pageNumber) {
         UsersResponse users = this.userService.getAllUsers(status,approvalStatus,searchTerm,PageRequest.of(pageNumber, pageSize));
 
         if (users != null) {
