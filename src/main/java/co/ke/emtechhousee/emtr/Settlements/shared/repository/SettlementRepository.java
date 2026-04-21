@@ -72,6 +72,6 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 	        @Param("search") String search,
 	        Pageable pageable
 	);
-                                
-  
-}
+
+
+	List<Settlements> findAllByModuleTypeIdAndSettlementDate(Long moduleTypeId, Date settlementDate);}

@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
+import co.ke.emtechhousee.emtr.Settlements.visa.service.VisaSettlementReportService;
 import co.ke.emtechhousee.emtr.Settlements.visa.service.VisaSettlementService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
@@ -20,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,10 +32,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SettlementController {
 
-    private final SettlementService     settlementService;
-    private final VisaSettlementService visaSettlementService;
-    private final CsvGenerator          csvGenerator;
-    private final ModuleTypeRepo        moduleTypeRepo;
+    private final SettlementService          settlementService;
+    private final VisaSettlementService      visaSettlementService;
+    private final VisaSettlementReportService visaSettlementReportService;
+    private final CsvGenerator               csvGenerator;
+    private final ModuleTypeRepo             moduleTypeRepo;
 
     // ── ReconType router ──────────────────────────────────────────────────────
 
@@ -118,9 +121,30 @@ public class SettlementController {
     // ── POST /posting-file ────────────────────────────────────────────────────
 
     @PostMapping("/posting-file")
-    public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
+    public ResponseEntity<byte[]> generatePostingFile(
+            @RequestBody SettlementProcessRequest request,
+            @RequestParam(required = false) BigDecimal fxRateUsdKes,
+            @RequestParam(required = false) String batchNumber) {
         log.info("Posting file — moduleTypeId: {}, session: {}, date: {}",
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+
+        if (isVisa(request.getModuleTypeId())) {
+            try {
+                byte[] file = visaSettlementReportService.generateReport(
+                        request.getModuleTypeId(),
+                        request.getSettlementDate(),
+                        fxRateUsdKes,
+                        batchNumber);
+                String filename = "visa_posting_" + request.getSettlementDate() + ".xlsm";
+                return ResponseEntity.ok()
+                        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                        .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
+                        .body(file);
+            } catch (Exception e) {
+                log.error("Error generating Visa posting file: {}", e.getMessage(), e);
+                return ResponseEntity.internalServerError().build();
+            }
+        }
 
         Object result = settlementService.generatePostingFile(request);
 

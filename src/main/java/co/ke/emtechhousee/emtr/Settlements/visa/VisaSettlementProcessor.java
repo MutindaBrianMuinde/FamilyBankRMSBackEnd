@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.Settlements.visa.readers.EpinFileReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.FblkCsvReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.SmsReportReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.VssReportReader;
+import co.ke.emtechhousee.emtr.Settlements.visa.readers.VcbVssReader;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -84,6 +85,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
     private final SmsReportReader          smsReader;
     private final EpinFileReader           epinReader;
     private final FblkCsvReader            fblkReader;
+    private final VcbVssReader             vcbReader;
 
     // ── Schema definition ─────────────────────────────────────────────────────
 
@@ -171,6 +173,17 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             new SchemaEntry("VSS-130", "NET ISSUER REIMB FEES .+",           MatchType.PATTERN, "CR", "KES")
     );
 
+    /**
+     * VCB schema — single file, 5 transactions from both KES and USD blocks.
+     */
+    private static final List<SchemaEntry> VCB_SCHEMA = List.of(
+            new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER USD",     MatchType.EXACT, "CR", "USD"),
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 45474004 USD", MatchType.EXACT, "DR", "USD"),
+            new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER KES",     MatchType.EXACT, "CR", "KES"),
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 45474004",     MatchType.EXACT, "DR", "KES"),
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 49506605",     MatchType.EXACT, "DR", "KES")
+    );
+
     // ── Main processor ────────────────────────────────────────────────────────
 
     @Override
@@ -238,7 +251,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
 
     private List<Settlements> processTag(String tag, FileConfig cfg, String dateStr,
                                          ModuleType mt, GlMaintenance gl) {
-        boolean isVss = "VSS".equals(tag) || "VSS1".equals(tag);
+        boolean isVss = "VSS".equals(tag) || "VSS1".equals(tag) || "VCB".equals(tag);
 
         SourceLocation sl = sourceLocationRepository
                 .findByReconFileConfigId(cfg.getId()).orElse(null);
@@ -292,8 +305,15 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
     private List<Settlements> enforce(List<Settlements> raw, String tag,
                                       ModuleType mt, GlMaintenance gl, String dateStr) {
 
-        List<SchemaEntry> schema = "VSS".equals(tag) ? EVNG_SCHEMA : MNG_SCHEMA;
-        String fileName = "VSS".equals(tag) ? "VSS_EVNG" : "VSS_MNG";
+        List<SchemaEntry> schema;
+        String fileName;
+
+        switch (tag) {
+            case "VSS"  -> { schema = EVNG_SCHEMA; fileName = "VSS_EVNG"; }
+            case "VSS1" -> { schema = MNG_SCHEMA;  fileName = "VSS_MNG";  }
+            case "VCB"  -> { schema = VCB_SCHEMA;  fileName = "VSS_VCB";  }
+            default     -> { schema = EVNG_SCHEMA; fileName = tag;         }
+        }
 
         List<Settlements> result = new ArrayList<>();
 
@@ -387,6 +407,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             String fn = switch (tag) {
                 case "VSS"  -> "VSS_EVNG";
                 case "VSS1" -> "VSS_MNG";
+                case "VCB"  -> "VSS_VCB";
                 case "SMS"  -> "ATM";
                 case "EPIN" -> "EPIN";
                 case "FBLK" -> "FBLK";
@@ -394,6 +415,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             };
             return switch (tag) {
                 case "VSS", "VSS1" -> vssReader.read(f.getAbsolutePath(), fn, mt, gl);
+                case "VCB"         -> vcbReader.read(f.getAbsolutePath(), fn, dateStr, mt, gl);
                 case "SMS"         -> smsReader.read(f.getAbsolutePath(), fn, mt, gl);
                 case "EPIN"        -> epinReader.read(f.getAbsolutePath(), fn, d, mt, gl);
                 case "FBLK"        -> fblkReader.read(f.getAbsolutePath(), fn, d, mt, gl);
@@ -411,6 +433,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
     private String resolveTag(String fn) {
         if (fn == null) return null;
         String l = fn.toLowerCase();
+        if (l.contains("vic") || l.contains("vcb"))    return "VCB";
         if (l.contains("vss1") || l.contains("vss_1")) return "VSS1";
         if (l.contains("vss"))                          return "VSS";
         if (l.contains("sms"))                          return "SMS";
@@ -419,3 +442,4 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
         return null;
     }
 }
+
