@@ -485,6 +485,17 @@ public class DynamicAnalyticsService {
                 .createdBy(t.getCreatedBy())
                 .updatedBy(t.getUpdatedBy())
                 .ageInDays(t.getAgeInDays())
+                .manualMatchBatchId(t.getManualMatchBatchId())
+                .correspondingManualMatchTransactionId(t.getCorrespondingManualMatchTransactionId())
+                .hasManyToManyManualMatching(
+                        t.getModuleType() != null && t.getModuleType().getHasManyToManyManualMatching() != null
+                                ? t.getModuleType().getHasManyToManyManualMatching()
+                                : (t.getGlMaintenance() != null
+                                && t.getGlMaintenance().getModuleType() != null
+                                && t.getGlMaintenance().getModuleType().getHasManyToManyManualMatching() != null
+                                ? t.getGlMaintenance().getModuleType().getHasManyToManyManualMatching()
+                                : false)
+                )
                 .build();
     }
 
@@ -605,4 +616,3 @@ public class DynamicAnalyticsService {
         return ids;
     }
 }
-

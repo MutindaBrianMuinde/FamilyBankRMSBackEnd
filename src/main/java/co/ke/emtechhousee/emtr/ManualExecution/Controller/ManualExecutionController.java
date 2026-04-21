@@ -81,6 +81,24 @@ public class ManualExecutionController {
         }
     }
 
+    @GetMapping("/manual-match/batch/{batchId}")
+    public ResponseEntity<?> getManualMatchBatchTransactions(@PathVariable String batchId) {
+        try {
+            EntityResponse<?> response = manualExecutionService.getTransactionsByBatchId(batchId);
+            return ResponseEntity
+                    .status(HttpStatus.valueOf(response.getStatusCode()))
+                    .body(response);
+        } catch (Exception e) {
+            log.error("Error fetching manual match batch transactions: {}", e.getMessage(), e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .reconStatus(false)
+                    .build();
+            return ResponseEntity.badRequest().body(errorResponse);
+        }
+    }
+
     @PostMapping("/manual-match/review")
     public ResponseEntity<?> reviewManualMatch(@RequestBody ManualMatchReviewDTO request) {
         try {
