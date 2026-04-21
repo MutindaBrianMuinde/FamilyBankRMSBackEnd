@@ -187,6 +187,7 @@ public class Transactions {
     private ManualMatchAction manualMatchAction;
     private String manualMatchRequestedBy;
     private String manualMatchReviewedBy;
+    private String manualMatchBatchId;
     private Long correspondingManualMatchTransactionId;
     private LocalDateTime manualMatchRequestedAt;
     private LocalDateTime manualMatchReviewedAt;

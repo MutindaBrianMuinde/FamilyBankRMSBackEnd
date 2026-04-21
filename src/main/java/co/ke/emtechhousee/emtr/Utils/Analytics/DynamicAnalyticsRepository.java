@@ -321,6 +321,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
       AND t.glMaintenance.id IN :glIds
       AND t.status IN :statuses
+      AND (t.manualMatchStatus IS NULL OR CAST(t.manualMatchStatus AS string) <> 'PENDING')
       AND (:source IS NULL OR t.source = :source)
       AND (:sessionId IS NULL OR t.session.id = :sessionId)
     ORDER BY t.tranAmount DESC
