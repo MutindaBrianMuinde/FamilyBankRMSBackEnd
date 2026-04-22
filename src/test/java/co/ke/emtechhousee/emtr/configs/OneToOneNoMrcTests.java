@@ -118,7 +118,7 @@ class OneToOneNoMrcTests extends ReconEngineBaseTests {
                 toMapByRrn(List.of(cUnique)), toMapByRrn(List.of(t)),
                 List.of(cDup), List.of(),           // <-- cDup is a duplicate
                 tpis, List.of(),
-                new Date(), rrnKeyFn(), rrnKeyFn()
+                new Date(), rrnKeyFn(), rrnKeyFn(),Collections.emptyList()
         );
 
         assertMatched(cUnique);
@@ -198,7 +198,7 @@ class OneToOneNoMrcTests extends ReconEngineBaseTests {
         invokeReconcile(toMapByRrn(List.of(c)), new ConcurrentHashMap<>(), tpis, List.of());
 
         // reconcile() only calls classifyRecords when unmatchedCore or unmatchedThirdParty is non-empty
-        verify(reconStatusService, times(1)).classifyRecords(any(), any(), eq(defaultModuleType.getId()), any(Date.class), anyLong());
+        verify(reconStatusService, times(1)).classifyRecords(any(), any(), eq(defaultModuleType.getId()), any(Date.class), isNull());
     }
 
     @Test

@@ -62,9 +62,7 @@ public class AuthHandler  {
         if (!Objects.isNull(body.getPassword()) && passwordPattern.matcher(body.getPassword()).find()) {
             response = this.userService.updateUserPassword(body.getEmail(), body.getPreviousPassword(), body.getPassword());
         } else {
-//            response = new AuthEntityResponse();
            throw new IllegalArgumentException("Password requirements: Minimum 12 characters, at least one uppercase letter, one lowercase letter, one number and one special character");
-//            response.setStatusCode(403);
         }
 
         return ResponseEntity.ok().body(response);
@@ -72,22 +70,19 @@ public class AuthHandler  {
 
     @PostMapping("/otp")
     public ResponseEntity<?> otp(@RequestBody OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
-//        try {
             return ResponseEntity.ok().body(this.userService.otp(otp, httpServletResponse,httpServletRequest));
-//        } catch (Exception e) {
-//            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new OtpResponse(null, e.getMessage()));
-//        }
+
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req) {
-        return ResponseEntity.ok(this.userService.refreshToken(req));
+    public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req,HttpServletResponse httpServletResponse) {
+        return ResponseEntity.ok(this.userService.refreshToken(req,httpServletResponse));
     }
 
     @PostMapping("/resend-otp")
-    public ResponseEntity<?> resendOtp(@RequestBody OtpRequest otp) {
+    public ResponseEntity<?> resendOtp(@RequestBody OtpRequest otp,HttpServletResponse httpServletResponse) {
         try {
-            String newJwt = this.userService.resendOtp(otp.getEmail());
+            String newJwt = this.userService.resendOtp(otp.getEmail(),httpServletResponse);
             return ResponseEntity.ok(new OtpResponse(newJwt, "OTP sent to your email"));
         } catch (MailServiceException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new OtpResponse(null, e.getMessage()));
@@ -95,8 +90,8 @@ public class AuthHandler  {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(@RequestBody AuthRequest req) {
-        userService.logOut(req.getAccessToken());
+    public ResponseEntity<?> logout(@RequestBody AuthRequest req,HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
+        userService.logOut(req.getAccessToken(),httpServletResponse,httpServletRequest);
         return ResponseEntity.ok().build();
     }
 

@@ -93,6 +93,16 @@ public class DraftsService {
         }
     }
 
+    public Page<Object> searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
+        Page<Object> data = draftsRepository.searchDrafts(entityId, updateRecordsType, pageable).map(dsp -> deserialize(dsp.getUpdatedData(), dsp.getUpdateRecordsType()));
+        return data;
+    }
+
+    public Object getDraftById(Long id) {
+        var draft = draftsRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Draft not found for id=" + id));
+        return deserialize(draft.getUpdatedData(), draft.getUpdateRecordsType());
+    }
+
     public void approveRecordsUpdated(ApprovalConfigRequest request,
                                       UpdateRecordsType updateRecordsType) {
         switch (updateRecordsType) {
@@ -436,15 +446,7 @@ public class DraftsService {
                 .collect(Collectors.toSet());
     }
 
-    public Page<Object> searchDrafts(String entityId, UpdateRecordsType updateRecordsType, Pageable pageable) {
-        Page<Object> data = draftsRepository.searchDrafts(entityId, updateRecordsType, pageable).map(dsp -> deserialize(dsp.getUpdatedData(), dsp.getUpdateRecordsType()));
-        return data;
-    }
 
-    public Object getDraftById(Long id) {
-        var draft = draftsRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Draft not found for id=" + id));
-        return deserialize(draft.getUpdatedData(), draft.getUpdateRecordsType());
-    }
 
 
     private Object deserialize(String updateData, UpdateRecordsType updateRecordsType) {
@@ -460,7 +462,7 @@ public class DraftsService {
         return switch (type) {
             case USER -> User.class;
             case ROLE -> RoleConfig.class;
-            case POLICY -> PoliciesConfig.class;
+            case POLICY -> PolicyModulePermissions.class;
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
     }

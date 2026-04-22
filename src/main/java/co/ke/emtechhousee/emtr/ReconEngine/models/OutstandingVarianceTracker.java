@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.util.Date;
 
 @Entity
 @RequiredArgsConstructor
@@ -22,6 +23,7 @@ public class OutstandingVarianceTracker {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_ovt"))
     private GlMaintenance glMaintenance;
+    private Date reconDate;
     private BigDecimal totalSourceCredits;
     private BigDecimal totalSourceDebits;
     private BigDecimal totalDestinationCredits;

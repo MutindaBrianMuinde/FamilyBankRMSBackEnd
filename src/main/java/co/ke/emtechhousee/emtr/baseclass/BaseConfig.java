@@ -24,6 +24,17 @@ public class BaseConfig {
 
 
     }
+    protected void clearAllCookies(HttpServletRequest request, HttpServletResponse response) {
+        if (request.getCookies() == null) return;
+
+        for (Cookie cookie : request.getCookies()) {
+            Cookie newCookie = new Cookie(cookie.getName(), null);
+            newCookie.setPath("/");
+            newCookie.setMaxAge(0);
+            newCookie.setHttpOnly(true);
+            response.addCookie(newCookie);
+        }
+    }
     protected String setDeviceId() {
 
 //        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();

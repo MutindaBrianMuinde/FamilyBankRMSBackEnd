@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -166,7 +167,7 @@ class ReconEngineEdgeCaseTests extends ReconEngineBaseTests {
                 toMapByRrn(List.of(cUnique)), toMapByRrn(List.of(t)),
                 List.of(cDup), List.of(),
                 tpis, List.of(),
-                new java.util.Date(), rrnKeyFn(), rrnKeyFn()
+                new java.util.Date(), rrnKeyFn(), rrnKeyFn(), Collections.emptyList()
         );
 
         assertMatched(cUnique);
@@ -201,7 +202,7 @@ class ReconEngineEdgeCaseTests extends ReconEngineBaseTests {
                 toMapByRrn(List.of(c)), toMapByRrn(List.of(t)),
                 List.of(), List.of(),
                 tpis, List.of(),
-                new java.util.Date(), rrnKeyFn(), rrnKeyFn()
+                new java.util.Date(), rrnKeyFn(), rrnKeyFn(), Collections.emptyList()
         );
 
         // reconcile() calls varianceTracking.trackPerGl(gl) for each GL in the list

@@ -6,6 +6,8 @@ import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
@@ -122,5 +124,18 @@ public class JwtUtils {
             log.info("Token Validation Error {}",e.getMessage());
         }
         return false;
+    }
+    private String getValueFromCookie(HttpServletRequest request, String cookieName) {
+        if (request.getCookies() == null)
+            return null;
+
+        for (Cookie cookie : request.getCookies()) {
+            if (cookieName.equals(cookie.getName())) {
+                String value = cookie.getValue();
+
+                return value;
+            }
+        }
+        return null;
     }
 }

@@ -8,13 +8,19 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.Cipher;
+import javax.crypto.NoSuchPaddingException;
+import javax.crypto.spec.SecretKeySpec;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.RecursiveAction;
@@ -24,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 @Slf4j
 public class SftpSourceHandler implements SourceHandler {
-
+    @Value("${secret.key}")
+    private String secretHashKey;
     private final DownloadProgressTracker progressTracker;
 
     @Override
@@ -34,7 +41,7 @@ public class SftpSourceHandler implements SourceHandler {
         try {
             JSch jsch = new JSch();
             session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            session.setPassword(location.getPassword());
+            session.setPassword(safeDecrypt(location.getPassword()));
             session.setConfig("StrictHostKeyChecking", "no");
             session.connect();
 
@@ -68,12 +75,16 @@ public class SftpSourceHandler implements SourceHandler {
                         StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
             } catch (Exception e) {
-                try { Files.deleteIfExists(Paths.get(tempFilePath)); } catch (Exception ignore) {}
+                try {
+                    Files.deleteIfExists(Paths.get(tempFilePath));
+                } catch (Exception ignore) {
+                }
                 try {
                     if (Files.exists(Paths.get(localFilePath)) && Files.size(Paths.get(localFilePath)) == 0L) {
                         Files.delete(Paths.get(localFilePath));
                     }
-                } catch (Exception ignore) {}
+                } catch (Exception ignore) {
+                }
                 throw e;
             }
         } finally {
@@ -81,6 +92,7 @@ public class SftpSourceHandler implements SourceHandler {
             if (session != null) session.disconnect();
         }
     }
+
 
     @Override
     public List<String> findMatchingDirectories(SourceLocation location, String baseRemotePath, String dateSuffix) throws Exception {
@@ -175,6 +187,32 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
+    public String safeDecrypt(String value)   {
+        if (value == null || value.isBlank()) {
+            return value;
+        }
+        String secretKey = secretHashKey;
+        byte[] keyBytes = HexFormat.of().parseHex(secretKey);
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+
+        javax.crypto.Cipher cipher = null;
+        try {
+            cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding");
+        } catch (NoSuchAlgorithmException | NoSuchPaddingException e) {
+            log.error("Encryption/Decryption failed", e);
+//            throw new RuntimeException(e);
+        }
+
+
+        try {
+            cipher.init(Cipher.DECRYPT_MODE, keySpec);
+            byte[] decodedBytes = Base64.getDecoder().decode(value);
+            return new String(cipher.doFinal(decodedBytes), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.warn("Failed to decrypt value, returning as-is: {}", value);
+            return value;
+        }
+    }
 
     private boolean downloadFile(ChannelSftp channelSftp, FileInfo file, String sessionId) {
         String localFilePath = file.getLocalPath();
@@ -265,7 +303,8 @@ public class SftpSourceHandler implements SourceHandler {
                 if (localFile.exists() && localFile.length() == 0L) {
                     Files.deleteIfExists(localFile.toPath());
                 }
-            } catch (Exception ignore) {}
+            } catch (Exception ignore) {
+            }
             return false;
         }
     }
@@ -298,6 +337,7 @@ public class SftpSourceHandler implements SourceHandler {
                 ));
             }
         }
+
     }
 
     private class DownloadTask extends RecursiveAction {
@@ -434,7 +474,8 @@ public class SftpSourceHandler implements SourceHandler {
                     if (localFile.exists() && localFile.length() == 0L) {
                         Files.deleteIfExists(localFile.toPath());
                     }
-                } catch (Exception ignore) {}
+                } catch (Exception ignore) {
+                }
                 return false;
             }
         }
@@ -462,6 +503,8 @@ public class SftpSourceHandler implements SourceHandler {
 
             Files.delete(tempFile.toPath());
         }
+
+
     }
 
     @Data
