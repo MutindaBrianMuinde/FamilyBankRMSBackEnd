@@ -8,6 +8,8 @@ import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleAccessRights;
 import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
+import co.ke.emtechhousee.emtr.Auth.Role.enums.AccessRight;
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.responses.CountResponse;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
@@ -20,7 +22,6 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,7 +30,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
@@ -43,6 +43,7 @@ public class RoleConfigService {
     private final PolicyRoleRepository policyRoleRepository;
     private final PoliciesRepository policiesRepository;
     private final DraftsService draftsService;
+
 
     public List<RoleAccessRights> accessRights() {
         return Arrays.stream(AccessRight.values())
@@ -331,4 +332,6 @@ public class RoleConfigService {
                 .build();
 
     }
+
+
 }

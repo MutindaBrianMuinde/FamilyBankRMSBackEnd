@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Auth.Role;
+package co.ke.emtechhousee.emtr.Auth.Role.enums;
 
 public enum ERole {
     ROLE_MAKER,
