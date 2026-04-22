@@ -25,7 +25,6 @@ public class StatusConditionDTO {
     @NotBlank(message = "Field A is required")
     private String fieldA;
 
-    @NotBlank(message = "Operator is required")
     private String operator;
 
     private String fieldB;

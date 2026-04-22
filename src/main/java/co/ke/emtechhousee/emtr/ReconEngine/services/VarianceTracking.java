@@ -173,9 +173,9 @@ public class VarianceTracking {
         }
 
         if (!trackers.isEmpty()) {
-            outstandingVarianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
+            outstandingVarianceTrackerRepository.deleteByReconDateAndGlMaintenanceIn(reconDate, gls);
             outstandingVarianceTrackerRepository.saveAll(trackers);
-            log.info("Persisted unmatched variances for {} GLs", trackers.size());
+            log.info("Persisted recon variances for {} GLs", trackers.size());
         }
     }
 
