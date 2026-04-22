@@ -232,19 +232,54 @@ public class VisaSettlementReportService {
         List<Settlements> atmNatl = atm.stream().filter(s -> ATM_NATL_TYPES.contains(feeType(s))).collect(Collectors.toList());
         List<Settlements> atmRev  = atm.stream().filter(s -> "0420".equals(s.getTransactionType())).collect(Collectors.toList());
 
-        BigDecimal intlAmt = sumAll(atmIntl);
-        BigDecimal natlAmt = sumAll(atmNatl);
-        BigDecimal revAmt  = sumAll(atmRev);
+        BigDecimal intlAmt = sumAmt(atmIntl);
+        BigDecimal natlAmt = sumAmt(atmNatl);
+        BigDecimal revAmt  = sumAmt(atmRev);
         BigDecimal atmNet  = intlAmt.add(natlAmt).add(revAmt);
 
-        r = dataRow(sh, sk, r, "International ATM Fees",  intlAmt, null, atmIntl.size() + " txns", GL_ATM_INTL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "National ATM Commission", natlAmt, null, atmNatl.size() + " txns", GL_ATM_NATL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "Reversals (0420)",        revAmt,  null, atmRev.size()  + " rev",  "netted against above",false,0);
-        r = dataRow(sh, sk, r, "NET ATM Fees",            atmNet,  null, atm.size()     + " total","",                   true, 0);
+        // Local (KES) ATM net: commission == 35 or commission == -35 are considered local
+        // Net = sum of CR amounts minus sum of DR amounts (using the amount field)
+        BigDecimal atmLocalNet = atm.stream()
+                .filter(s -> s.getCommission() != null
+                        && (s.getCommission().compareTo(new BigDecimal("35")) == 0
+                            || s.getCommission().compareTo(new BigDecimal("-35")) == 0)
+                        && s.getSettlementAmount() != null
+                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
+                .map(s -> {
+                    BigDecimal a = s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO;
+                    return "DR".equals(s.getPartTranType()) ? a.negate() : a;
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // International (USD) ATM net: commission is neither 35 nor -35, AND settlementAmount != 0
+        // Net = sum of CR amounts minus sum of DR amounts (using the amount field)
+        BigDecimal atmIntlNet = atm.stream()
+                .filter(s -> (s.getCommission() == null
+                        || (s.getCommission().compareTo(new BigDecimal("35")) != 0
+                            && s.getCommission().compareTo(new BigDecimal("-35")) != 0))
+                        && s.getSettlementAmount() != null
+                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
+                .map(s -> {
+                    BigDecimal a = s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO;
+                    return "DR".equals(s.getPartTranType()) ? a.negate() : a;
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        long intlCount = atmIntl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
+        long natlCount = atmNatl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
+        long revCount  = atmRev.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
+        long atmCount  = atm.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
+
+        r = dataRow(sh, sk, r, "International ATM Fees",  intlAmt, null, intlCount + " txns", GL_ATM_INTL + " CR", false, 0);
+        r = dataRow(sh, sk, r, "National ATM Commission", natlAmt, null, natlCount + " txns", GL_ATM_NATL + " CR", false, 0);
+        r = dataRow(sh, sk, r, "Reversals (0420)",        revAmt,  null, revCount  + " rev",  "netted against above", false, 0);
+        r = dataRow(sh, sk, r, "NET ATM Fees",            atmNet,  null, atmCount  + " total","",                    true,  0);
 
         Map<String, BigDecimal> feeMap = new LinkedHashMap<>();
-        for (Settlements s : atm)
-            feeMap.merge(feeType(s), s.getSettlementAmount() != null ? s.getSettlementAmount() : BigDecimal.ZERO, BigDecimal::add);
+        for (Settlements s : atm) {
+            if (s.getSettlementAmount() == null || s.getSettlementAmount().compareTo(BigDecimal.ZERO) == 0) continue;
+            feeMap.merge(feeType(s), s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO, BigDecimal::add);
+        }
         List<Map.Entry<String, BigDecimal>> feeSorted = feeMap.entrySet().stream()
                 .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()).collect(Collectors.toList());
         for (Map.Entry<String, BigDecimal> e : feeSorted)
@@ -254,9 +289,9 @@ public class VisaSettlementReportService {
         r = secHdr(sh, sk, r, "  ATM Reconciliation vs VSS", C_RECON);
         r = colHdr(sh, sk, r, new String[]{"","Check","Actual (ATM File)","Expected (VSS)","Variance","Status"});
         r = reconRow(sh, sk, r, "ATM Net Fees vs MNG ACQ ATM CASH (KES)",
-                atmNet, vssAmt(mng, "ACQ KES TOTAL ATM CASH"), "KES vs KES");
+                atmLocalNet, vssAmt(mng, "ACQ KES TOTAL ATM CASH"), "KES vs KES (local only)");
         r = reconRow(sh, sk, r, "ATM Net Fees vs EVNG ACQ ATM CASH (USD clearing scale)",
-                atmNet, vssAmt(evng, "ACQ KES TOTAL ATM CASH"), "USD clearing");
+                atmIntlNet, vssAmt(evng, "ACQ KES TOTAL ATM CASH"), "USD clearing");
         r++;
 
         // ── 4. EPIN ──────────────────────────────────────────────────────────
@@ -694,6 +729,15 @@ public class VisaSettlementReportService {
     private BigDecimal sumAll(List<Settlements> list) {
         return list.stream()
                 .map(s -> s.getSettlementAmount() != null ? s.getSettlementAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Sums the {@code amount} field (used for ATM calculations). Only includes records where settlementAmount != 0. */
+    private BigDecimal sumAmt(List<Settlements> list) {
+        return list.stream()
+                .filter(s -> s.getSettlementAmount() != null
+                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
+                .map(s -> s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 

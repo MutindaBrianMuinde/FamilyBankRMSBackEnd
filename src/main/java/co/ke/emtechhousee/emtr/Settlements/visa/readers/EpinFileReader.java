@@ -111,6 +111,7 @@ public class EpinFileReader {
                         totalSkipped++; continue;
                     }
 
+
                     Date valueDate     = parseTxDate(dateStr, settlementDate);
                     String partTranType = CREDIT_CODES.contains(tranCode) ? "CR" : "DR";
                     String txType      = ALLOWED_TRAN_TYPES.get(tranCode);
@@ -125,7 +126,8 @@ public class EpinFileReader {
                             .referenceNumber(reference)
                             .settlementDate(settlementDate)
                             .valueDate(valueDate)
-                            .settlementAmount(settlAmt.compareTo(BigDecimal.ZERO) != 0 ? settlAmt : txAmt)
+                            .amount(settlAmt.compareTo(BigDecimal.ZERO) != 0 ? settlAmt : txAmt)
+                            .settlementAmount(txAmt.compareTo(BigDecimal.ZERO) != 0 ? txAmt : txAmt)
                             .currency(settlCurrStr.isBlank() ? "KES" : settlCurrStr)
                             .partTranType(partTranType)
                             .terminalNumber(terminalId)
