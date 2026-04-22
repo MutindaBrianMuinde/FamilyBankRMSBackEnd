@@ -379,7 +379,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                     .findAllForSession(request.getModuleTypeId(), request.getSessionId(), parsedDate);
 
             if (entities.isEmpty()) {
-                throw new RuntimeException("No settlement records found to generate posting file");
+                throw new ResourceValidationException("No settlement records found to generate posting file. Initiate settlement first before generating the file");
             }
 
             List<TransactionRecord> allCharges = new ArrayList<>();
