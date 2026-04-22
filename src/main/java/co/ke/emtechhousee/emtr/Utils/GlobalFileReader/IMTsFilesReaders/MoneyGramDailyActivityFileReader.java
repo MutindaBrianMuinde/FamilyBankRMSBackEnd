@@ -263,7 +263,10 @@ public class MoneyGramDailyActivityFileReader {
             default    -> tranType;
         };
 
-        BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
+        // SEN transactions: base amount is in col AJ (COL_TOTAL_AMOUNT); col X is not used for SEN.
+        BigDecimal baseAmount  = "SEN".equalsIgnoreCase(tranType.trim())
+                ? parseAmount(row, rowIdx, "baseAmount", COL_TOTAL_AMOUNT)
+                : parseAmount(row, rowIdx, "baseAmount", COL_BASE_AMOUNT);
         BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COLS_FEE_AMOUNT);
         BigDecimal commAmount  = parseAmount(row, rowIdx, "commAmount",  COLS_COMM_AMOUNT);
         BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
