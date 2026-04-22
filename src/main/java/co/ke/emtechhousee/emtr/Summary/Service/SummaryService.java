@@ -208,6 +208,8 @@ public class SummaryService {
                 .or(() -> summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL"))
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
 
+        log.info("GL Maintenance {}", glMaintenanceId);
+
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
         String statusesJson = configOpt.map(SummaryConfig::getStatuses).orElse(null);
@@ -1598,17 +1600,17 @@ public class SummaryService {
 
     private Optional<GLBalance> findBalance(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId) {
         return sessionId != null
-                ? glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndSession_Id(
-                        gl.getGlNumber(),
-                        reconDate,
-                        sourceType,
-                        sessionId
-                )
-                : glBalanceRepository.findByGlAccountAndReconDateAndSourceType(
-                        gl.getGlNumber(),
-                        reconDate,
-                        sourceType
-                );
+                ? glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
+                gl.getId(),
+                reconDate,
+                sourceType,
+                sessionId
+        )
+                : glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+                gl.getId(),
+                reconDate,
+                sourceType
+        );
     }
 
     private Optional<GLBalance> findCustomBalance(GlMaintenance gl, Date reconDate, String sourceName, Long sessionId) {
