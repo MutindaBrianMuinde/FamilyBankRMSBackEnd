@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchResponse;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.mapper.BranchMapper;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
@@ -54,6 +55,11 @@ public class BranchService {
         ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
                 .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
 
+        if (request.getType() == BranchType.PARTICIPANT &&
+                (request.getLegacyCode() == null || request.getLegacyCode().isBlank())) {
+            request.setLegacyCode(request.getBranchCode());
+        }
+
         if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(
                 request.getLegacyCode(), request.getSubsidiaryId(), request.getModuleTypeId(), request.getCurrency())) {
             throw new DuplicateKeyException("Branch with legacy code " + request.getLegacyCode() + " already exists for this subsidiary, module type and currency");
@@ -80,6 +86,11 @@ public class BranchService {
         ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
                 .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
 
+        if (request.getType() == BranchType.PARTICIPANT &&
+                (request.getLegacyCode() == null || request.getLegacyCode().isBlank())) {
+            request.setLegacyCode(request.getBranchCode());
+        }
+
         if (branchRepository.existsByBranchCodeIgnoreCaseAndIdNot(request.getBranchCode(), id)) {
             throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
         }
@@ -104,7 +115,7 @@ public class BranchService {
     }
 
     @Transactional(readOnly = true)
-    public ApiResponse<PagedResponse<BranchResponse>> fetchBranches(int page, int size, String sortBy, String direction, String status, String searchValue, Long moduleTypeId, Long subsidiaryId) {
+    public ApiResponse<PagedResponse<BranchResponse>> fetchBranches(int page, int size, String sortBy, String direction, String status, String searchValue, Long moduleTypeId, Long subsidiaryId, BranchType branchType) {
         String validatedSortBy = (sortBy == null || sortBy.isBlank()) ? "id" : sortBy;
         String validatedDirection = (direction == null || direction.isBlank()) ? "desc" : direction;
         
@@ -118,7 +129,8 @@ public class BranchService {
             moduleTypeId, 
             subsidiaryId, 
             status, 
-            sanitizedSearchValue, 
+            sanitizedSearchValue,
+            branchType,
             pageable
         );
 
@@ -162,7 +174,7 @@ public class BranchService {
     }
 
     private void validateSpecialRate(BranchRequest request) {
-        if ("Y".equalsIgnoreCase(request.getIsSpecialRate())
+        if ("Y".equalsIgnoreCase(request.getIsSpecialRate()) && request.getType() != BranchType.PARTICIPANT
                 && (request.getSpecialRateCode() == null || request.getSpecialRateCode().isBlank())) {
             throw new ResourceValidationException("Special rate code is required when isSpecialRate is Y");
         }
