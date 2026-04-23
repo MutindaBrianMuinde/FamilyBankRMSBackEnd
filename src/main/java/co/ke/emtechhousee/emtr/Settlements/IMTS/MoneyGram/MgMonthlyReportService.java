@@ -131,91 +131,6 @@ public class MgMonthlyReportService {
         return a.add(b);
     }
 
-    /**
-     * Updates the monthly workbook for {@code reconDate}.
-     *
-     * <ol>
-     *   <li>Derives {@link MgDailySummaryData} from the raw inputs.</li>
-     *   <li>Loads the monthly workbook if it already exists; otherwise creates a new one
-     *       and pre-populates placeholder sheets + summary columns for all prior days
-     *       in the same month.</li>
-     *   <li>Writes today's per-day sheet and today's summary column.</li>
-     *   <li>Saves the workbook back to disk.</li>
-     * </ol>
-     *
-     * @param activity  activity records (Receive C and Send D)
-     * @param summary   daily summary records (used for Net Total LOC row)
-     * @param reconDate e.g. {@code "2026-03-09"}
-     * @param reportDir directory to store the monthly file (trailing slash required)
-     * @return the written workbook {@link File}
-     */
-    public File updateMonthlyReport(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord> summary,
-            String reconDate,
-            String reportDir,
-            Long moduleTypeId) {
-
-        LocalDate date = LocalDate.parse(reconDate);
-        String formattedDay = date.format(FMT);
-        String workbookPath = reportDir + "mg_monthly_"
-                              + date.getYear() + "_"
-                              + String.format("%02d", date.getMonthValue()) + ".xlsx";
-
-        File workbookFile = new File(workbookPath);
-        boolean isNew = !workbookFile.exists();
-
-        IOUtils.setByteArrayMaxOverride(1_073_741_824);
-
-        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
-        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
-
-        MgDailySummaryData todayData = computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
-        log.info("MG Monthly [{}] receive={} excise={} commission={} send={} loc={}",
-                formattedDay,
-                todayData.getReceiveSett(), todayData.getExciseDuty(),
-                todayData.getCommission(), todayData.getSendSett(),
-                todayData.getLocTotal());
-
-        try {
-            Workbook workbook = isNew
-                    ? new XSSFWorkbook()
-                    : WorkbookFactory.create(new FileInputStream(workbookFile));
-
-            Styles styles = buildStyles(workbook);
-
-            if (isNew) {
-                // Seed every prior day of this month with placeholder data
-                for (int d = 1; d < date.getDayOfMonth(); d++) {
-                    LocalDate prior = date.withDayOfMonth(d);
-                    String priorFormatted = prior.format(FMT);
-                    ensureSummaryBlockLabels(workbook, prior, styles, null);
-                    writeSummaryColumn(workbook, prior, null, styles);  // null → all "-"
-                    writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                            Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
-                }
-            }
-
-            // Write today
-            ensureSummaryBlockLabels(workbook, date, styles, null);
-            writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, summary, styles, false, sendFeeRate, sendCommRate);
-
-            // Save
-            if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
-            try (FileOutputStream fos = new FileOutputStream(workbookFile)) {
-                workbook.write(fos);
-            }
-            workbook.close();
-
-            log.info("MG monthly workbook saved → '{}' (new={})", workbookPath, isNew);
-            return workbookFile;
-
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to update MG monthly workbook: " + e.getMessage(), e);
-        }
-    }
-
     public byte[] buildMonthlyReportFromDb(
             List<Settlements> rows,
             List<DailySettlementSummary> summaries,
@@ -265,10 +180,10 @@ public class MgMonthlyReportService {
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO);
                 }
             }
 
@@ -282,7 +197,7 @@ public class MgMonthlyReportService {
     }
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
-                                     List<Settlements> rows, Styles s) {
+                                     List<Settlements> rows, Styles s, BigDecimal locTotal) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -309,6 +224,15 @@ public class MgMonthlyReportService {
                 setString(row, 7, r.getTransParticular());
             }
         }
+
+        // H/O net settlement row
+        if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
+            String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
+                    null, locTotal, netTranType, "", "000",
+                    "REF: " + sheetName, s);
+        }
+
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
     }
 
@@ -451,7 +375,8 @@ public class MgMonthlyReportService {
             Styles s,
             boolean empty,
             BigDecimal sendFeeRate,
-            BigDecimal sendCommRate) {
+            BigDecimal sendCommRate,
+            BigDecimal locTotal) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -521,6 +446,14 @@ public class MgMonthlyReportService {
                         "D", r.getAccountNumber(), r.getBranchCode(),
                         "REF: " + ref(r) + "  " + sheetName, s);
             }
+        }
+
+        // H/O net settlement row
+        if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
+            String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
+                    locTotal, locTotal, netTranType, "", "000",
+                    "REF: " + sheetName, s);
         }
 
         // Auto-size all columns

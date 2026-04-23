@@ -24,6 +24,9 @@ public class BranchRequest {
     @Size(max = 50, message = "Legacy code must be at most 50 characters")
     private String legacyCode;
 
+    @Size(max = 50, message = "Terminal Id must be at most 50 characters")
+    private String terminalId;
+
     @NotBlank(message = "Settlement account is required")
     @Size(max = 100, message = "Settlement account must be at most 100 characters")
     private String settlementAccount;
