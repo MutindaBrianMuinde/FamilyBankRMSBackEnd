@@ -355,4 +355,12 @@ public class SettlementService {
         return new ImtReportRequest(glId, settlementDate, imtType);
     }
 
+    public byte[] generatePostingFileForParticipant(SettlementProcessRequest request, String picCode) {
+        ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
+        if (!ReconType.PESALINK.equals(moduleType.getReconType())) {
+            throw new ResourceValidationException("Participant file generation is only supported for PESALINK modules.");
+        }
+        return pesalinkSettlementProcessor.generateForParticipant(request, picCode);
+    }
+
 }

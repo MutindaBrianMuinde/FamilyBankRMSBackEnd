@@ -1,8 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.controller;
 
-import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ReviewRow;
-import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.CsvGenerator;
-import co.ke.emtechhousee.emtr.Settlements.pesalink.processors.PesalinkSettlementProcessor;
+
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
@@ -19,7 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -29,7 +26,6 @@ import java.util.Map;
 public class SettlementController {
 
     private final SettlementService settlementService;
-    private final CsvGenerator csvGenerator;
 
     @PostMapping("/process")
     public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
@@ -96,19 +92,6 @@ public class SettlementController {
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
 
         Object result = settlementService.generatePostingFile(request);
-
-        if (result instanceof List<?> rows) {
-            @SuppressWarnings("unchecked")
-            byte[] csv = csvGenerator.generate((List<ReviewRow>) rows);
-            String filename = "pesalink_posting_"
-                    + request.getSettlementDate()
-                    + "_session_" + request.getSessionId() + ".csv";
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                    .contentType(MediaType.parseMediaType("text/csv"))
-                    .contentLength(csv.length)
-                    .body(csv);
-        }
 
         if (result instanceof PostingFileResult pfr) {
             return ResponseEntity.ok()
@@ -182,17 +165,6 @@ public class SettlementController {
 
         Object result = settlementService.generateMonthlyReport(request);
 
-        if (result instanceof List<?> rows) {
-            @SuppressWarnings("unchecked")
-            byte[] csv = csvGenerator.generate((List<ReviewRow>) rows);
-            String filename = "activity_report_" + request.getSettlementDate() + ".csv";
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                    .contentType(MediaType.parseMediaType("text/csv"))
-                    .contentLength(csv.length)
-                    .body(csv);
-        }
-
         byte[] file = (byte[]) result;
         String filename = "activity_report_" + request.getSettlementDate() + ".xlsx";
         return ResponseEntity.ok()
@@ -201,6 +173,21 @@ public class SettlementController {
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .contentLength(file.length)
                 .body(file);
+    }
+
+    @PostMapping("/participant-file")
+    public ResponseEntity<byte[]> generateParticipantFile(
+            @RequestBody SettlementProcessRequest request,
+            @RequestParam String picCode) {
+
+        byte[] fileBytes = settlementService.generatePostingFileForParticipant(request, picCode);
+
+        String filename = "settlement_pic_" + picCode + "_" + request.getSettlementDate() + ".xlsx";
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(fileBytes);
     }
 
 }
