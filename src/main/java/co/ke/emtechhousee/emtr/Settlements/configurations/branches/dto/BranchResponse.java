@@ -16,6 +16,7 @@ public class BranchResponse {
 	private String name;
 	private String branchCode;
 	private String legacyCode;
+	private String terminalId;
 	private String settlementAccount;
 	private String commissionAccount;
 	private String fxgainAccount;
