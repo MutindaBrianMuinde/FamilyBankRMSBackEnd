@@ -53,8 +53,7 @@ public class ImtPostingFileService {
     private static final DateTimeFormatter DATE_FMT   = DateTimeFormatter.ofPattern("dd/MMM/yyyy");
     private static final DateTimeFormatter PERIOD_FMT = DateTimeFormatter.ofPattern("MMM");
 
-    private static final String XLSX_CONTENT_TYPE =
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final String XLSX_CONTENT_TYPE = "application/vnd.ms-excel.sheet.macroEnabled.12";
 
     private static final String[] HEADERS = {
             "SOURCE_CODE", "BATCH_NO", "BRANCH_CODE", "CURR_NO", "UPLOAD_STAT",
@@ -136,7 +135,7 @@ public class ImtPostingFileService {
 
         String filename = "imt_posting_"
                 + moduleType.getModuleName().toLowerCase().replace(" ", "_")
-                + "_" + request.getSettlementDate() + ".xlsx";
+                + "_" + request.getSettlementDate() + ".xlsm";
 
         log.info("Generated IMT posting file for module {} on {}: {} data rows",
                 moduleType.getModuleName(), request.getSettlementDate(), records.size());
