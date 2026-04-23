@@ -43,6 +43,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
             LOWER(u.firstName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) OR
             LOWER(u.lastName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%'))
           )
+          ORDER BY u.creationDate DESC
 """)
     Page<User> searchUser(
             @Param("approvalStatus") ApprovalStatus approvalStatus,

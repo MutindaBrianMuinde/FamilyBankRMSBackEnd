@@ -23,7 +23,7 @@ WHERE (:status IS NULL OR r.status = :status)
   AND (:approvalStatus IS NULL OR r.approvalStatus = :approvalStatus)
   AND (:searchTerm IS NULL OR :searchTerm = '' OR
        LOWER(r.name) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR
-       LOWER(r.roleDescription) LIKE LOWER(CONCAT('%', :searchTerm, '%')))
+       LOWER(r.roleDescription) LIKE LOWER(CONCAT('%', :searchTerm, '%'))) ORDER BY r.creationDate
 """)
     Page<RoleConfig> searchRoleConfig(
             @Param("status") Integer status,

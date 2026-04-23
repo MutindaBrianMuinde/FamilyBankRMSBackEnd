@@ -40,6 +40,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
               LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
        AND (:policyStatus IS NULL OR p.policiesStatus = :policyStatus)
        AND (:approvalStatus IS NULL OR p.approvalStatus = :approvalStatus)
+           ORDER BY p.createdAt DESC 
     """,
             countQuery = """
        SELECT COUNT(DISTINCT p)

@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class CountController {
     private final CountService roleCountService;
-    @GetMapping("/get-role-count")
+    @GetMapping("/get-count")
     public ResponseEntity<ApiResponse> getRolesCount(@RequestParam(required = false)LocalDate dateOfCount, @RequestParam CountEntityType countEntityType) {
         return ResponseEntity.ok(new ApiResponse<>(true,roleCountService.getRoleCount(dateOfCount,countEntityType),
                 200,"Role counts retrieved successfully", LocalDateTime.now().toString()));
