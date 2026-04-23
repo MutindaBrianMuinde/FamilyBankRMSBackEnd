@@ -192,14 +192,14 @@ public class MgMonthlyReportService {
                     ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null, styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                            Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
+                            Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO);
                 }
             }
 
             // Write today
             ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, summary, styles, false, sendFeeRate, sendCommRate);
+            writeDaySheet(workbook, formattedDay, activity, summary, styles, false, sendFeeRate, sendCommRate, todayData.getLocTotal());
 
             // Save
             if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
@@ -265,10 +265,10 @@ public class MgMonthlyReportService {
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO);
                 }
             }
 
@@ -282,7 +282,7 @@ public class MgMonthlyReportService {
     }
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
-                                     List<Settlements> rows, Styles s) {
+                                     List<Settlements> rows, Styles s, BigDecimal locTotal) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -309,6 +309,15 @@ public class MgMonthlyReportService {
                 setString(row, 7, r.getTransParticular());
             }
         }
+
+        // H/O net settlement row
+        if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
+            String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
+                    locTotal, locTotal, netTranType, "", "000",
+                    "REF: " + sheetName, s);
+        }
+
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
     }
 
@@ -451,7 +460,8 @@ public class MgMonthlyReportService {
             Styles s,
             boolean empty,
             BigDecimal sendFeeRate,
-            BigDecimal sendCommRate) {
+            BigDecimal sendCommRate,
+            BigDecimal locTotal) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -521,6 +531,14 @@ public class MgMonthlyReportService {
                         "D", r.getAccountNumber(), r.getBranchCode(),
                         "REF: " + ref(r) + "  " + sheetName, s);
             }
+        }
+
+        // H/O net settlement row
+        if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
+            String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
+                    locTotal, locTotal, netTranType, "", "000",
+                    "REF: " + sheetName, s);
         }
 
         // Auto-size all columns
