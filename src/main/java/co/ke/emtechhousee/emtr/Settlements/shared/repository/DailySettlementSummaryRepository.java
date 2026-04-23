@@ -15,6 +15,10 @@ public interface DailySettlementSummaryRepository extends JpaRepository<DailySet
             Long glMaintenanceId,
             Date settlementDate);
 
+    Optional<DailySettlementSummary> findFirstByModuleType_IdAndSettlementDate(
+            Long moduleTypeId,
+            Date settlementDate);
+
     List<DailySettlementSummary> findByGlMaintenance_IdOrderBySettlementDateDesc(
             Long glMaintenanceId);
 

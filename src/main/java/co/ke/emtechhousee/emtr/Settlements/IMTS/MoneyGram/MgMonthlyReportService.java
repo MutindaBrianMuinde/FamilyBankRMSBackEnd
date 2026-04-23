@@ -329,10 +329,10 @@ public class MgMonthlyReportService {
             BigDecimal sendFeeRate,
             BigDecimal sendCommRate) {
 
-        // Receive: Σ |totalAmount| for C records
+        // Receive: Σ |baseAmount| for C records (col X — the credited receive amount)
         BigDecimal receiveSett = activity.stream()
                 .filter(r -> "C".equals(r.getTranType()))
-                .map(r -> r.getTotalAmount() != null ? r.getTotalAmount().abs() : BigDecimal.ZERO)
+                .map(r -> r.getBaseAmount() != null ? r.getBaseAmount().abs() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // Excise Duty: Σ |commAmount| for D records
@@ -350,14 +350,14 @@ public class MgMonthlyReportService {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Send: Σ -(|baseAmount + sendFeeRate × feeAmount|) for D records
+        // Send: Σ -(baseAmount + sendFeeRate × feeAmount) for D records.
+        // baseAmount for SEN = col AJ; posting includes the fee portion at the settlement rate.
         BigDecimal sendSett = activity.stream()
                 .filter(r -> "D".equals(r.getTranType()))
                 .map(r -> {
                     BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-                    BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
-                    BigDecimal feePart = fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING);
-                    return base.add(feePart).abs().negate();
+                    BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
+                    return base.add(fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING)).abs().negate();
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -471,7 +471,7 @@ public class MgMonthlyReportService {
             // ── Receive rows (C) ──────────────────────────────────────────────
             for (MoneyGramTransactionRecord r : activity) {
                 if (!"C".equals(r.getTranType())) continue;
-                BigDecimal fileAmt = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal fileAmt = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
                 BigDecimal postingAmt = fileAmt.abs();
                 rowIdx = writeTxnRow(sheet, rowIdx,
                         ref(r), r.getBranchName(),
@@ -510,13 +510,14 @@ public class MgMonthlyReportService {
             for (MoneyGramTransactionRecord r : activity) {
                 if (!"D".equals(r.getTranType())) continue;
                 BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-                BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
-                BigDecimal rawFile = r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO;
-                BigDecimal feePart = fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING);
-                BigDecimal posting = base.add(feePart).abs().negate();
+                BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
+                // File amount = baseAmount (col AJ); posting = -(base + sendFeeRate × fee)
+                BigDecimal posting = base
+                        .add(fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING))
+                        .abs().negate();
                 rowIdx = writeTxnRow(sheet, rowIdx,
                         ref(r), r.getBranchName(),
-                        rawFile, posting,
+                        base, posting,
                         "D", r.getAccountNumber(), r.getBranchCode(),
                         "REF: " + ref(r) + "  " + sheetName, s);
             }
