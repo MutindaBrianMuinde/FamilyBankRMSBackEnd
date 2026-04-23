@@ -261,9 +261,12 @@ public class MoneyGramSettlementEngine {
 
             settlementRepository.saveAll(entities);
             log.info("Saved {} MoneyGram settlement rows to DB for {}", entities.size(), reconDate);
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Failed to save MoneyGram settlement rows to DB for {}: {}",
                     reconDate, e.getMessage(), e);
+            throw new RuntimeException("Failed to save MoneyGram settlement rows for " + reconDate + ": " + e.getMessage(), e);
         }
     }
 
