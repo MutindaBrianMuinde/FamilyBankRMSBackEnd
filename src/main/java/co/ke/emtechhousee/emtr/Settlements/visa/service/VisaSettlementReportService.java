@@ -368,7 +368,7 @@ public class VisaSettlementReportService {
             throws Exception {
 
         XSSFSheet sh = wb.createSheet("Posting Batch (IBOS)");
-        int[] cw = {14,10,14,9,13,10,14,10,18,18,18,12,18,14,10,7,18,90,20};
+        int[] cw = {14,10,14,9,13,10,14,10,18,18,18,12,18,14,10,14,7,18,90,20};
         for (int i = 0; i < cw.length; i++) sh.setColumnWidth(i, cw[i] * 256);
         sh.setDefaultRowHeightInPoints(15f);
         sh.createFreezePane(0, 2);
@@ -387,7 +387,7 @@ public class VisaSettlementReportService {
                 "SOURCE_CODE","BATCH_NO","BRANCH_CODE","CURR_NO","UPLOAD_STAT",
                 "FIN_CYCLE","PERIOD_CODE","CCY_CD","INITIATION_DATE","AMOUNT",
                 "LCY_EQUIVALENT","EXCH_RATE","ACCOUNT","ACCOUNT_BRANCH","TXN_CODE",
-                "DR_CR","VALUE_DATE","ADDL_TEXT","INSTRUMENT_NO"
+                "SOURCE","DR_CR","VALUE_DATE","ADDL_TEXT","INSTRUMENT_NO"
         };
         XSSFRow hdr = sh.createRow(1);
         hdr.setHeightInPoints(16f);
@@ -401,8 +401,9 @@ public class VisaSettlementReportService {
             if (!ATM_INTL_TYPES.contains(feeType(s))) continue;
             ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
                     abs(s.getSettlementAmount()), GL_ATM_INTL,
+                    "SMS",
                     "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    atmNarrative(s, settlementDate, "Service Fee Intl Fbl ATM"),
+                    atmNarrative(s, settlementDate),
                     s.getReferenceNumber());
         }
 
@@ -411,8 +412,9 @@ public class VisaSettlementReportService {
             if (!ATM_NATL_TYPES.contains(feeType(s))) continue;
             ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
                     abs(s.getSettlementAmount()), GL_ATM_NATL,
+                    "SMS",
                     "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    atmNarrative(s, settlementDate, "Comm CAW CAW Fbl ATM"),
+                    atmNarrative(s, settlementDate),
                     s.getReferenceNumber());
         }
 
@@ -421,8 +423,9 @@ public class VisaSettlementReportService {
             ln = batchRow(sh, sk, row++, ln, batchNo, period,
                     isoFromNumeric(s.getCurrency()), sDate,
                     abs(s.getSettlementAmount()), GL_EPIN,
+                    "EPIN",
                     "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    epinNarrative(s, settlementDate),
+                    nvl(s.getTransParticular()),
                     s.getReferenceNumber());
         }
 
@@ -430,56 +433,57 @@ public class VisaSettlementReportService {
         for (Settlements s : fblk) {
             ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
                     abs(s.getSettlementAmount()), GL_FBLK,
+                    "IBOS",
                     "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    fblkNarrative(s, settlementDate),
+                    nvl(s.getTransParticular()),
                     s.getReferenceNumber());
         }
 
         // ── VSS EVNG consolidated ─────────────────────────────────────────────
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "FUNDS TRANSFER AMOUNT",          GL_EVNG_SETTLE, "USD",
+                "FUNDS TRANSFER AMOUNT",          GL_EVNG_SETTLE, "USD", "VSS EV",
                 "Visa EVNG Net Settlement " + settlementDate + " USD FUNDS TRANSFER VSS-110",
                 "VSS-EVNG-FT");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "USD",
+                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "USD", "VSS EV",
                 "Visa EVNG Issuer Reimb Fees " + settlementDate + " USD VSS-130",
                 "VSS-EVNG-REIMB");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "TOTAL VISA CHARGES",              GL_VISA_CHARGES, "USD",
+                "TOTAL VISA CHARGES",              GL_VISA_CHARGES, "USD", "VSS EV",
                 "Visa EVNG Visa Charges " + settlementDate + " USD VSS-110",
                 "VSS-EVNG-VCHRG");
 
         // ── VSS MNG consolidated ──────────────────────────────────────────────
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, mng,
-                "FUNDS TRANSFER AMOUNT",          GL_MNG_SETTLE, "KES",
+                "FUNDS TRANSFER AMOUNT",          GL_MNG_SETTLE, "KES", "VSS Morning",
                 "Visa MNG Net Settlement " + settlementDate + " KES FUNDS TRANSFER VSS-110",
                 "VSS-MNG-FT");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, mng,
-                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "KES",
+                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "KES", "VSS Morning",
                 "Visa MNG Issuer Reimb Fees " + settlementDate + " KES VSS-130",
                 "VSS-MNG-REIMB");
 
         // ── VCB consolidated (KES) ────────────────────────────────────────────
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 45474004", GL_VCB_KES, "KES",
+                "NET SETTLEMENT AMOUNT SUMM 45474004", GL_VCB_KES, "KES", "VCB",
                 "VCB KES Net Settlement SUMM 45474004 " + settlementDate,
                 "VCB-KES-45474004");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 49506605", GL_VCB_KES, "KES",
+                "NET SETTLEMENT AMOUNT SUMM 49506605", GL_VCB_KES, "KES", "VCB",
                 "VCB KES Net Settlement SUMM 49506605 " + settlementDate,
                 "VCB-KES-49506605");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "REIMBURSEMENT FEES TOTAL ISSUER KES", GL_ISSUER_REIMB, "KES",
+                "REIMBURSEMENT FEES TOTAL ISSUER KES", GL_ISSUER_REIMB, "KES", "VCB",
                 "VCB KES Issuer Reimb Fees " + settlementDate,
                 "VCB-KES-REIMB");
 
         // ── VCB consolidated (USD) ────────────────────────────────────────────
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 45474004 USD", GL_VCB_USD, "USD",
+                "NET SETTLEMENT AMOUNT SUMM 45474004 USD", GL_VCB_USD, "USD", "VCB",
                 "VCB USD Net Settlement SUMM 45474004 " + settlementDate,
                 "VCB-USD-45474004");
         ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "REIMBURSEMENT FEES TOTAL ISSUER USD", GL_ISSUER_REIMB, "USD",
+                "REIMBURSEMENT FEES TOTAL ISSUER USD", GL_ISSUER_REIMB, "USD", "VCB",
                 "VCB USD Issuer Reimb Fees " + settlementDate,
                 "VCB-USD-REIMB");
 
@@ -493,20 +497,20 @@ public class VisaSettlementReportService {
     private int consolidatedRow(XSSFSheet sh, StyleKit sk,
                                 int rowIdx, int lineNo, String batchNo, String period,
                                 java.util.Date sDate, List<Settlements> list,
-                                String refNo, String glAccount, String ccy,
+                                String refNo, String glAccount, String ccy, String source,
                                 String narrative, String instrNo) {
         BigDecimal amt = vssAmt(list, refNo);
         if (amt.compareTo(BigDecimal.ZERO) == 0) return lineNo;
         String drCr = "DR".equals(vssDir(list, refNo)) ? "D" : "C";
         return batchRow(sh, sk, rowIdx, lineNo, batchNo, period, ccy, sDate,
-                amt, glAccount, drCr, sDate, trunc(narrative, 105), instrNo);
+                amt, glAccount, source, drCr, sDate, trunc(narrative, 105), instrNo);
     }
 
     /** Write one posting data row and return lineNo + 1. */
     private int batchRow(XSSFSheet sh, StyleKit sk,
                          int rowIdx, int lineNo, String batchNo, String period,
                          String ccy, java.util.Date initDate,
-                         BigDecimal amount, String account, String drCr,
+                         BigDecimal amount, String account, String source, String drCr,
                          java.util.Date valueDate, String addlText, String instrNo) {
 
         XSSFRow row = sh.createRow(rowIdx);
@@ -533,10 +537,11 @@ public class VisaSettlementReportService {
         setC (row,12, account,      txt);
         setC (row,13, BRANCH_CODE,  txt);
         setC (row,14, TXN_CODE,     txt);
-        setC (row,15, drCr,         drcr);
-        setCDt(row,16, valueDate,   dt);
-        setC (row,17, addlText != null ? addlText : "", txt);
-        setC (row,18, instrNo  != null ? instrNo  : "", txt);
+        setC (row,15, source != null ? source : "", txt);
+        setC (row,16, drCr,         drcr);
+        setCDt(row,17, valueDate,   dt);
+        setC (row,18, addlText != null ? addlText : "", txt);
+        setC (row,19, instrNo  != null ? instrNo  : "", txt);
 
         return lineNo + 1;
     }
@@ -669,44 +674,20 @@ public class VisaSettlementReportService {
     // ═════════════════════════════════════════════════════════════════════════
 
     private static final Pattern ATM_AMT_RE = Pattern.compile("AMT\\s+([\\d.]+)");
-    private static final Pattern EPIN_RE    = Pattern.compile(
-            "0500\\s+(\\d+)\\s+\\S+\\s+AMT:([\\d.]+)\\s+TID:(.+)");
 
-    private String atmNarrative(Settlements s, String date, String prefix) {
+    private String atmNarrative(Settlements s, String date) {
+        String tp   = nvl(s.getTransParticular()).trim();
         String card = nvl(s.getCardNumber());
         String ref  = nvl(s.getReferenceNumber());
         String time = nvl(s.getSettlementTimeStamp());
         String tid  = nvl(s.getTerminalNumber());
-        Matcher m   = ATM_AMT_RE.matcher(nvl(s.getTransParticular()));
+        Matcher m   = ATM_AMT_RE.matcher(tp);
         String wamt = m.find() ? m.group(1) : "0";
-        return trunc(prefix + " " + ddMon(date) + " " + time
+        return trunc(tp + " " + ddMon(date) + " " + time
                 + " " + card + " RRN " + ref + " AMNT " + wamt
                 + " TID " + tid + " Visa REF " + ref, 105);
     }
 
-    private String epinNarrative(Settlements s, String date) {
-        String tp  = nvl(s.getTransParticular()).trim();
-        String ref = nvl(s.getReferenceNumber());
-        String ccy = isoFromNumeric(s.getCurrency());
-        String tx  = nvl(s.getTransactionType());
-        Matcher m  = EPIN_RE.matcher(tp);
-        if (m.find())
-            return trunc("Intl " + tx + " " + date + " Card " + m.group(1)
-                    + " REF " + ref + " AMT " + m.group(2) + " " + ccy
-                    + " TID " + m.group(3).trim(), 105);
-        return trunc("Intl " + tx + " " + date + " REF " + ref, 105);
-    }
-
-    private String fblkNarrative(Settlements s, String date) {
-        String tp = nvl(s.getTransParticular());
-        String[] p = tp.split("\\|");
-        if (p.length >= 2) {
-            BigDecimal a = s.getSettlementAmount();
-            return trunc("Visa POS " + date + " " + p[0].trim()
-                    + " " + p[1].trim() + " Amount " + (a != null ? a.longValue() : ""), 105);
-        }
-        return trunc("Visa POS " + date + " " + tp, 105);
-    }
 
     // ═════════════════════════════════════════════════════════════════════════
     // HELPERS
