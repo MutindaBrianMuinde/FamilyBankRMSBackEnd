@@ -307,7 +307,7 @@ public class WuMonthlyReportService {
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, "",
+                    null, locTotal, netTranType, "",
                     "REF: " + sheetName, s);
         }
 

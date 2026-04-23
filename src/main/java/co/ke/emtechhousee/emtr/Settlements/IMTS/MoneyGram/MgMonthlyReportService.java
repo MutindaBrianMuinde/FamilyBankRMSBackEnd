@@ -131,91 +131,6 @@ public class MgMonthlyReportService {
         return a.add(b);
     }
 
-    /**
-     * Updates the monthly workbook for {@code reconDate}.
-     *
-     * <ol>
-     *   <li>Derives {@link MgDailySummaryData} from the raw inputs.</li>
-     *   <li>Loads the monthly workbook if it already exists; otherwise creates a new one
-     *       and pre-populates placeholder sheets + summary columns for all prior days
-     *       in the same month.</li>
-     *   <li>Writes today's per-day sheet and today's summary column.</li>
-     *   <li>Saves the workbook back to disk.</li>
-     * </ol>
-     *
-     * @param activity  activity records (Receive C and Send D)
-     * @param summary   daily summary records (used for Net Total LOC row)
-     * @param reconDate e.g. {@code "2026-03-09"}
-     * @param reportDir directory to store the monthly file (trailing slash required)
-     * @return the written workbook {@link File}
-     */
-    public File updateMonthlyReport(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord> summary,
-            String reconDate,
-            String reportDir,
-            Long moduleTypeId) {
-
-        LocalDate date = LocalDate.parse(reconDate);
-        String formattedDay = date.format(FMT);
-        String workbookPath = reportDir + "mg_monthly_"
-                              + date.getYear() + "_"
-                              + String.format("%02d", date.getMonthValue()) + ".xlsx";
-
-        File workbookFile = new File(workbookPath);
-        boolean isNew = !workbookFile.exists();
-
-        IOUtils.setByteArrayMaxOverride(1_073_741_824);
-
-        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
-        BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
-
-        MgDailySummaryData todayData = computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
-        log.info("MG Monthly [{}] receive={} excise={} commission={} send={} loc={}",
-                formattedDay,
-                todayData.getReceiveSett(), todayData.getExciseDuty(),
-                todayData.getCommission(), todayData.getSendSett(),
-                todayData.getLocTotal());
-
-        try {
-            Workbook workbook = isNew
-                    ? new XSSFWorkbook()
-                    : WorkbookFactory.create(new FileInputStream(workbookFile));
-
-            Styles styles = buildStyles(workbook);
-
-            if (isNew) {
-                // Seed every prior day of this month with placeholder data
-                for (int d = 1; d < date.getDayOfMonth(); d++) {
-                    LocalDate prior = date.withDayOfMonth(d);
-                    String priorFormatted = prior.format(FMT);
-                    ensureSummaryBlockLabels(workbook, prior, styles, null);
-                    writeSummaryColumn(workbook, prior, null, styles);  // null → all "-"
-                    writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                            Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO);
-                }
-            }
-
-            // Write today
-            ensureSummaryBlockLabels(workbook, date, styles, null);
-            writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, summary, styles, false, sendFeeRate, sendCommRate, todayData.getLocTotal());
-
-            // Save
-            if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
-            try (FileOutputStream fos = new FileOutputStream(workbookFile)) {
-                workbook.write(fos);
-            }
-            workbook.close();
-
-            log.info("MG monthly workbook saved → '{}' (new={})", workbookPath, isNew);
-            return workbookFile;
-
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to update MG monthly workbook: " + e.getMessage(), e);
-        }
-    }
-
     public byte[] buildMonthlyReportFromDb(
             List<Settlements> rows,
             List<DailySettlementSummary> summaries,
@@ -314,7 +229,7 @@ public class MgMonthlyReportService {
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, "", "000",
+                    null, locTotal, netTranType, "", "000",
                     "REF: " + sheetName, s);
         }
 
