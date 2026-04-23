@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Role.entitiescount.responses;
 
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.CountEntity;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 
 import java.time.LocalDate;
@@ -25,5 +26,17 @@ public record CountResponse(
 
         Long pendingOnboardingCount
 ) {
-
-}
+    public static CountResponse fromEntity(CountEntity entity) {
+        return new CountResponse(
+                entity.getCountEntityType(),
+                entity.getTotalCount(),
+                entity.getActiveCount(),
+                entity.getInactiveCount(),
+                entity.getDeletedCount(),
+                entity.getDateOfCount(),
+                entity.getApprovedCount(),
+                entity.getRejectedCount(),
+                entity.getPendingUpdateCount(),
+                entity.getPendingOnboardingCount()
+        );
+    }}

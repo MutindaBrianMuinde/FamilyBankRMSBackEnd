@@ -13,7 +13,12 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @Builder
 @Entity
-@Table
+@Table(
+        name = "count_entity",
+        uniqueConstraints = {
+                @UniqueConstraint(columnNames = {"dateOfCount", "countEntityType"})
+        }
+)
 public class CountEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Id
@@ -35,7 +40,6 @@ public class CountEntity {
 
     private Long pendingOnboardingCount;
 
-    @Column(unique = true)
     private LocalDate dateOfCount;
 
     private CountEntityType countEntityType;

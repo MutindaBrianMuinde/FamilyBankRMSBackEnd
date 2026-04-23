@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -22,12 +23,19 @@ public class CountService {
     private final UserRepository userRepository;
     private final PoliciesRepository policiesRepository;
     public CountResponse getRoleCount(LocalDate dateOfCount, CountEntityType countEntityType) {
+        if(dateOfCount==null){
+            return CountResponse.fromEntity(countRepository.findByDateOfCountAndCountEntityType(LocalDate.now(),countEntityType).orElse(new CountEntity()));
+        }else {
+            return CountResponse.fromEntity(countRepository.findByDateOfCountAndCountEntityType(dateOfCount,countEntityType).orElse(new CountEntity()));
+        }
     }
+
     public void calculateCounts(CountRequest countRequest,CountEntityType countEntityType){
         var count=buildCount(countRequest, countEntityType);
         countRepository.save(count);
 
     }
+    @Scheduled(cron = "0 0 * * * *")
     public void calculateCountsAsynch() {
 
         List<CountEntity> counts = List.of(
@@ -40,7 +48,11 @@ public class CountService {
     }
 
     private CountEntity buildCount(CountRequest countRequest,CountEntityType countEntityType) {
-        CountEntity entity = new CountEntity();
+
+        CountEntity entity = countRepository
+                .findByDateOfCountAndCountEntityType(LocalDate.now(), countEntityType)
+                .orElse(new CountEntity());
+
         entity.setCountEntityType(countEntityType);
         entity.setTotalCount(countRequest.totalCount());
         entity.setActiveCount(countRequest.activeCount());

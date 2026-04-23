@@ -50,4 +50,18 @@ SELECT new co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest(
 FROM RoleConfig r
 """)
     CountRequest getRoleCounts();
+
+
+
+
+
+
+    @Query(nativeQuery = true, value = "select email from user_config uc join user_role_config urc on uc.id = urc.user join role_config rc on rc.id = urc.role where access_rights regexp 'REVIEW_ATM_RECON'")
+    Set<String> getAllATMReviewer();
+
+    @Query(nativeQuery = true, value = "select email from user_config uc join user_role_config urc on uc.id = urc.user join role_config rc on rc.id = urc.role where rc.name regexp 'ADMIN'")
+    Set<String> getAllAdmins();
+    interface Reviewer{
+        String getEmail();
+    }
 }
