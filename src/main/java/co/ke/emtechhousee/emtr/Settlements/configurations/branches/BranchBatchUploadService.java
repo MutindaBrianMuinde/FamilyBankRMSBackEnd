@@ -31,21 +31,23 @@ public class BranchBatchUploadService {
     private static final int COL_NAME = 0;
     private static final int COL_BRANCH_CODE = 1;
     private static final int COL_LEGACY_CODE = 2;
-    private static final int COL_SETTLEMENT_ACC = 3;
-    private static final int COL_COMMISSION_ACC = 4;
-    private static final int COL_FXGAIN_ACC = 5;
-    private static final int COL_SHARED_ACC = 6;
-    private static final int COL_CURRENCY = 7;
-    private static final int COL_SUBSIDIARY_ID = 8;
-    private static final int COL_MODULE_TYPE_ID = 9;
-    private static final int COL_BRANCH_TYPE = 10;
-    private static final int COL_IS_SPECIAL_RATE = 11;
-    private static final int COL_SPECIAL_RATE_CODE = 12;
+    private static final int COL_TERMINAL_ID = 3;
+    private static final int COL_SETTLEMENT_ACC = 4;
+    private static final int COL_COMMISSION_ACC = 5;
+    private static final int COL_FXGAIN_ACC = 6;
+    private static final int COL_SHARED_ACC = 7;
+    private static final int COL_CURRENCY = 8;
+    private static final int COL_SUBSIDIARY_ID = 9;
+    private static final int COL_MODULE_TYPE_ID = 10;
+    private static final int COL_BRANCH_TYPE = 11;
+    private static final int COL_IS_SPECIAL_RATE = 12;
+    private static final int COL_SPECIAL_RATE_CODE = 13;
 
     private static final String[] HEADERS = {
             "Name *",
             "Branch Code *",
             "Legacy Code",
+            "Terminal ID",
             "Settlement Account *",
             "Commission Account",
             "FX Gain Account",
@@ -106,9 +108,9 @@ public class BranchBatchUploadService {
         Row headerRow = sheet.createRow(0);
         headerRow.setHeightInPoints(20);
 
-        // Required columns (darker): 0,1,3,7,8,9,10,11
+        // Required columns (darker): 0,1,4,8,9,10,11,12
         boolean[] required = {
-                true, true, false, true, false, false, false, true, true, true, true, true, false
+                true, true, false, false, true, false, false, false, true, true, true, true, true, false
         };
 
         for (int i = 0; i < HEADERS.length; i++) {
@@ -118,7 +120,7 @@ public class BranchBatchUploadService {
         }
 
         // ---- Column widths -------------------------------------------------
-        int[] widths = {35, 20, 20, 30, 30, 30, 25, 12, 18, 18, 18, 18, 25};
+        int[] widths = {35, 20, 20, 20, 30, 30, 30, 25, 12, 18, 18, 18, 18, 25};
         for (int i = 0; i < widths.length; i++) {
             sheet.setColumnWidth(i, widths[i] * 256);
         }
@@ -156,6 +158,7 @@ public class BranchBatchUploadService {
         addInstRow(sheet, r++, wb, null, "Name *", "Branch full name (max 150 chars)");
         addInstRow(sheet, r++, wb, null, "Branch Code *", "Unique branch code (max 50 chars)");
         addInstRow(sheet, r++, wb, null, "Legacy Code", "Optional legacy/old system code (max 50 chars)");
+        addInstRow(sheet, r++, wb, null, "Terminal ID", "Optional terminal identifier e.g. WU terminal ID (max 50 chars)");
         addInstRow(sheet, r++, wb, null, "Settlement Account *", "GL settlement account (max 100 chars)");
         addInstRow(sheet, r++, wb, null, "Commission Account", "GL commission account (max 100 chars)");
         addInstRow(sheet, r++, wb, null, "FX Gain Account", "GL FX gain account (max 100 chars)");
@@ -242,6 +245,7 @@ public class BranchBatchUploadService {
         String name = requireStr(row, COL_NAME, "Name", displayRowNum);
         String branchCode = requireStr(row, COL_BRANCH_CODE, "Branch Code", displayRowNum);
         String legacyCode = cellStr(row, COL_LEGACY_CODE);
+        String terminalId = cellStr(row, COL_TERMINAL_ID);
         String settlementAcc = requireStr(row, COL_SETTLEMENT_ACC, "Settlement Account", displayRowNum);
         String commissionAcc = cellStr(row, COL_COMMISSION_ACC);
         String fxgainAcc = cellStr(row, COL_FXGAIN_ACC);
@@ -272,6 +276,7 @@ public class BranchBatchUploadService {
         req.setName(name);
         req.setBranchCode(branchCode);
         req.setLegacyCode(blankToNull(legacyCode));
+        req.setTerminalId(blankToNull(terminalId));
         req.setSettlementAccount(settlementAcc);
         req.setCommissionAccount(blankToNull(commissionAcc));
         req.setFxgainAccount(blankToNull(fxgainAcc));

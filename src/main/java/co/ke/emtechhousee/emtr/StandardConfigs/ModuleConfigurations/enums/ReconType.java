@@ -9,6 +9,7 @@ public enum ReconType {
     PESALINK,
     CONTROLLED,
     FLOAT,
-    VISASETTLEMENTS
+    VISASETTLEMENTS,
+    UTILITIES
 
 }

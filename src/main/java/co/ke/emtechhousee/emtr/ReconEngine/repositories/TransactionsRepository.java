@@ -260,6 +260,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                     ), 0
                 )
                 FROM Transactions t
+                LEFT JOIN t.session ts
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
                   AND t.source = :sourceType
@@ -267,10 +268,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                         t.reconDate < :reconDate
                         OR (
                             t.reconDate = :reconDate
-                            AND t.session.sessionOrder <= (
-                                SELECT ms.sessionOrder
-                                FROM ModuleSession ms
-                                WHERE ms.id = :sessionId
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
                             )
                         )
                   )
@@ -374,6 +378,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
                 SELECT t
                 FROM Transactions t
+                LEFT JOIN t.session ts
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
                   AND t.source = :sourceType
@@ -381,10 +386,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                         t.reconDate < :reconDate
                         OR (
                             t.reconDate = :reconDate
-                            AND t.session.sessionOrder <= (
-                                SELECT ms.sessionOrder
-                                FROM ModuleSession ms
-                                WHERE ms.id = :sessionId
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
                             )
                         )
                   )
@@ -482,6 +490,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
             SELECT t
             FROM Transactions t
+            LEFT JOIN t.session ts
             WHERE t.status IN :statuses
             AND t.rrn IN :rrns
             AND t.glMaintenance.id = :glId
@@ -490,10 +499,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   t.reconDate < :reconDate
                   OR (
                       t.reconDate = :reconDate
-                      AND t.session.sessionOrder <= (
-                          SELECT ms.sessionOrder
-                          FROM ModuleSession ms
-                          WHERE ms.id = :sessionId
+                      AND (
+                          ts IS NULL
+                          OR ts.sessionOrder <= (
+                              SELECT ms.sessionOrder
+                              FROM ModuleSession ms
+                              WHERE ms.id = :sessionId
+                          )
                       )
                   )
             )

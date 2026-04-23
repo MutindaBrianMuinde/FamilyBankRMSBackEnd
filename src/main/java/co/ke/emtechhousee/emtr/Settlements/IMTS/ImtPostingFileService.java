@@ -5,9 +5,12 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.Config
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.Settlements.shared.repository.DailySettlementSummaryRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -21,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
@@ -39,17 +43,17 @@ import java.util.Random;
 @Slf4j
 public class ImtPostingFileService {
 
-    private final SettlementRepository             settlementRepository;
-    private final SettlementGlConfigRepository     settlementGlConfigRepository;
-    private final GlMaintenanceRepository          glMaintenanceRepository;
-    private final BranchRepository                 branchRepository;
+    private final SettlementRepository                settlementRepository;
+    private final SettlementGlConfigRepository        settlementGlConfigRepository;
+    private final GlMaintenanceRepository             glMaintenanceRepository;
+    private final BranchRepository                    branchRepository;
+    private final DailySettlementSummaryRepository    dailySettlementSummaryRepository;
 
     private static final DateTimeFormatter INPUT_FMT  = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter DATE_FMT   = DateTimeFormatter.ofPattern("dd/MMM/yyyy");
     private static final DateTimeFormatter PERIOD_FMT = DateTimeFormatter.ofPattern("MMM");
 
-    private static final String XLSX_CONTENT_TYPE =
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final String XLSX_CONTENT_TYPE = "application/vnd.ms-excel.sheet.macroEnabled.12";
 
     private static final String[] HEADERS = {
             "SOURCE_CODE", "BATCH_NO", "BRANCH_CODE", "CURR_NO", "UPLOAD_STAT",
@@ -109,17 +113,29 @@ public class ImtPostingFileService {
         String finCycle   = "FY" + settlementDate.getYear();
         String periodCode = PERIOD_FMT.format(settlementDate).toUpperCase();
 
-        // 6. Random 4-digit batch number (same for all rows in this run)
+        // 6. Fetch locTotal from daily settlement summary for the H/O totals row
+        DailySettlementSummary daySummary = dailySettlementSummaryRepository
+                .findFirstByModuleType_IdAndSettlementDate(moduleType.getId(), parsedDate)
+                .orElse(null);
+        BigDecimal hoTotal = daySummary != null && daySummary.getLocTotal() != null
+                ? daySummary.getLocTotal() : null;
+        if (hoTotal == null) {
+            log.warn("No DailySettlementSummary (locTotal) found for moduleTypeId={} date={} — H/O row will be omitted",
+                    moduleType.getId(), request.getSettlementDate());
+        }
+
+        // 7. Random 4-digit batch number (same for all rows in this run)
         String batchNo = String.format("%04d", new Random().nextInt(10000));
 
-        // 7. Build XLSX workbook
+        // 8. Build XLSX workbook
         byte[] fileBytes = buildXlsx(
                 records, moduleType.getId(), currency, settlementAccount,
-                dateStr, finCycle, periodCode, batchNo);
+                dateStr, finCycle, periodCode, batchNo,
+                moduleType.getModuleName(), hoTotal);
 
         String filename = "imt_posting_"
                 + moduleType.getModuleName().toLowerCase().replace(" ", "_")
-                + "_" + request.getSettlementDate() + ".xlsx";
+                + "_" + request.getSettlementDate() + ".xlsm";
 
         log.info("Generated IMT posting file for module {} on {}: {} data rows",
                 moduleType.getModuleName(), request.getSettlementDate(), records.size());
@@ -132,7 +148,7 @@ public class ImtPostingFileService {
     private byte[] buildXlsx(List<Settlements> records, Long moduleTypeId,
                               String currency, String settlementAccount,
                               String dateStr, String finCycle, String periodCode,
-                              String batchNo) {
+                              String batchNo, String moduleName, BigDecimal hoTotal) {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             XSSFSheet sheet = workbook.createSheet("POSTING");
 
@@ -174,8 +190,7 @@ public class ImtPostingFileService {
             int counter = 1;
             for (Settlements s : records) {
                 String branchCode = resolveBranchCode(s, moduleTypeId);
-                String amount     = s.getSettlementAmount() != null
-                        ? s.getSettlementAmount().toPlainString() : "0";
+                String amount     = formatAmount(s.getSettlementAmount());
 
                 XSSFRow row = sheet.createRow(rowIdx++);
                 setCell(row,  0, "EXTSYS");
@@ -202,6 +217,41 @@ public class ImtPostingFileService {
                 endData.setCellStyle(redStyle);
             }
 
+            // Trailing H/O settlement totals row
+            // Uses the Branch with type=BRANCH and branchCode="000" for the H/O GL account.
+            // Amount comes from DailySettlementSummary.locTotal for the processing date.
+            Branch hosBranch = branchRepository
+                    .findFirstByTypeAndBranchCodeAndModuleType_Id(BranchType.BRANCH, "000", moduleTypeId)
+                    .orElseThrow(() -> new ResourceValidationException(
+                            "No H/O branch (type=BRANCH, branchCode='000') configured for module '"
+                            + moduleName + "'. Please maintain the H/O branch before generating the posting file."));
+            if (hoTotal != null) {
+                String netStr = formatAmount(hoTotal);
+                XSSFRow hoRow = sheet.createRow(rowIdx++);
+                setCell(hoRow,  0, "EXTSYS");
+                setCell(hoRow,  1, batchNo);
+                setCell(hoRow,  2, "000");
+                setCell(hoRow,  3, String.valueOf(counter));
+                setCell(hoRow,  4, "0");
+                setCell(hoRow,  5, finCycle);
+                setCell(hoRow,  6, periodCode);
+                setCell(hoRow,  7, currency);
+                setCell(hoRow,  8, dateStr);
+                setCell(hoRow,  9, netStr);
+                setCell(hoRow, 10, netStr);
+                setCell(hoRow, 11, "1");
+                setCell(hoRow, 12, hosBranch.getSettlementAccount());
+                setCell(hoRow, 13, "000");
+                setCell(hoRow, 14, "ATA");
+                setCell(hoRow, 15, hoTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D");
+                setCell(hoRow, 16, dateStr);
+                setCell(hoRow, 17, "H/O SETT " + moduleName + " " + dateStr);
+                setCell(hoRow, 18, "");
+                XSSFCell endHo = hoRow.createCell(19);
+                endHo.setCellValue("~~END~~");
+                endHo.setCellStyle(redStyle);
+            }
+
             // Trailing END row — all 20 columns filled with "~~END~~" on red background
             XSSFRow trailingRow = sheet.createRow(rowIdx);
             for (int col = 0; col <= 19; col++) {
@@ -214,9 +264,11 @@ public class ImtPostingFileService {
             workbook.write(out);
             return out.toByteArray();
 
+        } catch (ResourceValidationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error building IMT posting XLSX: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to build posting file: " + e.getMessage(), e);
+            throw new RuntimeException("Failed to build posting file: Please contact system admin for support", e);
         }
     }
 
@@ -248,5 +300,11 @@ public class ImtPostingFileService {
 
     private void setCell(XSSFRow row, int col, String value) {
         row.createCell(col).setCellValue(value != null ? value : "");
+    }
+
+    private String formatAmount(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .toPlainString();
     }
 }

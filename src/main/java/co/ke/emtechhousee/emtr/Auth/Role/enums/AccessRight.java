@@ -1,5 +1,5 @@
 
-package co.ke.emtechhousee.emtr.Auth.Role;
+package co.ke.emtechhousee.emtr.Auth.Role.enums;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.CountService;
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
@@ -44,6 +46,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final PolicyPermissionRepository policyPermissionRepository;
     private final PolicyRoleRepository policyRoleRepository;
 private final DraftsService draftsService;
+private final CountService countService;
 
     @Override
     @Transactional
@@ -86,6 +89,8 @@ private final DraftsService draftsService;
         }
         policyModuleRepository.saveAll(policyModuleList);
         policyPermissionRepository.saveAll(policyPermissionList);
+        countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
 
     }
 
@@ -184,6 +189,8 @@ private final DraftsService draftsService;
                 policy,dto.moduleIds(),dto.permissionIds()
         ));
 //        policiesRepository.save(policy);
+        countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
     }
 
     @Transactional
@@ -191,12 +198,16 @@ private final DraftsService draftsService;
     public void approvePolicies(ApprovalConfigRequest approvalConfigRequest){
         draftsService.approveRecordsUpdated(approvalConfigRequest,
                 UpdateRecordsType.POLICY);
+        countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
     }
     @Transactional
     @Override
     public void approvePolicies(ApprovalConfigRequest approvalConfigRequest,UpdateRecordsType updateRecordsType){
         draftsService.approveRecordsUpdated(approvalConfigRequest,
                 approvalConfigRequest.updateRecordsType());
+        countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
     }
     @Transactional
     public void deletePolicies(Long policyId) {
@@ -206,6 +217,8 @@ private final DraftsService draftsService;
 //        var policy = policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
 //        policy.setPoliciesStatus(PoliciesStatus.DELETED);
 //        policiesRepository.save(policy);
+        countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
 
 
     }

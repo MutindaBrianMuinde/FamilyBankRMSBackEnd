@@ -346,14 +346,14 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
     // 6. Update a pending request
     @Override
-    public GlobalRollbackRequest updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto) {
+    public GlobalRollbackResponseDTO updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto) {
         GlobalRollbackRequest request = globalRollbackRequestRepository.findById(glMaintanceId).orElseThrow(() -> new ResourceNotFoundException("Roll back not found"));
 
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be updated if it is in PENDING_APPROVAL status.");
         }
         request.setReason(dto.getReason());
-        return globalRollbackRequestRepository.save(request);
+        return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(globalRollbackRequestRepository.save(request),null);
     }
 
 //
