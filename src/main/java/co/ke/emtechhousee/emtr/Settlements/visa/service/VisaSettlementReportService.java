@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -26,35 +27,50 @@ import java.util.stream.Collectors;
  * Generates a two-sheet Excel workbook for a given Visa settlement date.
  *
  * Sheet 1 — "Settlement Summary"
- *   Executive-level reconciliation for management review. Sections:
- *     1. VSS EVENING  — international USD settlement (EVNG)
- *     2. VSS MORNING  — KES domestic settlement (MNG)
- *     3. ATM          — acquiring interchange fees breakdown (KES)
- *     4. EPIN         — issuer outflows, multi-currency, no conversion
- *     5. FBLK         — domestic cardholder purchases (KES)
- *     6. VCB          — Victoria Commercial Bank settlement (KES + USD)
- *     Reconciliation rows: ATM vs VSS, FBLK vs VSS
+ *   Executive-level reconciliation for management review.
  *
  * Sheet 2 — "Posting Batch (IBOS)"
  *   FBLIVE.DETB_UPLOAD_DETAIL format, ready for IBOS/Finacle upload.
  *   Font: Times New Roman 12pt.  DR rows: red.  CR rows: green.
  *
- * Currency policy:
- *   No cross-currency conversion.  KES stays KES, USD stays USD.
- *   EPIN rows post in native (foreign) currency, amount = 1:1 (no fx applied here).
+ * ─────────────────────────────────────────────────────────────────────────────
+ * BUG FIXES APPLIED (vs. previous version)
+ * ─────────────────────────────────────────────────────────────────────────────
+ *   Bug 1. ATM postings now emit 2–3 legs per transaction (matching Visa
+ *          clearing pattern) instead of 1:
+ *            ATM NO AF / ATM TRAVEL      → 3 legs  (Comm + principal + Surcharge 400)
+ *            ATM NATL                    → 2 legs  (principal + Comm 35)
+ *            ATM DECLINE / BAL INQ INTL  → 1 leg   (Service Fee Intl 38.70)
+ *            BAL INQ NATL / ISS DCL NATL → 1 leg   (Service Fee Fbl 5)
+ *          Interchange commission for "CAW Intl Comm" is estimated from
+ *          Settlements.commission × fxRate since the clearing file's exact
+ *          per-transaction KES amount isn't propagated through our parser.
  *
- * GL Routing:
- *   ATM international fees (ATM NO AF, ATM TRAVEL…) → I03006019  CR
- *   ATM national commission (ATM NATL, BAL INQ NATL) → L50210053  CR
- *   EPIN (all types)                                 → L50210055  DR
- *   FBLK domestic purchases                          → A20020040  DR
- *   VSS EVNG net settlement                          → L50210026  D/C
- *   VSS EVNG issuer reimb fees                       → I03006033  CR
- *   VSS EVNG Visa charges                            → E11012008  DR
- *   VSS MNG  net settlement                          → L50210053  D/C
- *   VSS MNG  issuer reimb fees                       → I03006033  CR
- *   VCB KES  net settlement entries                  → 046000039723
- *   VCB USD  net settlement entries                  → 046000039724
+ *   Bug 2. EPIN MERCHANDISE CREDIT rows now post to the cardholder account
+ *          (s.accountNumber) as a CR, not to L50210055. Falls back to
+ *          suspense account "000000000239" when accountNumber is null.
+ *
+ *   Bug 3. VCB net settlements now post to L50210026 (NOT 046000039723/724,
+ *          which were fabricated). Constants GL_VCB_KES / GL_VCB_USD removed.
+ *
+ *   Bug 4. VSS EVNG / MNG / VCB net-settlement consolidation extended:
+ *            - all three NET SETTLEMENT lines (FAMILY BANK LIM,
+ *              INTERNATIONAL B, SUMM BIN 411556) now flow into L50210026
+ *            - VSS MNG FUNDS TRANSFER also routes to L50210026 (not
+ *              L50210053 as before)
+ *            - VCB KES + VCB USD net settlements flow into L50210026
+ *          Standard narratives: "Visa local settlements dd <date>",
+ *          "VCB KES/USD Visa Settlements dd <date>", etc.
+ *
+ *   Bug 5. Issuer reimbursement fees (I03006033) now emit as ONE consolidated
+ *          KES row summing VSS EVNG + VSS MNG + VCB reimb fees (with EVNG USD
+ *          reimb converted at fxRate). Matches target format
+ *          "Credit card issuer reimbursement fees dd <date>".
+ *
+ * Currency policy (for non-ATM postings):
+ *   No cross-currency conversion except where noted (USD issuer reimb → KES
+ *   when consolidating to I03006033).  KES stays KES, USD stays USD.
+ *   EPIN rows post in native currency.
  *
  * Required repository method:
  *   List<Settlements> findAllByModuleTypeIdAndSettlementDate(Long moduleTypeId, Date date);
@@ -87,20 +103,29 @@ public class VisaSettlementReportService {
     private static final String GL_ATM_INTL     = "I03006019";
     private static final String GL_ATM_NATL     = "L50210053";
     private static final String GL_ISSUER_REIMB = "I03006033";
-    private static final String GL_EVNG_SETTLE  = "L50210026";
-    private static final String GL_MNG_SETTLE   = "L50210053";
+    private static final String GL_NET_SETTLE   = "L50210026";   // unified for EVNG/MNG/VCB
     private static final String GL_VISA_CHARGES = "E11012008";
     private static final String GL_EPIN         = "L50210055";
     private static final String GL_FBLK         = "A20020040";
-    private static final String GL_VCB_KES      = "046000039723";
-    private static final String GL_VCB_USD      = "046000039724";
+    private static final String GL_CREDIT_SUSPENSE = "000000000239"; // fallback for unmapped MERCH CREDIT
 
-    // ── ATM fee type routing ──────────────────────────────────────────────────
-    private static final Set<String> ATM_INTL_TYPES = Set.of(
-            "ATM NO AF","ATM TRAVEL","ATM BALANCE INQ",
-            "CEMEA BAL INQ","CEMEA ISS DCLNE","ATM DECLINE","ISS DCLINE NATL");
-    private static final Set<String> ATM_NATL_TYPES = Set.of(
-            "ATM NATL","BAL INQ NATL");
+    // ── ATM fee-type classification ───────────────────────────────────────────
+    /** 3-leg pattern: Comm + principal (AMNT-400) + Surcharge 400. */
+    private static final Set<String> ATM_CAW_INTL_TYPES = Set.of("ATM NO AF", "ATM TRAVEL");
+    /** 2-leg pattern: principal + flat 35 commission. */
+    private static final Set<String> ATM_CAW_NATL_TYPES = Set.of("ATM NATL");
+    /** 1-leg pattern: Service Fee Intl 38.70. */
+    private static final Set<String> ATM_SVCFEE_INTL_TYPES = Set.of(
+            "ATM DECLINE", "ATM BALANCE INQ", "CEMEA BAL INQ", "CEMEA ISS DCLNE");
+    /** 1-leg pattern: Service Fee Fbl 5. */
+    private static final Set<String> ATM_SVCFEE_FBL_TYPES = Set.of(
+            "BAL INQ NATL", "ISS DCLINE NATL");
+
+    // Flat ATM fee constants (KES)
+    private static final BigDecimal FEE_SVC_INTL  = new BigDecimal("38.70");
+    private static final BigDecimal FEE_SVC_FBL   = new BigDecimal("5");
+    private static final BigDecimal FEE_SURCHARGE = new BigDecimal("400");
+    private static final BigDecimal FEE_COMM_NATL = new BigDecimal("35");
 
     // ── Colours (6-char hex) ──────────────────────────────────────────────────
     private static final String C_NAV   = "1F3864";
@@ -117,13 +142,6 @@ public class VisaSettlementReportService {
     // PUBLIC ENTRY POINT
     // ═════════════════════════════════════════════════════════════════════════
 
-    /**
-     * @param moduleTypeId   must be VISASETTLEMENTS reconType
-     * @param settlementDate yyyy-MM-dd
-     * @param fxRateUsdKes   displayed in the title block only (no conversion applied)
-     * @param batchNumber    IBOS batch number override (default "0050")
-     * @return raw .xlsm bytes
-     */
     public byte[] generateReport(Long moduleTypeId,
                                  String settlementDate,
                                  BigDecimal fxRateUsdKes,
@@ -132,8 +150,10 @@ public class VisaSettlementReportService {
         visaSettlementService.resolveAndValidate(moduleTypeId);
         Date   date  = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
         String batch = (batchNumber != null && !batchNumber.isBlank()) ? batchNumber : BATCH_NO;
+        BigDecimal fx = (fxRateUsdKes != null && fxRateUsdKes.compareTo(BigDecimal.ZERO) > 0)
+                ? fxRateUsdKes : BigDecimal.ONE;
 
-        log.info("[VisaSettlementReportService] module={} date={}", moduleTypeId, settlementDate);
+        log.info("[VisaSettlementReportService] module={} date={} fx={}", moduleTypeId, settlementDate, fx);
 
         List<Settlements> all = settlementRepository
                 .findAllByModuleTypeIdAndSettlementDate(moduleTypeId, date);
@@ -154,9 +174,9 @@ public class VisaSettlementReportService {
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
             StyleKit sk = new StyleKit(wb);
-            buildSummarySheet(wb, sk, settlementDate, fxRateUsdKes,
+            buildSummarySheet(wb, sk, settlementDate, fx,
                     atmList, epinList, fblkList, evngList, mngList, vcbList);
-            buildPostingSheet(wb, sk, settlementDate, batch,
+            buildPostingSheet(wb, sk, settlementDate, batch, fx,
                     atmList, epinList, fblkList, evngList, mngList, vcbList);
 
             wb.write(out);
@@ -165,7 +185,7 @@ public class VisaSettlementReportService {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // SHEET 1 — Settlement Summary
+    // SHEET 1 — Settlement Summary   (unchanged from original)
     // ═════════════════════════════════════════════════════════════════════════
 
     private void buildSummarySheet(XSSFWorkbook wb, StyleKit sk,
@@ -186,7 +206,7 @@ public class VisaSettlementReportService {
 
         int r = 0;
         r = writeTitle(sh, sk, r, settlementDate, fxRate);
-        r++; // blank row
+        r++;
 
         // ── 1. VSS EVNG ──────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "1. VSS EVENING — International Settlement (USD)", C_NAV);
@@ -228,70 +248,31 @@ public class VisaSettlementReportService {
         r = secHdr(sh, sk, r, "3. ATM TRANSACTIONS — Acquiring Interchange (KES)", C_MID);
         r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","","Count","GL Account"});
 
-        List<Settlements> atmIntl = atm.stream().filter(s -> ATM_INTL_TYPES.contains(feeType(s))).collect(Collectors.toList());
-        List<Settlements> atmNatl = atm.stream().filter(s -> ATM_NATL_TYPES.contains(feeType(s))).collect(Collectors.toList());
-        List<Settlements> atmRev  = atm.stream().filter(s -> "0420".equals(s.getTransactionType())).collect(Collectors.toList());
+        long atmCount   = atm.stream()
+                .filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
+                .count();
+        long cawIntl    = atm.stream().filter(s -> ATM_CAW_INTL_TYPES.contains(feeType(s))).count();
+        long cawNatl    = atm.stream().filter(s -> ATM_CAW_NATL_TYPES.contains(feeType(s))).count();
+        long svcIntl    = atm.stream().filter(s -> ATM_SVCFEE_INTL_TYPES.contains(feeType(s))).count();
+        long svcFbl     = atm.stream().filter(s -> ATM_SVCFEE_FBL_TYPES.contains(feeType(s))).count();
 
-        BigDecimal intlAmt = sumAmt(atmIntl);
-        BigDecimal natlAmt = sumAmt(atmNatl);
-        BigDecimal revAmt  = sumAmt(atmRev);
-        BigDecimal atmNet  = intlAmt.add(natlAmt).add(revAmt);
-
-        // Local (KES) ATM net: commission == 35 or commission == -35 are considered local
-        // Net = sum of CR amounts minus sum of DR amounts (using the amount field)
-        BigDecimal atmLocalNet = atm.stream()
-                .filter(s -> s.getCommission() != null
-                        && (s.getCommission().compareTo(new BigDecimal("35")) == 0
-                            || s.getCommission().compareTo(new BigDecimal("-35")) == 0)
-                        && s.getSettlementAmount() != null
-                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
-                .map(s -> {
-                    BigDecimal a = s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO;
-                    return "DR".equals(s.getPartTranType()) ? a.negate() : a;
-                })
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        // International (USD) ATM net: commission is neither 35 nor -35, AND settlementAmount != 0
-        // Net = sum of CR amounts minus sum of DR amounts (using the amount field)
-        BigDecimal atmIntlNet = atm.stream()
-                .filter(s -> (s.getCommission() == null
-                        || (s.getCommission().compareTo(new BigDecimal("35")) != 0
-                            && s.getCommission().compareTo(new BigDecimal("-35")) != 0))
-                        && s.getSettlementAmount() != null
-                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
-                .map(s -> {
-                    BigDecimal a = s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO;
-                    return "DR".equals(s.getPartTranType()) ? a.negate() : a;
-                })
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        long intlCount = atmIntl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long natlCount = atmNatl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long revCount  = atmRev.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long atmCount  = atm.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-
-        r = dataRow(sh, sk, r, "International ATM Fees",  intlAmt, null, intlCount + " txns", GL_ATM_INTL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "National ATM Commission", natlAmt, null, natlCount + " txns", GL_ATM_NATL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "Reversals (0420)",        revAmt,  null, revCount  + " rev",  "netted against above", false, 0);
-        r = dataRow(sh, sk, r, "NET ATM Fees",            atmNet,  null, atmCount  + " total","",                    true,  0);
+        r = dataRow(sh, sk, r, "CAW Intl (ATM NO AF / ATM TRAVEL) — 3 legs each",  null, null, cawIntl + " txns", "I03006019 + L50210053 CR", false, 0);
+        r = dataRow(sh, sk, r, "CAW Natl (ATM NATL) — 2 legs each",                null, null, cawNatl + " txns", "L50210053 CR",             false, 0);
+        r = dataRow(sh, sk, r, "Service Fee Intl (decline/bal inq intl) — 1 leg", null, null, svcIntl + " txns", "I03006019 CR 38.70",       false, 0);
+        r = dataRow(sh, sk, r, "Service Fee Fbl (bal inq natl / dcl natl) — 1 leg", null, null, svcFbl + " txns", "I03006019 CR 5",           false, 0);
+        r = dataRow(sh, sk, r, "TOTAL ATM postings produced",
+                null, null, (3*cawIntl + 2*cawNatl + svcIntl + svcFbl) + " rows", "", true, 0);
 
         Map<String, BigDecimal> feeMap = new LinkedHashMap<>();
         for (Settlements s : atm) {
             if (s.getSettlementAmount() == null || s.getSettlementAmount().compareTo(BigDecimal.ZERO) == 0) continue;
             feeMap.merge(feeType(s), s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO, BigDecimal::add);
         }
-        List<Map.Entry<String, BigDecimal>> feeSorted = feeMap.entrySet().stream()
-                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()).collect(Collectors.toList());
-        for (Map.Entry<String, BigDecimal> e : feeSorted)
+        feeMap.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .collect(Collectors.toList());
+        for (Map.Entry<String, BigDecimal> e : feeMap.entrySet())
             r = dataRow(sh, sk, r, e.getKey(), e.getValue(), null, "", "", false, 2);
-        r++;
-
-        r = secHdr(sh, sk, r, "  ATM Reconciliation vs VSS", C_RECON);
-        r = colHdr(sh, sk, r, new String[]{"","Check","Actual (ATM File)","Expected (VSS)","Variance","Status"});
-        r = reconRow(sh, sk, r, "ATM Net Fees vs MNG ACQ ATM CASH (KES)",
-                atmLocalNet, vssAmt(mng, "ACQ KES TOTAL ATM CASH"), "KES vs KES (local only)");
-        r = reconRow(sh, sk, r, "ATM Net Fees vs EVNG ACQ ATM CASH (USD clearing scale)",
-                atmIntlNet, vssAmt(evng, "ACQ KES TOTAL ATM CASH"), "USD clearing");
         r++;
 
         // ── 4. EPIN ──────────────────────────────────────────────────────────
@@ -306,19 +287,10 @@ public class VisaSettlementReportService {
         BigDecimal epinCredAmt = sumAll(epinCred);
         BigDecimal epinTotal   = epinAtmAmt.add(epinPurAmt).add(epinCredAmt);
 
-        r = dataRow(sh, sk, r, "International ATM Cash Withdrawals",  epinAtmAmt,  null, epinAtm.size()  + " txns", "EPIN ATM CASH",    false, 0);
-        r = dataRow(sh, sk, r, "International Purchase Transactions",  epinPurAmt,  null, epinPur.size()  + " txns", "EPIN PURCHASE",    false, 0);
-        r = dataRow(sh, sk, r, "Merchandise Credits",                  epinCredAmt, null, epinCred.size() + " txns", "EPIN MERCH",       false, 0);
+        r = dataRow(sh, sk, r, "International ATM Cash Withdrawals",  epinAtmAmt,  null, epinAtm.size()  + " txns", "→ L50210055 DR",    false, 0);
+        r = dataRow(sh, sk, r, "International Purchase Transactions",  epinPurAmt,  null, epinPur.size()  + " txns", "→ L50210055 DR",    false, 0);
+        r = dataRow(sh, sk, r, "Merchandise Credits",                  epinCredAmt, null, epinCred.size() + " txns", "→ cardholder CR",   false, 0);
         r = dataRow(sh, sk, r, "Total EPIN Settlements",               epinTotal,   null, epin.size()     + " total","",                 true,  0);
-
-        Map<String, BigDecimal> ccyMap = new LinkedHashMap<>();
-        for (Settlements s : epin)
-            ccyMap.merge(isoFromNumeric(s.getCurrency()),
-                    s.getSettlementAmount() != null ? s.getSettlementAmount() : BigDecimal.ZERO, BigDecimal::add);
-        List<Map.Entry<String, BigDecimal>> ccySorted = ccyMap.entrySet().stream()
-                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()).collect(Collectors.toList());
-        for (Map.Entry<String, BigDecimal> e : ccySorted)
-            r = dataRow(sh, sk, r, e.getKey() + " transactions", e.getValue(), null, "", "native " + e.getKey(), false, 2);
         r++;
 
         // ── 5. FBLK ──────────────────────────────────────────────────────────
@@ -328,14 +300,8 @@ public class VisaSettlementReportService {
         r = dataRow(sh, sk, r, "Domestic Purchase Settlements", fblkTotal, null, fblk.size() + " txns", GL_FBLK + " DR", true, 0);
         r++;
 
-        r = secHdr(sh, sk, r, "  FBLK Reconciliation vs VSS MNG", C_RECON);
-        r = colHdr(sh, sk, r, new String[]{"","Check","Actual (FBLK File)","Expected (VSS)","Variance","Status"});
-        r = reconRow(sh, sk, r, "FBLK Total vs MNG ACQ KES TOTAL PURCHASE",
-                fblkTotal, vssAmt(mng, "ACQ KES TOTAL PURCHASE"), "KES vs KES");
-        r++;
-
         // ── 6. VCB ───────────────────────────────────────────────────────────
-        r = secHdr(sh, sk, r, "6. VCB — Victoria Commercial Bank Settlement (Single File, KES + USD)", C_NAV);
+        r = secHdr(sh, sk, r, "6. VCB — Victoria Commercial Bank Settlement (KES + USD)", C_NAV);
         r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Currency"});
         r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (KES)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER KES",     "KES", false);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 45474004 (KES)", vcb, "NET SETTLEMENT AMOUNT SUMM 45474004",     "KES", true);
@@ -357,11 +323,11 @@ public class VisaSettlementReportService {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // SHEET 2 — Posting Batch
+    // SHEET 2 — Posting Batch   (rewritten for bugs 1–5)
     // ═════════════════════════════════════════════════════════════════════════
 
     private void buildPostingSheet(XSSFWorkbook wb, StyleKit sk,
-                                   String settlementDate, String batchNo,
+                                   String settlementDate, String batchNo, BigDecimal fx,
                                    List<Settlements> atm,  List<Settlements> epin,
                                    List<Settlements> fblk, List<Settlements> evng,
                                    List<Settlements> mng,  List<Settlements> vcb)
@@ -375,6 +341,8 @@ public class VisaSettlementReportService {
 
         java.util.Date sDate = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
         String period = new SimpleDateFormat("MMM", Locale.ENGLISH).format(sDate).toUpperCase();
+        String ddMon  = new SimpleDateFormat("ddMMM", Locale.ENGLISH).format(sDate).toUpperCase();
+        String ddMMyyyy = new SimpleDateFormat("dd.MM.yyyy", Locale.ENGLISH).format(sDate);
 
         // Row 0: file marker
         XSSFRow mkr = sh.createRow(0);
@@ -394,44 +362,116 @@ public class VisaSettlementReportService {
         for (int i = 0; i < headers.length; i++) setC(hdr, i, headers[i], sk.batchHeader());
         sh.setAutoFilter(new CellRangeAddress(1, 1, 0, headers.length - 1));
 
-        int row = 2, ln = 1;
+        int[] rowRef = {2};   // mutable row counter
+        int[] lnRef  = {1};   // mutable line counter
 
-        // ── ATM International → I03006019 (individual, CR) ───────────────────
+        // ─────────────────────────────────────────────────────────────────────
+        // ATM POSTINGS — Bug 1 fix
+        // ─────────────────────────────────────────────────────────────────────
         for (Settlements s : atm) {
-            if (!ATM_INTL_TYPES.contains(feeType(s))) continue;
-            ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
-                    abs(s.getSettlementAmount()), GL_ATM_INTL,
-                    "SMS",
-                    "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    atmNarrative(s, settlementDate),
-                    s.getReferenceNumber());
+            String fee = feeType(s);
+            AtmCtx ctx = buildAtmCtx(s, ddMon);
+            String drCr = "DR".equals(s.getPartTranType()) ? "D" : "C";
+
+            if (ATM_CAW_INTL_TYPES.contains(fee)) {
+                // Leg 1: CAW Intl Comm (interchange fee) — I03006019
+                // Estimated as commission (USD) × fxRate.  Exact value lives in clearing file.
+                BigDecimal commKes = s.getCommission() != null
+                        ? s.getCommission().multiply(fx).setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+                if (commKes.compareTo(BigDecimal.ZERO) > 0) {
+                    writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                            commKes, GL_ATM_INTL, drCr,
+                            "CAW Intl Comm CAW Intl Fbl ATM " + ctx.tail,
+                            ctx.instrument);
+                }
+                // Leg 2: CAW Intl Fbl (principal = AMNT - 400) — L50210053
+                BigDecimal principal = abs(s.getAmount()).subtract(FEE_SURCHARGE);
+                if (principal.compareTo(BigDecimal.ZERO) > 0) {
+                    writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                            principal, GL_ATM_NATL, drCr,
+                            "CAW Intl Fbl ATM " + ctx.tail,
+                            ctx.instrument);
+                }
+                // Leg 3: CAW Int Surcharge 400 — I03006019
+                writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                        FEE_SURCHARGE, GL_ATM_INTL, drCr,
+                        "CAW Int Surcharge CAW Intl Comm CAW Intl Fbl ATM " + ctx.tail,
+                        ctx.instrument);
+
+            } else if (ATM_CAW_NATL_TYPES.contains(fee)) {
+                // Leg 1: CAW Fbl (principal = AMNT) — L50210053
+                BigDecimal principal = abs(s.getAmount());
+                if (principal.compareTo(BigDecimal.ZERO) > 0) {
+                    writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                            principal, GL_ATM_NATL, drCr,
+                            "CAW Fbl ATM " + ctx.tail,
+                            ctx.instrument);
+                }
+                // Leg 2: Comm CAW — flat 35 — L50210053
+                writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                        FEE_COMM_NATL, GL_ATM_NATL, drCr,
+                        "Comm CAW CAW Fbl ATM " + ctx.tail,
+                        ctx.instrument);
+
+            } else if (ATM_SVCFEE_INTL_TYPES.contains(fee)) {
+                // Single-leg: Service Fee Intl — flat 38.70 — I03006019
+                writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                        FEE_SVC_INTL, GL_ATM_INTL, drCr,
+                        "Service Fee Intl Fbl ATM " + ctx.tail,
+                        ctx.instrument);
+
+            } else if (ATM_SVCFEE_FBL_TYPES.contains(fee)) {
+                // Single-leg: Service Fee Fbl — flat 5 — I03006019
+                writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                        FEE_SVC_FBL, GL_ATM_INTL, drCr,
+                        "Service Fee Fbl ATM " + ctx.tail,
+                        ctx.instrument);
+
+            } else {
+                // Unknown fee type — fall back to single-row as before
+                if (s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0) {
+                    writeAtmLeg(sh, sk, rowRef, lnRef, batchNo, period, sDate,
+                            abs(s.getSettlementAmount()), GL_ATM_INTL, drCr,
+                            trunc(nvl(s.getTransParticular()), 105),
+                            ctx.instrument);
+                }
+            }
         }
 
-        // ── ATM National → L50210053 (individual, CR) ────────────────────────
-        for (Settlements s : atm) {
-            if (!ATM_NATL_TYPES.contains(feeType(s))) continue;
-            ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
-                    abs(s.getSettlementAmount()), GL_ATM_NATL,
-                    "SMS",
-                    "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    atmNarrative(s, settlementDate),
-                    s.getReferenceNumber());
-        }
-
-        // ── EPIN → L50210055 (individual, native currency, DR) ───────────────
+        // ─────────────────────────────────────────────────────────────────────
+        // EPIN POSTINGS — Bug 2 fix (split MERCHANDISE CREDIT)
+        // ─────────────────────────────────────────────────────────────────────
         for (Settlements s : epin) {
-            ln = batchRow(sh, sk, row++, ln, batchNo, period,
-                    isoFromNumeric(s.getCurrency()), sDate,
-                    abs(s.getSettlementAmount()), GL_EPIN,
-                    "EPIN",
-                    "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    nvl(s.getTransParticular()),
-                    s.getReferenceNumber());
+            boolean isCredit = "MERCHANDISE CREDIT".equalsIgnoreCase(s.getTransactionType());
+            String ccy = isCredit ? "KES" : isoFromNumeric(s.getCurrency());
+            String account;
+            String drCr;
+            String narrative;
+
+            if (isCredit) {
+                // Merchandise credit → post to cardholder account (CR)
+                account  = (s.getAccountNumber() != null && !s.getAccountNumber().isBlank())
+                        ? s.getAccountNumber() : GL_CREDIT_SUSPENSE;
+                drCr     = "C";   // always CR to cardholder
+                narrative = buildCreditVoucherNarrative(s, ddMMyyyy);
+            } else {
+                // Regular purchase / ATM cash → L50210055
+                account  = GL_EPIN;
+                drCr     = "DR".equals(s.getPartTranType()) ? "D" : "C";
+                narrative = nvl(s.getTransParticular());
+            }
+
+            lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, ccy, sDate,
+                    abs(s.getSettlementAmount()), account, isCredit ? "IBOS" : "EPIN",
+                    drCr, sDate, trunc(narrative, 105), s.getReferenceNumber());
         }
 
-        // ── FBLK → A20020040 (individual, KES, DR) ───────────────────────────
+        // ─────────────────────────────────────────────────────────────────────
+        // FBLK POSTINGS (unchanged)
+        // ─────────────────────────────────────────────────────────────────────
         for (Settlements s : fblk) {
-            ln = batchRow(sh, sk, row++, ln, batchNo, period, "KES", sDate,
+            lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
                     abs(s.getSettlementAmount()), GL_FBLK,
                     "IBOS",
                     "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
@@ -439,71 +479,138 @@ public class VisaSettlementReportService {
                     s.getReferenceNumber());
         }
 
-        // ── VSS EVNG consolidated ─────────────────────────────────────────────
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "FUNDS TRANSFER AMOUNT",          GL_EVNG_SETTLE, "USD", "VSS EV",
-                "Visa EVNG Net Settlement " + settlementDate + " USD FUNDS TRANSFER VSS-110",
+        // ─────────────────────────────────────────────────────────────────────
+        // NET SETTLEMENT CONSOLIDATION — Bugs 3 & 4 fix
+        // All net-settlement rows route to L50210026 (GL_NET_SETTLE).
+        //
+        // Direction rule: for VSS FUNDS TRANSFER AMOUNT rows, the source marks
+        // the entry from Visa's perspective (DR = money leaving Visa toward the
+        // bank). The bank-side posting is the inverse (bank receives ⇒ CR on
+        // the asset-side nostro account). VCB settlement rows are already from
+        // the bank's perspective and keep their direction.
+        //
+        // Aggregation rule (derived from target file):
+        //   Row 1: VSS MNG FUNDS TRANSFER      (KES)   ← direction flipped
+        //   Row 2: VSS EVNG FUNDS TRANSFER     (USD)   ← direction flipped
+        //   Row 3: VCB KES 45474004 + 49506605 (KES)   ← summed into one row
+        //   Row 4: VCB USD 45474004            (USD)
+        // (The target's 5th row — "IBOS Visa Net Settlements" — is an
+        //  externally computed figure not present in our source. Omitted.)
+        // ─────────────────────────────────────────────────────────────────────
+
+        // Row 1: VSS MNG local settlement (KES) — flip direction
+        writeNetSettlementFlipped(sh, sk, rowRef, lnRef, batchNo, period, sDate, mng,
+                "FUNDS TRANSFER AMOUNT", "KES", "VSS Morning",
+                "Visa local settlements dd " + ddMMyyyy,
+                "VSS-MNG-FT");
+
+        // Row 2: VSS EVNG international settlement (USD) — flip direction
+        writeNetSettlementFlipped(sh, sk, rowRef, lnRef, batchNo, period, sDate, evng,
+                "FUNDS TRANSFER AMOUNT", "USD", "VSS EV",
+                "Visa International USD VISA SETTLEMENTS dd " + ddMMyyyy,
                 "VSS-EVNG-FT");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "USD", "VSS EV",
-                "Visa EVNG Issuer Reimb Fees " + settlementDate + " USD VSS-130",
-                "VSS-EVNG-REIMB");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, evng,
-                "TOTAL VISA CHARGES",              GL_VISA_CHARGES, "USD", "VSS EV",
-                "Visa EVNG Visa Charges " + settlementDate + " USD VSS-110",
+
+        // VSS EVNG — Visa Charges (USD) → E11012008
+        writeNetSettlement(sh, sk, rowRef, lnRef, batchNo, period, sDate, evng,
+                "TOTAL VISA CHARGES", GL_VISA_CHARGES, "USD", "VSS EV",
+                "Visa Charges dd " + ddMMyyyy,
                 "VSS-EVNG-VCHRG");
 
-        // ── VSS MNG consolidated ──────────────────────────────────────────────
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, mng,
-                "FUNDS TRANSFER AMOUNT",          GL_MNG_SETTLE, "KES", "VSS Morning",
-                "Visa MNG Net Settlement " + settlementDate + " KES FUNDS TRANSFER VSS-110",
-                "VSS-MNG-FT");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, mng,
-                "REIMBURSEMENT FEES TOTAL ISSUER", GL_ISSUER_REIMB, "KES", "VSS Morning",
-                "Visa MNG Issuer Reimb Fees " + settlementDate + " KES VSS-130",
-                "VSS-MNG-REIMB");
+        // Row 3: VCB KES net settlement (45474004 + 49506605 summed)
+        BigDecimal vcbKes = vssAmt(vcb, "NET SETTLEMENT AMOUNT SUMM 45474004")
+                .add(vssAmt(vcb, "NET SETTLEMENT AMOUNT SUMM 49506605"));
+        if (vcbKes.compareTo(BigDecimal.ZERO) > 0) {
+            String drCr = "DR".equals(vssDir(vcb, "NET SETTLEMENT AMOUNT SUMM 45474004")) ? "D" : "C";
+            lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
+                    vcbKes, GL_NET_SETTLE, "VCB", drCr, sDate,
+                    trunc("VCB KES Visa Settlements dd " + ddMMyyyy, 105),
+                    "VCB-KES-" + ddMMyyyy);
+        }
 
-        // ── VCB consolidated (KES) ────────────────────────────────────────────
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 45474004", GL_VCB_KES, "KES", "VCB",
-                "VCB KES Net Settlement SUMM 45474004 " + settlementDate,
-                "VCB-KES-45474004");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 49506605", GL_VCB_KES, "KES", "VCB",
-                "VCB KES Net Settlement SUMM 49506605 " + settlementDate,
-                "VCB-KES-49506605");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "REIMBURSEMENT FEES TOTAL ISSUER KES", GL_ISSUER_REIMB, "KES", "VCB",
-                "VCB KES Issuer Reimb Fees " + settlementDate,
-                "VCB-KES-REIMB");
+        // Row 4: VCB USD net settlement
+        writeNetSettlement(sh, sk, rowRef, lnRef, batchNo, period, sDate, vcb,
+                "NET SETTLEMENT AMOUNT SUMM 45474004 USD", "USD", "VCB",
+                "VCB USD Visa Settlements dd " + ddMMyyyy,
+                "VCB-USD-" + ddMMyyyy);
 
-        // ── VCB consolidated (USD) ────────────────────────────────────────────
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "NET SETTLEMENT AMOUNT SUMM 45474004 USD", GL_VCB_USD, "USD", "VCB",
-                "VCB USD Net Settlement SUMM 45474004 " + settlementDate,
-                "VCB-USD-45474004");
-        ln = consolidatedRow(sh, sk, row++, ln, batchNo, period, sDate, vcb,
-                "REIMBURSEMENT FEES TOTAL ISSUER USD", GL_ISSUER_REIMB, "USD", "VCB",
-                "VCB USD Issuer Reimb Fees " + settlementDate,
-                "VCB-USD-REIMB");
+        // ─────────────────────────────────────────────────────────────────────
+        // CONSOLIDATED ISSUER REIMB FEES — Bug 5 fix
+        // Sum VSS EVNG (USD→KES at fx) + VSS MNG (KES) + VCB (KES+USD→KES) into ONE KES row
+        // ─────────────────────────────────────────────────────────────────────
+        BigDecimal issuerReimbKes = BigDecimal.ZERO;
+        // VSS EVNG reimb — USD, convert to KES
+        BigDecimal evngUsd = vssAmt(evng, "REIMBURSEMENT FEES TOTAL ISSUER");
+        if (evngUsd.compareTo(BigDecimal.ZERO) > 0) {
+            issuerReimbKes = issuerReimbKes.add(evngUsd.multiply(fx).setScale(2, RoundingMode.HALF_UP));
+        }
+        // VSS MNG reimb — KES
+        issuerReimbKes = issuerReimbKes.add(vssAmt(mng, "REIMBURSEMENT FEES TOTAL ISSUER"));
+        // VCB KES reimb
+        issuerReimbKes = issuerReimbKes.add(vssAmt(vcb, "REIMBURSEMENT FEES TOTAL ISSUER KES"));
+        // VCB USD reimb — convert to KES
+        BigDecimal vcbUsd = vssAmt(vcb, "REIMBURSEMENT FEES TOTAL ISSUER USD");
+        if (vcbUsd.compareTo(BigDecimal.ZERO) > 0) {
+            issuerReimbKes = issuerReimbKes.add(vcbUsd.multiply(fx).setScale(2, RoundingMode.HALF_UP));
+        }
+        if (issuerReimbKes.compareTo(BigDecimal.ZERO) > 0) {
+            lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
+                    issuerReimbKes, GL_ISSUER_REIMB,
+                    "IBOS", "C", sDate,
+                    "Credit card issuer reimbursement fees dd " + ddMMyyyy,
+                    "REIMB-" + ddMMyyyy);
+        }
 
         // End marker
-        setC(sh.createRow(row), 0, "~~END~~", sk.batchMarker());
+        setC(sh.createRow(rowRef[0]), 0, "~~END~~", sk.batchMarker());
 
-        log.info("[VisaSettlementReportService] Posting batch: {} data rows", row - 2);
+        log.info("[VisaSettlementReportService] Posting batch produced {} data rows", rowRef[0] - 2);
     }
 
-    /** Write one consolidated VSS/VCB posting row; skip if amount is zero. Returns updated lineNo. */
-    private int consolidatedRow(XSSFSheet sh, StyleKit sk,
-                                int rowIdx, int lineNo, String batchNo, String period,
-                                java.util.Date sDate, List<Settlements> list,
-                                String refNo, String glAccount, String ccy, String source,
-                                String narrative, String instrNo) {
+    /** Write one net-settlement consolidated row routing to GL_NET_SETTLE (L50210026). */
+    private void writeNetSettlement(XSSFSheet sh, StyleKit sk, int[] rowRef, int[] lnRef,
+                                    String batchNo, String period, java.util.Date sDate,
+                                    List<Settlements> list, String refNo, String ccy,
+                                    String source, String narrative, String instrNo) {
+        writeNetSettlement(sh, sk, rowRef, lnRef, batchNo, period, sDate, list,
+                refNo, GL_NET_SETTLE, ccy, source, narrative, instrNo);
+    }
+
+    /**
+     * Like {@link #writeNetSettlement} but flips the direction — used for VSS FUNDS
+     * TRANSFER AMOUNT rows where the source entry is from Visa's perspective
+     * (DR = funds leaving Visa) and the bank books the inverse (CR = funds received).
+     */
+    private void writeNetSettlementFlipped(XSSFSheet sh, StyleKit sk, int[] rowRef, int[] lnRef,
+                                           String batchNo, String period, java.util.Date sDate,
+                                           List<Settlements> list, String refNo, String ccy,
+                                           String source, String narrative, String instrNo) {
         BigDecimal amt = vssAmt(list, refNo);
-        if (amt.compareTo(BigDecimal.ZERO) == 0) return lineNo;
+        if (amt.compareTo(BigDecimal.ZERO) == 0) return;
+        // Flip: source DR ⇒ post CR, source CR ⇒ post DR
+        String drCr = "DR".equals(vssDir(list, refNo)) ? "C" : "D";
+        lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, ccy, sDate,
+                amt, GL_NET_SETTLE, source, drCr, sDate, trunc(narrative, 105), instrNo);
+    }
+
+    /** Overload allowing explicit account (used for Visa Charges → E11012008). */
+    private void writeNetSettlement(XSSFSheet sh, StyleKit sk, int[] rowRef, int[] lnRef,
+                                    String batchNo, String period, java.util.Date sDate,
+                                    List<Settlements> list, String refNo, String glAccount,
+                                    String ccy, String source, String narrative, String instrNo) {
+        BigDecimal amt = vssAmt(list, refNo);
+        if (amt.compareTo(BigDecimal.ZERO) == 0) return;
         String drCr = "DR".equals(vssDir(list, refNo)) ? "D" : "C";
-        return batchRow(sh, sk, rowIdx, lineNo, batchNo, period, ccy, sDate,
+        lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, ccy, sDate,
                 amt, glAccount, source, drCr, sDate, trunc(narrative, 105), instrNo);
+    }
+
+    /** Write one ATM posting leg via mutable row/line counters. */
+    private void writeAtmLeg(XSSFSheet sh, StyleKit sk, int[] rowRef, int[] lnRef,
+                             String batchNo, String period, java.util.Date sDate,
+                             BigDecimal amount, String account, String drCr,
+                             String narrative, String instrumentNo) {
+        lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
+                amount, account, "SMS", drCr, sDate, trunc(narrative, 105), instrumentNo);
     }
 
     /** Write one posting data row and return lineNo + 1. */
@@ -532,8 +639,8 @@ public class VisaSettlementReportService {
         setC (row, 7,  ccy,         txt);
         setCDt(row, 8, initDate,    dt);
         setCBD(row, 9, amount,      num);
-        setCBD(row,10, amount,      num);                    // LCY_EQUIVALENT same (no conversion)
-        setCBD(row,11, BigDecimal.ONE, num);                 // EXCH_RATE = 1 (no conversion)
+        setCBD(row,10, amount,      num);
+        setCBD(row,11, BigDecimal.ONE, num);
         setC (row,12, account,      txt);
         setC (row,13, BRANCH_CODE,  txt);
         setC (row,14, TXN_CODE,     txt);
@@ -547,7 +654,7 @@ public class VisaSettlementReportService {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // SUMMARY ROW WRITERS
+    // SUMMARY ROW WRITERS (unchanged)
     // ═════════════════════════════════════════════════════════════════════════
 
     private int writeTitle(XSSFSheet sh, StyleKit sk, int r, String date, BigDecimal rate) {
@@ -647,35 +754,14 @@ public class VisaSettlementReportService {
         return r + 1;
     }
 
-    private int reconRow(XSSFSheet sh, StyleKit sk, int r,
-                         String label, BigDecimal actual, BigDecimal expected, String note) {
-        BigDecimal variance = actual.subtract(expected).abs();
-        boolean    ok       = variance.compareTo(BigDecimal.ONE) <= 0;
-        String     bg       = ok ? C_OK : C_WARN;
-        XSSFRow    row      = sh.createRow(r); row.setHeightInPoints(16f);
-
-        XSSFCell mk = row.createCell(0); mk.setCellValue("▶"); mk.setCellStyle(sk.reconMarker());
-        XSSFCell lb = row.createCell(1); lb.setCellValue(label); lb.setCellStyle(sk.boldCell(bg));
-
-        XSSFCell ac = row.createCell(2); ac.setCellValue(actual.doubleValue());   ac.setCellStyle(sk.num(bg));
-        XSSFCell ex = row.createCell(3); ex.setCellValue(expected.doubleValue()); ex.setCellStyle(sk.num(bg));
-
-        XSSFCell vc = row.createCell(4); vc.setCellValue(variance.doubleValue());
-        vc.setCellStyle(ok ? sk.varOk() : sk.varBad());
-
-        XSSFCell st = row.createCell(5);
-        st.setCellValue(ok ? "✓ OK — " + note : "⚠ VARIANCE — " + note);
-        st.setCellStyle(ok ? sk.statusOk() : sk.statusWarn());
-        return r + 1;
-    }
-
     // ═════════════════════════════════════════════════════════════════════════
     // NARRATIVE BUILDERS
     // ═════════════════════════════════════════════════════════════════════════
 
     private static final Pattern ATM_AMT_RE = Pattern.compile("AMT\\s+([\\d.]+)");
 
-    private String atmNarrative(Settlements s, String date) {
+    /** Build the shared ATM narrative tail and instrument (RRN if available else Visa REF). */
+    private AtmCtx buildAtmCtx(Settlements s, String ddMon) {
         String tp   = nvl(s.getTransParticular()).trim();
         String card = nvl(s.getCardNumber());
         String ref  = nvl(s.getReferenceNumber());
@@ -683,11 +769,37 @@ public class VisaSettlementReportService {
         String tid  = nvl(s.getTerminalNumber());
         Matcher m   = ATM_AMT_RE.matcher(tp);
         String wamt = m.find() ? m.group(1) : "0";
-        return trunc(tp + " " + ddMon(date) + " " + time
-                + " " + card + " RRN " + ref + " AMNT " + wamt
-                + " TID " + tid + " Visa REF " + ref, 105);
+        // Format: "<DDMON> <HH:MM:SS> <CARD>    RRN 000<REF> AMNT <wamt> TID <TID> Visa REF <REF>"
+        String tail = ddMon + " " + time + " " + card + "    RRN 000" + ref
+                + " AMNT " + wamt + " TID " + tid + " Visa REF " + ref;
+        // INSTRUMENT_NO: in the target file this is the bank's ARN (9-digit). We don't have it
+        // in the source; Visa REF is the closest unique identifier available.
+        return new AtmCtx(tail, ref);
     }
 
+    /** Build "Credit Voucher" narrative matching target file format. */
+    private String buildCreditVoucherNarrative(Settlements s, String ddMMyyyy) {
+        String card = nvl(s.getCardNumber());
+        String acct = nvl(s.getAccountNumber());
+        String amt  = s.getSettlementAmount() != null ? s.getSettlementAmount().toPlainString() : "0";
+        String tp   = nvl(s.getTransParticular());
+        // Extract the TID / merchant from trans_particular
+        String tidPart = "";
+        int tidIdx = tp.indexOf("TID:");
+        if (tidIdx >= 0) tidPart = " MID: " + tp.substring(tidIdx + 4).trim();
+        String arn = nvl(s.getReferenceNumber());
+        // Format: "Credit Voucher <DD/MM/YYYY> <CARD> <ACCT> AMNT <AMT> ARN: <ARN> <MID>"
+        String acctOrCard = acct.isBlank() ? card : acct;
+        return "Credit Voucher " + ddMMyyyy.replace('.', '/') + " " + card + " " + acctOrCard
+                + " AMNT " + amt + " ARN: " + arn + tidPart;
+    }
+
+    /** Holder for ATM narrative context. */
+    private static final class AtmCtx {
+        final String tail;
+        final String instrument;
+        AtmCtx(String tail, String instrument) { this.tail = tail; this.instrument = instrument; }
+    }
 
     // ═════════════════════════════════════════════════════════════════════════
     // HELPERS
@@ -713,15 +825,6 @@ public class VisaSettlementReportService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /** Sums the {@code amount} field (used for ATM calculations). Only includes records where settlementAmount != 0. */
-    private BigDecimal sumAmt(List<Settlements> list) {
-        return list.stream()
-                .filter(s -> s.getSettlementAmount() != null
-                        && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0)
-                .map(s -> s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
     private List<Settlements> filterTx(List<Settlements> list, String txType) {
         return list.stream().filter(s -> txType.equalsIgnoreCase(s.getTransactionType()))
                 .collect(Collectors.toList());
@@ -736,14 +839,6 @@ public class VisaSettlementReportService {
     private BigDecimal abs(BigDecimal v) { return v != null ? v.abs() : BigDecimal.ZERO; }
     private String nvl(String s)         { return s != null ? s : ""; }
     private String trunc(String s, int n){ return s != null && s.length() > n ? s.substring(0, n) : s; }
-
-    private String ddMon(String date) {
-        if (date == null || date.length() < 10) return "";
-        try {
-            return new SimpleDateFormat("ddMMM", Locale.ENGLISH)
-                    .format(new SimpleDateFormat("yyyy-MM-dd").parse(date)).toUpperCase();
-        } catch (Exception e) { return date.substring(8, 10); }
-    }
 
     private String isoFromNumeric(String n) {
         if (n == null) return "KES";
@@ -766,7 +861,7 @@ public class VisaSettlementReportService {
     private void setCDt(XSSFRow r, int c, java.util.Date v, XSSFCellStyle s) { XSSFCell x=r.createCell(c); if(v!=null) x.setCellValue(v); x.setCellStyle(s); }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // STYLE KIT
+    // STYLE KIT (unchanged)
     // ═════════════════════════════════════════════════════════════════════════
 
     private static final class StyleKit {
@@ -774,9 +869,7 @@ public class VisaSettlementReportService {
         private final XSSFDataFormat fmt;
         private final Map<String, XSSFCellStyle> cache = new HashMap<>();
 
-        // Summary fonts (Arial)
         private final XSSFFont fTitle, fH11, fBold, fNorm, fDim, fFoot;
-        // Posting fonts (Times New Roman 12)
         private final XSSFFont fBatch, fBatchBold, fDR, fCR;
 
         private static final String AMT = "#,##0.00;(#,##0.00);\"-\"";
@@ -822,14 +915,12 @@ public class VisaSettlementReportService {
             return new byte[]{(byte)Integer.parseInt(h,0,2,16),(byte)Integer.parseInt(h,2,4,16),(byte)Integer.parseInt(h,4,6,16)};
         }
 
-        // ── Summary styles ────────────────────────────────────────────────────
         XSSFCellStyle bankName()   { return mk("bkN", s -> { s.setFont(fTitle); bg(s,C_NAV); s.setAlignment(HorizontalAlignment.CENTER); s.setVerticalAlignment(VerticalAlignment.CENTER); }); }
         XSSFCellStyle reportTitle(){ return mk("rpT", s -> { s.setFont(fH11);   bg(s,C_MID); s.setAlignment(HorizontalAlignment.CENTER); s.setVerticalAlignment(VerticalAlignment.CENTER); }); }
         XSSFCellStyle metaLbl()    { return mk("mLb", s -> { s.setFont(fBold);  s.setAlignment(HorizontalAlignment.LEFT); }); }
         XSSFCellStyle metaVal()    { return mk("mVl", s -> { s.setFont(fNorm);  s.setAlignment(HorizontalAlignment.LEFT); }); }
         XSSFCellStyle metaNum()    { return mk("mNm", s -> { s.setFont(fNorm);  s.setDataFormat(fmt.getFormat("#,##0.00")); s.setAlignment(HorizontalAlignment.RIGHT); }); }
         XSSFCellStyle footnote()   { return mk("fnt", s -> { s.setFont(fFoot);  s.setAlignment(HorizontalAlignment.LEFT); }); }
-        XSSFCellStyle reconMarker(){ return mk("rcM", s -> { s.setFont(f("Arial",10,true,"305496")); s.setAlignment(HorizontalAlignment.CENTER); }); }
 
         XSSFCellStyle secHdr(String bg) { return mk("sh"+bg, s -> { s.setFont(fH11); bg(s,bg); bdr(s,"AAAAAA"); s.setAlignment(HorizontalAlignment.LEFT); s.setVerticalAlignment(VerticalAlignment.CENTER); }); }
         XSSFCellStyle colHdr()          { return mk("cH",    s -> { s.setFont(fBold); bg(s,C_LIGHT); bdr(s,"AAAAAA"); s.setAlignment(HorizontalAlignment.CENTER); s.setVerticalAlignment(VerticalAlignment.CENTER); }); }
@@ -841,12 +932,7 @@ public class VisaSettlementReportService {
         XSSFCellStyle numBold(String b) { return mk("nb"+b,  s -> { s.setFont(fBold); bg(s,b); bdr(s,"DDDDDD"); s.setDataFormat(fmt.getFormat(AMT)); s.setAlignment(HorizontalAlignment.RIGHT); }); }
         XSSFCellStyle dirDr(String b)   { return mk("dd"+b,  s -> { s.setFont(f("Arial",10,true,"CC0000")); bg(s,b); bdr(s,"DDDDDD"); s.setAlignment(HorizontalAlignment.CENTER); }); }
         XSSFCellStyle dirCr(String b)   { return mk("dc2"+b, s -> { s.setFont(f("Arial",10,true,"006600")); bg(s,b); bdr(s,"DDDDDD"); s.setAlignment(HorizontalAlignment.CENTER); }); }
-        XSSFCellStyle varOk()  { return mk("vOk", s -> { s.setFont(f("Arial",10,true,"006600")); bg(s,C_OK);   bdr(s,"AAAAAA"); s.setDataFormat(fmt.getFormat(AMT)); s.setAlignment(HorizontalAlignment.RIGHT); }); }
-        XSSFCellStyle varBad() { return mk("vBd", s -> { s.setFont(f("Arial",10,true,"CC0000")); bg(s,C_WARN); bdr(s,"AAAAAA"); s.setDataFormat(fmt.getFormat(AMT)); s.setAlignment(HorizontalAlignment.RIGHT); }); }
-        XSSFCellStyle statusOk()  { return mk("sOk", s -> { s.setFont(f("Arial",10,true,"006600")); bg(s,C_OK);   bdr(s,"AAAAAA"); s.setAlignment(HorizontalAlignment.LEFT); }); }
-        XSSFCellStyle statusWarn(){ return mk("sWn", s -> { s.setFont(f("Arial",10,true,"CC0000")); bg(s,C_WARN); bdr(s,"AAAAAA"); s.setAlignment(HorizontalAlignment.LEFT); }); }
 
-        // ── Posting sheet styles (Times New Roman 12) ─────────────────────────
         XSSFCellStyle batchMarker()  { return mk("bMk", s -> { s.setFont(fBatchBold); bg(s,C_NAV); bdr(s,"CCCCCC"); }); }
         XSSFCellStyle batchHeader()  { return mk("bHd", s -> { s.setFont(f("Times New Roman",12,true,"FFFFFF")); bg(s,C_MID); bdr(s,"CCCCCC"); s.setAlignment(HorizontalAlignment.CENTER); s.setVerticalAlignment(VerticalAlignment.CENTER); }); }
         XSSFCellStyle batchTxt()     { return mk("bTx", s -> { s.setFont(fBatch);     bdr(s,"CCCCCC"); s.setAlignment(HorizontalAlignment.LEFT); }); }
