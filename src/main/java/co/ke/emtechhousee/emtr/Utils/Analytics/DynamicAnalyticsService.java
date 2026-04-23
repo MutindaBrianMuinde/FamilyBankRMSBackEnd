@@ -2,9 +2,12 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -25,6 +28,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class DynamicAnalyticsService {
 
     @Autowired
@@ -35,6 +39,10 @@ public class DynamicAnalyticsService {
 
     @Autowired
     private GlMaintenanceRepository glMaintenanceRepository;
+
+    private final ModuleTypeRepo moduleTypeRepo;
+    private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
+
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -78,7 +86,7 @@ public class DynamicAnalyticsService {
 
             List<Map<String, Object>> perGlSummaries = new ArrayList<>();
             for (Long glId : glIds) {
-                perGlSummaries.add(calculateSummary(dateStr, glId, sessionId));
+                perGlSummaries.add(calculateSummary(dateStr, glId, sessionId, moduleId, date));
             }
 
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -151,10 +159,17 @@ public class DynamicAnalyticsService {
     }
 
     private Map<String, Object> calculateSummary(String reconDate,
-                                                  Long glMaintenanceId,
-                                                  Long sessionId) {
+                                                 Long glMaintenanceId,
+                                                 Long sessionId,
+                                                 Long moduleId,
+                                                 Date date) {
         Query glQuery = entityManager.createNativeQuery(
-                "SELECT gl_name, gl_number FROM gl_maintenance WHERE id = :id");
+                """
+                        SELECT g.gl_name, g.gl_number, g.statement_account_number, c.currency_name
+                        FROM gl_maintenance g JOIN currency c ON g.currency_id = c.id
+                        WHERE g.id = :id
+                        """
+        );
         glQuery.setParameter("id", glMaintenanceId);
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
@@ -220,11 +235,28 @@ public class DynamicAnalyticsService {
         summary.put("glMaintenanceId",  glMaintenanceId);
         summary.put("glName",           glResult[0]);
         summary.put("glNumber",         glResult[1]);
+        summary.put("stmtAcctNumber",   glResult[2]);
+        summary.put("currency",         glResult[3]);
         summary.put("reconDate",        reconDate);
         summary.put("totalCount",       totalCount);
         summary.put("totalAmount",      totalAmount);
         summary.put("statusBreakdown",  statusSummary);
         summary.put("distinctStatuses", statusDetails.keySet());
+
+
+        //For GLs with Variance Tracking
+        moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
+            if (moduleType.getHasVarianceCheck()) {
+                outstandingVarianceTrackerRepository
+                        .findByReconDateAndGlId(date, glMaintenanceId)
+                        .ifPresent(varianceDetailsDTO -> {
+                            summary.put("sourceClosingBal",        varianceDetailsDTO.getSourceClosingBalance());
+                            summary.put("destinationClosingBal",   varianceDetailsDTO.getDestinationClosingBalance());
+                            summary.put("netVariance",             varianceDetailsDTO.getNetVariance());
+                        });
+            }
+        });
+
         return summary;
     }
 
@@ -479,11 +511,23 @@ public class DynamicAnalyticsService {
                 .glMaintenanceId(t.getGlMaintenance() != null ? t.getGlMaintenance().getId() : null)
                 .glName(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlName() : null)
                 .glNumber(t.getGlMaintenance() != null ? t.getGlMaintenance().getGlNumber() : null)
+                .glTolerance(t.getGlMaintenance().getTolerance())
                 .createdAt(t.getCreatedAt())
                 .updatedAt(t.getUpdatedAt())
                 .createdBy(t.getCreatedBy())
                 .updatedBy(t.getUpdatedBy())
                 .ageInDays(t.getAgeInDays())
+                .manualMatchBatchId(t.getManualMatchBatchId())
+                .correspondingManualMatchTransactionId(t.getCorrespondingManualMatchTransactionId())
+                .hasManyToManyManualMatching(
+                        t.getModuleType() != null && t.getModuleType().getHasManyToManyManualMatching() != null
+                                ? t.getModuleType().getHasManyToManyManualMatching()
+                                : (t.getGlMaintenance() != null
+                                && t.getGlMaintenance().getModuleType() != null
+                                && t.getGlMaintenance().getModuleType().getHasManyToManyManualMatching() != null
+                                ? t.getGlMaintenance().getModuleType().getHasManyToManyManualMatching()
+                                : false)
+                )
                 .build();
     }
 
@@ -604,4 +648,3 @@ public class DynamicAnalyticsService {
         return ids;
     }
 }
-

@@ -113,9 +113,11 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                                 "SourceLocation not found for FileConfig id: " + config.getId()
                                         + " (fileName: " + config.getFileName() + ")"));
 
-                String basePath    = normaliseTrailingSlash(sourceLocation.getLocalPath());
-                String subFolder   = determineSubFolder(config.getFileName());
-                String fullFolderPath = basePath + subFolder + "/" + dateFolderSegment + "/";
+                // String basePath    = normaliseTrailingSlash(sourceLocation.getLocalPath());
+                // String subFolder   = determineSubFolder(config.getFileName());
+                // String fullFolderPath = basePath + subFolder + "/" + dateFolderSegment + "/";
+
+                String fullFolderPath = normaliseTrailingSlash(sourceLocation.getLocalPath()) + dateFolderSegment + "/";
 
                 int read = processFolder(fullFolderPath, config, moduleType, glMaintenance, batch, settlementDate);
                 totalRead += read;

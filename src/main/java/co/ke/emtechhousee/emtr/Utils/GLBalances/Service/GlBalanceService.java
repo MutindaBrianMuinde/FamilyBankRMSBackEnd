@@ -92,15 +92,15 @@ public class GlBalanceService {
         }
 
         if (incoming.getSession() != null) {
-            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndSession(
-                    incoming.getGlAccount(),
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
+                    incoming.getGlMaintenance().getId(),
                     incoming.getReconDate(),
                     incoming.getSourceType(),
-                    incoming.getSession()
+                    incoming.getSession().getId()
             );
         }
-        return glBalanceRepository.findByGlAccountAndReconDateAndSourceType(
-                incoming.getGlAccount(),
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+                incoming.getGlMaintenance().getId(),
                 incoming.getReconDate(),
                 incoming.getSourceType()
         );

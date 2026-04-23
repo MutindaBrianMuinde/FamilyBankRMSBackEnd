@@ -199,6 +199,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setIsThirdPartyCombinedFiles(moduleType.getIsThirdPartyCombinedFiles());
         dto.setIsCoreCombinedFiles(moduleType.getIsCoreCombinedFiles());
         dto.setHasManyToManyMatching(moduleType.getHasManyToManyMatching());
+        dto.setHasManyToManyManualMatching(moduleType.getHasManyToManyManualMatching());
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
         dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());

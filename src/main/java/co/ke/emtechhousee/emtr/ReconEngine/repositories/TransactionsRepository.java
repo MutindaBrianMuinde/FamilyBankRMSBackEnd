@@ -131,7 +131,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 CAST(t.reconDate AS string)
             )
             FROM Transactions t
-            JOIN Transactions c
+            LEFT JOIN Transactions c
                 ON c.id = t.correspondingManualMatchTransactionId
             JOIN t.glMaintenance gm
             WHERE t.manualMatchStatus = :status
@@ -143,7 +143,10 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                     :glMaintenanceIds IS NULL
                     OR gm.id IN :glMaintenanceIds
                 )
-            AND t.id < c.id
+            AND (
+                    t.correspondingManualMatchTransactionId IS NULL
+                    OR t.id < c.id
+                )
             """)
     Page<TransactionPairResponseDTO> findManualMatchPairsbyStatus(
             @Param("status") ManualMatchStatus status,
@@ -151,6 +154,30 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT t
+            FROM Transactions t
+            JOIN t.glMaintenance gm
+            WHERE t.manualMatchStatus = :status
+              AND t.manualMatchBatchId IS NOT NULL
+              AND (
+                    CAST(:reconDate AS timestamp) IS NULL
+                    OR t.reconDate = :reconDate
+                  )
+              AND (
+                    :glMaintenanceIds IS NULL
+                    OR gm.id IN :glMaintenanceIds
+                  )
+            ORDER BY t.manualMatchRequestedAt DESC, t.id DESC
+            """)
+    List<Transactions> findManualMatchTransactionsByStatus(
+            @Param("status") ManualMatchStatus status,
+            @Param("reconDate") Date reconDate,
+            @Param("glMaintenanceIds") List<Long> glMaintenanceIds
+    );
+
+    List<Transactions> findByManualMatchBatchIdOrderByIdAsc(String manualMatchBatchId);
 
     @Query("""
                 SELECT t
@@ -233,6 +260,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                     ), 0
                 )
                 FROM Transactions t
+                LEFT JOIN t.session ts
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
                   AND t.source = :sourceType
@@ -240,10 +268,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                         t.reconDate < :reconDate
                         OR (
                             t.reconDate = :reconDate
-                            AND t.session.sessionOrder <= (
-                                SELECT ms.sessionOrder
-                                FROM ModuleSession ms
-                                WHERE ms.id = :sessionId
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
                             )
                         )
                   )
@@ -347,6 +378,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
                 SELECT t
                 FROM Transactions t
+                LEFT JOIN t.session ts
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
                   AND t.source = :sourceType
@@ -354,10 +386,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                         t.reconDate < :reconDate
                         OR (
                             t.reconDate = :reconDate
-                            AND t.session.sessionOrder <= (
-                                SELECT ms.sessionOrder
-                                FROM ModuleSession ms
-                                WHERE ms.id = :sessionId
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
                             )
                         )
                   )
@@ -455,6 +490,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
             SELECT t
             FROM Transactions t
+            LEFT JOIN t.session ts
             WHERE t.status IN :statuses
             AND t.rrn IN :rrns
             AND t.glMaintenance.id = :glId
@@ -463,10 +499,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   t.reconDate < :reconDate
                   OR (
                       t.reconDate = :reconDate
-                      AND t.session.sessionOrder <= (
-                          SELECT ms.sessionOrder
-                          FROM ModuleSession ms
-                          WHERE ms.id = :sessionId
+                      AND (
+                          ts IS NULL
+                          OR ts.sessionOrder <= (
+                              SELECT ms.sessionOrder
+                              FROM ModuleSession ms
+                              WHERE ms.id = :sessionId
+                          )
                       )
                   )
             )

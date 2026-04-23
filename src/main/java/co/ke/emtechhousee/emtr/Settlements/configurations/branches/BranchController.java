@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchResponse;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchUploadResult;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -53,9 +54,12 @@ public class BranchController {
             @RequestParam(required = false) String searchValue,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long moduleTypeId,
-            @RequestParam(required = false) Long subsidiaryId
+            @RequestParam(required = false) Long subsidiaryId,
+            @RequestParam(required = false) BranchType branchType
     ) {
-        return ResponseEntity.ok(branchService.fetchBranches(page, size, sortBy, direction, status, searchValue, moduleTypeId, subsidiaryId));
+        return ResponseEntity.ok(
+                branchService.fetchBranches(page, size, sortBy, direction, status, searchValue, moduleTypeId, subsidiaryId, branchType)
+        );
     }
 
     @PutMapping("/{id}/verify")

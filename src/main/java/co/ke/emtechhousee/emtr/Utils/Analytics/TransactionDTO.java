@@ -58,6 +58,7 @@ public class TransactionDTO {
 
     // GL Maintenance info (instead of the full entity)
     private Long glMaintenanceId;
+    private BigDecimal glTolerance;
     private String glName;
     private String glNumber;
 
@@ -66,6 +67,9 @@ public class TransactionDTO {
     private String createdBy;
     private String updatedBy;
     private Long ageInDays;
+    private String manualMatchBatchId;
+    private Long correspondingManualMatchTransactionId;
+    private Boolean hasManyToManyManualMatching;
 
     private String serialNumber;
     private BigDecimal runningBalance;
