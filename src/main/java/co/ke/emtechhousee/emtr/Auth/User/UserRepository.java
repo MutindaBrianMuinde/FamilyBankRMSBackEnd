@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
@@ -54,4 +55,25 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
         Integer getCount();
     }
+
+    @Query("""
+SELECT new co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest(
+    COUNT(u),
+
+    SUM(CASE WHEN u.status = 'Active' THEN 1 ELSE 0 END),
+    SUM(CASE WHEN u.status = 'Inactive' THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN u.deletedDate IS NOT NULL THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN u.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.APPROVED THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN u.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.REJECTED THEN 1 ELSE 0 END),
+
+    CAST(0 AS long),
+
+    SUM(CASE WHEN u.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.PENDING_ONBOARDING_APPROVAL THEN 1 ELSE 0 END)
+)
+FROM User u
+""")
+    CountRequest getUserCounts();
 }

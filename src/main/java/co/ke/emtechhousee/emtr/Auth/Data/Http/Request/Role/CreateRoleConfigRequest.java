@@ -1,13 +1,10 @@
 package co.ke.emtechhousee.emtr.Auth.Data.Http.Request.Role;
 
-import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.io.Serializable;
-import java.util.List;
 import java.util.Set;
 
 @ToString

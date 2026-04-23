@@ -87,6 +87,7 @@ public class SummaryService {
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
+        long[] totalRenderedRecords = new long[]{0L};
 
         boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
 
@@ -104,7 +105,8 @@ public class SummaryService {
                     customBalances,
                     sessionId,
                     chargeTotalsByReconDate,
-                    combinedDisplayColumns
+                    combinedDisplayColumns,
+                    totalRenderedRecords
             );
         } else {
             rowIdx = renderSummaryMatrix(
@@ -135,7 +137,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 } else if (!configuredStatusSections.isEmpty()) {
@@ -149,7 +152,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 } else {
@@ -164,7 +168,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 }
@@ -175,6 +180,9 @@ public class SummaryService {
             rowIdx += 2;
             rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, combinedDisplayColumns, styles);
         }
+
+        log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
+                totalRenderedRecords[0], moduleId, reconDate);
 
         int maxColumns = Math.max(21, activeGls.size() + SUMMARY_DATA_START_COLUMN + 2);
         for (int colIdx = 0; colIdx < maxColumns; colIdx++) {
@@ -208,6 +216,8 @@ public class SummaryService {
                 .or(() -> summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL"))
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
 
+        log.info("GL Maintenance {}", glMaintenanceId);
+
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
         String statusesJson = configOpt.map(SummaryConfig::getStatuses).orElse(null);
@@ -226,6 +236,7 @@ public class SummaryService {
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
+        long[] totalRenderedRecords = new long[]{0L};
 
         boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
 
@@ -243,7 +254,8 @@ public class SummaryService {
                     customBalances,
                     sessionId,
                     chargeTotalsByReconDate,
-                    combinedDisplayColumns
+                    combinedDisplayColumns,
+                    totalRenderedRecords
             );
         } else {
             rowIdx = renderSummaryMatrix(
@@ -274,7 +286,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 } else if (!configuredStatusSections.isEmpty()) {
@@ -288,7 +301,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 } else {
@@ -303,7 +317,8 @@ public class SummaryService {
                                 styles,
                                 chargeTotalsByReconDate,
                                 combinedDisplayColumns,
-                                sessionId
+                                sessionId,
+                                totalRenderedRecords
                         );
                     }
                 }
@@ -314,6 +329,11 @@ public class SummaryService {
             rowIdx += 2;
             rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, combinedDisplayColumns, styles);
         }
+
+        log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
+                totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
+
+        autoSizeContentColumns(sheet);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
@@ -505,7 +525,8 @@ public class SummaryService {
             String customBalances,
             Long sessionId,
             Map<Date, Double> chargeTotalsByReconDate,
-            List<StatusDisplayColumn> combinedDisplayColumns
+            List<StatusDisplayColumn> combinedDisplayColumns,
+            long[] totalRenderedRecords
     ) {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, Map<String, Object>> calculationMap = extractCalculationMap(tree);
@@ -535,14 +556,15 @@ public class SummaryService {
             if ("section".equalsIgnoreCase(item.kind)) {
                 rowIdx = renderCombinedStatusSection(
                     sheet,
-                        rowIdx,
-                        item.source,
-                        activeGls,
+                    rowIdx,
+                    item.source,
+                    activeGls,
                         reconDate,
-                        styles,
-                        chargeTotalsByReconDate,
-                        combinedDisplayColumns,
-                        sessionId
+                    styles,
+                    chargeTotalsByReconDate,
+                    combinedDisplayColumns,
+                    sessionId,
+                    totalRenderedRecords
                 );
                 continue;
             }
@@ -578,6 +600,33 @@ public class SummaryService {
         }
 
         return rowIdx;
+    }
+
+    private void autoSizeContentColumns(Sheet sheet) {
+        int maxColumnIndex = -1;
+        for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+            Row row = sheet.getRow(rowIndex);
+            if (row == null || row.getLastCellNum() < 0) {
+                continue;
+            }
+            maxColumnIndex = Math.max(maxColumnIndex, row.getLastCellNum() - 1);
+        }
+
+        if (maxColumnIndex < 0) {
+            return;
+        }
+
+        int minWidth = 12 * 256;
+        int maxWidth = 45 * 256;
+        for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
+            sheet.autoSizeColumn(colIdx, true);
+            int width = sheet.getColumnWidth(colIdx);
+            if (width < minWidth) {
+                sheet.setColumnWidth(colIdx, minWidth);
+            } else if (width > maxWidth) {
+                sheet.setColumnWidth(colIdx, maxWidth);
+            }
+        }
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
@@ -1038,11 +1087,13 @@ public class SummaryService {
     }
 
     private List<StatusDisplayColumn> prependGlColumns(List<StatusDisplayColumn> columns) {
-        List<StatusDisplayColumn> resolvedColumns = (columns == null || columns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : columns;
+        if (columns != null && !columns.isEmpty()) {
+            return columns;
+        }
         List<StatusDisplayColumn> combined = new ArrayList<>();
         combined.add(new StatusDisplayColumn("glNumber", "GL Number", "field", ""));
         combined.add(new StatusDisplayColumn("glName", "GL Name", "field", ""));
-        combined.addAll(resolvedColumns);
+        combined.addAll(DEFAULT_STATUS_COLUMNS);
         return combined;
     }
 
@@ -1598,17 +1649,17 @@ public class SummaryService {
 
     private Optional<GLBalance> findBalance(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId) {
         return sessionId != null
-                ? glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndSession_Id(
-                        gl.getGlNumber(),
-                        reconDate,
-                        sourceType,
-                        sessionId
-                )
-                : glBalanceRepository.findByGlAccountAndReconDateAndSourceType(
-                        gl.getGlNumber(),
-                        reconDate,
-                        sourceType
-                );
+                ? glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
+                gl.getId(),
+                reconDate,
+                sourceType,
+                sessionId
+        )
+                : glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+                gl.getId(),
+                reconDate,
+                sourceType
+        );
     }
 
     private Optional<GLBalance> findCustomBalance(GlMaintenance gl, Date reconDate, String sourceName, Long sessionId) {
@@ -1896,14 +1947,21 @@ public class SummaryService {
 
     record StatusDescriptor(String status, SourceType sourceType, String creditDebit) {
         boolean includesCharges() {
-            return status != null && status.contains("_plus_charge");
+            return status != null && (status.contains("_plus_charge") || status.contains("_plus_charges"));
+        }
+
+        boolean includesPending() {
+            return status != null && status.contains("_plus_pending");
         }
 
         String baseStatus() {
-            if (!includesCharges()) {
-                return status;
+            if (status == null) {
+                return null;
             }
-            return status.split("_plus_")[0];
+            return status
+                    .replace("_plus_pending", "")
+                    .replace("_plus_charges", "")
+                    .replace("_plus_charge", "");
         }
 
         String displayStatusName() {
@@ -2043,7 +2101,8 @@ public class SummaryService {
             SummaryExcelStyles styles,
             Map<Date, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
-            Long sessionId
+            Long sessionId,
+            long[] totalRenderedRecords
     ) {
         String title = buildConfiguredStatusTitle(section, gls, reconDate, sessionId);
         List<Transactions> combinedTransactions = new ArrayList<>();
@@ -2063,6 +2122,7 @@ public class SummaryService {
 
         boolean useSignedAmounts = section.creditDebit() == null || section.creditDebit().isBlank();
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
+        totalRenderedRecords[0] += combinedTransactions.size();
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts);
     }
 
@@ -2368,7 +2428,15 @@ public class SummaryService {
 
         String title = buildStatusTitle(descriptor.displayStatusName(), descriptor.sourceType(), gl, reconDate, sessionId, descriptor.creditDebit());
 
-        List<Transactions> txs = findTransactionsByStatus(descriptor.baseStatus(), gl, reconDate, descriptor.sourceType(), sessionId, false, descriptor.creditDebit());
+        List<Transactions> txs = findTransactionsByStatus(
+                descriptor.baseStatus(),
+                gl,
+                reconDate,
+                descriptor.sourceType(),
+                sessionId,
+                descriptor.includesPending(),
+                descriptor.creditDebit()
+        );
         List<Transactions> charges = descriptor.includesCharges()
                 ? findRelatedChargesByRrns(gl, descriptor.sourceType(), reconDate, txs.stream().map(Transactions::getRrn).filter(Objects::nonNull).distinct().toList(), sessionId)
                 : Collections.emptyList();
@@ -2389,7 +2457,8 @@ public class SummaryService {
             SummaryExcelStyles styles,
             Map<Date, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
-            Long sessionId
+            Long sessionId,
+            long[] totalRenderedRecords
     ) {
         log.info("Rendering combined section for status key: {}", statusKey);
 
@@ -2399,7 +2468,15 @@ public class SummaryService {
         List<Transactions> combinedCharges = new ArrayList<>();
 
         for (GlMaintenance gl : gls) {
-            List<Transactions> txs = findTransactionsByStatus(descriptor.baseStatus(), gl, reconDate, descriptor.sourceType(), sessionId, false, descriptor.creditDebit());
+            List<Transactions> txs = findTransactionsByStatus(
+                    descriptor.baseStatus(),
+                    gl,
+                    reconDate,
+                    descriptor.sourceType(),
+                    sessionId,
+                    descriptor.includesPending(),
+                    descriptor.creditDebit()
+            );
             combinedTransactions.addAll(txs);
 
             if (descriptor.includesCharges()) {
@@ -2419,6 +2496,7 @@ public class SummaryService {
 
         boolean useSignedAmounts = descriptor.creditDebit() == null || descriptor.creditDebit().isBlank();
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
+        totalRenderedRecords[0] += combinedTransactions.size();
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts);
     }
 

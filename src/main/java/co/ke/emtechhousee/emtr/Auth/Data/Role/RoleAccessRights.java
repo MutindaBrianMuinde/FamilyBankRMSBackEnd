@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.Data.Role;
 
-import co.ke.emtechhousee.emtr.Auth.Role.AccessRight;
+import co.ke.emtechhousee.emtr.Auth.Role.enums.AccessRight;
 import lombok.*;
 
 import java.io.Serializable;

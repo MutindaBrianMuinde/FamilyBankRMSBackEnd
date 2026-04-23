@@ -10,7 +10,15 @@ import java.util.Date;
 
 @Entity
 @RequiredArgsConstructor
-@Table(name = "outstanding_variance_tracker")
+@Table(
+        name = "outstanding_variance_tracker",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_recon_date_gl_id",
+                        columnNames = {"recon_date", "gl_maintenance_id"}
+                )
+        }
+)
 @Getter
 @Setter
 @Builder
@@ -23,6 +31,8 @@ public class OutstandingVarianceTracker {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_ovt"))
     private GlMaintenance glMaintenance;
+
+    @Temporal(TemporalType.DATE)
     private Date reconDate;
     private BigDecimal totalSourceCredits;
     private BigDecimal totalSourceDebits;
