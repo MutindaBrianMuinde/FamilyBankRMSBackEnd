@@ -30,6 +30,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/settlements/process").access(p.modulePolicy("INITIALIZE_SETTLEMENT"))
                                 .requestMatchers("/api/v1/settlements/posting-file").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_POSTING_FILE"))
                                 .requestMatchers("/api/v1/settlements/activity-report").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_ACTIVITY_FILE"))
+                                .requestMatchers("/api/v1/settlements/records").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/preview").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/search").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/transactions").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
 
                                 // Variance Check
                                 .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))

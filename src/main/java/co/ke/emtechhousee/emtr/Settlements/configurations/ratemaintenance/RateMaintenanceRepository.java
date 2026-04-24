@@ -60,4 +60,6 @@ public interface RateMaintenanceRepository extends JpaRepository<RateMaintenance
             @Param("moduleTypeId") Long moduleTypeId,
             @Param("subsidiaryId") Long subsidiaryId
     );
+
+    List<RateMaintenance> findAllActiveByModuleType_IdAndSubsidiary_Id(Long moduleTypeId, Long subsidiaryId);
 }
