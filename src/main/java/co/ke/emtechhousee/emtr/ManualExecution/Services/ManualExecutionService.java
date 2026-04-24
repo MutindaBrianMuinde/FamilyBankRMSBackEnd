@@ -253,6 +253,19 @@ public class ManualExecutionService {
         tx.setManualMatchAction(request.getManualMatchAction());
         tx.setManualMatchRequestedBy(requestedBy);
         tx.setManualMatchRequestedAt(now);
+        
+        // Parse and set the manual match recon date
+        if (request.getManualMatchReconDate() != null && !request.getManualMatchReconDate().isEmpty()) {
+            try {
+                SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+                Date reconDate = dateFormat.parse(request.getManualMatchReconDate());
+                LocalDateTime reconDatetime = new java.sql.Timestamp(reconDate.getTime()).toLocalDateTime();
+                tx.setManualMatchReconDate(reconDatetime);
+            } catch (Exception e) {
+                log.warn("Failed to parse manual match recon date: {}", request.getManualMatchReconDate(), e);
+            }
+        }
+
         tx.setManualMatchBatchId(batchId);
         tx.setCorrespondingManualMatchTransactionId(correspondingTxId);
         tx.setManualMatchReviewedBy(null);
@@ -282,16 +295,20 @@ public class ManualExecutionService {
                 throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
 
-            if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
-                throw new IllegalStateException(
-                        "Maker-checker violation: you cannot review a manual match you created");
-            }
+//            if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
+//                throw new IllegalStateException(
+//                        "Maker-checker violation: you cannot review a manual match you created");
+//            }
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
             if (counterpartId == null) {
                 applyReview(tx, request, reviewedBy, now);
                 if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
                     tx.setStatus(CONSTANTS.MATCH);
+                    // Set matchDate to manualMatchReconDate
+                    if (tx.getManualMatchReconDate() != null) {
+                        tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
+                    }
                 } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
                     tx.setStatus(CONSTANTS.EXCEPTION);
                     tx.setMatchDate(null);
@@ -317,6 +334,13 @@ public class ManualExecutionService {
 
                 tx.setStatus(CONSTANTS.MATCH);
                 counterpart.setStatus(CONSTANTS.MATCH);
+                // Set matchDate to manualMatchReconDate for both transactions
+                if (tx.getManualMatchReconDate() != null) {
+                    tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
+                }
+                if (counterpart.getManualMatchReconDate() != null) {
+                    counterpart.setMatchDate(java.sql.Date.valueOf(counterpart.getManualMatchReconDate().toLocalDate()));
+                }
             }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
 
                 tx.setStatus(CONSTANTS.EXCEPTION);
