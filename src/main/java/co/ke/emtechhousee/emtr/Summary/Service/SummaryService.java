@@ -630,8 +630,11 @@ public class SummaryService {
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
+        if (item.outputName != null && !item.outputName.isBlank()) {
+            return item.outputName;
+        }
         if ("formula".equalsIgnoreCase(item.kind)) {
-            return item.outputName == null ? "" : item.outputName;
+            return "";
         }
         GlMaintenance gl = gls.isEmpty() ? null : gls.get(0);
         return resolveLabel(item.source, gl, reconDate, sessionId);
