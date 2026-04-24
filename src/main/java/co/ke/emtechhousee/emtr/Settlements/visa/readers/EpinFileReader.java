@@ -46,13 +46,14 @@ import java.util.*;
 public class EpinFileReader {
 
     private static final Map<String, String> ALLOWED_TRAN_TYPES = Map.of(
-            "0500", "ATM CASH",
-            "0700", "PURCHASE",
+            "0500", "PURCHASE",
+            "0510","ACC FUNDING",
+            "0700", "ATM CASH",
             "0600", "MERCHANDISE CREDIT",
             "0620", "ORIGINAL CREDIT",
             "1500", "DISPUTES",
-            "2500", "PURCHASE",
-            "2700", "ATM CASH",
+            "2500", "ATM CASH",
+            "2700", "PURCHASE",
             "3300", "DISPUTES"
     );
 
