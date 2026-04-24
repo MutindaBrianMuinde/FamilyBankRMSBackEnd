@@ -532,6 +532,7 @@ public class SummaryService {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, Map<String, Object>> calculationMap = extractCalculationMap(tree);
         Map<Long, Map<String, Double>> computedValuesByGl = new HashMap<>();
+        Map<String, Integer> outputRowByName = new HashMap<>();
 
         int rowIdx;
         if (isVerticalHeader(headerOrientation)) {
@@ -573,6 +574,7 @@ public class SummaryService {
 
             Row row = sheet.createRow(rowIdx);
             row.setHeightInPoints(24);
+            int currentExcelRow = row.getRowNum() + 1;
 
             String label = resolveWorksheetLabel(item, activeGls, reconDate, sessionId);
             createCell(row, 0, label, null);
@@ -594,10 +596,22 @@ public class SummaryService {
                 }
 
                 Cell cell = row.createCell(SUMMARY_DATA_START_COLUMN + glIndex);
-                cell.setCellValue(value);
-                cell.setCellStyle("formula".equalsIgnoreCase(item.kind) ? styles.variance : styles.amount);
+                if ("formula".equalsIgnoreCase(item.kind)) {
+                    String excelFormula = buildWorksheetExcelFormula(item, calculationMap, SUMMARY_DATA_START_COLUMN + glIndex, outputRowByName);
+                    if (excelFormula != null && !excelFormula.isBlank()) {
+                        cell.setCellFormula(excelFormula);
+                    }
+                    cell.setCellValue(value);
+                    cell.setCellStyle(styles.variance);
+                } else {
+                    cell.setCellValue(value);
+                    cell.setCellStyle(styles.amount);
+                }
             }
 
+            if (item.outputName != null && !item.outputName.isBlank()) {
+                outputRowByName.put(item.outputName, currentExcelRow);
+            }
             rowIdx++;
         }
 
@@ -684,6 +698,90 @@ public class SummaryService {
                 toPlainNumberString(value)
         );
         return value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String buildWorksheetExcelFormula(
+            WorksheetOrderedItem item,
+            Map<String, Map<String, Object>> calculationMap,
+            int columnIndex,
+            Map<String, Integer> outputRowByName
+    ) {
+        if (item.outputName == null || item.outputName.isBlank()) {
+            return null;
+        }
+        Map<String, Object> calculation = calculationMap.get(item.outputName);
+        if (calculation == null) {
+            return null;
+        }
+        Object expressionObj = calculation.get("expression");
+        if (!(expressionObj instanceof Map<?, ?> rawExpression)) {
+            return null;
+        }
+        String rendered = renderWorksheetFormulaGroup((Map<String, Object>) rawExpression, columnIndex, outputRowByName);
+        if (rendered == null || rendered.isBlank()) {
+            return null;
+        }
+        return rendered.startsWith("=") ? rendered.substring(1) : rendered;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String renderWorksheetFormulaGroup(
+            Map<String, Object> group,
+            int columnIndex,
+            Map<String, Integer> outputRowByName
+    ) {
+        List<?> items = group.get("items") instanceof List<?> list ? list : Collections.emptyList();
+        StringBuilder expression = new StringBuilder();
+        String pendingOperator = null;
+
+        for (Object itemObj : items) {
+            if (!(itemObj instanceof Map<?, ?> rawItem)) {
+                continue;
+            }
+            Map<String, Object> item = (Map<String, Object>) rawItem;
+            String type = Objects.toString(item.get("type"), "");
+
+            if ("operator".equalsIgnoreCase(type)) {
+                pendingOperator = toExcelOperator(Objects.toString(item.get("operator"), ""));
+                continue;
+            }
+
+            String operand;
+            if ("group".equalsIgnoreCase(type)) {
+                operand = renderWorksheetFormulaGroup(item, columnIndex, outputRowByName);
+            } else if ("source".equalsIgnoreCase(type)) {
+                String sourceKey = Objects.toString(item.get("source"), "").trim();
+                Integer rowNumber = outputRowByName.get(sourceKey);
+                if (rowNumber == null) {
+                    return null;
+                }
+                operand = CellReference.convertNumToColString(columnIndex) + rowNumber;
+            } else {
+                continue;
+            }
+
+            if (operand == null || operand.isBlank()) {
+                return null;
+            }
+
+            if (expression.length() == 0) {
+                expression.append(operand);
+                continue;
+            }
+
+            if (pendingOperator == null || pendingOperator.isBlank()) {
+                return null;
+            }
+
+            expression.append(pendingOperator).append(operand);
+            pendingOperator = null;
+        }
+
+        if (expression.length() == 0) {
+            return null;
+        }
+        return "(" + expression + ")";
     }
 
     @SuppressWarnings("unchecked")

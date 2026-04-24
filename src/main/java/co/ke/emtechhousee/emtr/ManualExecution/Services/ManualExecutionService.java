@@ -295,10 +295,10 @@ public class ManualExecutionService {
                 throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
 
-//            if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
-//                throw new IllegalStateException(
-//                        "Maker-checker violation: you cannot review a manual match you created");
-//            }
+            if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
+                throw new IllegalStateException(
+                        "Maker-checker violation: you cannot review a manual match you created");
+            }
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
             if (counterpartId == null) {
