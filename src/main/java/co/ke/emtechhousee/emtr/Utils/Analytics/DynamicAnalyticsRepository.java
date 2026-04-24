@@ -318,7 +318,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     SELECT t FROM Transactions t
     JOIN FETCH t.glMaintenance gm
     JOIN FETCH gm.moduleType mt
-    WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
+    WHERE CAST(t.reconDate AS DATE) <= CAST(:reconDate AS DATE)
       AND t.glMaintenance.id IN :glIds
       AND t.status IN :statuses
       AND (t.manualMatchStatus IS NULL OR CAST(t.manualMatchStatus AS string) <> 'PENDING')

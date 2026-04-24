@@ -114,6 +114,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
                                 // Recon mgt
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+                                .requestMatchers("api/v1/recon-management/latest-successful-recon-date").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
