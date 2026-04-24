@@ -404,7 +404,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
         } catch (Exception e) {
             log.error("Failed to generate Pesalink posting file", e);
-            throw new RuntimeException("Failed to generate posting file: " + e.getMessage(), e);
+            throw new ResourceValidationException(e.getMessage());
         }
     }
 
