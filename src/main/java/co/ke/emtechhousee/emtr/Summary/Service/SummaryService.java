@@ -29,6 +29,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -89,7 +90,7 @@ public class SummaryService {
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
-        boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
+        boolean useWorksheetOrdering = hasWorksheetLayout(tree);
 
         int rowIdx;
         if (useWorksheetOrdering) {
@@ -238,7 +239,7 @@ public class SummaryService {
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
-        boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
+        boolean useWorksheetOrdering = hasWorksheetLayout(tree);
 
         int rowIdx;
         if (useWorksheetOrdering) {
@@ -564,7 +565,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     sessionId,
-                    totalRenderedRecords
+                    totalRenderedRecords,
+                    item.outputName
                 );
                 continue;
             }
@@ -654,7 +656,13 @@ public class SummaryService {
         }
         Map<String, Object> calculation = calculationMap.get(item.outputName);
         if (calculation == null) {
-            return computedValues.getOrDefault(item.outputName, 0.0);
+            double fallbackValue = computedValues.getOrDefault(item.outputName, 0.0);
+            log.info("Worksheet calc fallback value used: outputName='{}', gl='{}', value={}",
+                    item.outputName,
+                    gl != null ? gl.getGlNumber() : "N/A",
+                    toPlainNumberString(fallbackValue)
+            );
+            return fallbackValue;
         }
         Object expressionObj = calculation.get("expression");
         if (!(expressionObj instanceof Map<?, ?> rawExpression)) {
@@ -670,6 +678,11 @@ public class SummaryService {
                 computedValues
         );
         computedValues.put(item.outputName, value);
+        log.info("Worksheet calc computed: outputName='{}', gl='{}', value={}",
+                item.outputName,
+                gl != null ? gl.getGlNumber() : "N/A",
+                toPlainNumberString(value)
+        );
         return value;
     }
 
@@ -695,6 +708,7 @@ public class SummaryService {
 
             if ("operator".equalsIgnoreCase(type)) {
                 pendingOperator = toExcelOperator(Objects.toString(item.get("operator"), ""));
+                log.info("Worksheet calc operator set: operator='{}'", pendingOperator);
                 continue;
             }
 
@@ -705,8 +719,10 @@ public class SummaryService {
                 String sourceKey = Objects.toString(item.get("source"), "");
                 if (computedValues.containsKey(sourceKey)) {
                     nextValue = computedValues.getOrDefault(sourceKey, 0.0);
+                    log.info("Worksheet calc source resolved from computed cache: source='{}', value={}", sourceKey, toPlainNumberString(nextValue));
                 } else {
                     nextValue = resolveValue(sourceKey, gl, reconDate, customBalances, sessionId);
+                    log.info("Worksheet calc source resolved from source key: source='{}', value={}", sourceKey, toPlainNumberString(nextValue));
                 }
             } else {
                 continue;
@@ -714,6 +730,7 @@ public class SummaryService {
 
             if (value == null) {
                 value = nextValue;
+                log.info("Worksheet calc running initialized: value={}", toPlainNumberString(value));
                 continue;
             }
 
@@ -721,10 +738,22 @@ public class SummaryService {
                 continue;
             }
 
+            double left = value;
             value = applyOperator(value, nextValue, pendingOperator);
+            log.info("Worksheet calc operation applied: {} {} {} = {}",
+                    toPlainNumberString(left),
+                    pendingOperator,
+                    toPlainNumberString(nextValue),
+                    toPlainNumberString(value)
+            );
         }
 
+        log.info("Worksheet calc group final value: {}", toPlainNumberString(value == null ? 0.0 : value));
         return value == null ? 0.0 : value;
+    }
+
+    private String toPlainNumberString(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
     private List<WorksheetOrderedItem> extractWorksheetOrderedItems(Map<String, Object> tree) {
@@ -2463,10 +2492,40 @@ public class SummaryService {
             Long sessionId,
             long[] totalRenderedRecords
     ) {
+        return renderCombinedStatusSection(
+                sheet,
+                rowIdx,
+                statusKey,
+                gls,
+                reconDate,
+                styles,
+                chargeTotalsByReconDate,
+                displayColumns,
+                sessionId,
+                totalRenderedRecords,
+                null
+        );
+    }
+
+    private int renderCombinedStatusSection(
+            Sheet sheet,
+            int rowIdx,
+            String statusKey,
+            List<GlMaintenance> gls,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns,
+            Long sessionId,
+            long[] totalRenderedRecords,
+            String titleOverride
+    ) {
         log.info("Rendering combined section for status key: {}", statusKey);
 
         StatusDescriptor descriptor = parseStatusKey(statusKey);
-        String title = buildCombinedStatusTitle(descriptor.displayStatusName(), descriptor.sourceType(), gls, reconDate, sessionId, descriptor.creditDebit());
+        String title = (titleOverride != null && !titleOverride.isBlank())
+                ? titleOverride
+                : buildCombinedStatusTitle(descriptor.displayStatusName(), descriptor.sourceType(), gls, reconDate, sessionId, descriptor.creditDebit());
         List<Transactions> combinedTransactions = new ArrayList<>();
         List<Transactions> combinedCharges = new ArrayList<>();
 
