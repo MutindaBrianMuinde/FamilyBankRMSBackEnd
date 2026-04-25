@@ -138,6 +138,8 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             // Transaction-type detail lines from ISSUER section (KES clearing)
             new SchemaEntry("VSS-120", "ISS KES DISPUTE FIN",                MatchType.EXACT,   "CR", "USD"),
             new SchemaEntry("VSS-120", "ISS KES DISPUTE RESP FIN",           MatchType.EXACT,   "DR", "USD"),
+            // ── NEW: DISPUTE FIN RVRSL (reversal) — labelled "DISPUTE REV FIN" ────
+            new SchemaEntry("VSS-120", "ISS KES DISPUTE REV FIN",            MatchType.EXACT,   "DR", "USD"),
             // Transaction-type detail lines from ACQUIRER section (USD clearing)
             new SchemaEntry("VSS-120", "ACQ USD DISPUTE FIN",                MatchType.EXACT,   "DR", "USD"),
             // ── VSS-130 ROOT — EXACT ──────────────────────────────────────────────
@@ -174,15 +176,39 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
     );
 
     /**
-     * VCB schema — single file, 5 transactions from both KES and USD blocks.
+     * VCB schema — single file, 6 transactions from both KES and USD blocks.
      */
     private static final List<SchemaEntry> VCB_SCHEMA = List.of(
             new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER USD",     MatchType.EXACT, "CR", "USD"),
             new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 45474004 USD", MatchType.EXACT, "DR", "USD"),
             new SchemaEntry("VSS-110", "REIMBURSEMENT FEES TOTAL ISSUER KES",     MatchType.EXACT, "CR", "KES"),
             new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 45474004",     MatchType.EXACT, "DR", "KES"),
-            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 49506605",     MatchType.EXACT, "DR", "KES")
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 49506605",     MatchType.EXACT, "DR", "KES"),
+            // ── NEW: VCB SUMM 49506605 USD net settlement ─────────────────────────
+            new SchemaEntry("VSS-110", "NET SETTLEMENT AMOUNT SUMM 49506605 USD", MatchType.EXACT, "DR", "USD")
     );
+
+    // ── Numbered TOTAL OTHER INTERCHANGE label mapping (EVNG only) ───────────
+    //
+    // The user requires two additional records labelled exactly:
+    //   "TOTAL OTHER INTERCHANGE 1"  →  value of the INTERNATIONAL B child
+    //   "TOTAL OTHER INTERCHANGE 2"  →  value of the FAMILY BANK LIM child
+    //
+    // These are duplicates of the existing entity-suffixed PATTERN matches:
+    //   "TOTAL OTHER INTERCHANGE INTERNATIONAL B"  →  emitted by the reader
+    //   "TOTAL OTHER INTERCHANGE FAMILY BANK LIM"  →  emitted by the reader
+    //
+    // The numbered records are added on top of (not in place of) the entity-suffixed
+    // ones, so both label styles coexist in the database.
+    //
+    // Matching is done against the SUFFIX of the referenceNumber, so any sub-id
+    // (e.g. "FAMILY BANK LIM 0001") still maps correctly. Order of map entries =
+    // numeric label order, so add new ones by appending below.
+    private static final java.util.LinkedHashMap<String, String> EVNG_TOI_NUMBERED = new java.util.LinkedHashMap<>();
+    static {
+        EVNG_TOI_NUMBERED.put("1", "INTERNATIONAL B");   // TOTAL OTHER INTERCHANGE 1
+        EVNG_TOI_NUMBERED.put("2", "FAMILY BANK LIM");   // TOTAL OTHER INTERCHANGE 2
+    }
 
     // ── Main processor ────────────────────────────────────────────────────────
 
@@ -385,8 +411,100 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             }
         }
 
+        // ── EVNG-only post-step: numbered TOTAL OTHER INTERCHANGE duplicates ──
+        // Adds "TOTAL OTHER INTERCHANGE 1" / "...2" mapped from the entity-suffixed
+        // pattern matches, leaving the originals untouched. Mapping is fixed by entity
+        // name (1 = INTERNATIONAL B, 2 = FAMILY BANK LIM) so the same numeric label
+        // always points to the same business entity, even if the value changes.
+        if ("VSS".equals(tag)) {
+            addNumberedTotalOtherInterchange(result, fileName, proc, rptDate, sd, mt, gl);
+        }
+
         log.info("[VisaSettlementProcessor] [{}] {} record(s) after enforcement", tag, result.size());
         return result;
+    }
+
+    /**
+     * Adds the "TOTAL OTHER INTERCHANGE 1" / "TOTAL OTHER INTERCHANGE 2" duplicate
+     * records to the result, mapped by entity name from already-enforced records.
+     *
+     * If no matching entity-suffixed record was found, a zero-filled placeholder
+     * is emitted so downstream postings always have the slot.
+     */
+    private void addNumberedTotalOtherInterchange(
+            List<Settlements> result, String fileName,
+            String proc, String rptDate, Date sd,
+            ModuleType mt, GlMaintenance gl) {
+
+        for (Map.Entry<String, String> e : EVNG_TOI_NUMBERED.entrySet()) {
+            String number     = e.getKey();      // "1", "2", ...
+            String entityName = e.getValue();    // e.g. "INTERNATIONAL B"
+            String numberedRef = "TOTAL OTHER INTERCHANGE " + number;
+
+            // Find the entity-suffixed record produced by the PATTERN match
+            // (the referenceNumber starts with "TOTAL OTHER INTERCHANGE <entity>")
+            Optional<Settlements> source = result.stream()
+                    .filter(s -> "VSS-120".equalsIgnoreCase(s.getTransactionType()))
+                    .filter(s -> {
+                        String ref = s.getReferenceNumber();
+                        if (ref == null) return false;
+                        // Match exact "TOTAL OTHER INTERCHANGE <entityName>" optionally
+                        // followed by additional tokens (e.g. an entity ID).
+                        String prefix = "TOTAL OTHER INTERCHANGE " + entityName;
+                        return ref.equalsIgnoreCase(prefix)
+                                || ref.toUpperCase().startsWith(prefix.toUpperCase() + " ");
+                    })
+                    .findFirst();
+
+            if (source.isPresent()) {
+                Settlements src = source.get();
+                log.info("[VisaSettlementProcessor] [VSS] ✔ NUMBERED {} ← '{}' = {}",
+                        numberedRef, src.getReferenceNumber(), src.getSettlementAmount());
+                // Build a fresh row with the numbered reference number; copy all
+                // other fields from the source so the duplicate is identical
+                // except for the label.
+                result.add(Settlements.builder()
+                        .fileName(src.getFileName())
+                        .transactionType(src.getTransactionType())
+                        .referenceNumber(numberedRef)
+                        .settlementAmount(src.getSettlementAmount())
+                        .partTranType(src.getPartTranType())
+                        .currency(src.getCurrency())
+                        .transParticular(src.getTransactionType() + " | " + numberedRef
+                                + " | " + src.getSettlementAmount().toPlainString()
+                                + ("DR".equals(src.getPartTranType()) ? "DB" : "CR"))
+                        .terminalNumber(src.getTerminalNumber())
+                        .transactionCount(src.getTransactionCount())
+                        .moduleType(mt)
+                        .glMaintenance(gl)
+                        .reportingFor(src.getReportingFor())
+                        .rollupTo(src.getRollupTo())
+                        .fundsXferEntity(src.getFundsXferEntity())
+                        .procDate(src.getProcDate())
+                        .reportDate(src.getReportDate())
+                        .settlementDate(src.getSettlementDate())
+                        .build());
+            } else {
+                log.warn("[VisaSettlementProcessor] [VSS] ✘ NUMBERED {} — no source for entity '{}', ZERO",
+                        numberedRef, entityName);
+                // Zero-fill so the slot always exists
+                result.add(Settlements.builder()
+                        .fileName(fileName)
+                        .transactionType("VSS-120")
+                        .referenceNumber(numberedRef)
+                        .settlementAmount(BigDecimal.ZERO)
+                        .partTranType("DR")
+                        .currency("USD")
+                        .transParticular("VSS-120 | " + numberedRef + " | 0.00")
+                        .terminalNumber(fileName)
+                        .transactionCount(null)
+                        .moduleType(mt)
+                        .glMaintenance(gl)
+                        .reportingFor("-").rollupTo("-").fundsXferEntity("-")
+                        .procDate(proc).reportDate(rptDate).settlementDate(sd)
+                        .build());
+            }
+        }
     }
 
     /**
@@ -442,4 +560,3 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
         return null;
     }
 }
-

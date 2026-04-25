@@ -120,9 +120,21 @@ public class VssReportReader {
      * These are sub-totals within ACQUIRER/ISSUER sections, e.g.
      * "TOTAL PURCHASE", "TOTAL ATM CASH", "DISPUTE FIN", "DISPUTE RESP FIN".
      * Their clearing amount (first amount token) is what we capture.
+     *
+     * NOTE: DISPUTE FIN must be matched at end-of-token (so "DISPUTE FIN RVRSL"
+     * is NOT matched here — it has its own dedicated pattern below). We use
+     * "(?!\\s+RVRSL)" lookahead to exclude the RVRSL variant from this regex.
      */
     private static final Pattern VSS120_DETAIL_RE = Pattern.compile(
-            "^\\s*(TOTAL PURCHASE|TOTAL ATM CASH|DISPUTE FIN|DISPUTE RESP FIN)\\b");
+            "^\\s*(TOTAL PURCHASE|TOTAL ATM CASH|DISPUTE FIN(?!\\s+RVRSL)|DISPUTE RESP FIN)\\b");
+
+    /**
+     * Matches the VSS-120 "DISPUTE FIN RVRSL" detail line (reversal of dispute).
+     * Labelled as "<SECTION> <CCY> DISPUTE REV FIN" — e.g. "ISS KES DISPUTE REV FIN".
+     * Example file line:  "DISPUTE FIN          RVRSL           A1291   2   2,200.00DB ..."
+     */
+    private static final Pattern VSS120_DISPUTE_RVRSL_RE = Pattern.compile(
+            "^\\s*DISPUTE\\s+FIN\\s+RVRSL\\b");
 
     /**
      * Matches VSS-130 ROOT NET transaction-type lines within ACQUIRER section.
@@ -385,6 +397,28 @@ public class VssReportReader {
             // ROOT only: capture transaction-type detail lines (TOTAL PURCHASE, DISPUTE FIN, etc.)
             // These carry the clearing amount in their first amount token.
             if (isRoot) {
+                // ── DISPUTE FIN RVRSL — must be checked BEFORE VSS120_DETAIL_RE ──────
+                // The reversal line carries a DB amount; label it as DISPUTE REV FIN
+                // so it's distinct from the regular DISPUTE FIN line.
+                Matcher rvm = VSS120_DISPUTE_RVRSL_RE.matcher(t);
+                if (rvm.find()) {
+                    List<String> ramts = allAmts(t);
+                    if (!ramts.isEmpty()) {
+                        String rraw = ramts.get(0); // clearing amount = first token
+                        BigDecimal rav = parseAmt(rraw);
+                        if (rav.compareTo(BigDecimal.ZERO) != 0) {
+                            String useCc2 = cc != null ? cc : (sc != null ? sc : "USD");
+                            String rlbl = section + " " + useCc2 + " DISPUTE REV FIN";
+                            boolean rdb = rraw.endsWith("DB");
+                            log.info("[VssReportReader] #{} [{}][120] detail '{}' = {} {}",
+                                    bn, rep, rlbl, rav, rdb ? "DR" : "CR");
+                            emit(out, fn, rep, rlbl, rav, rdb ? "DR" : "CR",
+                                    sc != null ? sc : useCc2, rraw, null, mt, gl, h);
+                        }
+                    }
+                    continue;
+                }
+
                 Matcher dm = VSS120_DETAIL_RE.matcher(t);
                 if (dm.find()) {
                     List<String> damts = allAmts(t);

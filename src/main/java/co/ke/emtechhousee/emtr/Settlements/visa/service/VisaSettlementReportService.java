@@ -228,17 +228,20 @@ public class VisaSettlementReportService {
 
         // ── 1. VSS EVNG ──────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "1. VSS EVENING — International Settlement (USD)", C_NAV);
-        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Currency"});
+        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
         r = vssRow(sh, sk, r, "FUNDS TRANSFER AMOUNT",                     evng, "FUNDS TRANSFER AMOUNT",                      "USD", true);
         r = vssRow(sh, sk, r, "  Total Acquirer Interchange",               evng, "TOTAL ACQUIRER INTERCHANGE",                 "USD", false);
         r = vssRow(sh, sk, r, "    ACQ KES Total ATM Cash",                 evng, "ACQ KES TOTAL ATM CASH",                     "USD", false);
         r = vssRow(sh, sk, r, "    ACQ KES Total Purchase",                 evng, "ACQ KES TOTAL PURCHASE",                     "USD", false);
         r = vssRow(sh, sk, r, "    ACQ USD Total Purchase",                 evng, "ACQ USD TOTAL PURCHASE",                     "USD", false);
         r = vssRow(sh, sk, r, "    Other Interchange (FEE COLLECT)",        evng, "TOTAL OTHER INTERCHANGE",                    "USD", false);
+        r = vssRow(sh, sk, r, "    Other Interchange 1",                    evng, "TOTAL OTHER INTERCHANGE 1",                  "USD", false);
+        r = vssRow(sh, sk, r, "    Other Interchange 2",                    evng, "TOTAL OTHER INTERCHANGE 2",                  "USD", false);
         r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423932",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423932",       "USD", false);
         r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423933",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423933",       "USD", false);
         r = vssRow(sh, sk, r, "  Issuer Interchange — BIN 411556",          evng, "TOTAL ISSUER INTERCHANGE SUMM BIN 411556",   "USD", false);
         r = vssRow(sh, sk, r, "  ISS Dispute FIN",                          evng, "ISS KES DISPUTE FIN",                        "USD", false);
+        r = vssRow(sh, sk, r, "  ISS Dispute REV FIN",                      evng, "ISS KES DISPUTE REV FIN",                    "USD", false);
         r = vssRow(sh, sk, r, "  ISS Dispute Response FIN",                 evng, "ISS KES DISPUTE RESP FIN",                   "USD", false);
         r = vssRow(sh, sk, r, "  ACQ USD Dispute FIN",                      evng, "ACQ USD DISPUTE FIN",                        "USD", false);
         r = vssRow(sh, sk, r, "  Reimbursement Fees — Issuer",              evng, "REIMBURSEMENT FEES TOTAL ISSUER",            "USD", false);
@@ -250,7 +253,7 @@ public class VisaSettlementReportService {
 
         // ── 2. VSS MNG ───────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "2. VSS MORNING — Kenya National Net Settlement (KES)", C_NAV);
-        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Currency"});
+        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
         r = vssRow(sh, sk, r, "FUNDS TRANSFER AMOUNT",               mng, "FUNDS TRANSFER AMOUNT",                       "KES", true);
         r = vssRow(sh, sk, r, "  ACQ ATM Cash (KES)",                mng, "ACQ KES TOTAL ATM CASH",                      "KES", false);
         r = vssRow(sh, sk, r, "  ACQ Total Purchase (KES)",          mng, "ACQ KES TOTAL PURCHASE",                      "KES", false);
@@ -362,7 +365,7 @@ public class VisaSettlementReportService {
 
         // ── 5b. IBOS vs VSS — Issuer Interchange Reconciliation ──────────────
         r = secHdr(sh, sk, r, "  IBOS vs VSS — Issuer Interchange Reconciliation", C_RECON);
-        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Source"});
+        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
 
         // Show individual VSS interchange lines
         BigDecimal mngInt423932 = vssAmt(mng, "INTERCHANGE VALUE TOTAL ISSUER SUMM 423932");
@@ -389,12 +392,13 @@ public class VisaSettlementReportService {
 
         // ── 6. VCB ───────────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "6. VCB — Victoria Commercial Bank Settlement (Single File, KES + USD)", C_NAV);
-        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Currency"});
+        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
         r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (KES)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER KES",     "KES", false);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 45474004 (KES)", vcb, "NET SETTLEMENT AMOUNT SUMM 45474004",     "KES", true);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 49506605 (KES)", vcb, "NET SETTLEMENT AMOUNT SUMM 49506605",     "KES", false);
         r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (USD)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER USD",     "USD", false);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 45474004 (USD)", vcb, "NET SETTLEMENT AMOUNT SUMM 45474004 USD", "USD", true);
+        r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 49506605 (USD)", vcb, "NET SETTLEMENT AMOUNT SUMM 49506605 USD", "USD", false);
         r++;
 
         // ── Footnote ─────────────────────────────────────────────────────────
@@ -737,6 +741,7 @@ public class VisaSettlementReportService {
     private int vssRow(XSSFSheet sh, StyleKit sk, int r,
                        String label, List<Settlements> list, String refNo,
                        String ccy, boolean bold) {
+        long count = vssCount(list, refNo);
         BigDecimal amt = vssAmt(list, refNo);
         String     dir = vssDir(list, refNo);
         XSSFRow    row = sh.createRow(r); row.setHeightInPoints(14f);
@@ -764,7 +769,9 @@ public class VisaSettlementReportService {
         XSSFCell dc = row.createCell(4); dc.setCellValue(dir);
         dc.setCellStyle("DR".equals(dir) ? sk.dirDr(bg) : sk.dirCr(bg));
 
-        XSSFCell cc = row.createCell(5); cc.setCellValue(ccy);
+        // Col 5: show count + currency
+        XSSFCell cc = row.createCell(5);
+        cc.setCellValue(count > 0 ? count + " txns | " + ccy : ccy);
         cc.setCellStyle(sk.dimCell(bg));
 
         return r + 1;
@@ -879,6 +886,13 @@ public class VisaSettlementReportService {
                 .filter(s -> refNo.equalsIgnoreCase(s.getReferenceNumber()))
                 .map(Settlements::getPartTranType)
                 .findFirst().orElse("DR");
+    }
+
+    private long vssCount(List<Settlements> list, String refNo) {
+        return list.stream()
+                .filter(s -> refNo.equalsIgnoreCase(s.getReferenceNumber()))
+                .map(s -> s.getTransactionCount() != null ? s.getTransactionCount() : 0L)
+                .findFirst().orElse(0L);
     }
 
     private BigDecimal sumAll(List<Settlements> list) {

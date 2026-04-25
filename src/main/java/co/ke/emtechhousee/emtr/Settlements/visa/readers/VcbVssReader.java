@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * VcbVssReader
  * ─────────────────────────────────────────────────────────────────────────────
  * Reads ONE VCB (Victoria Commercial Bank) VSS file and produces exactly
- * 5 settlement records per day.
+ * 6 settlement records per day.
  *
  * WHY ONE FILE
  * ────────────
@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  *     └── SUMM 49506605  (9000818442 USD / 9000818445 KES) ← Victoria Commer rollup
  *           └── VICTORIA COMMER (9000818440 USD / 9000818443 KES)
  *
- * THE 5 RECORDS PRODUCED (tag=VCB, fileName=VSS_VCB)
+ * THE 6 RECORDS PRODUCED (tag=VCB, fileName=VSS_VCB)
  * ────────────────────────────────────────────────────
  *   #  Reference Number                           CCY  Dir   Source Block
  *   1  REIMBURSEMENT FEES TOTAL ISSUER USD        USD  CR    SUMM 45474004 USD
@@ -43,9 +43,11 @@ import java.util.regex.Pattern;
  *   3  REIMBURSEMENT FEES TOTAL ISSUER KES        KES  CR    SUMM 45474004 KES
  *   4  NET SETTLEMENT AMOUNT SUMM 45474004        KES  DR    SUMM 45474004 KES
  *   5  NET SETTLEMENT AMOUNT SUMM 49506605        KES  DR    SUMM 49506605 KES
+ *   6  NET SETTLEMENT AMOUNT SUMM 49506605 USD    USD  DR    SUMM 49506605 USD
  *
  * Currency suffixes in reference numbers disambiguate entries of the same type
- * that appear in both currencies (REIMB FEES and NET SETTLEMENT SUMM 45474004).
+ * that appear in both currencies (REIMB FEES, NET SETTLEMENT SUMM 45474004,
+ * and NET SETTLEMENT SUMM 49506605).
  *
  * PROC DATE FILTERING
  * ───────────────────
@@ -60,6 +62,7 @@ import java.util.regex.Pattern;
  *   new SchemaEntry("VSS-110","REIMBURSEMENT FEES TOTAL ISSUER KES",     EXACT,"CR","KES")
  *   new SchemaEntry("VSS-110","NET SETTLEMENT AMOUNT SUMM 45474004",     EXACT,"DR","KES")
  *   new SchemaEntry("VSS-110","NET SETTLEMENT AMOUNT SUMM 49506605",     EXACT,"DR","KES")
+ *   new SchemaEntry("VSS-110","NET SETTLEMENT AMOUNT SUMM 49506605 USD", EXACT,"DR","USD")
  */
 @Component
 @Slf4j
@@ -85,14 +88,14 @@ public class VcbVssReader {
     // ── Public API ────────────────────────────────────────────────────────────
 
     /**
-     * Read the single VCB file and return exactly 5 settlement records.
+     * Read the single VCB file and return up to 6 settlement records.
      *
      * @param path          full path to the VCB .TXT file
      * @param fileName      logical name — must be "VSS_VCB"
      * @param settlementDate yyyy-MM-dd string used to filter blocks by PROC DATE
      * @param mt            active ModuleType
      * @param gl            GL maintenance
-     * @return list of up to 5 {@link Settlements} (before schema enforcement)
+     * @return list of up to 6 {@link Settlements} (before schema enforcement)
      */
     public List<Settlements> read(String path, String fileName,
                                   String settlementDate,
@@ -204,9 +207,11 @@ public class VcbVssReader {
                             //   SUMM 45474004 USD → "NET SETTLEMENT AMOUNT SUMM 45474004 USD"
                             //   SUMM 45474004 KES → "NET SETTLEMENT AMOUNT SUMM 45474004"
                             //   SUMM 49506605 KES → "NET SETTLEMENT AMOUNT SUMM 49506605"
+                            //   SUMM 49506605 USD → "NET SETTLEMENT AMOUNT SUMM 49506605 USD"
                             String refNo;
                             if      (is45 && isUsd) refNo = "NET SETTLEMENT AMOUNT SUMM 45474004 USD";
                             else if (is45 && isKes) refNo = "NET SETTLEMENT AMOUNT SUMM 45474004";
+                            else if (is49 && isUsd) refNo = "NET SETTLEMENT AMOUNT SUMM 49506605 USD";
                             else                    refNo = "NET SETTLEMENT AMOUNT SUMM 49506605";
 
                             result.add(build("VSS-110", refNo, amt, dir, sc,
@@ -219,8 +224,8 @@ public class VcbVssReader {
         }
 
         log.info("[VcbVssReader] Produced {} record(s) from '{}'", result.size(), path);
-        if (result.size() != 5) {
-            log.warn("[VcbVssReader] Expected 5 records, got {}. Check PROC DATE filter " +
+        if (result.size() != 6) {
+            log.warn("[VcbVssReader] Expected 6 records, got {}. Check PROC DATE filter " +
                     "(target='{}') and VCB entity IDs.", result.size(), targetProcDate);
         }
         return result;
