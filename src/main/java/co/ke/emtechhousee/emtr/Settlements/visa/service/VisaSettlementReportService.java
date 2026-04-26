@@ -265,19 +265,7 @@ public class VisaSettlementReportService {
         r = vssRow(sh, sk, r, "  Net Issuer Reimb — SUMM 423933",    mng, "NET ISSUER REIMB FEES SUMM 423933",           "KES", false);
         r++;
 
-        // ── 3. ATM ───────────────────────────────────────────────────────────
-        r = secHdr(sh, sk, r, "3. ATM TRANSACTIONS — Acquiring Interchange (KES)", C_MID);
-        r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","","Count","GL Account"});
-
-        List<Settlements> atmIntl = atm.stream().filter(s -> ATM_INTL_TYPES.contains(feeType(s))).collect(Collectors.toList());
-        List<Settlements> atmNatl = atm.stream().filter(s -> ATM_NATL_TYPES.contains(feeType(s))).collect(Collectors.toList());
-        List<Settlements> atmRev  = atm.stream().filter(s -> "0420".equals(s.getTransactionType())).collect(Collectors.toList());
-
-        BigDecimal intlAmt = sumAmt(atmIntl);
-        BigDecimal natlAmt = sumAmt(atmNatl);
-        BigDecimal revAmt  = sumAmt(atmRev);
-        BigDecimal atmNet  = intlAmt.add(natlAmt).add(revAmt);
-
+        // ── ATM Reconciliation vs VSS ─────────────────────────────────────────
         BigDecimal atmLocalNet = atm.stream()
                 .filter(s -> s.getCommission() != null
                         && (s.getCommission().compareTo(new BigDecimal("35")) == 0
@@ -302,27 +290,6 @@ public class VisaSettlementReportService {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        long intlCount = atmIntl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long natlCount = atmNatl.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long revCount  = atmRev.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-        long atmCount  = atm.stream().filter(s -> s.getSettlementAmount() != null && s.getSettlementAmount().compareTo(BigDecimal.ZERO) != 0).count();
-
-        r = dataRow(sh, sk, r, "International ATM Fees",  intlAmt, null, intlCount + " txns", GL_ATM_INTL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "National ATM Commission", natlAmt, null, natlCount + " txns", GL_ATM_NATL + " CR", false, 0);
-        r = dataRow(sh, sk, r, "Reversals (0420)",        revAmt,  null, revCount  + " rev",  "netted against above", false, 0);
-        r = dataRow(sh, sk, r, "NET ATM Fees",            atmNet,  null, atmCount  + " total","",                    true,  0);
-
-        Map<String, BigDecimal> feeMap = new LinkedHashMap<>();
-        for (Settlements s : atm) {
-            if (s.getSettlementAmount() == null || s.getSettlementAmount().compareTo(BigDecimal.ZERO) == 0) continue;
-            feeMap.merge(feeType(s), s.getAmount() != null ? s.getAmount() : BigDecimal.ZERO, BigDecimal::add);
-        }
-        List<Map.Entry<String, BigDecimal>> feeSorted = feeMap.entrySet().stream()
-                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()).collect(Collectors.toList());
-        for (Map.Entry<String, BigDecimal> e : feeSorted)
-            r = dataRow(sh, sk, r, e.getKey(), e.getValue(), null, "", "", false, 2);
-        r++;
-
         r = secHdr(sh, sk, r, "  ATM Reconciliation vs VSS", C_RECON);
         r = colHdr(sh, sk, r, new String[]{"","Check","Actual (ATM File)","Expected (VSS)","Variance","Status"});
         r = reconRow(sh, sk, r, "ATM Net Fees vs MNG ACQ ATM CASH (KES)",
@@ -331,8 +298,8 @@ public class VisaSettlementReportService {
                 atmIntlNet, vssAmt(evng, "ACQ KES TOTAL ATM CASH"), "USD clearing");
         r++;
 
-        // ── 4. EPIN ──────────────────────────────────────────────────────────
-        r = secHdr(sh, sk, r, "4. EPIN / INTERNATIONAL ATM — Issuer Outflows (Multi-Currency, no conversion)", C_MID);
+        // ── 3. EPIN ──────────────────────────────────────────────────────────
+        r = secHdr(sh, sk, r, "3. EPIN / INTERNATIONAL ATM — Issuer Outflows (Multi-Currency, no conversion)", C_MID);
         r = colHdr(sh, sk, r, new String[]{"","Description","Settled Amount","","Count","Currency"});
 
         List<Settlements> epinAtm   = filterTx(epin, "ATM CASH");

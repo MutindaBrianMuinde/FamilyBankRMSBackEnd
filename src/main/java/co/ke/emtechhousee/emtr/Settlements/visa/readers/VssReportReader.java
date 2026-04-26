@@ -413,7 +413,7 @@ public class VssReportReader {
                             log.info("[VssReportReader] #{} [{}][120] detail '{}' = {} {}",
                                     bn, rep, rlbl, rav, rdb ? "DR" : "CR");
                             emit(out, fn, rep, rlbl, rav, rdb ? "DR" : "CR",
-                                    sc != null ? sc : useCc2, rraw, null, mt, gl, h);
+                                    sc != null ? sc : useCc2, rraw, extractCountBeforeAmount(t), mt, gl, h);
                         }
                     }
                     continue;
@@ -434,7 +434,7 @@ public class VssReportReader {
                             log.info("[VssReportReader] #{} [{}][120] detail '{}' = {} {}",
                                     bn, rep, dlbl, dav, ddb ? "DR" : "CR");
                             emit(out, fn, rep, dlbl, dav, ddb ? "DR" : "CR",
-                                    sc != null ? sc : useCc2, draw, null, mt, gl, h);
+                                    sc != null ? sc : useCc2, draw, extractCountBeforeAmount(t), mt, gl, h);
                         }
                     }
                     continue;
@@ -844,6 +844,38 @@ public class VssReportReader {
         if (p.length >= 2) try { return Long.parseLong(p[1].trim().replace(",", "")); }
         catch (NumberFormatException ignored) {}
         return null;
+    }
+
+    /**
+     * Robust count extractor for VSS-120 detail lines that may have a
+     * rate-table-id (e.g. "A1291") between the label and the count.
+     *
+     * Strategy: locate the first decimal amount on the line, then scan the text
+     * before it for the LAST bare integer (no decimal point). Integers may
+     * include thousands-separator commas, e.g. "1,686".
+     *
+     * Examples:
+     *   "TOTAL PURCHASE                       9            11,226.58DB"     → 9
+     *   "TOTAL PURCHASE                   1,686            3,859,459.41DB"  → 1686
+     *   "DISPUTE FIN              A1291      4              508.10CR"      → 4
+     *   "DISPUTE FIN  RVRSL       A1291      2            2,200.00DB"      → 2
+     *
+     * Returns null if no integer can be found before the first decimal amount.
+     */
+    private Long extractCountBeforeAmount(String l) {
+        if (l == null) return null;
+        // First decimal amount marks the start of the numeric columns
+        Matcher am = AMT_RE.matcher(l);
+        if (!am.find()) return null;
+        String head = l.substring(0, am.start());
+        // Match all integer tokens (digits + optional commas) NOT followed by a decimal point
+        Matcher im = Pattern.compile("(?<![\\d.,])(\\d[\\d,]*)(?![\\d,]*\\.)").matcher(head);
+        Long last = null;
+        while (im.find()) {
+            try { last = Long.parseLong(im.group(1).replace(",", "")); }
+            catch (NumberFormatException ignored) {}
+        }
+        return last;
     }
     private BigDecimal parseAmt(String r) {
         if (r == null || r.isBlank()) return BigDecimal.ZERO;
