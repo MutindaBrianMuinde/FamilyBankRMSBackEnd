@@ -29,6 +29,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -89,7 +90,7 @@ public class SummaryService {
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
-        boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
+        boolean useWorksheetOrdering = hasWorksheetLayout(tree);
 
         int rowIdx;
         if (useWorksheetOrdering) {
@@ -238,7 +239,7 @@ public class SummaryService {
         Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
-        boolean useWorksheetOrdering = "WORKSHEET".equalsIgnoreCase(submissionSource) && hasWorksheetLayout(tree);
+        boolean useWorksheetOrdering = hasWorksheetLayout(tree);
 
         int rowIdx;
         if (useWorksheetOrdering) {
@@ -398,7 +399,7 @@ public class SummaryService {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
-        createCell(dateRow, 1, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
+        createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
         Row glNoLabelRow = sheet.createRow(1);
         glNoLabelRow.setHeightInPoints(26);
@@ -531,6 +532,7 @@ public class SummaryService {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, Map<String, Object>> calculationMap = extractCalculationMap(tree);
         Map<Long, Map<String, Double>> computedValuesByGl = new HashMap<>();
+        Map<String, Integer> outputRowByName = new HashMap<>();
 
         int rowIdx;
         if (isVerticalHeader(headerOrientation)) {
@@ -564,13 +566,15 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     sessionId,
-                    totalRenderedRecords
+                    totalRenderedRecords,
+                    item.outputName
                 );
                 continue;
             }
 
             Row row = sheet.createRow(rowIdx);
             row.setHeightInPoints(24);
+            int currentExcelRow = row.getRowNum() + 1;
 
             String label = resolveWorksheetLabel(item, activeGls, reconDate, sessionId);
             createCell(row, 0, label, null);
@@ -592,10 +596,22 @@ public class SummaryService {
                 }
 
                 Cell cell = row.createCell(SUMMARY_DATA_START_COLUMN + glIndex);
-                cell.setCellValue(value);
-                cell.setCellStyle("formula".equalsIgnoreCase(item.kind) ? styles.variance : styles.amount);
+                if ("formula".equalsIgnoreCase(item.kind)) {
+                    String excelFormula = buildWorksheetExcelFormula(item, calculationMap, SUMMARY_DATA_START_COLUMN + glIndex, outputRowByName);
+                    if (excelFormula != null && !excelFormula.isBlank()) {
+                        cell.setCellFormula(excelFormula);
+                    }
+                    cell.setCellValue(value);
+                    cell.setCellStyle(styles.variance);
+                } else {
+                    cell.setCellValue(value);
+                    cell.setCellStyle(styles.amount);
+                }
             }
 
+            if (item.outputName != null && !item.outputName.isBlank()) {
+                outputRowByName.put(item.outputName, currentExcelRow);
+            }
             rowIdx++;
         }
 
@@ -630,8 +646,11 @@ public class SummaryService {
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
+        if (item.outputName != null && !item.outputName.isBlank()) {
+            return item.outputName;
+        }
         if ("formula".equalsIgnoreCase(item.kind)) {
-            return item.outputName == null ? "" : item.outputName;
+            return "";
         }
         GlMaintenance gl = gls.isEmpty() ? null : gls.get(0);
         return resolveLabel(item.source, gl, reconDate, sessionId);
@@ -651,7 +670,13 @@ public class SummaryService {
         }
         Map<String, Object> calculation = calculationMap.get(item.outputName);
         if (calculation == null) {
-            return computedValues.getOrDefault(item.outputName, 0.0);
+            double fallbackValue = computedValues.getOrDefault(item.outputName, 0.0);
+            log.info("Worksheet calc fallback value used: outputName='{}', gl='{}', value={}",
+                    item.outputName,
+                    gl != null ? gl.getGlNumber() : "N/A",
+                    toPlainNumberString(fallbackValue)
+            );
+            return fallbackValue;
         }
         Object expressionObj = calculation.get("expression");
         if (!(expressionObj instanceof Map<?, ?> rawExpression)) {
@@ -667,7 +692,101 @@ public class SummaryService {
                 computedValues
         );
         computedValues.put(item.outputName, value);
+        log.info("Worksheet calc computed: outputName='{}', gl='{}', value={}",
+                item.outputName,
+                gl != null ? gl.getGlNumber() : "N/A",
+                toPlainNumberString(value)
+        );
         return value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String buildWorksheetExcelFormula(
+            WorksheetOrderedItem item,
+            Map<String, Map<String, Object>> calculationMap,
+            int columnIndex,
+            Map<String, Integer> outputRowByName
+    ) {
+        if (item.outputName == null || item.outputName.isBlank()) {
+            return null;
+        }
+        Map<String, Object> calculation = calculationMap.get(item.outputName);
+        if (calculation == null) {
+            return null;
+        }
+        Object expressionObj = calculation.get("expression");
+        if (!(expressionObj instanceof Map<?, ?> rawExpression)) {
+            return null;
+        }
+        String rendered = renderWorksheetFormulaGroup((Map<String, Object>) rawExpression, columnIndex, outputRowByName);
+        if (rendered == null || rendered.isBlank()) {
+            return null;
+        }
+        return rendered.startsWith("=") ? rendered.substring(1) : rendered;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String renderWorksheetFormulaGroup(
+            Map<String, Object> group,
+            int columnIndex,
+            Map<String, Integer> outputRowByName
+    ) {
+        List<?> items = group.get("items") instanceof List<?> list ? list : Collections.emptyList();
+        StringBuilder expression = new StringBuilder();
+        String pendingOperator = null;
+
+        for (Object itemObj : items) {
+            if (!(itemObj instanceof Map<?, ?> rawItem)) {
+                continue;
+            }
+            Map<String, Object> item = (Map<String, Object>) rawItem;
+            String type = Objects.toString(item.get("type"), "");
+
+            if ("operator".equalsIgnoreCase(type)) {
+                pendingOperator = toExcelOperator(Objects.toString(item.get("operator"), ""));
+                continue;
+            }
+
+            String operand;
+            if ("group".equalsIgnoreCase(type)) {
+                operand = renderWorksheetFormulaGroup(item, columnIndex, outputRowByName);
+            } else if ("source".equalsIgnoreCase(type)) {
+                String sourceKey = Objects.toString(item.get("source"), "").trim();
+                Double numericLiteral = parseNumericLiteral(sourceKey);
+                if (numericLiteral != null) {
+                    operand = toPlainNumberString(numericLiteral);
+                } else {
+                    Integer rowNumber = outputRowByName.get(sourceKey);
+                    if (rowNumber == null) {
+                        return null;
+                    }
+                    operand = CellReference.convertNumToColString(columnIndex) + rowNumber;
+                }
+            } else {
+                continue;
+            }
+
+            if (operand == null || operand.isBlank()) {
+                return null;
+            }
+
+            if (expression.length() == 0) {
+                expression.append(operand);
+                continue;
+            }
+
+            if (pendingOperator == null || pendingOperator.isBlank()) {
+                return null;
+            }
+
+            expression.append(pendingOperator).append(operand);
+            pendingOperator = null;
+        }
+
+        if (expression.length() == 0) {
+            return null;
+        }
+        return "(" + expression + ")";
     }
 
     @SuppressWarnings("unchecked")
@@ -692,6 +811,7 @@ public class SummaryService {
 
             if ("operator".equalsIgnoreCase(type)) {
                 pendingOperator = toExcelOperator(Objects.toString(item.get("operator"), ""));
+                log.info("Worksheet calc operator set: operator='{}'", pendingOperator);
                 continue;
             }
 
@@ -702,8 +822,10 @@ public class SummaryService {
                 String sourceKey = Objects.toString(item.get("source"), "");
                 if (computedValues.containsKey(sourceKey)) {
                     nextValue = computedValues.getOrDefault(sourceKey, 0.0);
+                    log.info("Worksheet calc source resolved from computed cache: source='{}', value={}", sourceKey, toPlainNumberString(nextValue));
                 } else {
                     nextValue = resolveValue(sourceKey, gl, reconDate, customBalances, sessionId);
+                    log.info("Worksheet calc source resolved from source key: source='{}', value={}", sourceKey, toPlainNumberString(nextValue));
                 }
             } else {
                 continue;
@@ -711,6 +833,7 @@ public class SummaryService {
 
             if (value == null) {
                 value = nextValue;
+                log.info("Worksheet calc running initialized: value={}", toPlainNumberString(value));
                 continue;
             }
 
@@ -718,10 +841,37 @@ public class SummaryService {
                 continue;
             }
 
+            double left = value;
             value = applyOperator(value, nextValue, pendingOperator);
+            log.info("Worksheet calc operation applied: {} {} {} = {}",
+                    toPlainNumberString(left),
+                    pendingOperator,
+                    toPlainNumberString(nextValue),
+                    toPlainNumberString(value)
+            );
         }
 
+        log.info("Worksheet calc group final value: {}", toPlainNumberString(value == null ? 0.0 : value));
         return value == null ? 0.0 : value;
+    }
+
+    private String toPlainNumberString(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    private Double parseNumericLiteral(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        if (normalized.isEmpty() || !normalized.matches("[-+]?\\d+(?:\\.\\d+)?")) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(normalized);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 
     private List<WorksheetOrderedItem> extractWorksheetOrderedItems(Map<String, Object> tree) {
@@ -837,7 +987,7 @@ public class SummaryService {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
-        createCell(dateRow, 1, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
+        createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
         String orientation = headerOrientation == null ? "HORIZONTAL" : headerOrientation.trim().toUpperCase(Locale.ROOT);
         if ("VERTICAL".equals(orientation)) {
@@ -883,7 +1033,7 @@ public class SummaryService {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
-        createCell(dateRow, 1, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
+        createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
         List<HeaderRowConfig> headerRows = parseHeaderRows(headerConfigJson);
         List<String> headerLabels = new ArrayList<>();
@@ -915,7 +1065,7 @@ public class SummaryService {
 
             for (HeaderRowConfig rowConfig : headerRows) {
                 Object value = resolveHeaderValue(rowConfig, gl, reconDate);
-                createCell(row, colIdx++, Objects.toString(value, ""), null);
+                createCell(row, colIdx++, Objects.toString(value, ""), styles.headerValue);
             }
 
             Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
@@ -964,7 +1114,7 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, gl.getGlName(), styles.headerValue);
         }
 
-        int headerRows = renderCustomHeaderRows(sheet, startRow + 2, gls, reconDate, headerConfigJson);
+        int headerRows = renderCustomHeaderRows(sheet, startRow + 2, gls, reconDate, headerConfigJson, styles);
         int metricStartRow = startRow + 2 + headerRows + 1;
         return metricStartRow;
     }
@@ -996,7 +1146,7 @@ public class SummaryService {
             for (int colIdx = 0; colIdx < combined.size(); colIdx++) {
                 HeaderRowConfig config = combined.get(colIdx);
                 Object value = resolveHeaderValue(config, gl, reconDate);
-                createCell(row, colIdx, Objects.toString(value, ""), null);
+                createCell(row, colIdx, Objects.toString(value, ""), styles.headerValue);
             }
         }
 
@@ -1008,7 +1158,8 @@ public class SummaryService {
             int startRow,
             List<GlMaintenance> gls,
             Date reconDate,
-            String headerConfigJson
+            String headerConfigJson,
+            SummaryExcelStyles styles
     ) {
         List<HeaderRowConfig> headerRows = parseHeaderRows(headerConfigJson);
         if (headerRows.isEmpty()) {
@@ -1019,12 +1170,12 @@ public class SummaryService {
         for (HeaderRowConfig rowConfig : headerRows) {
             Row row = sheet.createRow(rowIdx++);
             row.setHeightInPoints(24);
-            createCell(row, 0, rowConfig.label(), null);
+            createCell(row, 0, rowConfig.label(), styles.headerLabel);
 
             for (int glIndex = 0; glIndex < gls.size(); glIndex++) {
                 GlMaintenance gl = gls.get(glIndex);
                 Object value = resolveHeaderValue(rowConfig, gl, reconDate);
-                createCell(row, SUMMARY_DATA_START_COLUMN + glIndex, Objects.toString(value, ""), null);
+                createCell(row, SUMMARY_DATA_START_COLUMN + glIndex, Objects.toString(value, ""), styles.headerValue);
             }
         }
 
@@ -1465,6 +1616,10 @@ public class SummaryService {
             Long sessionId
     ) {
         if (key == null) return 0.0;
+        Double numericLiteral = parseNumericLiteral(key);
+        if (numericLiteral != null) {
+            return numericLiteral;
+        }
 
         if (key.startsWith("balance_")) {
 
@@ -2460,10 +2615,40 @@ public class SummaryService {
             Long sessionId,
             long[] totalRenderedRecords
     ) {
+        return renderCombinedStatusSection(
+                sheet,
+                rowIdx,
+                statusKey,
+                gls,
+                reconDate,
+                styles,
+                chargeTotalsByReconDate,
+                displayColumns,
+                sessionId,
+                totalRenderedRecords,
+                null
+        );
+    }
+
+    private int renderCombinedStatusSection(
+            Sheet sheet,
+            int rowIdx,
+            String statusKey,
+            List<GlMaintenance> gls,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns,
+            Long sessionId,
+            long[] totalRenderedRecords,
+            String titleOverride
+    ) {
         log.info("Rendering combined section for status key: {}", statusKey);
 
         StatusDescriptor descriptor = parseStatusKey(statusKey);
-        String title = buildCombinedStatusTitle(descriptor.displayStatusName(), descriptor.sourceType(), gls, reconDate, sessionId, descriptor.creditDebit());
+        String title = (titleOverride != null && !titleOverride.isBlank())
+                ? titleOverride
+                : buildCombinedStatusTitle(descriptor.displayStatusName(), descriptor.sourceType(), gls, reconDate, sessionId, descriptor.creditDebit());
         List<Transactions> combinedTransactions = new ArrayList<>();
         List<Transactions> combinedCharges = new ArrayList<>();
 

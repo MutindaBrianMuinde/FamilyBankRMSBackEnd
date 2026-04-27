@@ -17,5 +17,6 @@ public class ManualMatchRequestDTO {
     private List<Long> transactionIds;
     private String reason;
     private ManualMatchAction manualMatchAction;
+    private String manualMatchReconDate;
 
 }

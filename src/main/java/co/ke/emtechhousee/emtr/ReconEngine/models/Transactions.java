@@ -190,6 +190,7 @@ public class Transactions {
     private String manualMatchBatchId;
     private Long correspondingManualMatchTransactionId;
     private LocalDateTime manualMatchRequestedAt;
+    private LocalDateTime manualMatchReconDate;
     private LocalDateTime manualMatchReviewedAt;
     private String uniqueRef;
     private String correspondingRef;

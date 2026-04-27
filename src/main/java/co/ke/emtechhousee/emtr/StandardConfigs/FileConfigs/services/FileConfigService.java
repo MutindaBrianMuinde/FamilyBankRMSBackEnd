@@ -91,12 +91,12 @@ public class FileConfigService {
             );
         }
 
-        if (exists) {
-            throw new DuplicateResourceException(
-                    "File Config already exists for FileName: " + dto.getFileName()
-                            + " and FileType: " + dto.getFileType()
-            );
-        }
+//        if (exists) {
+//            throw new DuplicateResourceException(
+//                    "File Config already exists for FileName: " + dto.getFileName()
+//                            + " and FileType: " + dto.getFileType()
+//            );
+//        }
 
         // Create entity
         FileConfig fileConfig = new FileConfig();
