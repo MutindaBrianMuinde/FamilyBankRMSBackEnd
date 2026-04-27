@@ -155,14 +155,14 @@ public class TransactionFilePreview {
 
 
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(glMaintenanceId, sourceType, sessionId);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
 
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException(
                         "No file configs found for session ID: " + sessionId);
             }
         } else {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(glMaintenanceId, sourceType);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(glMaintenanceId, sourceType, true);
         }
 
         if (reconFileConfigs.isEmpty()) {
