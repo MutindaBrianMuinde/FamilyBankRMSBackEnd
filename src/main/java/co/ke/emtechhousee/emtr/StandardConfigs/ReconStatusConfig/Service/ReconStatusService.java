@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.Activatio
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.StatusCondition;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import lombok.AllArgsConstructor;
@@ -605,7 +606,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getSourceIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i
+                            reconStatus, recordsMatched, i, reconDate
                     );
                 }
             }
@@ -614,7 +615,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getDestIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i
+                            reconStatus, recordsMatched, i, reconDate
                     );
                 }
             }
@@ -638,7 +639,7 @@ public class ReconStatusService {
     }
 
     private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
-        if (!Objects.equals(transaction.getStatus(), "Match")) {
+        if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
             reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
@@ -649,12 +650,17 @@ public class ReconStatusService {
             Set<Integer> globalProcessedIndicesToBeReUsed,
             ReconStatus reconStatus,
             int recordsMatched,
-            Integer index
+            Integer index,
+            Date reconDate
     ) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
+
+            if (Objects.equals(reconStatus.getStatusName(), CONSTANTS.MATCH)) {
+                records.get(index).setMatchDate(reconDate);
+            }
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
                 globalProcessedIndicesToBeReUsed.add(index);
