@@ -605,7 +605,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getSourceIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i
+                            reconStatus, recordsMatched, i, reconDate
                     );
                 }
             }
@@ -614,7 +614,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getDestIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i
+                            reconStatus, recordsMatched, i, reconDate
                     );
                 }
             }
@@ -649,12 +649,17 @@ public class ReconStatusService {
             Set<Integer> globalProcessedIndicesToBeReUsed,
             ReconStatus reconStatus,
             int recordsMatched,
-            Integer index
+            Integer index,
+            Date reconDate
     ) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
+
+            if (Objects.equals(reconStatus.getStatusName(), "Match")) {
+                records.get(index).setMatchDate(reconDate);
+            }
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
                 globalProcessedIndicesToBeReUsed.add(index);
