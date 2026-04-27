@@ -177,7 +177,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds
     );
 
-    List<Transactions> findByManualMatchBatchIdOrderByIdAsc(String manualMatchBatchId);
+    List<Transactions> findByManualMatchBatchIdOrderByTranAmountAsc(String manualMatchBatchId);
 
     @Query("""
                 SELECT t
