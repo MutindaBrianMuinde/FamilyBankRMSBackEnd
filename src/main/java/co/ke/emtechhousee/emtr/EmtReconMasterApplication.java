@@ -96,7 +96,7 @@ public class EmtReconMasterApplication {
         log.warning(String.format("Policy seeders found: %s", policyis));
 
         if (policyis != null) {
-            roleConfigService.createRole("SUPER_USER", Set.of(
+            roleConfigService.seedRole("SUPER_USER", Set.of(
                     policyis.getId()
 
             ), "All Configs role");

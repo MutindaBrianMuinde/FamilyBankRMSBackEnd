@@ -27,7 +27,7 @@ public class ModuleRequestDTO {
     private Boolean hasManyToManyMatching = false;
     private Boolean hasManyToManyManualMatching = false;
     private Boolean glNumberMatchWithStatementAccount = false;
-    private Boolean varianceCheck = false;
+    private Boolean hasVarianceCheck = false;
     private Boolean hasSourceBalance = false;
     private Boolean hasDestBalance = false;
     private Boolean autoPosting = false;
