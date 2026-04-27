@@ -2,6 +2,10 @@
 
   production: false
 
+  visa:
+    decryption:
+      passphrase: visa2014
+
   server:
     port: 3324
     #  ssl:

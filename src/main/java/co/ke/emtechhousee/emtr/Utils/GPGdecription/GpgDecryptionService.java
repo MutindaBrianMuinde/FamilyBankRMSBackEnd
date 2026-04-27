@@ -35,6 +35,129 @@ public class GpgDecryptionService {
     }
 
     /**
+     * Decrypts a PGP-encrypted file from disk (identified by its absolute path) using the
+     * given secret-key file and passphrase, then saves the result into {@code targetDirectory}.
+     * If the decrypted content is a ZIP it is automatically extracted there.
+     *
+     * @param encryptedFile   the encrypted file on disk
+     * @param keyFilePath     absolute path to the PGP secret-key ring (.gpg / .asc)
+     * @param passphrase      passphrase for the secret key
+     * @param targetDirectory folder where decrypted / extracted files are written
+     * @return list of absolute paths of every file saved
+     * @throws Exception if decryption or extraction fails
+     */
+    public List<String> decryptFile(File encryptedFile, String keyFilePath,
+                                    String passphrase, String targetDirectory) throws Exception {
+        log.info("Starting GPG decryption for file: {} using key: {}", encryptedFile.getName(), keyFilePath);
+
+        byte[] decryptedBytes;
+
+        try (InputStream encryptedStream = PGPUtil.getDecoderStream(new BufferedInputStream(new FileInputStream(encryptedFile)));
+             InputStream keyStream = new BufferedInputStream(new FileInputStream(keyFilePath))) {
+
+            PGPSecretKeyRingCollection secretKeyRings = new PGPSecretKeyRingCollection(
+                    PGPUtil.getDecoderStream(keyStream),
+                    new JcaKeyFingerprintCalculator()
+            );
+
+            PGPObjectFactory pgpFactory = new PGPObjectFactory(encryptedStream, new JcaKeyFingerprintCalculator());
+            Object obj = pgpFactory.nextObject();
+            if (!(obj instanceof PGPEncryptedDataList)) {
+                obj = pgpFactory.nextObject();
+            }
+            if (!(obj instanceof PGPEncryptedDataList encryptedDataList)) {
+                throw new PGPException("Not a valid PGP encrypted message");
+            }
+
+            PGPPublicKeyEncryptedData pbe = null;
+            PGPPrivateKey privateKey = null;
+            Iterator<PGPEncryptedData> it = encryptedDataList.getEncryptedDataObjects();
+            while (privateKey == null && it.hasNext()) {
+                pbe = (PGPPublicKeyEncryptedData) it.next();
+                privateKey = findPrivateKey(secretKeyRings, pbe.getKeyID(), passphrase.toCharArray());
+            }
+            if (privateKey == null || pbe == null) {
+                throw new PGPException("Secret key not found or passphrase is incorrect.");
+            }
+
+            try (InputStream clear = pbe.getDataStream(
+                    new JcePublicKeyDataDecryptorFactoryBuilder()
+                            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
+                            .build(privateKey))) {
+
+                PGPObjectFactory plainFactory = new PGPObjectFactory(clear, new JcaKeyFingerprintCalculator());
+                Object message = plainFactory.nextObject();
+                if (message instanceof PGPCompressedData compressedData) {
+                    plainFactory = new PGPObjectFactory(compressedData.getDataStream(), new JcaKeyFingerprintCalculator());
+                    message = plainFactory.nextObject();
+                }
+
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                if (message instanceof PGPLiteralData literalData) {
+                    try (InputStream ls = literalData.getInputStream()) {
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = ls.read(buf)) != -1) bos.write(buf, 0, n);
+                    }
+                } else {
+                    throw new PGPException("Unexpected message type: " + message.getClass().getName());
+                }
+
+                if (pbe.isIntegrityProtected() && !pbe.verify()) {
+                    throw new PGPException("Message integrity check failed.");
+                }
+                decryptedBytes = bos.toByteArray();
+            }
+        }
+
+        Path targetDir = (targetDirectory != null && !targetDirectory.isBlank())
+                ? Paths.get(targetDirectory)
+                : Paths.get(System.getProperty("java.io.tmpdir"));
+        Files.createDirectories(targetDir);
+
+        List<String> savedPaths = new ArrayList<>();
+
+        if (isZip(decryptedBytes)) {
+            log.info("Decrypted content is a ZIP archive – extracting into: {}", targetDir);
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(decryptedBytes))) {
+                ZipEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    Path outPath = targetDir.resolve(entry.getName()).normalize();
+                    if (!outPath.startsWith(targetDir)) {
+                        log.warn("Skipping unsafe ZIP entry: {}", entry.getName());
+                        zis.closeEntry();
+                        continue;
+                    }
+                    if (entry.isDirectory()) {
+                        Files.createDirectories(outPath);
+                        zis.closeEntry();
+                        continue;
+                    }
+                    Files.createDirectories(outPath.getParent());
+                    try (OutputStream fos = Files.newOutputStream(outPath)) {
+                        byte[] buf = new byte[4096];
+                        int len;
+                        while ((len = zis.read(buf)) != -1) fos.write(buf, 0, len);
+                    }
+                    zis.closeEntry();
+                    savedPaths.add(outPath.toAbsolutePath().toString());
+                    log.info("Extracted: {}", outPath.toAbsolutePath());
+                }
+            }
+        } else {
+            String outputFilename = encryptedFile.getName()
+                    .replaceAll("(?i)\\.pgp$", "")
+                    .replaceAll("(?i)\\.gpg$", "");
+            Path outputPath = targetDir.resolve(outputFilename);
+            Files.write(outputPath, decryptedBytes);
+            savedPaths.add(outputPath.toAbsolutePath().toString());
+            log.info("GPG decryption successful. Decrypted file saved to: {}", outputPath.toAbsolutePath());
+        }
+
+        return savedPaths;
+    }
+
+    /**
      * Decrypts a PGP-encrypted file uploaded as a MultipartFile and saves the
      * decrypted output to the given source directory.
      * If the decrypted content is a ZIP archive it is automatically extracted;

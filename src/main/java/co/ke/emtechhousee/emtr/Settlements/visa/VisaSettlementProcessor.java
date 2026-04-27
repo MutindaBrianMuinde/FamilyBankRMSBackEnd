@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.Settlements.visa.readers.FblkCsvReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.SmsReportReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.VssReportReader;
 import co.ke.emtechhousee.emtr.Settlements.visa.readers.VcbVssReader;
+import co.ke.emtechhousee.emtr.Settlements.visa.service.VisaFilePreparationService;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -76,16 +77,17 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
 
     // ── Dependencies ──────────────────────────────────────────────────────────
 
-    private final SettlementRepository     settlementRepository;
-    private final ModuleTypeRepo           moduleTypeRepo;
-    private final FileConfigRepository     fileConfigRepository;
-    private final SourceLocationRepository sourceLocationRepository;
-    private final TransactionFilePreview   transactionFilePreview;
-    private final VssReportReader          vssReader;
-    private final SmsReportReader          smsReader;
-    private final EpinFileReader           epinReader;
-    private final FblkCsvReader            fblkReader;
-    private final VcbVssReader             vcbReader;
+    private final SettlementRepository       settlementRepository;
+    private final ModuleTypeRepo             moduleTypeRepo;
+    private final FileConfigRepository       fileConfigRepository;
+    private final SourceLocationRepository   sourceLocationRepository;
+    private final TransactionFilePreview     transactionFilePreview;
+    private final VisaFilePreparationService visaFilePreparationService;
+    private final VssReportReader            vssReader;
+    private final SmsReportReader            smsReader;
+    private final EpinFileReader             epinReader;
+    private final FblkCsvReader              fblkReader;
+    private final VcbVssReader               vcbReader;
 
     // ── Schema definition ─────────────────────────────────────────────────────
 
@@ -228,17 +230,49 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             String dateStr = request.getSettlementDate();
             log.info("[VisaSettlementProcessor] START date='{}'", dateStr);
 
+            // ── Step 1: Build tag → FileConfig / SourceLocation maps ─────────
+            Map<String, FileConfig>     tagToConfig = new LinkedHashMap<>();
+            Map<String, SourceLocation> tagToSl     = new LinkedHashMap<>();
+
             for (FileConfig cfg : fileConfigRepository
                     .findAllByGlMaintenanceIdAndFileType(gl.getId(), SourceType.SETTLEMENT)) {
-
                 String tag = resolveTag(cfg.getFileName());
-                if (tag == null) {
-                    log.info("[VisaSettlementProcessor] '{}' — no Visa tag, skipping",
-                            cfg.getFileName());
-                    continue;
-                }
-                log.info("[VisaSettlementProcessor] '{}' → tag={}", cfg.getFileName(), tag);
+                if (tag == null) continue;
+                tagToConfig.put(tag, cfg);
+                SourceLocation sl = sourceLocationRepository
+                        .findByReconFileConfigId(cfg.getId()).orElse(null);
+                if (sl != null) tagToSl.put(tag, sl);
+            }
 
+            // ── Step 2: Decrypt & prepare VSS1 (Morning) and VSS (Afternoon) ─
+            String vss1Path = resolvedPath(tagToSl, "VSS1", dateStr);
+            String vssPath  = resolvedPath(tagToSl, "VSS",  dateStr);
+
+            if (vss1Path != null) {
+                log.info("[VisaSettlementProcessor] Preparing VSS1 morning files …");
+                visaFilePreparationService.prepareVss1(vss1Path, dateStr);
+            } else {
+                log.warn("[VisaSettlementProcessor] No SourceLocation for VSS1 — skipping decryption");
+            }
+
+            if (vssPath != null && vss1Path != null) {
+                log.info("[VisaSettlementProcessor] Preparing VSS afternoon files …");
+                visaFilePreparationService.prepareVss(vssPath, vss1Path, dateStr);
+            } else if (vssPath != null) {
+                log.warn("[VisaSettlementProcessor] No VSS1 path available for key lookup — skipping VSS decryption");
+            } else {
+                log.warn("[VisaSettlementProcessor] No SourceLocation for VSS — skipping decryption");
+            }
+
+            // ── Step 3: Validate all 6 settlement files exist ─────────────────
+            validateAllFiles(tagToConfig, tagToSl, dateStr);
+
+            // ── Step 4: Process each tag ───────────────────────────────────────
+            for (Map.Entry<String, FileConfig> e : tagToConfig.entrySet()) {
+                String tag = e.getKey();
+                FileConfig cfg = e.getValue();
+
+                log.info("[VisaSettlementProcessor] '{}' → tag={}", cfg.getFileName(), tag);
                 List<Settlements> rows = processTag(tag, cfg, dateStr, mt, gl);
                 batch.addAll(rows);
                 totalRead += rows.size();
@@ -265,6 +299,58 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
                     .totalLinesRead(totalRead).totalInserted(totalInserted)
                     .totalSkipped(0).build();
         }
+    }
+
+    // ── File validation ───────────────────────────────────────────────────────
+
+    /** All 6 settlement tags that must have at least one matching file. */
+    private static final List<String> REQUIRED_TAGS =
+            List.of("VSS", "VSS1", "VCB", "SMS", "EPIN", "FBLK");
+
+    /**
+     * Validates that every required settlement tag has at least one matching file
+     * for the given date. Throws with a descriptive message on the first missing file.
+     */
+    private void validateAllFiles(Map<String, FileConfig> tagToConfig,
+                                  Map<String, SourceLocation> tagToSl,
+                                  String dateStr) {
+        for (String tag : REQUIRED_TAGS) {
+            FileConfig cfg = tagToConfig.get(tag);
+            if (cfg == null) {
+                throw new IllegalStateException(
+                        "Settlement file not configured for: " + tag
+                                + ". Please configure a file source for this tag.");
+            }
+            SourceLocation sl = tagToSl.get(tag);
+            if (sl == null || sl.getLocalPath() == null) {
+                throw new IllegalStateException(
+                        "No source location configured for settlement file: " + tag);
+            }
+            String path = sl.getLocalPath();
+            if (path.contains("{")) path = transactionFilePreview.resolvePath(path, dateStr, null);
+
+            File dir = new File(path);
+            if (!dir.exists() || !dir.isDirectory()) {
+                throw new IllegalStateException(
+                        "Source directory for " + tag + " does not exist: " + path);
+            }
+            List<File> files = transactionFilePreview.listMatchingFiles(dir, cfg, dateStr, null);
+            if (files.isEmpty()) {
+                throw new IllegalStateException(
+                        "Settlement file missing for tag '" + tag + "' on date " + dateStr
+                                + " in directory: " + path);
+            }
+            log.info("[VisaSettlementProcessor] [{}] ✔ file found: {}", tag, files.get(0).getName());
+        }
+    }
+
+    /** Resolves the local path for a given tag, or returns null if unavailable. */
+    private String resolvedPath(Map<String, SourceLocation> tagToSl, String tag, String dateStr) {
+        SourceLocation sl = tagToSl.get(tag);
+        if (sl == null || sl.getLocalPath() == null) return null;
+        String path = sl.getLocalPath();
+        if (path.contains("{")) path = transactionFilePreview.resolvePath(path, dateStr, null);
+        return path;
     }
 
     @Override
