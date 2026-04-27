@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.Activatio
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.StatusCondition;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
 import lombok.AllArgsConstructor;
@@ -638,7 +639,7 @@ public class ReconStatusService {
     }
 
     private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
-        if (!Objects.equals(transaction.getStatus(), "Match")) {
+        if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
             reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
@@ -657,7 +658,7 @@ public class ReconStatusService {
             records.get(index).setDescription(reconStatus.getReason());
             recordsMatched++;
 
-            if (Objects.equals(reconStatus.getStatusName(), "Match")) {
+            if (Objects.equals(reconStatus.getStatusName(), CONSTANTS.MATCH)) {
                 records.get(index).setMatchDate(reconDate);
             }
 
