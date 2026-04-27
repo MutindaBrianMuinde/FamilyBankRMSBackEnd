@@ -98,9 +98,9 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
             Long id
     );
 
-    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(Long glMaintenanceId, SourceType sourceType, Long sessionId);
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(Long glMaintenanceId, SourceType sourceType, Long sessionId, Boolean status);
 
-    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(Long glMaintenanceId, SourceType sourceType);
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(Long glMaintenanceId, SourceType sourceType, Boolean status);
 
     boolean existsByFileNameAndFileTypeAndSessionAndIdNot(
         String fileName,
