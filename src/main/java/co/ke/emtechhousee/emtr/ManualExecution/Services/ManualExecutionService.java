@@ -141,6 +141,8 @@ public class ManualExecutionService {
             throw new IllegalArgumentException("No transactions supplied for manual match request");
         }
 
+        validateManyToManyVarianceThresholdIfRequired(requestedPairs);
+
         for (TransactionPairDTO pair : requestedPairs) {
             if (pair.getLeftTransactionId() == null) {
                 throw new IllegalArgumentException("Left transaction id is required");
@@ -185,6 +187,65 @@ public class ManualExecutionService {
 
             transactionsRepository.save(left);
             transactionsRepository.save(right);
+        }
+    }
+
+    private void validateManyToManyVarianceThresholdIfRequired(List<TransactionPairDTO> requestedPairs) {
+        if (requestedPairs == null || requestedPairs.isEmpty()) {
+            return;
+        }
+
+        List<Transactions> manyToManySelections = requestedPairs.stream()
+                .filter(Objects::nonNull)
+                .filter(pair -> pair.getLeftTransactionId() != null && pair.getRightTransactionId() == null)
+                .map(pair -> transactionsRepository.findById(pair.getLeftTransactionId())
+                        .orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + pair.getLeftTransactionId())))
+                .filter(this::isManualManyToManyEnabled)
+                .toList();
+
+        if (manyToManySelections.isEmpty()) {
+            return;
+        }
+
+        Map<Long, List<Transactions>> selectionsByGl = manyToManySelections.stream()
+                .collect(Collectors.groupingBy(tx -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getId() : -1L));
+
+        for (Map.Entry<Long, List<Transactions>> entry : selectionsByGl.entrySet()) {
+            List<Transactions> txs = entry.getValue();
+            if (txs.isEmpty()) {
+                continue;
+            }
+
+            Transactions referenceTx = txs.get(0);
+            if (!isVarianceCheckEnabled(referenceTx)) {
+                continue;
+            }
+
+            BigDecimal tolerance = referenceTx.getGlMaintenance() != null && referenceTx.getGlMaintenance().getTolerance() != null
+                    ? referenceTx.getGlMaintenance().getTolerance().abs()
+                    : BigDecimal.ZERO;
+
+            BigDecimal net = txs.stream()
+                    .map(tx -> {
+                        BigDecimal amount = tx.getTranAmount() != null ? tx.getTranAmount() : BigDecimal.ZERO;
+                        String tranType = tx.getTranType() == null ? "" : tx.getTranType().trim().toUpperCase(Locale.ROOT);
+                        if ("D".equals(tranType)) {
+                            return amount.negate();
+                        }
+                        return amount;
+                    })
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (net.abs().compareTo(tolerance) > 0) {
+                throw new IllegalArgumentException(
+                        String.format(
+                                "Many-to-many manual matching failed variance check. C-D=%s exceeds tolerance=%s for GL=%s",
+                                net.toPlainString(),
+                                tolerance.toPlainString(),
+                                referenceTx.getGlMaintenance() != null ? referenceTx.getGlMaintenance().getGlNumber() : "N/A"
+                        )
+                );
+            }
         }
     }
     private void validateNotAlreadyInManualMatch(Transactions tx) {
@@ -375,6 +436,21 @@ public class ManualExecutionService {
         return false;
     }
 
+    private boolean isVarianceCheckEnabled(Transactions tx) {
+        if (tx == null) {
+            return false;
+        }
+        if (tx.getModuleType() != null && tx.getModuleType().getHasVarianceCheck() != null) {
+            return Boolean.TRUE.equals(tx.getModuleType().getHasVarianceCheck());
+        }
+        if (tx.getGlMaintenance() != null
+                && tx.getGlMaintenance().getModuleType() != null
+                && tx.getGlMaintenance().getModuleType().getHasVarianceCheck() != null) {
+            return Boolean.TRUE.equals(tx.getGlMaintenance().getModuleType().getHasVarianceCheck());
+        }
+        return false;
+    }
+
     private void applyReview(
             Transactions tx,
             ManualMatchReviewDTO request,
@@ -458,7 +534,7 @@ public class ManualExecutionService {
     }
 
     public EntityResponse<?> getTransactionsByBatchId(String batchId) {
-        List<Transactions> batchTransactions = transactionsRepository.findByManualMatchBatchIdOrderByIdAsc(batchId);
+        List<Transactions> batchTransactions = transactionsRepository.findByManualMatchBatchIdOrderByTranAmountAsc(batchId);
 
         List<TransactionDTO> records = batchTransactions.stream()
                 .map(dynamicAnalyticsService::convertToDTO)
