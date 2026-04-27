@@ -10,6 +10,7 @@ public enum ReconType {
     CONTROLLED,
     FLOAT,
     VISASETTLEMENTS,
-    UTILITIES
+    UTILITIES,
+    CLEARING
 
 }
