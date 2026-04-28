@@ -1848,8 +1848,8 @@ public class SummaryService {
 
         if (includePending) {
             return sessionId != null
-                    ? transactionsRepository.sumTranAmountByStatusIgnoreCaseAndSession(status, gl, reconDate, sourceType, sessionId)
-                    : transactionsRepository.sumTranAmountByStatusIgnoreCase(status, gl, reconDate, sourceType);
+                    ? transactionsRepository.sumTranAmountByOutstandingStatusAtReconDateAndSession(status, gl, reconDate, sourceType, sessionId)
+                    : transactionsRepository.sumTranAmountByOutstandingStatusAtReconDate(status, gl, reconDate, sourceType);
         }
 
         return sessionId != null
@@ -1868,8 +1868,8 @@ public class SummaryService {
     ) {
         if (includePending) {
             List<Transactions> txs = sessionId != null
-                    ? transactionsRepository.findByStatusIgnoreCaseAndGlUpToDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
-                    : transactionsRepository.findByStatusIgnoreCaseAndGlUpToDateAndSource(status, gl, reconDate, sourceType);
+                    ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
+                    : transactionsRepository.findByOutstandingStatusAtReconDateAndSource(status, gl, reconDate, sourceType);
             return filterTransactionsByCreditDebit(txs, creditDebit);
         }
 
@@ -3026,7 +3026,7 @@ public class SummaryService {
 
         if (includePending) {
             return sessionId != null
-                    ? transactionsRepository.findTransactionsByStatusRrnUpToReconDateAndGlAndSession(
+                    ? transactionsRepository.findTransactionsByOutstandingStatusesRrnAtReconDateAndGlAndSession(
                             chargeStatuses,
                             rrns,
                             reconDate,
@@ -3034,7 +3034,7 @@ public class SummaryService {
                             sourceType,
                             sessionId
                     )
-                    : transactionsRepository.findTransactionsByStatusRrnUpToReconDateAndGl(
+                    : transactionsRepository.findTransactionsByOutstandingStatusesRrnAtReconDateAndGl(
                             chargeStatuses,
                             rrns,
                             reconDate,

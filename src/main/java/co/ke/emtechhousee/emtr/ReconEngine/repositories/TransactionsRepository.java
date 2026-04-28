@@ -519,6 +519,205 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
+
+    @Query("""
+                SELECT COALESCE(
+                    SUM(
+                        CASE
+                            WHEN t.tranType = 'D' THEN -t.tranAmount
+                            ELSE t.tranAmount
+                        END
+                    ), 0
+                )
+                FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.reconDate <= :reconDate
+                  AND t.lastCheckedDate >= :reconDate
+                  AND (t.matchDate IS NULL OR t.matchDate > :reconDate)
+                  AND t.source = :sourceType
+                  AND EXISTS (
+                        SELECT 1
+                        FROM t.outstandingTracker ot
+                        WHERE LOWER(ot.status) = LOWER(:status)
+                          AND ot.reconDate = :reconDate
+                  )
+            """)
+    Double sumTranAmountByOutstandingStatusAtReconDate(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+                SELECT COALESCE(
+                    SUM(
+                        CASE
+                            WHEN t.tranType = 'D' THEN -t.tranAmount
+                            ELSE t.tranAmount
+                        END
+                    ), 0
+                )
+                FROM Transactions t
+                LEFT JOIN t.session ts
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.lastCheckedDate >= :reconDate
+                  AND (t.matchDate IS NULL OR t.matchDate >= :reconDate)
+                  AND t.source = :sourceType
+                  AND (
+                        t.reconDate < :reconDate
+                        OR (
+                            t.reconDate = :reconDate
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
+                            )
+                        )
+                  )
+                  AND EXISTS (
+                        SELECT 1
+                        FROM t.outstandingTracker ot
+                        WHERE LOWER(ot.status) = LOWER(:status)
+                          AND ot.reconDate = :reconDate
+                          AND ot.sessionId = :sessionId
+                  )
+            """)
+    Double sumTranAmountByOutstandingStatusAtReconDateAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.reconDate <= :reconDate
+                  AND t.lastCheckedDate >= :reconDate
+                  AND (t.matchDate IS NULL OR t.matchDate > :reconDate)
+                  AND t.source = :sourceType
+                  AND EXISTS (
+                        SELECT 1
+                        FROM t.outstandingTracker ot
+                        WHERE LOWER(ot.status) = LOWER(:status)
+                          AND ot.reconDate = :reconDate
+                  )
+            """)
+    List<Transactions> findByOutstandingStatusAtReconDateAndSource(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                LEFT JOIN t.session ts
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.lastCheckedDate >= :reconDate
+                  AND (t.matchDate IS NULL OR t.matchDate >= :reconDate)
+                  AND t.source = :sourceType
+                  AND (
+                        t.reconDate < :reconDate
+                        OR (
+                            t.reconDate = :reconDate
+                            AND (
+                                ts IS NULL
+                                OR ts.sessionOrder <= (
+                                    SELECT ms.sessionOrder
+                                    FROM ModuleSession ms
+                                    WHERE ms.id = :sessionId
+                                )
+                            )
+                        )
+                  )
+                  AND EXISTS (
+                        SELECT 1
+                        FROM t.outstandingTracker ot
+                        WHERE LOWER(ot.status) = LOWER(:status)
+                          AND ot.reconDate = :reconDate
+                          AND ot.sessionId = :sessionId
+                  )
+            """)
+    List<Transactions> findByOutstandingStatusAtReconDateAndSourceAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+            SELECT DISTINCT t
+            FROM Transactions t
+            WHERE t.rrn IN :rrns
+            AND t.glMaintenance.id = :glId
+            AND t.source = :sourceType
+            AND t.reconDate <= :reconDate
+            AND t.lastCheckedDate >= :reconDate
+            AND (t.matchDate IS NULL OR t.matchDate > :reconDate)
+            AND EXISTS (
+                SELECT 1
+                FROM t.outstandingTracker ot
+                WHERE ot.status IN :statuses
+                AND ot.reconDate = :reconDate
+            )
+            """)
+    List<Transactions> findTransactionsByOutstandingStatusesRrnAtReconDateAndGl(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
+            SELECT DISTINCT t
+            FROM Transactions t
+            LEFT JOIN t.session ts
+            WHERE t.rrn IN :rrns
+            AND t.glMaintenance.id = :glId
+            AND t.source = :sourceType
+            AND t.lastCheckedDate >= :reconDate
+            AND (t.matchDate IS NULL OR t.matchDate >= :reconDate)
+            AND (
+                  t.reconDate < :reconDate
+                  OR (
+                      t.reconDate = :reconDate
+                      AND (
+                          ts IS NULL
+                          OR ts.sessionOrder <= (
+                              SELECT ms.sessionOrder
+                              FROM ModuleSession ms
+                              WHERE ms.id = :sessionId
+                          )
+                      )
+                  )
+            )
+            AND EXISTS (
+                SELECT 1
+                FROM t.outstandingTracker ot
+                WHERE ot.status IN :statuses
+                AND ot.reconDate = :reconDate
+                AND ot.sessionId = :sessionId
+            )
+            """)
+    List<Transactions> findTransactionsByOutstandingStatusesRrnAtReconDateAndGlAndSession(
+            @Param("statuses") List<String> statuses,
+            @Param("rrns") List<String> rrns,
+            @Param("reconDate") Date reconDate,
+            @Param("glId") Long glId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("sessionId") Long sessionId
+    );
+
     @Modifying
     @Transactional
     @Query(value = """
