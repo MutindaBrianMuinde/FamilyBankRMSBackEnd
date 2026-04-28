@@ -457,6 +457,7 @@ public class TransactionFilePreview {
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
             log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+            log.warn("ReconDate :::::{}",reconDate);
 
             return fileNamePattern; // No placeholders
         }
