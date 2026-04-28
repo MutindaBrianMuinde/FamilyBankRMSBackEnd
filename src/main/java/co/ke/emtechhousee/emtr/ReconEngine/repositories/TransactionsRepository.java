@@ -572,4 +572,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceId") Long glMaintenanceId,
             @Param("startDate") Date startDate,
             @Param("endDate") Date endDate);
-}
+
+    @Query("SELECT t.rrn FROM Transactions t WHERE t.rrn IN :rrns")
+    List<String> findExistingRrns(@Param("rrns") List<String> rrns);}
