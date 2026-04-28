@@ -92,6 +92,11 @@ public class GpgDecryptionService {
                     message = plainFactory.nextObject();
                 }
 
+                // Skip one-pass signature header (signed+encrypted messages)
+                if (message instanceof PGPOnePassSignatureList) {
+                    message = plainFactory.nextObject();
+                }
+
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
                 if (message instanceof PGPLiteralData literalData) {
                     try (InputStream ls = literalData.getInputStream()) {
@@ -221,6 +226,10 @@ public class GpgDecryptionService {
 
                 ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
 
+                // Skip one-pass signature header (signed+encrypted messages)
+                if (message instanceof PGPOnePassSignatureList) {
+                    message = plainFactory.nextObject();
+                }
                 if (message instanceof PGPLiteralData literalData) {
                     try (InputStream literalStream = literalData.getInputStream()) {
                         byte[] buffer = new byte[4096];

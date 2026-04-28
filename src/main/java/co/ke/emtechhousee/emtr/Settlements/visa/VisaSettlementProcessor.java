@@ -21,6 +21,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,7 @@ import java.io.File;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.time.Instant;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -89,6 +93,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
     private final FblkCsvReader              fblkReader;
     private final VcbVssReader               vcbReader;
 
+    private final ReconMgtRepo               reconMgtRepo;
     // ── Schema definition ─────────────────────────────────────────────────────
 
     /** Schema entry type */
@@ -220,6 +225,7 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
         int totalRead = 0, totalInserted = 0;
         List<Settlements> batch = new ArrayList<>();
 
+        Instant startTime = Instant.now();
         try {
             ModuleType mt = moduleTypeRepo.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new RuntimeException(
@@ -231,6 +237,19 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             log.info("[VisaSettlementProcessor] START date='{}'", dateStr);
 
             // ── Step 1: Build tag → FileConfig / SourceLocation maps ─────────
+            // ── Duplicate-settlement guard ─────────────────────────────────────
+            Date settlementDate;
+            try { settlementDate = new SimpleDateFormat("yyyy-MM-dd").parse(dateStr); }
+            catch (Exception e) { throw new IllegalArgumentException("Invalid settlement date: " + dateStr); }
+
+            if (reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(settlementDate, mt, ReconMgtStatus.COMPLETED)) {
+                String msg = "Settlement for " + dateStr + " has already been completed. Duplicate settlement is not allowed.";
+                log.warn("[VisaSettlementProcessor] {}", msg);
+                return SettlementProcessResponse.builder()
+                        .status("ALREADY_SETTLED").message(msg)
+                        .totalLinesRead(0).totalInserted(0).totalSkipped(0).build();
+            }
+
             Map<String, FileConfig>     tagToConfig = new LinkedHashMap<>();
             Map<String, SourceLocation> tagToSl     = new LinkedHashMap<>();
 
@@ -286,6 +305,20 @@ public class VisaSettlementProcessor implements SettlementProcessor, PostingFile
             } else {
                 log.warn("[VisaSettlementProcessor] No records produced");
             }
+            // ── Mark settlement as COMPLETED in ReconMgt ──────────────────────
+            Instant endTime = Instant.now();
+            ReconMgt reconMgt = ReconMgt.builder()
+                    .moduleType(mt)
+                    .reconDate(settlementDate)
+                    .status(ReconMgtStatus.COMPLETED)
+                    .startTime(startTime)
+                    .endTime(endTime)
+                    .processingTimeSeconds(java.time.Duration.between(startTime, endTime).getSeconds())
+                    .summaryMessage("VISA SETTLEMENT processed successfully. Records inserted: " + totalInserted)
+                    .glCount((long) totalInserted)
+                    .build();
+            reconMgtRepo.save(reconMgt);
+            log.info("[VisaSettlementProcessor] ReconMgt COMPLETED record saved for date={}", dateStr);
 
             return SettlementProcessResponse.builder()
                     .status("SUCCESS").message("VISA SETTLEMENT processed successfully")

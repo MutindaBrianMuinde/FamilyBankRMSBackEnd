@@ -230,26 +230,49 @@ public class VisaSettlementReportService {
         r = secHdr(sh, sk, r, "1. VSS EVENING — International Settlement (USD)", C_NAV);
         r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
         r = vssRow(sh, sk, r, "FUNDS TRANSFER AMOUNT",                     evng, "FUNDS TRANSFER AMOUNT",                      "USD", true);
-        r = vssRow(sh, sk, r, "  Total Acquirer Interchange",               evng, "TOTAL ACQUIRER INTERCHANGE",                 "USD", false);
-        r = vssRow(sh, sk, r, "    ACQ KES Total ATM Cash",                 evng, "ACQ KES TOTAL ATM CASH",                     "USD", false);
+        r = vssRow(sh, sk, r, "  Total Acquirer Interchange",               evng, "TOTAL ACQUIRER INTERCHANGE",                 "KES", false);
+        r = vssRow(sh, sk, r, "    ACQ KES Total ATM Cash",                 evng, "ACQ KES TOTAL ATM CASH",                     "KES", false);
         r = vssRow(sh, sk, r, "    ACQ KES Total Purchase",                 evng, "ACQ KES TOTAL PURCHASE",                     "USD", false);
         r = vssRow(sh, sk, r, "    ACQ USD Total Purchase",                 evng, "ACQ USD TOTAL PURCHASE",                     "USD", false);
         r = vssRow(sh, sk, r, "    Other Interchange (FEE COLLECT)",        evng, "TOTAL OTHER INTERCHANGE",                    "USD", false);
         r = vssRow(sh, sk, r, "    Other Interchange 1",                    evng, "TOTAL OTHER INTERCHANGE 1",                  "USD", false);
         r = vssRow(sh, sk, r, "    Other Interchange 2",                    evng, "TOTAL OTHER INTERCHANGE 2",                  "USD", false);
-        r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423932",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423932",       "USD", false);
-        r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423933",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423933",       "USD", false);
-        r = vssRow(sh, sk, r, "  Issuer Interchange — BIN 411556",          evng, "TOTAL ISSUER INTERCHANGE SUMM BIN 411556",   "USD", false);
+        r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423932",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423932",       "KES", false);
+        r = vssRow(sh, sk, r, "  Issuer Interchange — SUMM 423933",         evng, "TOTAL ISSUER INTERCHANGE SUMM 423933",       "KES", false);
+//        r = vssRow(sh, sk, r, "  Issuer Interchange — BIN 411556",          evng, "TOTAL ISSUER INTERCHANGE SUMM BIN 411556",   "USD", false);
         r = vssRow(sh, sk, r, "  ISS Dispute FIN",                          evng, "ISS KES DISPUTE FIN",                        "USD", false);
         r = vssRow(sh, sk, r, "  ISS Dispute REV FIN",                      evng, "ISS KES DISPUTE REV FIN",                    "USD", false);
         r = vssRow(sh, sk, r, "  ISS Dispute Response FIN",                 evng, "ISS KES DISPUTE RESP FIN",                   "USD", false);
         r = vssRow(sh, sk, r, "  ACQ USD Dispute FIN",                      evng, "ACQ USD DISPUTE FIN",                        "USD", false);
         r = vssRow(sh, sk, r, "  Reimbursement Fees — Issuer",              evng, "REIMBURSEMENT FEES TOTAL ISSUER",            "USD", false);
         r = vssRow(sh, sk, r, "  Total Visa Charges",                       evng, "TOTAL VISA CHARGES",                         "USD", false);
-        r = vssRow(sh, sk, r, "  Net Settlement — Family Bank LIM",         evng, "NET SETTLEMENT AMOUNT FAMILY BANK LIM",      "USD", false);
-        r = vssRow(sh, sk, r, "  Net Settlement — International B",         evng, "NET SETTLEMENT AMOUNT INTERNATIONAL B",      "USD", false);
-        r = vssRow(sh, sk, r, "  Net Settlement — BIN 411556",              evng, "NET SETTLEMENT AMOUNT SUMM BIN 411556",      "USD", false);
+//        r = vssRow(sh, sk, r, "  Net Settlement — Family Bank LIM",         evng, "NET SETTLEMENT AMOUNT FAMILY BANK LIM",      "USD", false);
+        r = vssRow(sh, sk, r, "  Net Settlement — International Bank of Somali",         evng, "NET SETTLEMENT AMOUNT INTERNATIONAL B",      "USD", false);
+        r = vssRow(sh, sk, r, "  Net Settlement — BIN -Bank of Somali 411556",              evng, "NET SETTLEMENT AMOUNT SUMM BIN 411556",      "USD", false);
+        {
+            // Net = (International B signed) - (BIN 411556 signed); CR positive, DR negative
+            BigDecimal intlAmt    = vssAmt(evng, "NET SETTLEMENT AMOUNT INTERNATIONAL B");
+            String     intlDir    = vssDir(evng, "NET SETTLEMENT AMOUNT INTERNATIONAL B");
+            BigDecimal binAmt     = vssAmt(evng, "NET SETTLEMENT AMOUNT SUMM BIN 411556");
+            String     binDir     = vssDir(evng, "NET SETTLEMENT AMOUNT SUMM BIN 411556");
+            // CR = positive, DR = negative; net = sum of signed values
+            BigDecimal intlSigned = "CR".equalsIgnoreCase(intlDir) ? intlAmt : intlAmt.negate();
+            BigDecimal binSigned  = "CR".equalsIgnoreCase(binDir)  ? binAmt  : binAmt.negate();
+            BigDecimal net        = intlSigned.add(binSigned);
+            String     netDir     = net.compareTo(BigDecimal.ZERO) >= 0 ? "CR" : "DR";
+            BigDecimal netAbs     = net.abs();
+            String bg = r % 2 == 0 ? C_ZEBRA : C_WHITE;
+            XSSFRow netRow = sh.createRow(r); netRow.setHeightInPoints(14f);
+            netRow.createCell(0).setCellStyle(sk.plain(bg));
+            XSSFCell netLbl = netRow.createCell(1); netLbl.setCellValue("Net -Somali settlement"); netLbl.setCellStyle(sk.normalCell(bg));
+            netRow.createCell(2).setCellValue("-"); netRow.getCell(2).setCellStyle(sk.dimCell(bg));
+            XSSFCell netAmtCell = netRow.createCell(3); netAmtCell.setCellValue(netAbs.doubleValue()); netAmtCell.setCellStyle(sk.num(bg));
+            XSSFCell netDirCell = netRow.createCell(4); netDirCell.setCellValue(netDir); netDirCell.setCellStyle("DR".equals(netDir) ? sk.dirDr(bg) : sk.dirCr(bg));
+            netRow.createCell(5).setCellValue("USD"); netRow.getCell(5).setCellStyle(sk.dimCell(bg));
+            r++;
+        }
         r++;
+
 
         // ── 2. VSS MNG ───────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "2. VSS MORNING — Kenya National Net Settlement (KES)", C_NAV);
@@ -331,7 +354,7 @@ public class VisaSettlementReportService {
         BigDecimal fblkTotal = sumAll(fblk);
 
         // ── 5b. IBOS vs VSS — Issuer Interchange Reconciliation ──────────────
-        r = secHdr(sh, sk, r, "  IBOS vs VSS — Issuer Interchange Reconciliation", C_RECON);
+        r = secHdr(sh, sk, r, "  Credit cards settlements vs VSS — Issuer Interchange Reconciliation", C_RECON);
         r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
 
         // Show individual VSS interchange lines
@@ -349,18 +372,18 @@ public class VisaSettlementReportService {
         BigDecimal vssIssuerKes = mngInt423932.add(mngInt423933)
                 .add(evngInt423932.add(evngInt423933).multiply(fxRate).setScale(2, RoundingMode.HALF_UP));
         r = dataRow(sh, sk, r, "VSS Total Issuer Interchange (KES equiv)", vssIssuerKes, null, "", "KES + USD@fx", true, 0);
-        r = dataRow(sh, sk, r, "IBOS (FBLK net after exclusions)",         fblkTotal,    null, fblk.size() + " txns", "FBLK", true, 0);
+        r = dataRow(sh, sk, r, "Credit cards settlements ",         fblkTotal,    null, fblk.size() + " txns", "FBLK", true, 0);
         r++;
 
-        r = colHdr(sh, sk, r, new String[]{"","Check","Actual (IBOS/FBLK)","Expected (VSS)","Variance","Status"});
-        r = reconRow(sh, sk, r, "IBOS Net vs VSS Issuer Interchange (KES equiv)",
-                fblkTotal, vssIssuerKes, "IBOS vs VSS");
+        r = colHdr(sh, sk, r, new String[]{"","Check","Actual (Credit cards settlements)","Expected (VSS)","Variance","Status"});
+        r = reconRow(sh, sk, r, "Credit cards settlements Net vs VSS Issuer Interchange (KES equiv)",
+                fblkTotal, vssIssuerKes, "Credit cards settlements vs VSS");
         r++;
 
         // ── 6. VCB ───────────────────────────────────────────────────────────
         r = secHdr(sh, sk, r, "6. VCB — Victoria Commercial Bank Settlement (Single File, KES + USD)", C_NAV);
         r = colHdr(sh, sk, r, new String[]{"","Description","KES Amount","USD Amount","Direction","Count / CCY"});
-        r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (KES)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER KES",     "KES", false);
+//        r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (KES)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER KES",     "KES", false);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 45474004 (KES)", vcb, "NET SETTLEMENT AMOUNT SUMM 45474004",     "KES", true);
         r = vssRow(sh, sk, r, "NET SETTLEMENT AMOUNT SUMM 49506605 (KES)", vcb, "NET SETTLEMENT AMOUNT SUMM 49506605",     "KES", false);
         r = vssRow(sh, sk, r, "REIMB FEES TOTAL ISSUER (USD)",             vcb, "REIMBURSEMENT FEES TOTAL ISSUER USD",     "USD", false);
@@ -518,16 +541,32 @@ public class VisaSettlementReportService {
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // FBLK POSTINGS — source: IBOS
-        // (fblk list already has fee/withdrawal transactions removed)
+        // FBLK POSTING — only included when variance vs VSS Issuer Interchange is zero.
+        // Computes the same vssIssuerKes used in the summary sheet recon check.
         // ─────────────────────────────────────────────────────────────────────
-        for (Settlements s : fblk) {
-            lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
-                    abs(s.getSettlementAmount()), GL_FBLK,
-                    "IBOS",
-                    "DR".equals(s.getPartTranType()) ? "D" : "C", sDate,
-                    nvl(s.getTransParticular()),
-                    s.getReferenceNumber());
+        {
+            BigDecimal fblkSum    = sumAll(fblk);
+            BigDecimal mng423932  = vssAmt(mng, "INTERCHANGE VALUE TOTAL ISSUER SUMM 423932");
+            BigDecimal mng423933  = vssAmt(mng, "INTERCHANGE VALUE TOTAL ISSUER SUMM 423933");
+            BigDecimal evng423932 = vssAmt(evng, "TOTAL ISSUER INTERCHANGE SUMM 423932");
+            BigDecimal evng423933 = vssAmt(evng, "TOTAL ISSUER INTERCHANGE SUMM 423933");
+            BigDecimal vssIssuerKes = mng423932.add(mng423933)
+                    .add(evng423932.add(evng423933).multiply(fx).setScale(2, RoundingMode.HALF_UP));
+            BigDecimal variance = fblkSum.subtract(vssIssuerKes).abs();
+            if (variance.compareTo(BigDecimal.ONE) <= 0) {
+                // Variance is zero (within rounding tolerance) — safe to post
+                if (fblkSum.compareTo(BigDecimal.ZERO) != 0) {
+                    lnRef[0] = batchRow(sh, sk, rowRef[0]++, lnRef[0], batchNo, period, "KES", sDate,
+                            fblkSum.abs(), GL_FBLK,
+                            "IBOS",
+                            fblkSum.compareTo(BigDecimal.ZERO) > 0 ? "C" : "D", sDate,
+                            trunc("Credit card issuer interchange settlements dd " + ddMMyyyy, 105),
+                            "FBLK-ISS-" + ddMMyyyy);
+                }
+            } else {
+                log.warn("[VisaSettlementReportService] FBLK posting SKIPPED — variance {} exceeds tolerance (fblk={} vs vss={})",
+                        variance.toPlainString(), fblkSum.toPlainString(), vssIssuerKes.toPlainString());
+            }
         }
 
         // ─────────────────────────────────────────────────────────────────────
