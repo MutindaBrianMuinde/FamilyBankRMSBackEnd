@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurati
 import co.ke.emtechhousee.emtr.ReconEngine.services.PreprocessingConfigs;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ExceptionTemplateService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -22,6 +23,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 
 import java.time.LocalDateTime;
 import java.util.Date;
@@ -29,9 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.web.multipart.MultipartFile;
-
-
-
 
 @Slf4j
 @RequiredArgsConstructor
@@ -45,6 +45,7 @@ public class ReconEngineController {
     private final ReconHelperMethods helperMethods;
     private final AuditTrailProvider audit;
     private final OnboardExceptionsService onboardingExceptionService;
+    private final ExceptionTemplateService exceptionTemplateService;
     private final PreprocessingConfigs preprocessingConfigs;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
 
@@ -182,6 +183,19 @@ public class ReconEngineController {
         TransactionUploadSummary summary = onboardingExceptionService.importTransactions(file, moduleTypeId, glMaintenanceId, saveToDb);
 
         return ResponseEntity.ok(summary);
+    }
+
+
+    @GetMapping("/onboarding-template")
+    public ResponseEntity<byte[]> downloadTemplate() throws Exception {
+        byte[] template = exceptionTemplateService.generateTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"exceptions_template.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(template.length)
+                .body(template);
     }
 
 }
