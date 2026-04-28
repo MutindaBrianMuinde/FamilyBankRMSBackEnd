@@ -248,7 +248,8 @@ public class OnboardExceptionsService {
     }
 
 
-    public TransactionUploadSummary onboardExceptionsFromTemplate(MultipartFile file, Long moduleTypeId, Long glMaintenanceId, boolean saveToDb, String dateFormat) {
+    public TransactionUploadSummary onboardExceptionsFromTemplate(MultipartFile file, Long moduleTypeId, Long glMaintenanceId, boolean saveToDb,
+                                                                  String dateFormat) {
 
         if (dateFormat == null || dateFormat.isBlank()) {
             throw new RuntimeException("dateFormat is required. E.g. dd/MM/yyyy");
@@ -346,27 +347,38 @@ public class OnboardExceptionsService {
         String raw = cell.toString().trim();
         if (raw.isEmpty()) return null;
 
-        List<String> formats = new ArrayList<>();
         if (dateFormat != null && !dateFormat.isBlank()) {
-            formats.add(dateFormat.trim());
-        }
-        formats.addAll(List.of(
-                "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd",
-                "dd-MM-yyyy", "MM-dd-yyyy", "dd.MM.yyyy",
-                "yyyy/MM/dd", "d/M/yyyy",  "M/d/yyyy"
-        ));
-
-        for (String fmt : formats) {
             try {
-                SimpleDateFormat sdf = new SimpleDateFormat(fmt);
+                SimpleDateFormat sdf = new SimpleDateFormat(dateFormat.trim());
                 sdf.setLenient(false);
                 return sdf.parse(raw);
-            } catch (ParseException ignored) { }
+            } catch (ParseException e) {
+                throw new IllegalArgumentException(
+                        "Cannot parse date '" + raw + "' using format '" + dateFormat + "'. " +
+                                "Check your dateFormat param or fix the data."
+                );
+            }
+        }
+
+        List<String> unambiguous = List.of(
+                "yyyy-MM-dd",
+                "dd-MMM-yyyy",
+                "dd-MMM-yy",
+                "d-MMM-yyyy",
+                "yyyy/MM/dd"
+        );
+
+        for (String fmt : unambiguous) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat(fmt, Locale.ENGLISH);
+                sdf.setLenient(false);
+                return sdf.parse(raw);
+            } catch (ParseException ignored) {}
         }
 
         throw new IllegalArgumentException(
                 "Cannot parse date '" + raw + "'. " +
-                        "Expected format: " + (dateFormat != null ? dateFormat : "dd/MM/yyyy")
+                        "Please supply a dateFormat param (e.g. dd/MM/yyyy or MM/dd/yyyy)."
         );
     }
     /**
