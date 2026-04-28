@@ -206,7 +206,7 @@ public class ReconEngineController {
 
 
     @GetMapping("/onboard-exceptions/template")
-    public ResponseEntity<Resource> downloadTemplate() throws IOException {
+    public ResponseEntity<Resource> downloadTemplateSessionstat() throws IOException {
         byte[] bytes = onboardingExceptionService.buildTemplate();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
