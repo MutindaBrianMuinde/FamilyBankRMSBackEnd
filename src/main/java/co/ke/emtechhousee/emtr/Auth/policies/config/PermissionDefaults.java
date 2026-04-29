@@ -207,8 +207,11 @@ public class PermissionDefaults {
                 new Permissions(null, "VIEW_RATE_MAINTANANCE", "View rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
                 new Permissions(null, "DELETE_RATE_MAINTANANCE", "Delete rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
                 new Permissions(null, "APPROVE_RATE_MAINTANANCE", "Approve rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
-                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE")
+                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
 
+
+                // SFTP
+                new Permissions(null,"DOWNLOAD_FILE_SOURCE","Download file source through SFTP",PERMISSION_CATEGORY.CONFIG,"SFTP")
         );
     }
 }
