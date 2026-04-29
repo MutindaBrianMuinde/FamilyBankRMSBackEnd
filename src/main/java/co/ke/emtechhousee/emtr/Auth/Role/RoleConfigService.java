@@ -53,8 +53,7 @@ public class RoleConfigService {
                 .map(s -> RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build())
                 .collect(Collectors.toList());
     }
-
-    public AuthEntityResponse createRole(@NonNull String name, Set<Long> policyIds, String description) {
+    public AuthEntityResponse seedRole(@NonNull String name, Set<Long> policyIds, String description) {
         AuthEntityResponse response;
 
         if (roleConfigRepository.findByName(name).isPresent()) {
@@ -66,6 +65,29 @@ public class RoleConfigService {
 //        roleConfig.setAccessRights(accessRights);
         roleConfig.setRoleDescription(description);
         roleConfig.setStatus(1);
+        roleConfig.setApprovalStatus(ApprovalStatus.APPROVED);
+        roleConfig = roleConfigRepository.save(roleConfig);
+
+        createPolicyRoles(policyIds, roleConfig);
+        response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
+        log.info("Role created successfully");
+        audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
+        countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
+        return response;
+    }
+    public AuthEntityResponse createRole(@NonNull String name, Set<Long> policyIds, String description) {
+        AuthEntityResponse response;
+
+        if (roleConfigRepository.findByName(name).isPresent()) {
+            throw new RuntimeException("Role with name: " + name + " already exists");
+        }
+
+        RoleConfig roleConfig = new RoleConfig();
+        roleConfig.setName(name);
+//        roleConfig.setAccessRights(accessRights);
+        roleConfig.setRoleDescription(description);
+        roleConfig.setStatus(0);
+        roleConfig.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
         roleConfig = roleConfigRepository.save(roleConfig);
 
         createPolicyRoles(policyIds, roleConfig);

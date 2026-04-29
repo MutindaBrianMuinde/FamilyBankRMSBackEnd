@@ -1,4 +1,4 @@
-project-dir:  /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir:  /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -57,9 +57,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: dev
-    password: portmore
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: recon_user
+    password: SQLpassword@123
 
 
 
@@ -105,7 +105,7 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMinutes: 10
+  jwtExpirationMinutes: 59
   otpExpiryInSeconds: 180
   jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
   refreshTokenDays: 7
