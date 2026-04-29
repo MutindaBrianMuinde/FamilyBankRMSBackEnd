@@ -449,23 +449,35 @@ public class TransactionFilePreview {
     }
 
     /**
-     * Resolves filename placeholders like {SESSION}
+     * Resolves filename placeholders like {SESSION}, {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, etc.
      * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
+     * eg "FILE_{date:yyyyMMdd}_{SESSION}" with date="2025-03-02", session="0830" → "FILE_20250302_0830"
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
             return fileNamePattern; // No placeholders
         }
 
-        String resolved = fileNamePattern;
-
-        if (sessionName != null && !sessionName.isEmpty()) {
-            resolved = resolved.replace("{SESSION}", sessionName);
-        } else {
-            resolved = resolved.replace("{SESSION}", "");
+        Date date;
+        try {
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
+            date = inputFormat.parse(reconDate);
+        } catch (ParseException e) {
+            throw new FileDateFormatException("Error parsing date: " + reconDate);
         }
 
-        return resolved;
+        Pattern placeholderPattern = Pattern.compile("\\{([^}]+)\\}");
+        Matcher matcher = placeholderPattern.matcher(fileNamePattern);
+        StringBuffer sb = new StringBuffer();
+
+        while (matcher.find()) {
+            String content = matcher.group(1);
+            String replacement = resolvePlaceholder(content, date, sessionName);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+
+        return sb.toString();
     }
 
     /**
