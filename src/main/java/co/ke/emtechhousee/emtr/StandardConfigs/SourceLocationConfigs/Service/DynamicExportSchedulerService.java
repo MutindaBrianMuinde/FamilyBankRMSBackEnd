@@ -3,7 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.repository.SchedulerConfigRepository;
-import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
+import co.ke.emtechhousee.emtr.Utils.Sftp.service.SftpService;
 
 import co.ke.emtechhousee.emtr.Utils.mailutil.MailService;
 import lombok.RequiredArgsConstructor;
@@ -93,7 +93,8 @@ public class DynamicExportSchedulerService {
                                     case API -> apiService.processAndExportApiTransactions(source.getId(), currentDate);
                                     case SFTP -> {
                                         if (source.getTargetType() == SourceLocation.TargetType.FOLDER) {
-                                            sftpService.processSftpFolderSync(source, currentDate);
+                                            String jobId = UUID.randomUUID().toString();
+                                            sftpService.processSftpFolderAsync(source, currentDate, jobId);
                                         } else {
                                             sftpService.processSftpFiles(source, sftpDate);
                                         }

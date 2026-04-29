@@ -288,6 +288,7 @@ public class SourceLocationService {
                 .fileType(config.getFileType() != null ? config.getFileType().name() : null)
                 .sourceType(config.getSourceType() != null ? config.getSourceType().name() : null)
                 .glMaintenance(mapGlMaintenanceSummary(config.getGlMaintenance()))
+                .hasDateFormat(config.getFileHasDate())
                 .build();
     }
 
