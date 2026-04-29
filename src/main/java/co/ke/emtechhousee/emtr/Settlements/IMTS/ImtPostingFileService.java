@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -149,7 +150,14 @@ public class ImtPostingFileService {
                               String currency, String settlementAccount,
                               String dateStr, String finCycle, String periodCode,
                               String batchNo, String moduleName, BigDecimal hoTotal) {
-        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+        InputStream templateStream = getClass().getClassLoader()
+                .getResourceAsStream("templates/sample_posting_batch.xlsm");
+        if (templateStream == null) {
+            throw new ResourceValidationException(
+                    "Posting file template not found. Please contact system admin.");
+        }
+        try (templateStream; XSSFWorkbook workbook = new XSSFWorkbook(templateStream)) {
+            while (workbook.getNumberOfSheets() > 0) workbook.removeSheetAt(0);
             XSSFSheet sheet = workbook.createSheet("POSTING");
 
             // Red fill style (plain)
