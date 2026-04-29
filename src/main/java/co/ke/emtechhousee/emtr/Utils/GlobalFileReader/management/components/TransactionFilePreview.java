@@ -30,6 +30,8 @@ import javax.annotation.processing.FilerException;
 import java.io.File;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -155,14 +157,14 @@ public class TransactionFilePreview {
 
 
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(glMaintenanceId, sourceType, sessionId);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
 
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException(
                         "No file configs found for session ID: " + sessionId);
             }
         } else {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(glMaintenanceId, sourceType);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(glMaintenanceId, sourceType, true);
         }
 
         if (reconFileConfigs.isEmpty()) {
@@ -454,17 +456,22 @@ public class TransactionFilePreview {
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
+            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+            log.warn("ReconDate :::::{}",reconDate);
+
             return fileNamePattern; // No placeholders
         }
 
         String resolved = fileNamePattern;
-
+        if (resolved.contains("{Date:")) {
+            resolved = resolveDate(resolved, reconDate);
+        }
         if (sessionName != null && !sessionName.isEmpty()) {
             resolved = resolved.replace("{SESSION}", sessionName);
         } else {
             resolved = resolved.replace("{SESSION}", "");
         }
-
+log.warn("resolved file Name  :::::::::::::: {}",resolved);
         return resolved;
     }
 
@@ -626,6 +633,30 @@ public class TransactionFilePreview {
         LOWERCASE,
         CAPITALIZE,
         ORIGINAL
+    }
+
+    private String resolveDate(String pattern, String reconDate) {
+
+        if (reconDate == null || reconDate.isEmpty()) {
+            return pattern;
+        }
+
+        // extract format between {Date:...}
+        Pattern p = Pattern.compile("\\{Date:(.+?)\\}");
+        Matcher m = p.matcher(pattern);
+
+        String result = pattern;
+
+        while (m.find()) {
+            String format = m.group(1);
+
+            LocalDate date = LocalDate.parse(reconDate);
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+
+            result = result.replace(m.group(0), date.format(formatter));
+        }
+
+        return result;
     }
 
 }

@@ -53,4 +53,10 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 
 	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
+
+	List<Branch> findAllByTypeAndModuleType_Id(BranchType type, Long moduleTypeId);
+    /** Look up the Head Office branch (type = BRANCH, branchCode = "000") for a module. */
+    Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
+            co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
+            String branchCode, Long moduleTypeId);
 }

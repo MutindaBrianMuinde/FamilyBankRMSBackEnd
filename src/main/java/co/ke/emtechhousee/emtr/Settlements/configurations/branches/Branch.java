@@ -32,6 +32,9 @@ public class Branch {
     @Column(name = "legacy_code", length = 50)
     private String legacyCode;
 
+    @Column(name = "terminal_id", length = 50, columnDefinition = "TEXT DEFAULT NULL")
+    private String terminalId;
+
     @Column(name = "settlement_account", nullable = false, length = 100)
     private String settlementAccount;
 

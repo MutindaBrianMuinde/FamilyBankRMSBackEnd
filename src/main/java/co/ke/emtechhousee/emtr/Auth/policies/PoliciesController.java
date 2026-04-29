@@ -77,7 +77,7 @@ public class PoliciesController {
                                                    @RequestParam(defaultValue = "0") int pageNumber,
                                                    @RequestParam(required = false) String permissionSubCategory,
                                                    @RequestParam(required = false)ApprovalStatus approvalStatus
-                                                   ) {
+    ) {
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse(true, policesService.getPolicies(policyName, moduleId, permissionId,
                 permissionCategory, roleId,permissionSubCategory ,policiesStatus,approvalStatus,PageRequest.of(pageNumber, pageSize)), 200, "Policies fetched successfully", LocalDateTime.now().toString()));
     }

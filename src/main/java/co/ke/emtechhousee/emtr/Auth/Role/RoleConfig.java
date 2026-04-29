@@ -55,7 +55,7 @@ public class RoleConfig implements Serializable {
     }
     @PrePersist
     private void prePersist() {
-        status=0;
-        approvalStatus=ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
+//        status=0;
+//        approvalStatus=ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
     }
 }

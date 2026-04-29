@@ -198,21 +198,6 @@ public class Transactions {
     @Builder.Default
     private Boolean isExcludedInRecon = false;
 
-//    @ElementCollection(fetch = FetchType.LAZY)
-//    @CollectionTable(
-//            name = "transaction_outstanding_tracker",
-//            joinColumns = @JoinColumn(name = "transaction_id"),
-//            uniqueConstraints = @UniqueConstraint(
-//                    name = "uk_txn_date",
-//                    columnNames = {"transaction_id", "recon_date"}
-//            ),
-//            indexes = {
-//                    @Index(
-//                            name = "idx_tracker_date_status_txn",
-//                            columnList = "recon_date, status, transaction_id"
-//                    )
-//            }
-//    )
 @ElementCollection(fetch = FetchType.LAZY)
 @CollectionTable(
         name = "transaction_outstanding_tracker",

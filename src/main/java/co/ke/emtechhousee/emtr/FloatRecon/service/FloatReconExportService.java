@@ -417,13 +417,13 @@ public class FloatReconExportService {
         // ── Pair 2: MPesa Float For Corporates ───────────────────────────
         BigDecimal tpMpesaCorp   = getTpBalance(TP_STORE_MPESA_CORP, moduleTypeId, reconDate);
         BigDecimal coreMpesaCorp = getCoreFloatBalance(CORE_NAME_MPESA_CORP, moduleTypeId, reconDate);
-        BigDecimal diffMpesaCorp = subtract(coreMpesaCorp, tpMpesaCorp);
+        BigDecimal diffMpesaCorp = subtract(tpMpesaCorp, coreMpesaCorp);
 
-        // TP row
+        // TP row (Family Bank Corporate Float Purchase)
         rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
                 TP_STORE_MPESA_CORP, TP_NAME_MPESA_CORP,
                 tpMpesaCorp, null, null, null, null, null);
-        // Core row
+        // Core row (MPesa Float For Corporates)
         rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
                 CORE_GL_MPESA_CORP, CORE_NAME_MPESA_CORP,
                 null, null, coreMpesaCorp, null, null, diffMpesaCorp);

@@ -212,7 +212,9 @@ public class MoneyGramDailyActivityFileReader {
             for (MoneyGramTransactionRecord r : records) {
                 MoneyGramTransactionRecord existing = mergedMap.get(r.getTranRef());
                 if (existing != null) {
-                    log.debug("Merging duplicate tranRef '{}' — summing amounts", r.getTranRef());
+                    log.debug("Merging duplicate tranRef '{}' — accumulating commAmount only", r.getTranRef());
+                    // Duplicate rows only carry additional commAmount.
+                    // baseAmount and feeAmount are complete in the first row and must never be summed.
                     mergedMap.put(r.getTranRef(), MoneyGramTransactionRecord.builder()
                             .tranDate(existing.getTranDate())
                             .tranId(existing.getTranId())
@@ -222,10 +224,9 @@ public class MoneyGramDailyActivityFileReader {
                             .branchCode(existing.getBranchCode())
                             .accountNumber(existing.getAccountNumber())
                             .tranType(existing.getTranType())
-                            .baseAmount(safeAdd(existing.getBaseAmount(),  r.getBaseAmount()))
-                            .feeAmount(safeAdd(existing.getFeeAmount(),   r.getFeeAmount()))
-                            .commAmount(safeAdd(existing.getCommAmount(),  r.getCommAmount()))
-                            .totalAmount(safeAdd(existing.getTotalAmount(), r.getTotalAmount()))
+                            .baseAmount(existing.getBaseAmount())
+                            .feeAmount(existing.getFeeAmount())
+                            .commAmount(safeAdd(existing.getCommAmount(), r.getCommAmount()))
                             .build());
                 } else {
                     mergedMap.put(r.getTranRef(), r);
@@ -263,10 +264,14 @@ public class MoneyGramDailyActivityFileReader {
             default    -> tranType;
         };
 
-        BigDecimal baseAmount  = parseAmount(row, rowIdx, "baseAmount",  COL_BASE_AMOUNT);
-        BigDecimal feeAmount   = parseAmount(row, rowIdx, "feeAmount",   COLS_FEE_AMOUNT);
-        BigDecimal commAmount  = parseAmount(row, rowIdx, "commAmount",  COLS_COMM_AMOUNT);
-        BigDecimal totalAmount = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
+        // SEN transactions: base amount is taken from col AJ (the total send amount).
+        // REC transactions: base amount is taken from col X.
+        // totalAmount is NOT read from the file — it is computed by the settlement engine.
+        BigDecimal baseAmount = "SEN".equalsIgnoreCase(tranType.trim())
+                ? parseAmount(row, rowIdx, "baseAmount", COL_TOTAL_AMOUNT)
+                : parseAmount(row, rowIdx, "baseAmount", COL_BASE_AMOUNT);
+        BigDecimal feeAmount  = parseAmount(row, rowIdx, "feeAmount",  COLS_FEE_AMOUNT);
+        BigDecimal commAmount = parseAmount(row, rowIdx, "commAmount", COLS_COMM_AMOUNT);
 
         return MoneyGramTransactionRecord.builder()
                 .tranDate(tranDate)
@@ -279,7 +284,6 @@ public class MoneyGramDailyActivityFileReader {
                 .baseAmount(baseAmount)
                 .feeAmount(feeAmount)
                 .commAmount(commAmount)
-                .totalAmount(totalAmount)
                 .build();
     }
 

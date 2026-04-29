@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.policies.repositories;
 
+import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PERMISSION_CATEGORY;
@@ -39,6 +40,7 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
               LOWER(p.policyName) LIKE LOWER(CONCAT('%', :policyName, '%')))
        AND (:policyStatus IS NULL OR p.policiesStatus = :policyStatus)
        AND (:approvalStatus IS NULL OR p.approvalStatus = :approvalStatus)
+           ORDER BY p.createdAt DESC 
     """,
             countQuery = """
        SELECT COUNT(DISTINCT p)
@@ -89,4 +91,26 @@ public interface PoliciesRepository extends JpaRepository<PoliciesConfig, Long> 
             FROM PoliciesConfig p
             """)
     PoliciesCountResponse getPoliciesStatusCount();
+
+
+    @Query("""
+SELECT new co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest(
+    COUNT(p),
+
+    SUM(CASE WHEN p.status = true THEN 1 ELSE 0 END),
+    SUM(CASE WHEN p.status = false THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN p.deletedAt IS NOT NULL THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN p.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.APPROVED THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN p.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.REJECTED THEN 1 ELSE 0 END),
+
+    SUM(CASE WHEN p.approvalStatus = co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus.PENDING_UPDATE_APPROVAL THEN 1 ELSE 0 END),
+
+    CAST(0 AS long)
+)
+FROM PoliciesConfig p
+""")
+    CountRequest getPolicyCounts();
 }
