@@ -240,14 +240,11 @@ public class GlobalFileReader {
                     .build();
         }
         
-        // Validate individual balance rules
-//        log.warn("Opening Balnce Rule {}",fileInfo.getBalanceConfig().getOpeningBalanceRule());
-//        log.warn("Opening Balance rule enabled :::: {}",fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled());
-        boolean hasOpeningRule = fileInfo.getBalanceConfig().getOpeningBalanceRule() != null 
+           boolean hasOpeningRule = fileInfo.getBalanceConfig().getOpeningBalanceRule() != null
                 && fileInfo.getBalanceConfig().getOpeningBalanceRule().getEnabled();
         boolean hasClosingRule = fileInfo.getBalanceConfig().getClosingBalanceRule() != null 
                 && fileInfo.getBalanceConfig().getClosingBalanceRule().getEnabled();
-        log.warn("Has Opening Rule ?? {}", hasOpeningRule);
+
         if (!hasOpeningRule && !hasClosingRule) {
             log.warn("Balance extraction is enabled but no opening or closing balance rules are configured/enabled");
             return Balances.builder()
