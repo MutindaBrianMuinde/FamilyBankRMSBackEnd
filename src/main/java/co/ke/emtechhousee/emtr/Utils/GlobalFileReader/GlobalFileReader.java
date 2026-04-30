@@ -143,7 +143,11 @@ public class GlobalFileReader {
                 }
                 case "xlsx" -> {
                     if (shouldExtractBalances) {
-                        FileReadResult result = fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+                        // Use multi-sheet reader when dataSheetIndexes is configured (even 1 sheet)
+                        // so the exact configured sheet index is honoured, not the legacy sheetIndex field
+                        FileReadResult result = (fileInfo.getDataSheetIndexes() != null && !fileInfo.getDataSheetIndexes().isEmpty())
+                                ? fileTypeReaders.processedXLSXMultiSheetTransactionsFileWithRawLines(fileInfo, file)
+                                : fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
                         transactionRecordList.addAll(result.getTransactions());
                         allRawLines.addAll(result.getRawFileLines());
                     } else {
@@ -152,7 +156,9 @@ public class GlobalFileReader {
                 }
                 case "xls" -> {
                     if (shouldExtractBalances) {
-                        FileReadResult result = fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
+                        FileReadResult result = (fileInfo.getDataSheetIndexes() != null && !fileInfo.getDataSheetIndexes().isEmpty())
+                                ? fileTypeReaders.processedXLSXMultiSheetTransactionsFileWithRawLines(fileInfo, file)
+                                : fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
                         transactionRecordList.addAll(result.getTransactions());
                         allRawLines.addAll(result.getRawFileLines());
                     } else {
@@ -194,6 +200,31 @@ public class GlobalFileReader {
             if (!allXmlElements.isEmpty()) {
                 fileInfo.setXmlElements(allXmlElements);
                 log.info("Captured {} XML elements for {}", allXmlElements.size(), action);
+            }
+
+            // If a separate balance sheet is configured, read its raw lines now.
+            // Use fileInfo.getBalanceSheetIndex() — a plain Integer field — to avoid any
+            // JPA-entity-proxy indirection that can occur with fileInfo.getBalanceConfig().getBalanceSheetIndex().
+            String fileExt = reconFileConfig.getFileExtension().toLowerCase().replace(".", "");
+            Integer configuredBalanceSheetIndex = fileInfo.getBalanceSheetIndex();
+
+            if ((fileExt.equals("xlsx") || fileExt.equals("xls"))
+                    && configuredBalanceSheetIndex != null) {
+                if (configuredBalanceSheetIndex < 0) {
+                    throw new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException(
+                            "Balance sheet index must be 0 or greater, but got: " + configuredBalanceSheetIndex +
+                            ". Please enter a valid sheet index (0 = first sheet, 1 = second sheet, etc.).");
+                }
+
+                List<String> balanceSheetLines = new ArrayList<>();
+                for (File file : files) {
+                    balanceSheetLines.addAll(fileTypeReaders.readExcelSheetAsRawLines(
+                            file, configuredBalanceSheetIndex, fileInfo.getDelimiter()));
+                }
+                fileInfo.setBalanceSheetRawLines(balanceSheetLines);
+            } else {
+                log.info("[Balance sheet] No dedicated balance sheet — using transaction raw lines for balance extraction (fileExt={}, balanceSheetIndex={})",
+                        fileExt, configuredBalanceSheetIndex);
             }
         }
 
@@ -277,13 +308,35 @@ public class GlobalFileReader {
                 log.info("Extracting balances from raw file lines using configured rules (Opening: {}, Closing: {})", 
                         hasOpeningRule, hasClosingRule);
                 log.info("Line filters count: {}", lineFilters.size());
+                // Use dedicated balance sheet lines when configured, otherwise use transaction data lines.
+                // When reading from a dedicated balance sheet, do NOT apply transaction line filters —
+                // those are designed for the transaction sheet layout, not the balance sheet.
+                boolean usingDedicatedBalanceSheet = fileInfo.getBalanceSheetRawLines() != null
+                        && !fileInfo.getBalanceSheetRawLines().isEmpty();
+                List<String> linesForBalance = usingDedicatedBalanceSheet
+                        ? fileInfo.getBalanceSheetRawLines()
+                        : rawFileLines;
+                // Always pass lineFilters — BalanceBuilderService.applyLineFilters calls
+                // applyPreProcessingFiltersOnly which only applies skip_header/skip_footer.
+                // This correctly strips any header row from both the transaction sheet and
+                // the dedicated balance sheet.
+                List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> balanceLineFilters = lineFilters;
+                log.info("Balance extraction: using {} ({} lines, balanceSheetIndex={}), filters count: {}",
+                        usingDedicatedBalanceSheet ? "dedicated balance sheet" : "transaction raw lines",
+                        linesForBalance.size(), fileInfo.getBalanceSheetIndex(), balanceLineFilters.size());
+                if (!linesForBalance.isEmpty()) {
+                    log.info("[BalanceLines] idx=0 : '{}'", linesForBalance.get(0));
+                    if (linesForBalance.size() > 1) {
+                        log.info("[BalanceLines] idx={}: '{}'", linesForBalance.size() - 1, linesForBalance.get(linesForBalance.size() - 1));
+                    }
+                }
                 return balanceBuilderService.extractBalances(
                         fileInfo.getBalanceConfig(),
                         transactions,
-                        rawFileLines,
+                        linesForBalance,
                         account,
                         delimiter,
-                        lineFilters,
+                        balanceLineFilters,
                         reconDate,
                         glAccount);
             } else {
