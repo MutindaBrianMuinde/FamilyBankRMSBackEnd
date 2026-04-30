@@ -32,4 +32,6 @@ public class ModuleTypeResponseDTO {
     private List<ModuleResponse> glMaintenances = new ArrayList<>();
     private Boolean hasSessions;
     private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
+    private Boolean postVarianceCheck;
+
 }
