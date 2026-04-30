@@ -202,7 +202,8 @@ public class UserService extends BaseConfig {
                         user.setEmail(email.trim());
                         user.setFirstName(firstName.trim());
                         user.setLastName(lastName.trim());
-                        user.setStatus("Active");
+                        user.setStatus("Inactive");
+                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
                         user.setFirstLogin(1);
                         user.setHasAcceptedTerms(true);
                         user.setRoleConfig(roleConfig);

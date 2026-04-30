@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.SFTP.service;
+package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Utils.SFTP.handler;
+package co.ke.emtechhousee.emtr.Utils.Sftp.handler;
 
 import lombok.Data;
 import org.springframework.stereotype.Component;
