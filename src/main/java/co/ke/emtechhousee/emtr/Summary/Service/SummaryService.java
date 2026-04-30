@@ -27,6 +27,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.math.BigDecimal;
@@ -46,6 +48,7 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 @Slf4j
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
+    private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
             new StatusDisplayColumn("rrn", "Ref No", "field", ""),
@@ -2818,8 +2821,39 @@ public class SummaryService {
             case "columnY" -> tx.getColumnY();
             case "columnZ" -> tx.getColumnZ();
             case "aging" -> getAgeInDays(tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate());
-            default -> "";
+            default -> resolveTransactionFieldValue(tx, field);
         };
+    }
+
+    private Object resolveTransactionFieldValue(Transactions tx, String fieldName) {
+        if (tx == null || fieldName == null || fieldName.isBlank()) {
+            return "";
+        }
+
+        Field field = TRANSACTION_FIELD_LOOKUP.get(fieldName.trim());
+        if (field == null) {
+            return "";
+        }
+
+        try {
+            Object value = field.get(tx);
+            return value != null ? value : "";
+        } catch (IllegalAccessException e) {
+            log.debug("Unable to access transaction field '{}'", fieldName, e);
+            return "";
+        }
+    }
+
+    private static Map<String, Field> buildTransactionFieldLookup() {
+        Map<String, Field> lookup = new HashMap<>();
+        for (Field field : Transactions.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            field.setAccessible(true);
+            lookup.put(field.getName(), field);
+        }
+        return Collections.unmodifiableMap(lookup);
     }
 
     private void writeChargeSummaryColumnValue(Row row, int colIdx, StatusDisplayColumn column, ChargeSummaryRow summaryRow, SummaryExcelStyles styles) {
