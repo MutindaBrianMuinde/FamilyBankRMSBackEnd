@@ -90,11 +90,15 @@ public class OnboardExceptionsService {
                 Row row = sheet.getRow(i);
                 if (row == null) continue;
 
-                // Flexible date parsing: Value Date → Date → Skip row
-                Date reconDate = getDateFlexible(row, valueDateIdx, dateIdx);
+                // recon_date strictly from "date" column — skip row if missing
+                Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
+                
                 if (reconDate == null) {
-                    continue; // Skip rows without a valid date
+                    continue;
                 }
+
+                // value_date from "value date" column when present (can be null)
+                Date valueDate = valueDateIdx != null ? getDate(row.getCell(valueDateIdx)) : null;
 
                 BigDecimal rawAmount = getDecimal(row.getCell(columnMap.get("amount")));
                 if (rawAmount == null || rawAmount.compareTo(BigDecimal.ZERO) == 0) {
@@ -103,6 +107,7 @@ public class OnboardExceptionsService {
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
+                tx.setValueDate(valueDate);           // null-safe — only set when column exists & parseable
                 tx.setRrn(getString(row.getCell(columnMap.get("ref"))));
                 tx.setTranParticular(getString(row.getCell(columnMap.get("narration"))));
                 tx.setGlMaintenance(glMaintenance);

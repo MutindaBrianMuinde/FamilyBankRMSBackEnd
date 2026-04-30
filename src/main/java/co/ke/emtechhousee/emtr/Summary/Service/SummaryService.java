@@ -2790,6 +2790,7 @@ public class SummaryService {
             case "phoneNumber" -> tx.getPhoneNumber();
             case "customerAccount" -> tx.getCustomerAccount();
             case "solId" -> tx.getSolId();
+            case "sessionName" -> tx.getSession() != null ? tx.getSession().getSessionName() : "";
             case "aging" -> getAgeInDays(tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate());
             default -> "";
         };
@@ -2887,6 +2888,7 @@ public class SummaryService {
             case "phoneNumber" -> "Phone Number";
             case "customerAccount" -> "Customer Account";
             case "solId" -> "Sol ID";
+            case "sessionName" -> "Session Name";
             case "aging" -> "Aging";
             default -> capitalize(field.replace("_", " "));
         };
