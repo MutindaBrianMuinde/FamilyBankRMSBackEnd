@@ -182,6 +182,7 @@ public class TransactionFilePreview {
         FileProcessingResult combinedResult = FileProcessingResult.builder()
                 .transactions(new ArrayList<>())
                 .balances(null)
+                .balancesList(new ArrayList<>())
                 .build();
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
@@ -253,14 +254,22 @@ public class TransactionFilePreview {
             // Add transactions to combined result
             combinedResult.getTransactions().addAll(result.getTransactions());
 
-            // Use the last file's balances (or you could implement aggregation logic)
+            // Preserve all extracted balances with source metadata (file type + file name tag).
             if (result.getBalances() != null ) {
+                String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
+                result.getBalances().setTag(balanceTag);
+                combinedResult.getBalancesList().add(result.getBalances());
+
                 if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
                     combinedResult.setBalances(result.getBalances());
                     log.info("Selected {} balance file type for {} balances", reconFileConfig.getFileType(), sourceType);
                 }
-                log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
+                log.info("Extracted balances - Opening: {}, Closing: {}, tag: {}, type: {}",
+                        result.getBalances().getOpeningBalance(),
+                        result.getBalances().getClosingBalance(),
+                        result.getBalances().getTag(),
+                        result.getBalances().getFileType());
             }
         }
 

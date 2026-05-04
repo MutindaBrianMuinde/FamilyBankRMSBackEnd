@@ -1477,16 +1477,18 @@ public class SummaryService {
 
         if (key == null) return "";
 
-        if (!key.startsWith("balance_") && !key.startsWith("status_")) {
+        String normalizedKey = extractBaseSourceKey(key);
+
+        if (!normalizedKey.startsWith("balance_") && !normalizedKey.startsWith("status_")) {
             return key;
         }
 
         String label;
 
-        if (key.startsWith("balance_")) {
-            label = key.substring("balance_".length());
+        if (normalizedKey.startsWith("balance_")) {
+            label = normalizedKey.substring("balance_".length());
         } else {
-            label = key.substring("status_".length());
+            label = normalizedKey.substring("status_".length());
         }
 
         if (label.contains("_plus")) {
@@ -1498,19 +1500,20 @@ public class SummaryService {
         label = label.replace("_", " ");
         label = capitalize(label);
 
-        if (key.startsWith("balance_")) {
-            SourceType sourceType = extractSourceType(key);
+        if (normalizedKey.startsWith("balance_")) {
+            SourceType sourceType = extractSourceType(normalizedKey);
+            BalanceSourceSelection selection = parseBalanceSourceSelection(key);
             if (sourceType == SourceType.OTHER) {
                 label = rewriteCustomBalanceLabel(label);
             } else {
-                label = rewriteBalanceLabelWithFileType(label, gl, reconDate, sourceType, sessionId);
+                label = rewriteBalanceLabelWithFileType(label, gl, reconDate, sourceType, sessionId, selection);
             }
         }
 
-        if (key.startsWith("status_")) {
-            SourceType sourceType = extractSourceType(key);
-            String statusName = extractStatus(key);
-            String creditDebit = extractCreditDebit(key);
+        if (normalizedKey.startsWith("status_")) {
+            SourceType sourceType = extractSourceType(normalizedKey);
+            String statusName = extractStatus(normalizedKey);
+            String creditDebit = extractCreditDebit(normalizedKey);
             label = buildStatusCalculationLabel(statusName, creditDebit, sourceType, gl);
         }
 
@@ -1548,7 +1551,8 @@ public class SummaryService {
             GlMaintenance gl,
             Date reconDate,
             SourceType sourceType,
-            Long sessionId
+            Long sessionId,
+            BalanceSourceSelection selection
     ) {
         if (sourceType == SourceType.OTHER) {
             return label;
@@ -1565,13 +1569,13 @@ public class SummaryService {
             return label;
         }
 
-        String fileTypeLabel = resolveBalanceFileTypeLabel(gl, reconDate, sourceType, sessionId);
+        String fileTypeLabel = resolveBalanceFileTypeLabel(gl, reconDate, sourceType, sessionId, selection);
         String baseLabel = label.substring(0, label.length() - suffix.length()).trim();
         return fileTypeLabel + " " + baseLabel;
     }
 
-    private String resolveBalanceFileTypeLabel(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId) {
-        String fileType = findBalance(gl, reconDate, sourceType, sessionId)
+    private String resolveBalanceFileTypeLabel(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId, BalanceSourceSelection selection) {
+        String fileType = findBalance(gl, reconDate, sourceType, sessionId, selection)
                 .map(GLBalance::getFileType)
                 .orElse(null);
 
@@ -1619,27 +1623,29 @@ public class SummaryService {
             Long sessionId
     ) {
         if (key == null) return 0.0;
-        Double numericLiteral = parseNumericLiteral(key);
+        String normalizedKey = extractBaseSourceKey(key);
+        BalanceSourceSelection selection = parseBalanceSourceSelection(key);
+        Double numericLiteral = parseNumericLiteral(normalizedKey);
         if (numericLiteral != null) {
             return numericLiteral;
         }
 
-        if (key.startsWith("balance_")) {
+        if (normalizedKey.startsWith("balance_")) {
 
-            SourceType sourceType = extractSourceType(key);
+            SourceType sourceType = extractSourceType(normalizedKey);
 
             if (sourceType == SourceType.OTHER && customBalances != null) {
                 try {
                     ObjectMapper mapper = new ObjectMapper();
                     JsonNode root = mapper.readTree(customBalances);
 
-                    JsonNode matchingNode = root.get(key);
+                    JsonNode matchingNode = root.get(normalizedKey);
 
                     if (matchingNode != null) {
 
                         String from = matchingNode.path("from").asText();
 
-                        log.info("Custom balance found for key {} -> {}", key, matchingNode.toPrettyString());
+                        log.info("Custom balance found for key {} -> {}", normalizedKey, matchingNode.toPrettyString());
 
                         if ("CALCULATION".equalsIgnoreCase(from)) {
 
@@ -1655,7 +1661,7 @@ public class SummaryService {
                         }
 
                     } else {
-                        log.warn("No custom balance found for key {}", key);
+                        log.warn("No custom balance found for key {}", normalizedKey);
                     }
 
                 } catch (Exception e) {
@@ -1663,18 +1669,18 @@ public class SummaryService {
                 }
             }
 
-            return findBalance(gl, reconDate, sourceType, sessionId)
+            return findBalance(gl, reconDate, sourceType, sessionId, selection)
                     .map(GLBalance::getClosingBalance)
                     .orElse(0.0);
         }
 
-        if (key.startsWith("status_")) {
+        if (normalizedKey.startsWith("status_")) {
 
             log.info("Key for status {}", key);
 
-            SourceType sourceType = extractSourceType(key);
-            String extractStatus = extractStatus(key);
-            String creditDebit = extractCreditDebit(key);
+            SourceType sourceType = extractSourceType(normalizedKey);
+            String extractStatus = extractStatus(normalizedKey);
+            String creditDebit = extractCreditDebit(normalizedKey);
             if (extractStatus.contains("_plus_")) {
 
                 // status becomes the first part before _plus_
@@ -1792,11 +1798,12 @@ public class SummaryService {
     }
 
     private SourceType extractSourceType(String key) {
-        if (key.endsWith("_source")) {
+        String normalizedKey = extractBaseSourceKey(key);
+        if (normalizedKey.endsWith("_source")) {
             return SourceType.SOURCE;
-        }else if (key.endsWith("_destination")) {
+        }else if (normalizedKey.endsWith("_destination")) {
             return SourceType.DESTINATION;
-        }else if(key.contains("custom")){
+        }else if(normalizedKey.contains("custom")){
             return SourceType.OTHER;
 
         }
@@ -1805,19 +1812,95 @@ public class SummaryService {
         );
     }
 
-    private Optional<GLBalance> findBalance(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId) {
-        return sessionId != null
-                ? glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
-                gl.getId(),
-                reconDate,
-                sourceType,
-                sessionId
-        )
-                : glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
-                gl.getId(),
-                reconDate,
-                sourceType
-        );
+    private Optional<GLBalance> findBalance(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId, BalanceSourceSelection selection) {
+        List<GLBalance> balances = sessionId != null
+                ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(gl.getId(), reconDate, sourceType, sessionId)
+                : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(gl.getId(), reconDate, sourceType);
+
+        if (balances == null || balances.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<GLBalance> filtered = balances;
+
+        if (selection != null && selection.hasType()) {
+            filtered = filtered.stream()
+                    .filter(balance -> balance.getFileType() != null && balance.getFileType().equalsIgnoreCase(selection.type()))
+                    .toList();
+        }
+
+        if (selection != null && selection.hasTag()) {
+            final String normalizedTag = normalizeSelectorToken(selection.tag());
+            filtered = filtered.stream()
+                    .filter(balance -> normalizeSelectorToken(balance.getTag()).equals(normalizedTag)
+                            || normalizeSelectorToken(balance.getTag()).contains(normalizedTag)
+                            || normalizedTag.contains(normalizeSelectorToken(balance.getTag())))
+                    .toList();
+        }
+
+        if (filtered.isEmpty()) {
+            filtered = balances;
+        }
+
+        return filtered.stream()
+                .sorted(Comparator.comparing(GLBalance::getId, Comparator.nullsLast(Long::compareTo)).reversed())
+                .findFirst();
+    }
+
+    private String extractBaseSourceKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        int idx = key.indexOf('|');
+        return idx >= 0 ? key.substring(0, idx) : key;
+    }
+
+    private BalanceSourceSelection parseBalanceSourceSelection(String key) {
+        if (key == null || key.isBlank()) {
+            return BalanceSourceSelection.empty();
+        }
+
+        String tag = null;
+        String type = null;
+        String[] parts = key.split("\\|");
+        for (int i = 1; i < parts.length; i++) {
+            String[] pair = parts[i].split("=", 2);
+            if (pair.length != 2) continue;
+            String metaKey = pair[0].trim().toLowerCase(Locale.ROOT);
+            String metaValue = decodeSelectorToken(pair[1]);
+            if (metaValue == null || metaValue.isBlank()) continue;
+
+            if ("tag".equals(metaKey)) tag = metaValue;
+            if ("type".equals(metaKey)) type = metaValue;
+        }
+
+        return new BalanceSourceSelection(tag, type);
+    }
+
+    private String decodeSelectorToken(String value) {
+        try {
+            return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception ex) {
+            return value;
+        }
+    }
+
+    private String normalizeSelectorToken(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private record BalanceSourceSelection(String tag, String type) {
+        static BalanceSourceSelection empty() {
+            return new BalanceSourceSelection(null, null);
+        }
+
+        boolean hasTag() {
+            return tag != null && !tag.isBlank();
+        }
+
+        boolean hasType() {
+            return type != null && !type.isBlank();
+        }
     }
 
     private Optional<GLBalance> findCustomBalance(GlMaintenance gl, Date reconDate, String sourceName, Long sessionId) {

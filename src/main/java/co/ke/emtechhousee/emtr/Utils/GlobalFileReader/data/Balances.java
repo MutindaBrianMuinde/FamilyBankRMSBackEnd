@@ -14,7 +14,8 @@ public class Balances {
     private Double closingBalance;
     private String account;
     private String fileType;
-    
+    private String tag;
+
     // Metadata about extraction success
     private boolean openingExtractionSucceeded;
     private boolean openingUsedFallback;
