@@ -119,6 +119,7 @@ jwt:
 organisation:
   enableMaker: "true"
   superUserEmail: no-reply@emtechhouse.co.ke
+  superEmail2:
   superUserFirstName: Superuser
   superUserLastName: Admin
 
