@@ -137,6 +137,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/sftp-files/download-file").access(p.modulePolicy("DOWNLOAD_FILE_SOURCE"))
+                                .requestMatchers("/api/v1/sftp-files/download-folder").access(p.modulePolicy("DOWNLOAD_FILE_SOURCE"))
 
 
                                 .anyRequest().authenticated()

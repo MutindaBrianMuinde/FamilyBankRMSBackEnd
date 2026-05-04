@@ -211,6 +211,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setReconType(moduleType.getReconType());
         dto.setHasSessions(moduleType.getHasSessions());
         dto.setVarianceCheck(moduleType.getHasVarianceCheck());
+        dto.setPostVarianceCheck(moduleType.getPostVarianceCheck());
 
         if (moduleType.getSessions() != null) {
             dto.setSessions(

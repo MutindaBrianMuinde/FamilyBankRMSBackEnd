@@ -23,6 +23,10 @@ public class BalanceConfigRequest {
     @JsonProperty("enabled")
     private Boolean enabled;
 
+    /** Sheet index for balance extraction when balances are on a separate sheet (Excel only). */
+    @JsonProperty("balanceSheetIndex")
+    private Integer balanceSheetIndex;
+
     @Valid
     @JsonProperty("openingBalanceRule")
     private BalanceRuleRequest openingBalanceRule;

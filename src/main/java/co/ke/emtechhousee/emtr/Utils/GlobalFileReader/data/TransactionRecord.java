@@ -97,4 +97,10 @@ public class TransactionRecord {
      */
     private String rawLine;
 
+    /**
+     * The source sheet index this record was read from (Excel multi-sheet only).
+     * Not persisted — runtime only.
+     */
+    private String sourceSheet;
+
 }

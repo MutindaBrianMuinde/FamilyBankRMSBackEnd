@@ -30,7 +30,15 @@ public class GFRFiletypeConfig {
 
     private String customDelimiter;
     private String parsingMethod; // 1. delimited, 2. fixed_width, 3. xml
-    
+
+    /**
+     * Comma-separated list of sheet indexes to read transaction data from.
+     * e.g. "0" (single sheet), "0,1,2" (multi-sheet).
+     * Null means fall back to legacy sheetIndex field.
+     */
+    @Column(name = "data_sheet_indexes", nullable = true, columnDefinition = "VARCHAR(500) DEFAULT '0'")
+    private String dataSheetIndexes;
+
     // XML-specific fields
     private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
     private String namespace;  // e.g., "http://www.example.com/schema"

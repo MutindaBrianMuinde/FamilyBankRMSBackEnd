@@ -28,6 +28,13 @@ public class BalanceConfig implements Serializable {
     @Column(nullable = false)
     private Boolean enabled = false;
 
+    /**
+     * Sheet index to use for balance extraction when balances are on a different
+     * sheet from transaction data. Null means use the same sheet(s) as data.
+     */
+    @Column(name = "balance_sheet_index", nullable = true, columnDefinition = "INTEGER DEFAULT 0")
+    private Integer balanceSheetIndex;
+
     @OneToOne(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "opening_balance_rule_id", foreignKey = @ForeignKey(name = "fk_balance_config_opening_rule"))
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)

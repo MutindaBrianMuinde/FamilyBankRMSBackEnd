@@ -71,6 +71,7 @@ public class ModuleType {
 
     private LocalDate lastRollBackVerificationDate;
 
+    private Boolean postVarianceCheck;
 
     @CreationTimestamp
     private LocalDateTime createdAt;
