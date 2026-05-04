@@ -28,6 +28,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackTyp
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -66,6 +67,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final FloatCoreRecordRepository floatCoreRecordRepository;
     private final SettlementRepository settlementRepository;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final VarianceCalculationService varianceCalculationService;
 
     @Transactional
     @Override
@@ -314,11 +316,13 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(),logBuilder);
                     performReconMgtDeletion(glInfo.getModuleType(), targetDate, request.getSessionId(), logBuilder);
                     performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
+//                    performVarianceCalcutionDeletion(glInfo,request.getReconDate(),request.getSessionId());
 
                 }else {
                     performTransactionDeletion(glInfo, targetDate, logBuilder);
                     performReconMgtDeletion(glInfo.getModuleType(), targetDate, logBuilder);
                     performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
+                    performVarianceCalcutionDeletion(glInfo,request.getReconDate());
                 }
 
                 if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
@@ -342,6 +346,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
         return globalRollbackRequestRepository.save(request);
+    }
+
+    private void performVarianceCalcutionDeletion(GlMaintenance glInfo, LocalDate targetDate) {
+        varianceCalculationService.performVarianceCalculationDeletion(glInfo,targetDate);
+
     }
 
     // 6. Update a pending request
@@ -512,6 +521,7 @@ private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDa
 
 
             List<Transactions> batch = page.getContent();
+            log.warn("Updating transaction status");
             updateTransactionStatuses(batch, previousDate,targetDate);
 
             transactionsRepository.saveAll(batch);
