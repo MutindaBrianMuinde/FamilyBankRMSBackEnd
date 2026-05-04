@@ -247,7 +247,7 @@ public class ReconHelperMethods {
             } else {
                 FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                 List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
-                allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
+                allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
 
                 List<ChargeIdentifier> allCoreChargeIdentifiers = validatedGls.stream().flatMap(gl -> chargeIdentifierRepo
@@ -277,7 +277,7 @@ public class ReconHelperMethods {
                         coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
                     }
 
-                    allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
 
                     List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
                             .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
@@ -350,7 +350,7 @@ public class ReconHelperMethods {
                     List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
                     mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
 
-                    allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
 
                     List<ChargeIdentifier> allCharges = validatedGls.stream()
                             .flatMap(gl -> chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION).stream())
@@ -387,7 +387,7 @@ public class ReconHelperMethods {
                         List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
 
-                        allGlBalances.addAll(balancesMapper(fp.getBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
 
                         List<ChargeIdentifier> charges = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
 
@@ -634,6 +634,24 @@ public class ReconHelperMethods {
     }
 
 
+    private List<GLBalance> balancesMapperFromResult(FileProcessingResult result, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
+
+        if (result == null) {
+            return Collections.emptyList();
+        }
+
+        List<Balances> balancesList = result.getBalancesList();
+        if (balancesList != null && !balancesList.isEmpty()) {
+            return balancesList.stream()
+                    .filter(Objects::nonNull)
+                    .flatMap(balance -> balancesMapper(balance, reconDate, sourceType, moduleType, glMaintenance, session).stream())
+                    .collect(Collectors.toList());
+        }
+
+        return balancesMapper(result.getBalances(), reconDate, sourceType, moduleType, glMaintenance, session);
+    }
+
+
     private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
 
         if (balances == null) {
@@ -650,6 +668,7 @@ public class ReconHelperMethods {
                 .reconDate(reconDate)
                 .sourceType(sourceType)
                 .fileType(balances.getFileType())
+                .tag(balances.getTag())
                 .moduleType(moduleType)
                 .session(session)
                 .glMaintenance(glMaintenance)
