@@ -15,6 +15,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.io.Serializable;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -99,6 +100,9 @@ public class User implements Serializable {
     private ApprovalStatus approvalStatus;
 
     private String approvalRemarks;
+
+    private LocalDateTime lastRefreshedAt;
+
 
 
     //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})

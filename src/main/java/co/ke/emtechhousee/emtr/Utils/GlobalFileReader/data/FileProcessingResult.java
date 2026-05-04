@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -19,12 +20,13 @@ import java.util.List;
 public class FileProcessingResult {
     private List<TransactionRecord> transactions;
     private Balances balances;
-
+    private List<Balances> balancesList;
 
     public static FileProcessingResult empty() {
         FileProcessingResult r = new FileProcessingResult();
         r.setTransactions(Collections.emptyList());
         r.setBalances(null);
+        r.setBalancesList(new ArrayList<>());
         return r;
     }
 }

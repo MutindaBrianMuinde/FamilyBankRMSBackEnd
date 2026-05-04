@@ -124,6 +124,9 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
 
+                                // File Configs
+                                .requestMatchers(HttpMethod.GET, "/api/v1/file-configs/module-type/*").access(p.configPolicy("VIEW_FILE_CONFIGURATION"))
+
                                 // Status Config
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/review").access(p.modulePolicy("REVIEW_STATUS_CLASSIFICATION"))
@@ -134,6 +137,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/sftp-files/download-file").access(p.modulePolicy("DOWNLOAD_FILE_SOURCE"))
+                                .requestMatchers("/api/v1/sftp-files/download-folder").access(p.modulePolicy("DOWNLOAD_FILE_SOURCE"))
 
 
                                 .anyRequest().authenticated()

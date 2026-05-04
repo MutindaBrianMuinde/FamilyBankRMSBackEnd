@@ -1153,8 +1153,15 @@ public class BalanceBuilderService {
         StaticRowPosition position = rule.getStaticRowPosition();
 
         if (colIndex == null || position == null || rawLines == null || rawLines.isEmpty()) {
-            log.warn("Static value extraction: incomplete configuration or no data");
+            log.warn("[STATIC_VALUE] Incomplete config or empty data (colIndex={}, position={}, lines={})",
+                    colIndex, position, rawLines == null ? "null" : rawLines.size());
             return null;
+        }
+
+        log.info("[STATIC_VALUE] totalLines={}, position={}, colIndex={}", rawLines.size(), position, colIndex);
+        log.info("[STATIC_VALUE] firstLine (idx 0): '{}'", rawLines.get(0));
+        if (rawLines.size() > 1) {
+            log.info("[STATIC_VALUE] lastLine  (idx {}): '{}'", rawLines.size() - 1, rawLines.get(rawLines.size() - 1));
         }
 
         int rowIndex;
@@ -1168,7 +1175,7 @@ public class BalanceBuilderService {
             case SPECIFIC:
                 Integer rowNumber = rule.getStaticRowNumber();
                 if (rowNumber == null || rowNumber < 1) {
-                    log.warn("Invalid static row number: {}", rowNumber);
+                    log.warn("[STATIC_VALUE] Invalid static row number: {}", rowNumber);
                     return null;
                 }
                 rowIndex = rowNumber - 1; // Convert to 0-based
@@ -1178,7 +1185,7 @@ public class BalanceBuilderService {
         }
 
         if (rowIndex < 0 || rowIndex >= rawLines.size()) {
-            log.warn("Row index {} out of bounds (total lines: {})", rowIndex, rawLines.size());
+            log.warn("[STATIC_VALUE] rowIndex={} out of bounds (totalLines={})", rowIndex, rawLines.size());
             return null;
         }
 
@@ -1186,13 +1193,15 @@ public class BalanceBuilderService {
         String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
         String[] columns = line.split(Pattern.quote(delim));
 
+        log.info("[STATIC_VALUE] selectedRow={}, rawLine='{}', columns.length={}", rowIndex, line, columns.length);
+
         if (colIndex >= columns.length) {
-            log.warn("Column index {} out of bounds for line {}", colIndex, rowIndex);
+            log.warn("[STATIC_VALUE] colIndex={} out of bounds for row={} (available columns: {})", colIndex, rowIndex, columns.length);
             return null;
         }
 
         Double value = parseNumericValue(columns[colIndex]);
-        log.debug("Extracted static value from row {}, col {}: {}", rowIndex, colIndex, value);
+        log.info("[STATIC_VALUE] extracted row={}, col={}, rawCell='{}', parsed={}", rowIndex, colIndex, columns[colIndex], value);
         return value;
     }
 

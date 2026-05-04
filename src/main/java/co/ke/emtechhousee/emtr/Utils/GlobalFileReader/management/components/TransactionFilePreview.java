@@ -182,6 +182,7 @@ public class TransactionFilePreview {
         FileProcessingResult combinedResult = FileProcessingResult.builder()
                 .transactions(new ArrayList<>())
                 .balances(null)
+                .balancesList(new ArrayList<>())
                 .build();
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
@@ -253,14 +254,22 @@ public class TransactionFilePreview {
             // Add transactions to combined result
             combinedResult.getTransactions().addAll(result.getTransactions());
 
-            // Use the last file's balances (or you could implement aggregation logic)
+            // Preserve all extracted balances with source metadata (file type + file name tag).
             if (result.getBalances() != null ) {
+                String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
+                result.getBalances().setTag(balanceTag);
+                combinedResult.getBalancesList().add(result.getBalances());
+
                 if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
                     combinedResult.setBalances(result.getBalances());
                     log.info("Selected {} balance file type for {} balances", reconFileConfig.getFileType(), sourceType);
                 }
-                log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
+                log.info("Extracted balances - Opening: {}, Closing: {}, tag: {}, type: {}",
+                        result.getBalances().getOpeningBalance(),
+                        result.getBalances().getClosingBalance(),
+                        result.getBalances().getTag(),
+                        result.getBalances().getFileType());
             }
         }
 
@@ -451,28 +460,35 @@ public class TransactionFilePreview {
     }
 
     /**
-     * Resolves filename placeholders like {SESSION}
+     * Resolves filename placeholders like {SESSION}, {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, etc.
      * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
+     * eg "FILE_{date:yyyyMMdd}_{SESSION}" with date="2025-03-02", session="0830" → "FILE_20250302_0830"
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
-            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
-            log.warn("ReconDate :::::{}",reconDate);
-
             return fileNamePattern; // No placeholders
         }
 
-        String resolved = fileNamePattern;
-        if (resolved.contains("{Date:")) {
-            resolved = resolveDate(resolved, reconDate);
+        Date date;
+        try {
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
+            date = inputFormat.parse(reconDate);
+        } catch (ParseException e) {
+            throw new FileDateFormatException("Error parsing date: " + reconDate);
         }
-        if (sessionName != null && !sessionName.isEmpty()) {
-            resolved = resolved.replace("{SESSION}", sessionName);
-        } else {
-            resolved = resolved.replace("{SESSION}", "");
+
+        Pattern placeholderPattern = Pattern.compile("\\{([^}]+)\\}");
+        Matcher matcher = placeholderPattern.matcher(fileNamePattern);
+        StringBuffer sb = new StringBuffer();
+
+        while (matcher.find()) {
+            String content = matcher.group(1);
+            String replacement = resolvePlaceholder(content, date, sessionName);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
-log.warn("resolved file Name  :::::::::::::: {}",resolved);
-        return resolved;
+        matcher.appendTail(sb);
+
+        return sb.toString();
     }
 
     /**
