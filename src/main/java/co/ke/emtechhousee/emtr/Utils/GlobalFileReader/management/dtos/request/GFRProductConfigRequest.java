@@ -40,6 +40,9 @@ public class GFRProductConfigRequest {
     private int totalColumns;
     private String amountFormat;
 
+    /** Zero-based indexes of sheets to read transaction data from (Excel only). */
+    private List<Integer> dataSheetIndexes;
+
     // XML-specific fields
     private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
     private String namespace;
