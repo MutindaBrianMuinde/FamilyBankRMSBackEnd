@@ -50,9 +50,33 @@ public class GlBalanceService {
     public void saveGlBalances(List<GLBalance> glBalances) {
         if (glBalances.isEmpty()) return;
 
+        log.info("Persisting {} GL balances", glBalances.size());
+        glBalances.forEach(balance -> log.info(
+                "Incoming GLBalance -> glMaintenanceId={}, glAccount={}, reconDate={}, sourceType={}, fileType={}, tag={}, sessionId={}, opening={}, closing={}",
+                balance.getGlMaintenance() != null ? balance.getGlMaintenance().getId() : null,
+                balance.getGlAccount(),
+                balance.getReconDate(),
+                balance.getSourceType(),
+                balance.getFileType(),
+                balance.getTag(),
+                balance.getSession() != null ? balance.getSession().getId() : null,
+                balance.getOpeningBalance(),
+                balance.getClosingBalance()
+        ));
+
         for (GLBalance incoming : glBalances) {
             findExisting(incoming)
                     .ifPresentOrElse(existing -> {
+                        log.info(
+                                "Updating existing GLBalance id={} for key glMaintenanceId={}, reconDate={}, sourceType={}, sessionId={} with fileType={}, tag={}",
+                                existing.getId(),
+                                incoming.getGlMaintenance() != null ? incoming.getGlMaintenance().getId() : null,
+                                incoming.getReconDate(),
+                                incoming.getSourceType(),
+                                incoming.getSession() != null ? incoming.getSession().getId() : null,
+                                incoming.getFileType(),
+                                incoming.getTag()
+                        );
                         existing.setOpeningBalance(incoming.getOpeningBalance() != null ? incoming.getOpeningBalance() : existing.getOpeningBalance());
                         existing.setClosingBalance(incoming.getClosingBalance() != null ? incoming.getClosingBalance() : existing.getClosingBalance());
                         existing.setGlMaintenance(incoming.getGlMaintenance());
@@ -64,6 +88,15 @@ public class GlBalanceService {
                                 existing.getId(), existing.getGlAccount(),
                                 existing.getSession() != null ? existing.getSession().getSessionName() : "none");
                     }, () -> {
+                        log.info(
+                                "Creating GLBalance for key glMaintenanceId={}, reconDate={}, sourceType={}, sessionId={} with fileType={}, tag={}",
+                                incoming.getGlMaintenance() != null ? incoming.getGlMaintenance().getId() : null,
+                                incoming.getReconDate(),
+                                incoming.getSourceType(),
+                                incoming.getSession() != null ? incoming.getSession().getId() : null,
+                                incoming.getFileType(),
+                                incoming.getTag()
+                        );
                         glBalanceRepository.save(incoming);
                         log.debug("Created GLBalance glAccount={} session={}",
                                 incoming.getGlAccount(),
