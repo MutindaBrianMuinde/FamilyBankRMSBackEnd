@@ -234,8 +234,7 @@ public class RRNBuilderService {
                 yield null;
             }
         };
-        log.info("The rrn issss [{}] the method [{}]", rrn, rule.getName());
-        return rrn;
+         return rrn;
     }
 
 
