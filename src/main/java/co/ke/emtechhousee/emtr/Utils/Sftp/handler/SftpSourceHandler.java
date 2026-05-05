@@ -121,7 +121,6 @@ public class SftpSourceHandler implements SourceHandler {
     }
 
 
-
     @Override
     public List<String> findMatchingDirectories(SourceLocation location, String baseRemotePath,
                                                 String dateSuffix) throws Exception {
@@ -161,6 +160,34 @@ public class SftpSourceHandler implements SourceHandler {
 
 
     @Override
+    public boolean remotePathExists(SourceLocation location, String remotePath) throws Exception {
+        Session session = null;
+        ChannelSftp channelSftp = null;
+        try {
+            JSch jsch = new JSch();
+            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
+            session.setPassword(location.getPassword());
+            session.setConfig("StrictHostKeyChecking", "no");
+            session.setTimeout(15000);
+            session.connect();
+
+            channelSftp = (ChannelSftp) session.openChannel("sftp");
+            channelSftp.connect();
+
+            try {
+                SftpATTRS attrs = channelSftp.stat(remotePath);
+                return attrs.isDir();
+            } catch (SftpException e) {
+                return false;
+            }
+        } finally {
+            if (channelSftp != null) channelSftp.disconnect();
+            if (session != null) session.disconnect();
+        }
+    }
+
+
+    @Override
     public boolean downloadFolder(SourceLocation location, String remoteFolder,
                                   String localFolder, String sessionId) throws Exception {
         Session session = null;
@@ -180,6 +207,7 @@ public class SftpSourceHandler implements SourceHandler {
             try {
                 channelSftp.cd(remoteFolder);
             } catch (SftpException e) {
+                log.warn("Remote folder does not exist or is not accessible: {}", remoteFolder);
                 return false;
             }
 
@@ -252,7 +280,6 @@ public class SftpSourceHandler implements SourceHandler {
             if (resume) {
                 try (FileOutputStream fos =
                              new FileOutputStream(tempFile, true)) {
-
                     channelSftp.get(
                             file.getRemotePath(),
                             fos,
