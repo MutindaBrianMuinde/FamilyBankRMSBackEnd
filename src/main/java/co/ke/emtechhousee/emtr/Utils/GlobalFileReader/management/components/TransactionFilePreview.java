@@ -252,6 +252,7 @@ public class TransactionFilePreview {
 
             result.getTransactions().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
             // Add transactions to combined result
+            log.info("Total transactions set [{}]", result.getTransactions().size());
             combinedResult.getTransactions().addAll(result.getTransactions());
 
             // Preserve all extracted balances with source metadata (file type + file name tag).
