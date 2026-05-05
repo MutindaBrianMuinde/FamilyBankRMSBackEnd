@@ -238,7 +238,10 @@ public class ReconMgtService {
             throw new RuntimeException("Error fetching recon management records.", e);
         }
     }
-
+public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId) {
+    return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+            moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find latest success recon management record"));
+}
     public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(
             @NonNull Long moduleTypeId,
             Long sessionId

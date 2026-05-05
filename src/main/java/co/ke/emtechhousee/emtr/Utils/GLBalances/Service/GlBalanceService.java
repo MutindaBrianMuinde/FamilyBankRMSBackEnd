@@ -156,6 +156,11 @@ public class GlBalanceService {
             if (exactMatch.isPresent()) {
                 return exactMatch;
             }
+
+            // Important: when metadata is present, avoid falling back to the coarse
+            // key (gl + reconDate + sourceType), otherwise multiple file balances
+            // collapse into one row.
+            return Optional.empty();
         }
 
         if (incoming.getSession() != null) {
