@@ -70,6 +70,17 @@ public class ConfigurationLoader {
         fileTypeConfig.setGlMaintenanceId(fileType.getGlMaintenanceId());
         fileTypeConfig.setFileConfigId(reconType.getFileConfigId());
         fileTypeConfig.setSheetIndex(fileType.getSheetIndex());
+        // Parse comma-separated dataSheetIndexes into a List<Integer>; fall back to sheetIndex if absent
+        if (fileType.getDataSheetIndexes() != null && !fileType.getDataSheetIndexes().isBlank()) {
+            List<Integer> sheetList = Arrays.stream(fileType.getDataSheetIndexes().split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .map(Integer::parseInt)
+                    .collect(java.util.stream.Collectors.toList());
+            fileTypeConfig.setDataSheetIndexes(sheetList);
+        } else {
+            fileTypeConfig.setDataSheetIndexes(List.of(fileType.getSheetIndex() != null ? fileType.getSheetIndex() : 0));
+        }
         fileTypeConfig.setTotalColumns(fileType.getTotalColumns());
         fileTypeConfig.setCustomDelimiter(fileType.getCustomDelimiter());
         fileTypeConfig.setDelimiter(fileType.getDelimiter().equalsIgnoreCase("custom") ? fileType.getCustomDelimiter() : fileType.getDelimiter());
@@ -172,6 +183,7 @@ public class ConfigurationLoader {
         if (!ObjectUtils.isEmpty(fileType.getBalanceConfig())) {
             ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
             balanceConfig.setEnabled(fileType.getBalanceConfig().getEnabled());
+            balanceConfig.setBalanceSheetIndex(fileType.getBalanceConfig().getBalanceSheetIndex());
 
             if (!ObjectUtils.isEmpty(fileType.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapEntityBalanceRuleToProductConfigBalanceRule(
@@ -209,6 +221,9 @@ public class ConfigurationLoader {
         fileTypeConfig.setParsingMethod(request.getParsingMethod());
         fileTypeConfig.setAmountFormat(request.getAmountFormat());
         fileTypeConfig.setTotalColumns(request.getTotalColumns());
+        // Sheet index and multi-sheet data configuration
+        fileTypeConfig.setSheetIndex(request.getSheetIndex());
+        fileTypeConfig.setDataSheetIndexes(request.getDataSheetIndexes());
         // XML fields
         fileTypeConfig.setRecordPath(request.getRecordPath());
         fileTypeConfig.setNamespace(request.getNamespace());
@@ -282,6 +297,7 @@ public class ConfigurationLoader {
         if (!ObjectUtils.isEmpty(request.getBalanceConfig())) {
             ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
             balanceConfig.setEnabled(request.getBalanceConfig().getEnabled());
+            balanceConfig.setBalanceSheetIndex(request.getBalanceConfig().getBalanceSheetIndex());
 
             if (!ObjectUtils.isEmpty(request.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapBalanceRules(request.getBalanceConfig().getOpeningBalanceRule()));
@@ -357,6 +373,8 @@ public class ConfigurationLoader {
             rule.setXmlPath(req.getXmlPath());
             rule.setAttributeName(req.getAttributeName());
             rule.setXmlPaths(req.getXmlPaths());
+            // Post-extraction transforms
+            rule.setPostProcessSteps(req.getPostProcessSteps());
             return rule;
         }).toList();
     }
@@ -489,6 +507,9 @@ public class ConfigurationLoader {
             rule.setXmlPath(entityRule.getXmlPath());
             rule.setAttributeName(entityRule.getAttributeName());
             rule.setXmlPaths(entityRule.getXmlPaths());
+
+            // Post-extraction transforms
+            rule.setPostProcessSteps(entityRule.getPostProcessSteps());
 
             // Map conditions
             if (!ObjectUtils.isEmpty(entityRule.getConditions())) {

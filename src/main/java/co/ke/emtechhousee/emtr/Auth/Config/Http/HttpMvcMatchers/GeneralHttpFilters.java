@@ -30,6 +30,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/settlements/process").access(p.modulePolicy("INITIALIZE_SETTLEMENT"))
                                 .requestMatchers("/api/v1/settlements/posting-file").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_POSTING_FILE"))
                                 .requestMatchers("/api/v1/settlements/activity-report").access(p.modulePolicy("DOWNLOAD_SETTLEMENTS_ACTIVITY_FILE"))
+                                .requestMatchers("/api/v1/settlements/records").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/preview").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/search").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
+                                .requestMatchers("/api/v1/settlements/transactions").access(p.modulePolicy("VIEW_SETTLEMENTS_RECORDS"))
 
                                 // Variance Check
                                 .requestMatchers("/api/v1/variance-calculation").access(p.modulePolicy("CHECK_VARIANCE"))
@@ -114,10 +118,14 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
                                 // Recon mgt
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+                                .requestMatchers("api/v1/recon-management/latest-successful-recon-date").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+
+                                // File Configs
+                                .requestMatchers(HttpMethod.GET, "/api/v1/file-configs/module-type/*").access(p.configPolicy("VIEW_FILE_CONFIGURATION"))
 
                                 // Status Config
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
@@ -129,6 +137,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/restore").access(p.modulePolicy("RESTORE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/search").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/sftp-files/download-file").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
+                                .requestMatchers("/api/v1/sftp-files/download-folder").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
 
 
                                 .anyRequest().authenticated()

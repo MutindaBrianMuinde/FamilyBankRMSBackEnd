@@ -38,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -236,6 +237,39 @@ public class ReconMgtService {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.", e);
         }
+    }
+public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId) {
+    return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+            moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find latest success recon management record"));
+}
+
+    public ReconMgt fetcharliestSuccessRmgtByModule(Long moduleTypeId) {
+        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
+                moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
+    }
+
+    public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(
+            @NonNull Long moduleTypeId,
+            Long sessionId
+    ) {
+        Optional<ReconMgt> latestRecon = sessionId != null
+                ? reconMgtRepo.findTopByModuleType_IdAndStatusAndSession_IdOrderByReconDateDesc(
+                        moduleTypeId, ReconMgtStatus.COMPLETED, sessionId)
+                : reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+                        moduleTypeId, ReconMgtStatus.COMPLETED);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put(
+                "reconDate",
+                latestRecon
+                        .map(ReconMgt::getReconDate)
+                        .map(date -> new SimpleDateFormat("yyyy-MM-dd").format(date))
+                        .orElse(null)
+        );
+        payload.put("moduleTypeId", moduleTypeId);
+        payload.put("sessionId", sessionId);
+
+        return ResponseEntity.ok(payload);
     }
 
     public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate,ReconMgtStatus reconMgtStatus) {

@@ -17,6 +17,7 @@ public class BranchMapper {
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
         entity.setLegacyCode(request.getLegacyCode());
+        entity.setTerminalId(request.getTerminalId());
         entity.setSettlementAccount(request.getSettlementAccount());
         entity.setCommissionAccount(request.getCommissionAccount());
         entity.setFxgainAccount(request.getFxgainAccount());
@@ -34,6 +35,7 @@ public class BranchMapper {
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
         entity.setLegacyCode(request.getLegacyCode());
+        entity.setTerminalId(request.getTerminalId());
         entity.setSettlementAccount(request.getSettlementAccount());
         entity.setCommissionAccount(request.getCommissionAccount());
         entity.setFxgainAccount(request.getFxgainAccount());
@@ -52,6 +54,7 @@ public class BranchMapper {
         response.setName(entity.getName());
         response.setBranchCode(entity.getBranchCode());
         response.setLegacyCode(entity.getLegacyCode());
+        response.setTerminalId(entity.getTerminalId());
         response.setSettlementAccount(entity.getSettlementAccount());
         response.setCommissionAccount(entity.getCommissionAccount());
         response.setFxgainAccount(entity.getFxgainAccount());

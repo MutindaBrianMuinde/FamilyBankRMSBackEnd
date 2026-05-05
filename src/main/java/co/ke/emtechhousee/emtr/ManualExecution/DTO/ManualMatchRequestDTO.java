@@ -14,7 +14,9 @@ import java.util.List;
 @AllArgsConstructor
 public class ManualMatchRequestDTO {
     private List<TransactionPairDTO> transactionPairs;
+    private List<Long> transactionIds;
     private String reason;
     private ManualMatchAction manualMatchAction;
+    private String manualMatchReconDate;
 
 }

@@ -55,6 +55,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -202,7 +203,8 @@ public class UserService extends BaseConfig {
                         user.setEmail(email.trim());
                         user.setFirstName(firstName.trim());
                         user.setLastName(lastName.trim());
-                        user.setStatus("Active");
+                        user.setStatus("Inactive");
+                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
                         user.setFirstLogin(1);
                         user.setHasAcceptedTerms(true);
                         user.setRoleConfig(roleConfig);
@@ -678,9 +680,13 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
         UserData userData = getUserDetails(email).getUser();
         String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
         String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
-
 //        otpService.saveToken(email, accessToken, newRefreshToken);
         setCookies(httpServletResponse,"accessToken", accessToken,jwtExpiryInMinutes*60);
+        CompletableFuture.runAsync(()->{
+           var user= userRepository.findByEmail(email).orElseThrow(()->new ResourceNotFoundException("User not found"));
+           user.setLastRefreshedAt(LocalDateTime.now());
+            userRepository.save(user);
+        });
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
@@ -690,8 +696,9 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
 
     public void adminKickOut(String email) throws RuntimeException {
         Optional<User> userOpt = this.userRepository.findByEmail(email);
+        log.warn("api email :::  {}  user :::{}",email,userOpt);
         String adminEmail =
-                ((UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUsername();
+                ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
         if (userOpt.isPresent()) {
             User user = userOpt.get();
 

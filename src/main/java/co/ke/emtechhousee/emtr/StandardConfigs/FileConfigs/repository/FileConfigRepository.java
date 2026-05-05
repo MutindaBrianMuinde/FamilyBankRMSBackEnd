@@ -21,6 +21,9 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.deletedBy IS NULL")
     List<FileConfig> findByGlMaintenanceId(@Param("glMaintenanceId") Long glMaintenanceId);
 
+    @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.moduleType.id = :moduleTypeId AND f.deletedBy IS NULL")
+    List<FileConfig> findByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
+
     @Query("SELECT f FROM FileConfig f WHERE f.fileType = :fileType AND f.deletedBy IS NULL")
     List<FileConfig> findByFileType(@Param("fileType") FileType fileType);
 
@@ -98,9 +101,9 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
             Long id
     );
 
-    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_Id(Long glMaintenanceId, SourceType sourceType, Long sessionId);
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(Long glMaintenanceId, SourceType sourceType, Long sessionId, Boolean status);
 
-    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNull(Long glMaintenanceId, SourceType sourceType);
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(Long glMaintenanceId, SourceType sourceType, Boolean status);
 
     boolean existsByFileNameAndFileTypeAndSessionAndIdNot(
         String fileName,

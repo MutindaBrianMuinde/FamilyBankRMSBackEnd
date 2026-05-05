@@ -36,6 +36,7 @@ public class SummaryConfigService {
         try {
             ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+            validateNoDuplicateOutputNames(request.getSummaryComputationTree());
 
             String summaryScope = normalizeSummaryScope(request.getSummaryScope());
             Long glMaintenanceId = "PER_GL".equalsIgnoreCase(summaryScope) ? request.getGlMaintenanceId() : null;
@@ -69,6 +70,13 @@ public class SummaryConfigService {
 
             return ResponseEntity.ok(response);
 
+        } catch (IllegalArgumentException e) {
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .message(e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
         } catch (Exception e) {
             log.error("Error creating summary configuration", e);
 
@@ -162,6 +170,7 @@ public class SummaryConfigService {
             }
 
             if (request.getSummaryComputationTree() != null) {
+                validateNoDuplicateOutputNames(request.getSummaryComputationTree());
                 config.setSummaryComputationTree(toJson(request.getSummaryComputationTree()));
             }
             if (request.getCustomBalances() != null){
@@ -219,6 +228,13 @@ public class SummaryConfigService {
                     .build();
 
             return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .message(e.getMessage())
+                    .entity(null)
+                    .build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
         } catch (Exception e) {
             log.error("Error updating summary configuration", e);
             EntityResponse<Object> errorResponse = EntityResponse.builder()
@@ -291,6 +307,65 @@ public class SummaryConfigService {
             return null;
         }
         return toJson(value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void validateNoDuplicateOutputNames(Map<String, Object> summaryComputationTree) {
+        if (summaryComputationTree == null || summaryComputationTree.isEmpty()) {
+            return;
+        }
+
+        Set<String> duplicates = new LinkedHashSet<>();
+        Map<String, String> calculationNames = new LinkedHashMap<>();
+        Map<String, String> worksheetNames = new LinkedHashMap<>();
+
+        Object calculationsObj = summaryComputationTree.get("calculations");
+        if (calculationsObj instanceof List<?> calculations) {
+            for (Object calculationObj : calculations) {
+                if (!(calculationObj instanceof Map<?, ?> rawCalculation)) {
+                    continue;
+                }
+                String computedName = Objects.toString(rawCalculation.get("computed_name"), "").trim();
+                registerOutputName(computedName, calculationNames, duplicates);
+            }
+        }
+
+        Object sheetObj = summaryComputationTree.get("sheet");
+        if (sheetObj instanceof Map<?, ?> rawSheet) {
+            Object cellsObj = rawSheet.get("cells");
+            if (cellsObj instanceof Map<?, ?> rawCells) {
+                for (Object cellObj : rawCells.values()) {
+                    if (!(cellObj instanceof Map<?, ?> rawCell)) {
+                        continue;
+                    }
+                    String outputName = Objects.toString(rawCell.get("outputName"), "").trim();
+                    registerOutputName(outputName, worksheetNames, duplicates);
+                }
+            }
+        }
+
+        if (!duplicates.isEmpty()) {
+            throw new IllegalArgumentException("Duplicate output names detected: " + String.join(", ", duplicates));
+        }
+    }
+
+    private void registerOutputName(String outputName, Map<String, String> firstSeen, Set<String> duplicates) {
+        if (outputName == null || outputName.isBlank()) {
+            return;
+        }
+        String normalized = normalizeOutputName(outputName);
+        if (normalized.isBlank()) {
+            return;
+        }
+        if (firstSeen.containsKey(normalized)) {
+            duplicates.add(firstSeen.get(normalized));
+        } else {
+            firstSeen.put(normalized, outputName.trim());
+        }
+    }
+
+    private String normalizeOutputName(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
     @SuppressWarnings("unchecked")

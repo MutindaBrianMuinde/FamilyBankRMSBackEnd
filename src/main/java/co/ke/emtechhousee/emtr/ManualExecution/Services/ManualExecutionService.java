@@ -67,6 +67,7 @@ public class ManualExecutionService {
         List<String> statuses = null;
         if (moduleId != null) {
             List<ReconStatus> reconStatuses = reconStatusRepo.findManualMatchingStatusesByModuleTypeId(moduleId);
+            log.info("Statuses collected size {}", reconStatuses.size());
 
             statuses = reconStatuses.stream()
                     .map(ReconStatus::getStatusName)
@@ -80,7 +81,8 @@ public class ManualExecutionService {
         log.info("Recon statuses {}", statuses);
         log.info("GL IDS {}", glIds);
 
-        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable                );
+        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable);
+
 
         List<TransactionDTO> dtoList = page.getContent().stream()
                 .map(dynamicAnalyticsService::convertToDTO)
@@ -122,20 +124,58 @@ public class ManualExecutionService {
     public void createManualMatchRequest(ManualMatchRequestDTO request) {
         String requestedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         LocalDateTime now = LocalDateTime.now();
+        String batchId = UUID.randomUUID().toString();
 
-        for (TransactionPairDTO pair : request.getTransactionPairs()) {
+        List<TransactionPairDTO> requestedPairs = new ArrayList<>();
+        if (request.getTransactionPairs() != null) {
+            requestedPairs.addAll(request.getTransactionPairs());
+        }
+        if (request.getTransactionIds() != null) {
+            request.getTransactionIds().stream()
+                    .filter(Objects::nonNull)
+                    .forEach(txId -> requestedPairs.add(TransactionPairDTO.builder()
+                            .leftTransactionId(txId)
+                            .rightTransactionId(null)
+                            .build()));
+        }
 
-            if (pair.getLeftTransactionId().equals(pair.getRightTransactionId())) {
-                throw new IllegalArgumentException("A transaction cannot be matched to itself");
+        if (requestedPairs.isEmpty()) {
+            throw new IllegalArgumentException("No transactions supplied for manual match request");
+        }
+
+        validateManyToManyVarianceThresholdIfRequired(requestedPairs);
+
+        for (TransactionPairDTO pair : requestedPairs) {
+            if (pair.getLeftTransactionId() == null) {
+                throw new IllegalArgumentException("Left transaction id is required");
             }
 
             Transactions left = transactionsRepository.findById(pair.getLeftTransactionId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + pair.getLeftTransactionId()));
 
-            Transactions right = transactionsRepository.findById(pair.getRightTransactionId())
+            boolean manualManyToManyEnabled = isManualManyToManyEnabled(left);
+            Long rightTransactionId = pair.getRightTransactionId();
+
+            if (rightTransactionId == null) {
+                if (!manualManyToManyEnabled) {
+                    throw new IllegalArgumentException(
+                            "Right transaction id is required unless module has Many-to-Many (Manual) enabled");
+                }
+
+                validateNotAlreadyInManualMatch(left);
+                applyManualMatchRequest(left, null, batchId, request, requestedBy, now);
+                transactionsRepository.save(left);
+                continue;
+            }
+
+            if (pair.getLeftTransactionId().equals(rightTransactionId)) {
+                throw new IllegalArgumentException("A transaction cannot be matched to itself");
+            }
+
+            Transactions right = transactionsRepository.findById(rightTransactionId)
                     .orElseThrow(() -> new EntityNotFoundException(
-                            "Transaction not found: " + pair.getRightTransactionId()));
+                            "Transaction not found: " + rightTransactionId));
 
             validateSameGlMaintenance(left, right);
             validateWithinGlTolerance(left, right);
@@ -143,12 +183,71 @@ public class ManualExecutionService {
             validateNotAlreadyInManualMatch(right);
 
 
-            applyManualMatchRequest(left, right.getId(), request, requestedBy, now);
+            applyManualMatchRequest(left, right.getId(), batchId, request, requestedBy, now);
 
-            applyManualMatchRequest(right, left.getId(), request, requestedBy, now);
+            applyManualMatchRequest(right, left.getId(), batchId, request, requestedBy, now);
 
             transactionsRepository.save(left);
             transactionsRepository.save(right);
+        }
+    }
+
+    private void validateManyToManyVarianceThresholdIfRequired(List<TransactionPairDTO> requestedPairs) {
+        if (requestedPairs == null || requestedPairs.isEmpty()) {
+            return;
+        }
+
+        List<Transactions> manyToManySelections = requestedPairs.stream()
+                .filter(Objects::nonNull)
+                .filter(pair -> pair.getLeftTransactionId() != null && pair.getRightTransactionId() == null)
+                .map(pair -> transactionsRepository.findById(pair.getLeftTransactionId())
+                        .orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + pair.getLeftTransactionId())))
+                .filter(this::isManualManyToManyEnabled)
+                .toList();
+
+        if (manyToManySelections.isEmpty()) {
+            return;
+        }
+
+        Map<Long, List<Transactions>> selectionsByGl = manyToManySelections.stream()
+                .collect(Collectors.groupingBy(tx -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getId() : -1L));
+
+        for (Map.Entry<Long, List<Transactions>> entry : selectionsByGl.entrySet()) {
+            List<Transactions> txs = entry.getValue();
+            if (txs.isEmpty()) {
+                continue;
+            }
+
+            Transactions referenceTx = txs.get(0);
+            if (!isVarianceCheckEnabled(referenceTx)) {
+                continue;
+            }
+
+            BigDecimal tolerance = referenceTx.getGlMaintenance() != null && referenceTx.getGlMaintenance().getTolerance() != null
+                    ? referenceTx.getGlMaintenance().getTolerance().abs()
+                    : BigDecimal.ZERO;
+
+            BigDecimal net = txs.stream()
+                    .map(tx -> {
+                        BigDecimal amount = tx.getTranAmount() != null ? tx.getTranAmount() : BigDecimal.ZERO;
+                        String tranType = tx.getTranType() == null ? "" : tx.getTranType().trim().toUpperCase(Locale.ROOT);
+                        if ("D".equals(tranType)) {
+                            return amount.negate();
+                        }
+                        return amount;
+                    })
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (net.abs().compareTo(tolerance) > 0) {
+                throw new IllegalArgumentException(
+                        String.format(
+                                "Many-to-many manual matching failed variance check. C-D=%s exceeds tolerance=%s for GL=%s",
+                                net.toPlainString(),
+                                tolerance.toPlainString(),
+                                referenceTx.getGlMaintenance() != null ? referenceTx.getGlMaintenance().getGlNumber() : "N/A"
+                        )
+                );
+            }
         }
     }
     private void validateNotAlreadyInManualMatch(Transactions tx) {
@@ -207,6 +306,7 @@ public class ManualExecutionService {
     private void applyManualMatchRequest(
             Transactions tx,
             Long correspondingTxId,
+            String batchId,
             ManualMatchRequestDTO request,
             String requestedBy,
             LocalDateTime now
@@ -216,6 +316,20 @@ public class ManualExecutionService {
         tx.setManualMatchAction(request.getManualMatchAction());
         tx.setManualMatchRequestedBy(requestedBy);
         tx.setManualMatchRequestedAt(now);
+        
+        // Parse and set the manual match recon date
+        if (request.getManualMatchReconDate() != null && !request.getManualMatchReconDate().isEmpty()) {
+            try {
+                SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+                Date reconDate = dateFormat.parse(request.getManualMatchReconDate());
+                LocalDateTime reconDatetime = new java.sql.Timestamp(reconDate.getTime()).toLocalDateTime();
+                tx.setManualMatchReconDate(reconDatetime);
+            } catch (Exception e) {
+                log.warn("Failed to parse manual match recon date: {}", request.getManualMatchReconDate(), e);
+            }
+        }
+
+        tx.setManualMatchBatchId(batchId);
         tx.setCorrespondingManualMatchTransactionId(correspondingTxId);
         tx.setManualMatchReviewedBy(null);
         tx.setManualMatchReviewedAt(null);
@@ -251,7 +365,19 @@ public class ManualExecutionService {
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
             if (counterpartId == null) {
-                throw new IllegalStateException("Transaction has no corresponding manual match: " + transactionId);
+                applyReview(tx, request, reviewedBy, now);
+                if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
+                    tx.setStatus(CONSTANTS.MATCH);
+                    // Set matchDate to manualMatchReconDate
+                    if (tx.getManualMatchReconDate() != null) {
+                        tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
+                    }
+                } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
+                    tx.setStatus(CONSTANTS.EXCEPTION);
+                    tx.setMatchDate(null);
+                }
+                transactionsRepository.save(tx);
+                continue;
             }
 
             Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
@@ -271,6 +397,13 @@ public class ManualExecutionService {
 
                 tx.setStatus(CONSTANTS.MATCH);
                 counterpart.setStatus(CONSTANTS.MATCH);
+                // Set matchDate to manualMatchReconDate for both transactions
+                if (tx.getManualMatchReconDate() != null) {
+                    tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
+                }
+                if (counterpart.getManualMatchReconDate() != null) {
+                    counterpart.setMatchDate(java.sql.Date.valueOf(counterpart.getManualMatchReconDate().toLocalDate()));
+                }
             }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
 
                 tx.setStatus(CONSTANTS.EXCEPTION);
@@ -288,6 +421,36 @@ public class ManualExecutionService {
             transactionsRepository.save(tx);
             transactionsRepository.save(counterpart);
         }
+    }
+
+    private boolean isManualManyToManyEnabled(Transactions tx) {
+        if (tx == null) {
+            return false;
+        }
+        if (tx.getModuleType() != null && tx.getModuleType().getHasManyToManyManualMatching() != null) {
+            return Boolean.TRUE.equals(tx.getModuleType().getHasManyToManyManualMatching());
+        }
+        if (tx.getGlMaintenance() != null
+                && tx.getGlMaintenance().getModuleType() != null
+                && tx.getGlMaintenance().getModuleType().getHasManyToManyManualMatching() != null) {
+            return Boolean.TRUE.equals(tx.getGlMaintenance().getModuleType().getHasManyToManyManualMatching());
+        }
+        return false;
+    }
+
+    private boolean isVarianceCheckEnabled(Transactions tx) {
+        if (tx == null) {
+            return false;
+        }
+        if (tx.getModuleType() != null && tx.getModuleType().getHasVarianceCheck() != null) {
+            return Boolean.TRUE.equals(tx.getModuleType().getHasVarianceCheck());
+        }
+        if (tx.getGlMaintenance() != null
+                && tx.getGlMaintenance().getModuleType() != null
+                && tx.getGlMaintenance().getModuleType().getHasVarianceCheck() != null) {
+            return Boolean.TRUE.equals(tx.getGlMaintenance().getModuleType().getHasVarianceCheck());
+        }
+        return false;
     }
 
     private void applyReview(
@@ -318,8 +481,42 @@ public class ManualExecutionService {
         }
 
 
-        Page<TransactionPairResponseDTO> page = transactionsRepository.findManualMatchPairsbyStatus(manualMatchStatus, reconDate, glMaintenanceIds, pageable);
+        List<Transactions> transactions = transactionsRepository.findManualMatchTransactionsByStatus(
+                manualMatchStatus, reconDate, glMaintenanceIds
+        );
 
+        Map<String, List<Transactions>> grouped = transactions.stream()
+                .filter(tx -> tx.getManualMatchBatchId() != null && !tx.getManualMatchBatchId().isBlank())
+                .collect(Collectors.groupingBy(
+                        Transactions::getManualMatchBatchId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+
+        List<ManualMatchBatchResponseDTO> batches = grouped.entrySet().stream()
+                .map(entry -> {
+                    List<Transactions> batchTxs = entry.getValue();
+                    Transactions head = batchTxs.get(0);
+                    return ManualMatchBatchResponseDTO.builder()
+                            .id(head.getId())
+                            .batchId(entry.getKey())
+                            .action(head.getManualMatchAction() != null ? head.getManualMatchAction().name() : null)
+                            .reconDate(head.getReconDate() != null ? new SimpleDateFormat("yyyy-MM-dd").format(head.getReconDate()) : null)
+                            .requestedAt(head.getManualMatchRequestedAt() != null ? head.getManualMatchRequestedAt().toString() : null)
+                            .reviewedAt(head.getManualMatchReviewedAt() != null ? head.getManualMatchReviewedAt().toString() : null)
+                            .requestedBy(head.getManualMatchRequestedBy())
+                            .reviewedBy(head.getManualMatchReviewedBy())
+                            .reason(head.getManualMatchReason())
+                            .status(head.getManualMatchStatus() != null ? head.getManualMatchStatus().name() : null)
+                            .transactionCount(batchTxs.size())
+                            .build();
+                })
+                .toList();
+
+        int fromIndex = (int) pageable.getOffset();
+        int toIndex = Math.min(fromIndex + pageable.getPageSize(), batches.size());
+        List<ManualMatchBatchResponseDTO> content = fromIndex >= batches.size() ? List.of() : batches.subList(fromIndex, toIndex);
+        Page<ManualMatchBatchResponseDTO> page = new PageImpl<>(content, pageable, batches.size());
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("content", page.getContent());
@@ -335,6 +532,20 @@ public class ManualExecutionService {
         response.setEntity(payload);
         response.setReconDate(reconDate);
 
+        return response;
+    }
+
+    public EntityResponse<?> getTransactionsByBatchId(String batchId) {
+        List<Transactions> batchTransactions = transactionsRepository.findByManualMatchBatchIdOrderByTranAmountAsc(batchId);
+
+        List<TransactionDTO> records = batchTransactions.stream()
+                .map(dynamicAnalyticsService::convertToDTO)
+                .toList();
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(records.isEmpty() ? "No transactions found for batch." : "Batch transactions fetched successfully.");
+        response.setEntity(records);
         return response;
     }
 

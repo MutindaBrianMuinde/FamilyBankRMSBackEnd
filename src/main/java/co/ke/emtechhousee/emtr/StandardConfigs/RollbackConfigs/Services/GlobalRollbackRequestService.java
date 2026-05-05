@@ -35,6 +35,6 @@ public interface GlobalRollbackRequestService {
 //    @Transactional
 //    GlobalRollbackRequest processRequest(Long id, LocalDate lastRollBackDate);
 
-    GlobalRollbackRequest updateRequest(Long glMaintanceId, UpdateRollbackRequestDto dto);
+    GlobalRollbackResponseDTO updateRequest(Long glMaintanceId, CreateRollbackRequestDto dto);
 }
 

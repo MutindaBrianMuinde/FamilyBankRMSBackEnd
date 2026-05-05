@@ -46,7 +46,8 @@ public record GlobalRollbackResponseDTO(
 
         LocalDateTime processedAt,
 
-        String processingLog
+        String processingLog,
+        Long sessionId
 ) {
     public static GlobalRollbackResponseDTO fromGlobalRollbackRequest(GlobalRollbackRequest globalRollbackRequest, List<String> glMaintenanceName) {
 
@@ -61,7 +62,8 @@ globalRollbackRequest.getModuleType().getGlMaintenances().stream().map(GlMainten
                 globalRollbackRequest.getRequestedBy(),globalRollbackRequest.getCreatedAt(),globalRollbackRequest.getRequestStatus(),
                 globalRollbackRequest.getVerifiedBy(),globalRollbackRequest.getVerifiedAt(),globalRollbackRequest.getVerifierRemarks(),
                 globalRollbackRequest.getProcessingStatus(),globalRollbackRequest.getProcessedBy(),globalRollbackRequest.getProcessedAt(),
-                globalRollbackRequest.getProcessingLog()
+                globalRollbackRequest.getProcessingLog(),
+                globalRollbackRequest.getSessionId()
                 );
     }
 }

@@ -14,4 +14,14 @@ public enum BranchType {
     public String toString() {
         return this.name;
     }
+
+    public static BranchType fromValue(String value) {
+        for (BranchType type : BranchType.values()) {
+            if (type.name().equalsIgnoreCase(value) ||
+                    type.getName().equalsIgnoreCase(value)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("Invalid BranchType: " + value);
+    }
 }

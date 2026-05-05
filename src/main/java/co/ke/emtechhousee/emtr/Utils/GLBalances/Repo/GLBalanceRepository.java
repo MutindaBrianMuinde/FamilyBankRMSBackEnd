@@ -25,14 +25,16 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findByIdAndManuallyInsertedTrue(Long id);
 
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);
+
     Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
 
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
     void deleteByGlMaintenance_IdAndReconDateAndSession_Id(Long glId,Date reconDate,Long sessionId);
 
-    Optional<GLBalance> findByGlAccountAndReconDateAndSourceType(String glAccount, Date reconDate, SourceType sourceType);
-    Optional<GLBalance> findByGlAccountAndReconDateAndSourceTypeAndSession_Id(String glAccount, Date reconDate, SourceType sourceType, Long sessionId);
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceType(Long glMaintenanceId, Date reconDate, SourceType sourceType);
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId);
     @Query("SELECT g FROM GLBalance g WHERE g.glMaintenance.id = :glId AND g.sourceType = :sourceType ORDER BY g.reconDate DESC LIMIT 1")
     Optional<GLBalance> findLastBalanceBySourceType(Long glId, SourceType sourceType);
 
@@ -107,6 +109,10 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     );
 
     Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
+
+    List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceType(Long glMaintenanceId, Date reconDate, SourceType sourceType);
+
+    List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId);
 
 
 }

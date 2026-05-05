@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
 
+@Slf4j
 @AllArgsConstructor
 @CrossOrigin
 @RestController
@@ -32,6 +34,23 @@ public class ReconMgtController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(EntityResponse.builder()
                             .message("Error fetching recon management records.")
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build());
+        }
+    }
+
+    @GetMapping("/latest-successful-recon-date")
+    public ResponseEntity<?> fetchLatestSuccessfulReconDate(
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId
+    ) {
+        try {
+            return reconMgtService.fetchLatestSuccessfulReconDate(moduleTypeId, sessionId);
+        } catch (Exception e) {
+            log.info("Error {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error fetching latest successful recon date.")
                             .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
                             .build());
         }

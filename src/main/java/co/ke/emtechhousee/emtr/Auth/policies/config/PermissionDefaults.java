@@ -142,6 +142,7 @@ public class PermissionDefaults {
                 new Permissions(null,"INITIALIZE_SETTLEMENT","Initialize settlements", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
                 new Permissions(null,"DOWNLOAD_SETTLEMENTS_POSTING_FILE","Download settlements posting file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
                 new Permissions(null,"DOWNLOAD_SETTLEMENTS_ACTIVITY_FILE","Download settlements activity file",PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
+                new Permissions(null, "VIEW_SETTLEMENTS_RECORDS", "See all settlement records", PERMISSION_CATEGORY.MODULE, "SETTLEMENTS"),
 
                 new Permissions(null,"CHECK_VARIANCE","Check variance",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
                 new Permissions(null,"FETCH_VARIANCE_CHECKS","Fetch variance checks",PERMISSION_CATEGORY.MODULE,"VARIANCE CHECK"),
@@ -206,8 +207,11 @@ public class PermissionDefaults {
                 new Permissions(null, "VIEW_RATE_MAINTANANCE", "View rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
                 new Permissions(null, "DELETE_RATE_MAINTANANCE", "Delete rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
                 new Permissions(null, "APPROVE_RATE_MAINTANANCE", "Approve rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
-                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE")
+                new Permissions(null, "REJECT_RATE_MAINTANANCE", "Reject rate maintenance", PERMISSION_CATEGORY.CONFIG, "RATE_MAINTANANCE"),
 
+
+                // SFTP
+                new Permissions(null,"DOWNLOAD_FILE_SOURCE","Download file source through SFTP",PERMISSION_CATEGORY.CONFIG,"SFTP")
         );
     }
 }

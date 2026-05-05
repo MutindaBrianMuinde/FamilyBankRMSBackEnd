@@ -67,6 +67,9 @@ public class TransactionDTO {
     private String createdBy;
     private String updatedBy;
     private Long ageInDays;
+    private String manualMatchBatchId;
+    private Long correspondingManualMatchTransactionId;
+    private Boolean hasManyToManyManualMatching;
 
     private String serialNumber;
     private BigDecimal runningBalance;

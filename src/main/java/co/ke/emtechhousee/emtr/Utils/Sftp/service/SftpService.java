@@ -1,0 +1,282 @@
+package co.ke.emtechhousee.emtr.Utils.Sftp.service;
+
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.ConnectionTestResponse;
+import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
+import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandlerFactory;
+import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.Session;
+import com.jcraft.jsch.SftpException;
+import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import javax.crypto.Cipher;
+import javax.crypto.NoSuchPaddingException;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SftpService {
+
+    private final SourceHandlerFactory handlerFactory;
+    private final SftpAsyncExecutor asyncExecutor;
+    private final PathResolver pathResolver;
+
+    @Value("${secret.key}")
+    private String secretHashKey;
+
+
+    public void processSftpFiles(SourceLocation location, Date date) throws Exception {
+        validateSourceType(location);
+        validateSftpConfig(location);
+
+        FileConfig fileConfig = location.getReconFileConfig();
+        validateFileConfig(fileConfig);
+
+        SourceHandler handler = handlerFactory.getHandler("SFTP");
+
+        try {
+            handler.process(location, fileConfig, date);
+        } catch (SftpException e) {
+            throw new ResourceNotFoundException(
+                    "Remote file not found. Check configured path and file name. Detail: " + e.getMessage());
+        }
+
+        log.info("Single-file download complete for location id={}", location.getId());
+    }
+
+
+    @lombok.Builder
+    @lombok.Value
+    public static class SftpJobSpec {
+        String hostname;
+        int port;
+        String username;
+        String password;
+        String remotePathTemplate;
+        String localPathTemplate;
+        String fileDateFormat;
+        FileConfig fileConfig;
+        Date date;
+    }
+
+    public SftpJobSpec buildJobSpec(SourceLocation location, Date date) {
+        validateSourceType(location);
+        validateSftpConfig(location);
+        FileConfig fileConfig = location.getReconFileConfig();
+        validateFileConfig(fileConfig);
+
+        return SftpJobSpec.builder()
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(safeDecrypt(location.getPassword()))
+                .remotePathTemplate(location.getRemotePath())
+                .localPathTemplate(location.getLocalPath())
+                .fileDateFormat(fileConfig.getFileDateFormat())
+                .fileConfig(fileConfig)
+                .date(date)
+                .build();
+    }
+
+
+    @SneakyThrows
+    public void processSftpFolderAsync(SourceLocation location, String dateStr, String jobId) {
+            Date date = parseDate(dateStr);
+            SftpJobSpec spec = buildJobSpec(location, date);
+
+            String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
+
+            SourceLocation probeLocation = SourceLocation.builder()
+                    .sourceType(SourceType.SFTP)
+                    .hostname(spec.getHostname())
+                    .port(spec.getPort())
+                    .username(spec.getUsername())
+                    .password(spec.getPassword())
+                    .remotePath(remoteTemplate)
+                    .localPath(spec.getLocalPathTemplate())
+                    .build();
+
+            SourceHandler handler = handlerFactory.getHandler("SFTP");
+
+            if (pathResolver.hasPlaceholders(remoteTemplate)) {
+                String resolvedRemote = normalizePath(
+                        pathResolver.resolve(remoteTemplate, date, spec.getFileConfig()));
+
+                if (!handler.remotePathExists(probeLocation, resolvedRemote)) {
+                    throw new ResourceNotFoundException(
+                            "Remote directory does not exist: " + resolvedRemote);
+                }
+            } else {
+                if (!handler.remotePathExists(probeLocation, remoteTemplate)) {
+                    throw new ResourceNotFoundException(
+                            "Remote base path does not exist or is not accessible: " + remoteTemplate);
+                }
+            }
+
+            asyncExecutor.executeFolder(spec)
+                    .whenComplete((result, throwable) -> {
+                        if (throwable != null) {
+                            log.error("SFTP folder download failed. JobId={}", jobId, throwable);
+                            return;
+                        }
+                        log.info("SFTP folder download completed successfully. JobId={}, Result={}",
+                                jobId, result);
+                    });
+
+    }
+
+
+    public ConnectionTestResponse testSftpConnection(SourceLocation location) {
+        Session session = null;
+        try {
+            validateSourceType(location);
+            validateSftpConfig(location);
+
+            log.info("Testing SFTP connection to {}:{}", location.getHostname(), location.getPort());
+
+            JSch jsch = new JSch();
+            String host       = location.getHostname();
+            int    port       = location.getPort() != null ? location.getPort() : 22;
+            String username   = location.getUsername();
+            String password   = location.getPassword();
+            String remotePath = location.getRemotePath();
+
+            session = jsch.getSession(username, host, port);
+            session.setPassword(password);
+            session.setConfig("StrictHostKeyChecking", "no");
+            session.setTimeout(5000);
+            session.connect();
+
+            if (session.isConnected()) {
+                boolean canAccessPath = testRemotePathAccess(session, remotePath);
+                return ConnectionTestResponse.success(host, port, username, canAccessPath,
+                        remotePath != null ? remotePath : "/");
+            } else {
+                throw new JSchException("Connection failed - session not connected");
+            }
+
+        } catch (ApiException e) {
+            log.error("SFTP connection validation failed: {}", e.getMessage());
+            return ConnectionTestResponse.failure(e.getMessage(), "VALIDATION_ERROR", e.getErrorCode());
+        } catch (JSchException e) {
+            log.error("SFTP connection failed: {}", e.getMessage());
+            return ConnectionTestResponse.failure(extractConnectionError(e), "CONNECTION_ERROR");
+        } catch (Exception e) {
+            log.error("Unexpected error testing SFTP connection: {}", e.getMessage());
+            return ConnectionTestResponse.failure("Unexpected error: " + e.getMessage(), "UNEXPECTED_ERROR");
+        } finally {
+            if (session != null && session.isConnected()) {
+                session.disconnect();
+                log.debug("Test session disconnected");
+            }
+        }
+    }
+
+    private boolean testRemotePathAccess(Session session, String remotePath) {
+        com.jcraft.jsch.ChannelSftp channelSftp = null;
+        try {
+            channelSftp = (com.jcraft.jsch.ChannelSftp) session.openChannel("sftp");
+            channelSftp.connect(3000);
+            if (remotePath != null && !remotePath.trim().isEmpty()) {
+                try {
+                    channelSftp.cd(remotePath);
+                    return true;
+                } catch (com.jcraft.jsch.SftpException e) {
+                    log.warn("Remote path may not exist or be accessible: {}", remotePath);
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("Could not test remote path access: {}", e.getMessage());
+            return false;
+        } finally {
+            if (channelSftp != null && channelSftp.isConnected()) channelSftp.disconnect();
+        }
+    }
+
+    private void validateSourceType(SourceLocation location) {
+        if (location.getSourceType() != SourceType.SFTP) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Expected SFTP source type", "INVALID_SOURCE_TYPE");
+        }
+    }
+
+    private void validateSftpConfig(SourceLocation src) {
+        if (src.getHostname() == null || src.getUsername() == null
+                || src.getRemotePath() == null || src.getLocalPath() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Missing SFTP config fields (hostname/username/remotePath/localPath)",
+                    "INVALID_SFTP_CONFIG");
+        }
+    }
+
+    private void validateFileConfig(FileConfig config) {
+        if (config == null || config.getFileName() == null || config.getFileName().isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "File config missing or has no fileName", "FILE_CONFIG_DISABLED");
+        }
+    }
+
+    private Date parseDate(String dateStr) throws Exception {
+        if (dateStr == null || dateStr.isEmpty()) return null;
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        sdf.setLenient(false);
+        return sdf.parse(dateStr);
+    }
+
+    private String normalizePath(String p) {
+        if (p == null) return null;
+        return p.replace("\\", "/").replaceAll("/+", "/");
+    }
+
+    private String extractConnectionError(JSchException e) {
+        String message = e.getMessage();
+        if (message == null)                                        return "Unknown connection error";
+        if (message.contains("Auth fail") ||
+                message.contains("authentication failure"))         return "Authentication failed - Invalid username or password";
+        if (message.contains("Connection refused"))                 return "Connection refused - Check hostname and port";
+        if (message.contains("UnknownHostException"))               return "Unknown host - Check hostname";
+        if (message.contains("timeout"))                            return "Connection timeout - Server not responding";
+        if (message.contains("network is unreachable"))             return "Network unreachable - Check network connectivity";
+        if (message.contains("invalid privatekey"))                 return "Invalid SSH key";
+        return message;
+    }
+
+    public String safeDecrypt(String value) {
+        if (value == null || value.isBlank()) return value;
+        byte[] keyBytes = HexFormat.of().parseHex(secretHashKey);
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+        Cipher cipher = null;
+        try {
+            cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        } catch (NoSuchAlgorithmException | NoSuchPaddingException e) {
+            log.error("Cipher init failed", e);
+        }
+        try {
+            cipher.init(Cipher.DECRYPT_MODE, keySpec);
+            byte[] decoded = Base64.getDecoder().decode(value);
+            return new String(cipher.doFinal(decoded), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.warn("Failed to decrypt value, returning as-is: {}", value);
+            return value;
+        }
+    }
+}

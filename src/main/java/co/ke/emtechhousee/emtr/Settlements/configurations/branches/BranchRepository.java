@@ -31,6 +31,7 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			WHERE (:moduleTypeId IS NULL OR b.moduleType.id = :moduleTypeId)
 			  AND (:subsidiaryId IS NULL OR b.subsidiary.id = :subsidiaryId)
 			  AND (:status IS NULL OR b.status = :status)
+			  AND (:branchType IS NULL OR b.type = :branchType)
 			  AND (
 			    :searchValue IS NULL OR :searchValue = '' OR
 			    (LOWER(b.name) LIKE LOWER(CONCAT('%', :searchValue, '%')) OR
@@ -42,8 +43,9 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			    LOWER(b.sharedAccount) LIKE LOWER(CONCAT('%', :searchValue, '%')))
 			  )
 			""")
-	Page<Branch> fetchBranches( @Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId, @Param("status") String status,
-			@Param("searchValue") String searchValue, Pageable pageable);
+	Page<Branch> fetchBranches(@Param("moduleTypeId") Long moduleTypeId, @Param("subsidiaryId") Long subsidiaryId, @Param("status") String status, @Param("searchValue") String searchValue, @Param("branchType") BranchType branchType,
+			Pageable pageable
+	);
 
 	Optional<Branch> findByBranchCodeAndTypeAndModuleType_Id(String pic, BranchType branchType, Long id);
 
@@ -51,4 +53,10 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 
 	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
+
+	List<Branch> findAllByTypeAndModuleType_Id(BranchType type, Long moduleTypeId);
+    /** Look up the Head Office branch (type = BRANCH, branchCode = "000") for a module. */
+    Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
+            co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
+            String branchCode, Long moduleTypeId);
 }

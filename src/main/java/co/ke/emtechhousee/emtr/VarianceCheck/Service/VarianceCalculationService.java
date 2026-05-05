@@ -92,6 +92,8 @@ public class VarianceCalculationService {
         }
 
 
+        //
+
         //Perform Nostro column mapping if not done yet
         if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)
                 && nostroFileColumnConfigRepo.count() == 0
@@ -177,6 +179,11 @@ public class VarianceCalculationService {
         } finally {
             lockRegistry.release(lockKey);
         }
+    }
+
+    public void performVarianceCalculationDeletion(GlMaintenance glMaintenance, LocalDate reconDate) {
+        varianceCalculationRepo.deleteByReconDateAndGlMaintenance_Id(reconDate, glMaintenance.getId());
+
     }
 
     private static void checkForMissingOrDuplicateNostroStmtFiles(NostroStmtReaderOutput readerOutput) {
@@ -801,10 +808,10 @@ public class VarianceCalculationService {
             BalanceData balanceData
     ) {
 
-        BigDecimal currentSourceClosingBal= BigDecimal.ZERO;
-        BigDecimal currentDestClosingBal= BigDecimal.ZERO;
-        BigDecimal prevSourceClosingBal= BigDecimal.ZERO;
-        BigDecimal prevDestClosingBal= BigDecimal.ZERO;
+        BigDecimal currentSourceClosingBal = BigDecimal.ZERO;
+        BigDecimal currentDestClosingBal = BigDecimal.ZERO;
+        BigDecimal prevSourceClosingBal = BigDecimal.ZERO;
+        BigDecimal prevDestClosingBal = BigDecimal.ZERO;
 
         //Current closing balances
         Balances sourceBalances = balanceData.getSourceBalances();
@@ -973,5 +980,6 @@ public class VarianceCalculationService {
         }
     }
 
-    private record VarianceResult(VarianceCalculation entity, VarianceCalculationDTO dto) {}
+    private record VarianceResult(VarianceCalculation entity, VarianceCalculationDTO dto) {
+    }
 }

@@ -16,6 +16,13 @@ import java.util.Map;
 @AllArgsConstructor
 public class ReconTypeFileInfo {
     private int sheetIndex;
+    /** Zero-based sheet indexes for transaction data (Excel multi-sheet). Null/empty falls back to sheetIndex. */
+    private List<Integer> dataSheetIndexes;
+    /**
+     * Sheet index used for balance extraction when balances reside on a different
+     * sheet from transaction data. Null means use the same raw lines as data.
+     */
+    private Integer balanceSheetIndex;
     private int totalColumns;
 
     private List<LineFilterRuleInfo> lineFilters;
@@ -113,7 +120,14 @@ public class ReconTypeFileInfo {
      * Used for balance extraction and other operations that need raw file data.
      */
     private java.util.List<String> rawFileLines;
-    
+
+    /**
+     * Raw lines read from the dedicated balance sheet (Excel multi-sheet only).
+     * Populated when {@code balanceConfig.balanceSheetIndex} is set.
+     * BalanceBuilderService uses these instead of {@code rawFileLines} when present.
+     */
+    private java.util.List<String> balanceSheetRawLines;
+
     /**
      * Raw XML elements captured during preview operations (for XML files).
      * Used for XML balance extraction.
