@@ -981,6 +981,7 @@ public class ReconHelperMethods {
         return balancesMapper(balances, reconDate, sourceType, moduleType, glMaintenance, session, false, null);
     }
 
+
     private boolean hasCoreFileConfiguration(Long glId, SourceType sourceType) {
         return fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glId, sourceType).stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
     }
