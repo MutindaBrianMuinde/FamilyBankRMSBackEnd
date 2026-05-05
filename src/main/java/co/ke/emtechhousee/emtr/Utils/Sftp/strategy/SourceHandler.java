@@ -18,6 +18,8 @@ public interface SourceHandler {
     boolean downloadFolder(SourceLocation location, String remoteFolder, String localFolder,
                            String sessionId) throws Exception;
 
+    boolean remotePathExists(SourceLocation location, String remotePath) throws Exception;
+
     List<String> findMatchingDirectories(SourceLocation location, String baseRemotePath,
                                          String dateSuffix) throws Exception;
 }

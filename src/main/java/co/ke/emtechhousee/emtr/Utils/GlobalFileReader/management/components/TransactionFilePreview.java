@@ -467,6 +467,8 @@ public class TransactionFilePreview {
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
+            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+
             return fileNamePattern; // No placeholders
         }
 
@@ -488,10 +490,31 @@ public class TransactionFilePreview {
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(sb);
+        log.warn("resolved file Name  :::::::::::::: {}",sb.toString());
+
 
         return sb.toString();
     }
-
+//    public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
+//        if (fileNamePattern == null || !fileNamePattern.contains("{")) {
+//            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+//            log.warn("ReconDate :::::{}",reconDate);
+//
+//            return fileNamePattern; // No placeholders
+//        }
+//
+//        String resolved = fileNamePattern;
+//        if (resolved.contains("{Date:")) {
+//            resolved = resolveDate(resolved, reconDate);
+//        }
+//        if (sessionName != null && !sessionName.isEmpty()) {
+//            resolved = resolved.replace("{SESSION}", sessionName);
+//        } else {
+//            resolved = resolved.replace("{SESSION}", "");
+//        }
+//        log.warn("resolved file Name  :::::::::::::: {}",resolved);
+//        return resolved;
+//    }
     /**
      * Resolves path placeholders like {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, {date:yyyyMMdd:SESSION}, {SESSION}.
      * eg:

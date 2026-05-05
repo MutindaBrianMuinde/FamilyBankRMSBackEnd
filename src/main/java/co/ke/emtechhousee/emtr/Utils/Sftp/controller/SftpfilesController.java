@@ -56,9 +56,7 @@ public class SftpfilesController {
 
 
     @PostMapping("/download-folder")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFolderFromSFTP(
-            @RequestParam Long sourceLocationId,
-            @RequestParam String dateStr) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFolderFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr) {
 
         SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() ->
@@ -72,16 +70,17 @@ public class SftpfilesController {
                 .<Map<String, Object>>builder()
                 .success(true)
                 .code(HttpStatus.ACCEPTED.value())
-                .message("Folder download started successfully")
+                .message("Remote directory verified. Folder download started in background.")
                 .result(Map.of(
                         "jobId", jobId,
-                        "status", "PROCESSING"
+                        "status", "ACCEPTED"
                 ))
                 .timestamp(LocalDateTime.now().toString())
                 .build();
 
         return ResponseEntity.accepted().body(response);
     }
+
 
 
     @PostMapping("/test-connection")

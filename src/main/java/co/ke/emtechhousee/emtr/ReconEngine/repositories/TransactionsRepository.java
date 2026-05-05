@@ -100,6 +100,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     Page<Transactions> findByGlMaintenance(GlMaintenance glMaintenance,Pageable pageable);
     Page<Transactions> findByGlMaintenanceAndProcessedDate(GlMaintenance glMaintenance, Date processingDate, Pageable pageable);
 
+    Page<Transactions> findByGlMaintenanceAndLastCheckedDate(GlMaintenance glMaintenance, Date lastCheckedDate,Pageable pageable);
 
     @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
     List<ModuleType> findDistinctModuleTypes();
@@ -757,6 +758,9 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     Page<Transactions> findByGlMaintenanceAndSessionId(GlMaintenance glMaintenance, Long sessionId, Pageable attr0);
     Page<Transactions> findByGlMaintenanceAndSessionIdAndProcessedDate(GlMaintenance glMaintenance, Long sessionId, Date processDate,Pageable pageable);
+
+    Page<Transactions> findByGlMaintenanceAndSessionIdAndLastCheckedDate(GlMaintenance glMaintenance, Long sessionId, Date lastCheckedDate,Pageable pageable);
+
     @Modifying
     @Transactional
     @Query(value = """
