@@ -1571,7 +1571,11 @@ public class SummaryService {
 
         String fileTypeLabel = resolveBalanceFileTypeLabel(gl, reconDate, sourceType, sessionId, selection);
         String baseLabel = label.substring(0, label.length() - suffix.length()).trim();
-        return fileTypeLabel + " " + baseLabel;
+        String resolved = fileTypeLabel + " " + baseLabel;
+        if (selection != null && selection.hasTag()) {
+            resolved = resolved + " (" + selection.tag() + ")";
+        }
+        return resolved;
     }
 
     private String resolveBalanceFileTypeLabel(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId, BalanceSourceSelection selection) {
