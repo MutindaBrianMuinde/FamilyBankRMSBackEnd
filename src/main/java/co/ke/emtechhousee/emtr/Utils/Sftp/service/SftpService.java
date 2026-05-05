@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
 import co.ke.emtechhousee.emtr.Utils.Sftp.handler.ConnectionTestResponse;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandlerFactory;
@@ -13,6 +14,7 @@ import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SftpException;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -33,8 +35,8 @@ import java.util.concurrent.CompletableFuture;
 public class SftpService {
 
     private final SourceHandlerFactory handlerFactory;
-
     private final SftpAsyncExecutor asyncExecutor;
+    private final PathResolver pathResolver;
 
     @Value("${secret.key}")
     private String secretHashKey;
@@ -94,13 +96,39 @@ public class SftpService {
     }
 
 
-
-
+    @SneakyThrows
     public void processSftpFolderAsync(SourceLocation location, String dateStr, String jobId) {
-
-        try {
             Date date = parseDate(dateStr);
             SftpJobSpec spec = buildJobSpec(location, date);
+
+            String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
+
+            SourceLocation probeLocation = SourceLocation.builder()
+                    .sourceType(SourceType.SFTP)
+                    .hostname(spec.getHostname())
+                    .port(spec.getPort())
+                    .username(spec.getUsername())
+                    .password(spec.getPassword())
+                    .remotePath(remoteTemplate)
+                    .localPath(spec.getLocalPathTemplate())
+                    .build();
+
+            SourceHandler handler = handlerFactory.getHandler("SFTP");
+
+            if (pathResolver.hasPlaceholders(remoteTemplate)) {
+                String resolvedRemote = normalizePath(
+                        pathResolver.resolve(remoteTemplate, date, spec.getFileConfig()));
+
+                if (!handler.remotePathExists(probeLocation, resolvedRemote)) {
+                    throw new ResourceNotFoundException(
+                            "Remote directory does not exist: " + resolvedRemote);
+                }
+            } else {
+                if (!handler.remotePathExists(probeLocation, remoteTemplate)) {
+                    throw new ResourceNotFoundException(
+                            "Remote base path does not exist or is not accessible: " + remoteTemplate);
+                }
+            }
 
             asyncExecutor.executeFolder(spec)
                     .whenComplete((result, throwable) -> {
@@ -108,16 +136,11 @@ public class SftpService {
                             log.error("SFTP folder download failed. JobId={}", jobId, throwable);
                             return;
                         }
-
                         log.info("SFTP folder download completed successfully. JobId={}, Result={}",
                                 jobId, result);
                     });
 
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to start SFTP folder download", e);
-        }
     }
-
 
 
     public ConnectionTestResponse testSftpConnection(SourceLocation location) {
@@ -212,7 +235,6 @@ public class SftpService {
         }
     }
 
-
     private Date parseDate(String dateStr) throws Exception {
         if (dateStr == null || dateStr.isEmpty()) return null;
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
@@ -229,7 +251,7 @@ public class SftpService {
         String message = e.getMessage();
         if (message == null)                                        return "Unknown connection error";
         if (message.contains("Auth fail") ||
-                message.contains("authentication failure"))             return "Authentication failed - Invalid username or password";
+                message.contains("authentication failure"))         return "Authentication failed - Invalid username or password";
         if (message.contains("Connection refused"))                 return "Connection refused - Check hostname and port";
         if (message.contains("UnknownHostException"))               return "Unknown host - Check hostname";
         if (message.contains("timeout"))                            return "Connection timeout - Server not responding";

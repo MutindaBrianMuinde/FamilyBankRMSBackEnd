@@ -7,7 +7,7 @@ import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandlerFactory;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
-import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -41,11 +41,9 @@ public class SftpAsyncExecutor {
             Map<String, Object> result;
 
             if (pathResolver.hasPlaceholders(remoteTemplate)) {
-                result = downloadWithPlaceholderPaths(
-                        spec, handler, remoteTemplate, localTemplate);
+                result = downloadWithPlaceholderPaths(spec, handler, remoteTemplate, localTemplate);
             } else {
-                result = downloadWithLegacyScan(
-                        spec, handler, remoteTemplate, localTemplate);
+                result = downloadWithLegacyScan(spec, handler, remoteTemplate, localTemplate);
             }
 
             return CompletableFuture.completedFuture(result);
@@ -67,16 +65,21 @@ public class SftpAsyncExecutor {
         String resolvedRemote = normalizePath(pathResolver.resolve(remoteTemplate, date, fileConfig));
         String resolvedLocal  = normalizePath(pathResolver.resolve(localTemplate,  date, fileConfig));
 
-        localPathValidator.ensurePath(localTemplate, resolvedLocal);
-
         log.info("Folder download [placeholder mode] remote=[{}] → local=[{}]",
                 resolvedRemote, resolvedLocal);
 
         SourceLocation tmp = buildTempLocation(spec, resolvedRemote, resolvedLocal);
 
+        if (!handler.remotePathExists(tmp, resolvedRemote)) {
+            throw new RuntimeException("Remote directory no longer exists: " + resolvedRemote);
+        }
+
+        localPathValidator.ensurePath(localTemplate, resolvedLocal);
+
         boolean ok = handler.downloadFolder(tmp, resolvedRemote, resolvedLocal, null);
         if (!ok) {
-            throw new RuntimeException("Folder download failed for remote path: " + resolvedRemote);
+            silentDeleteIfEmptyDir(resolvedLocal);
+            throw new ResourceValidationException("Folder download failed for remote path: " + resolvedRemote);
         }
 
         log.info("Downloaded folder: {} → {}", resolvedRemote, resolvedLocal);
@@ -91,7 +94,6 @@ public class SftpAsyncExecutor {
     }
 
 
-
     private Map<String, Object> downloadWithLegacyScan(
             SftpService.SftpJobSpec spec, SourceHandler handler,
             String baseRemotePath, String baseLocalPath) throws Exception {
@@ -100,11 +102,10 @@ public class SftpAsyncExecutor {
         String fileDateFormat = spec.getFileDateFormat();
 
         if (fileDateFormat == null || fileDateFormat.isBlank()) {
-            String msg = "No placeholders in path and no fileDateFormat configured — cannot locate folder";
-            log.warn(msg);
+            throw new RuntimeException(
+                    "No placeholders in path and no fileDateFormat configured — cannot locate folder");
         }
 
-        assert fileDateFormat != null;
         String dateSuffix = new SimpleDateFormat(fileDateFormat).format(date);
         log.info("Legacy scan mode — looking for directories containing [{}] under [{}]",
                 dateSuffix, baseRemotePath);
@@ -114,24 +115,34 @@ public class SftpAsyncExecutor {
         List<String> matches = handler.findMatchingDirectories(tmp, baseRemotePath, dateSuffix);
 
         if (matches.isEmpty()) {
-            String msg = "No directory matching date [" + dateSuffix + "] found under: " + baseRemotePath;
-            log.warn(msg);
+            throw new RuntimeException(
+                    "No directory matching date [" + dateSuffix + "] found under: " + baseRemotePath);
         }
 
         log.info("Found {} matching directories: {}", matches.size(), matches);
 
         List<Map<String, String>> downloaded = new ArrayList<>();
         for (String dirName : matches) {
-            String remoteFolder = baseRemotePath + "/" + dirName;
-            String localFolder  = baseLocalPath  + "/" + dirName;
+            String remoteFolder = baseRemotePath + File.separator + dirName;
+            String localFolder  = baseLocalPath  + File.separator + dirName;
 
-            if (new File(localFolder).exists()) {
-                throw new DuplicateKeyException("Folder already exists locally: " + localFolder);
+            File localDir = new File(localFolder);
+
+            if (localDir.exists()) {
+                if (localDir.isDirectory() && localDir.list() != null && localDir.list().length > 0) {
+                    log.warn("Local folder already exists and is non-empty, skipping: {}", localFolder);
+                    continue;
+                }
+                log.info("Removing empty leftover local folder before retry: {}", localFolder);
+                localDir.delete();
             }
 
             boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, null);
             if (!ok) {
-                throw new RuntimeException("Folder download failed: " + remoteFolder);
+
+                silentDeleteIfEmptyDir(localFolder);
+                log.warn("Remote folder inaccessible after match, skipping: {}", remoteFolder);
+                continue;
             }
 
             log.info("Downloaded folder: {} → {}", remoteFolder, localFolder);
@@ -165,9 +176,22 @@ public class SftpAsyncExecutor {
                 .build();
     }
 
+
+    private void silentDeleteIfEmptyDir(String path) {
+        try {
+            File dir = new File(path);
+            if (dir.exists() && dir.isDirectory()) {
+                String[] contents = dir.list();
+                if (contents == null || contents.length == 0) {
+                    dir.delete();
+                    log.debug("Cleaned up empty local directory: {}", path);
+                }
+            }
+        } catch (Exception ignore) { }
+    }
+
     private String normalizePath(String p) {
         if (p == null) return null;
         return p.replace("\\", "/").replaceAll("/+", "/");
     }
-
 }
