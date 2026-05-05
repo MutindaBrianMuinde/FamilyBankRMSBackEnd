@@ -31,6 +31,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -43,7 +45,6 @@ public class OnboardExceptionsService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final ModuleSessionRepository moduleSessionRepository;
 
-    // Supported date formats
     private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
             DateTimeFormatter.ofPattern("d-MMM-yy"),
             DateTimeFormatter.ofPattern("d-MMM-yyyy"),
@@ -54,7 +55,14 @@ public class OnboardExceptionsService {
             DateTimeFormatter.ofPattern("MM/dd/yyyy"),
             DateTimeFormatter.ofPattern("d MMM yyyy"),
             DateTimeFormatter.ofPattern("dd MMM yyyy"),
-            DateTimeFormatter.ofPattern("dd.MM.yyyy")
+            DateTimeFormatter.ofPattern("dd.MM.yyyy"),
+
+            DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"),  
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm:ss"),
+            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"),
+            DateTimeFormatter.ofPattern("d/M/yyyy HH:mm:ss")
     );
 
     public TransactionUploadSummary previewTransactions(MultipartFile file, Long moduleTypeId, Long glMaintenanceId) {
@@ -444,7 +452,7 @@ public class OnboardExceptionsService {
     /**
      * Improved date parser that gracefully handles empty or invalid cells
      */
-    private Date getDate(Cell cell) {
+   private Date getDate(Cell cell) {
         if (cell == null) return null;
 
         // Handle Excel native date format
@@ -455,24 +463,29 @@ public class OnboardExceptionsService {
         // Convert to string and clean
         cell.setCellType(CellType.STRING);
         String val = cell.getStringCellValue().trim();
-
         if (val.isEmpty() || val.equalsIgnoreCase("null") || val.equals("-")) {
             return null;
         }
 
         // Try all supported date formats
         for (DateTimeFormatter fmt : DATE_FORMATTERS) {
+            // Try LocalDateTime first (handles formats with time component e.g. "28-04-2026 22:04:58")
+            try {
+                LocalDate localDate = LocalDateTime.parse(val, fmt).toLocalDate();
+                return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
+            } catch (Exception ignored) {}
+
+            // Fall back to LocalDate (handles date-only formats)
             try {
                 LocalDate localDate = LocalDate.parse(val, fmt);
                 return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
-            } catch (Exception ignored) {
-                // Try next formatter
-            }
+            } catch (Exception ignored) {}
         }
 
         log.warn("Unrecognized date format: '{}'. Skipping row.", val);
-        return null; // Don't throw - just skip the row
+        return null;
     }
+
 
     private String getOptionalString(Row row, Map<String, Integer> map, String key) {
         Integer idx = map.get(key.toLowerCase());
