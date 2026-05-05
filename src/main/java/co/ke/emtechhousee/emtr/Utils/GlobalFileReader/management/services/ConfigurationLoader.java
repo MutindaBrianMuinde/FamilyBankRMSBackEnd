@@ -373,6 +373,8 @@ public class ConfigurationLoader {
             rule.setXmlPath(req.getXmlPath());
             rule.setAttributeName(req.getAttributeName());
             rule.setXmlPaths(req.getXmlPaths());
+            // Post-extraction transforms
+            rule.setPostProcessSteps(req.getPostProcessSteps());
             return rule;
         }).toList();
     }
@@ -505,6 +507,9 @@ public class ConfigurationLoader {
             rule.setXmlPath(entityRule.getXmlPath());
             rule.setAttributeName(entityRule.getAttributeName());
             rule.setXmlPaths(entityRule.getXmlPaths());
+
+            // Post-extraction transforms
+            rule.setPostProcessSteps(entityRule.getPostProcessSteps());
 
             // Map conditions
             if (!ObjectUtils.isEmpty(entityRule.getConditions())) {

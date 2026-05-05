@@ -2,6 +2,7 @@ HELP.md
 .gradle
 .log
 build/
+rls-notes/
 resources/logs/
 **/logs/**
 src/main/resources/logs/**

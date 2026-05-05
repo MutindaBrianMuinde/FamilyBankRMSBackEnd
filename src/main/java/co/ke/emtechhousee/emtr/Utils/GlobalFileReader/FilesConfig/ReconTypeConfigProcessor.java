@@ -301,6 +301,7 @@ public class ReconTypeConfigProcessor {
                 .valueSeparator(configRule.getValueSeparator())
                 .prefix(configRule.getPrefix())
                 .suffix(configRule.getSuffix())
+                .postProcessSteps(configRule.getPostProcessSteps())
                 .conditions(new ArrayList<>())
                 .build();
 

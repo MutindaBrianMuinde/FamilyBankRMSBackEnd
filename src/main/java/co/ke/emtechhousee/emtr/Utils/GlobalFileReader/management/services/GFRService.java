@@ -340,6 +340,8 @@ public class GFRService {
         existingRule.setXmlPath(req.getXmlPath());
         existingRule.setAttributeName(req.getAttributeName());
         existingRule.setXmlPaths(req.getXmlPaths());
+        // post-extraction transforms
+        existingRule.setPostProcessSteps(req.getPostProcessSteps());
 
         // update conditions
         List<RuleCondition> conditions = req.getConditions() != null
@@ -389,6 +391,8 @@ public class GFRService {
         rule.setXmlPath(req.getXmlPath());
         rule.setAttributeName(req.getAttributeName());
         rule.setXmlPaths(req.getXmlPaths());
+        // post-extraction transforms
+        rule.setPostProcessSteps(req.getPostProcessSteps());
 
         return rule;
     }
