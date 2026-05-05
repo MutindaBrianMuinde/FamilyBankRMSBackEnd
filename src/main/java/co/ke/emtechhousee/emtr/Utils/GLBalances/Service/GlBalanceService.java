@@ -58,6 +58,7 @@ public class GlBalanceService {
                         existing.setGlMaintenance(incoming.getGlMaintenance());
                         existing.setModuleType(incoming.getModuleType());
                         existing.setFileType(incoming.getFileType());
+                        existing.setTag(incoming.getTag());
                         glBalanceRepository.save(existing);
                         log.debug("Updated GLBalance id={} glAccount={} session={}",
                                 existing.getId(), existing.getGlAccount(),
@@ -89,6 +90,39 @@ public class GlBalanceService {
                     incoming.getSourceType(),
                     customSource
             );
+        }
+
+        // For extracted balances with source metadata, match by (type + tag) first
+        // so multiple files for same source/date don't collapse into one row.
+        if ((incoming.getFileType() != null && !incoming.getFileType().isBlank())
+                || (incoming.getTag() != null && !incoming.getTag().isBlank())) {
+            List<GLBalance> candidates = incoming.getSession() != null
+                    ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
+                    incoming.getGlMaintenance().getId(),
+                    incoming.getReconDate(),
+                    incoming.getSourceType(),
+                    incoming.getSession().getId()
+            )
+                    : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(
+                    incoming.getGlMaintenance().getId(),
+                    incoming.getReconDate(),
+                    incoming.getSourceType()
+            );
+
+            String incomingType = incoming.getFileType() == null ? "" : incoming.getFileType().trim().toLowerCase();
+            String incomingTag = incoming.getTag() == null ? "" : incoming.getTag().trim().toLowerCase();
+
+            Optional<GLBalance> exactMatch = candidates.stream()
+                    .filter(existing -> {
+                        String existingType = existing.getFileType() == null ? "" : existing.getFileType().trim().toLowerCase();
+                        String existingTag = existing.getTag() == null ? "" : existing.getTag().trim().toLowerCase();
+                        return existingType.equals(incomingType) && existingTag.equals(incomingTag);
+                    })
+                    .findFirst();
+
+            if (exactMatch.isPresent()) {
+                return exactMatch;
+            }
         }
 
         if (incoming.getSession() != null) {
