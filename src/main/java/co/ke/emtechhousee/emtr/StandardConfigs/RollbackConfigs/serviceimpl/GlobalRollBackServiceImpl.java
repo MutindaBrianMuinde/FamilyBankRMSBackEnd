@@ -50,6 +50,7 @@ import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @RequiredArgsConstructor
 @Service
@@ -121,9 +122,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
         var moduleType = request.getModuleType();
-        if (moduleType.getLastRollBackDate() != null) {
 
-        }
         if (request.getRequestStatus() != RequestStatus.PENDING_APPROVAL) {
             throw new ResourceValidationException("Request can only be verified if it is in PENDING_APPROVAL status.");
         }
@@ -529,6 +528,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
     private void performTransactionDeletionBySession(GlMaintenance glMaintance, Date targetDate, Long sessionId, StringBuilder logBuilder) {
+        log.warn("sessionId {}    reconDate {}",sessionId,targetDate);
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
         Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
@@ -569,6 +569,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 glMaintance.getGlNumber(), sessionId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
+        var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
+        CompletableFuture.runAsync(transactionsRepository::deleteAll);
+       }
     }
 
 
