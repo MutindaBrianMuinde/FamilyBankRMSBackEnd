@@ -21,6 +21,9 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.id = :glMaintenanceId AND f.deletedBy IS NULL")
     List<FileConfig> findByGlMaintenanceId(@Param("glMaintenanceId") Long glMaintenanceId);
 
+    @Query("SELECT f FROM FileConfig f WHERE f.glMaintenance.moduleType.id = :moduleTypeId AND f.deletedBy IS NULL")
+    List<FileConfig> findByModuleTypeId(@Param("moduleTypeId") Long moduleTypeId);
+
     @Query("SELECT f FROM FileConfig f WHERE f.fileType = :fileType AND f.deletedBy IS NULL")
     List<FileConfig> findByFileType(@Param("fileType") FileType fileType);
 

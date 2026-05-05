@@ -75,6 +75,12 @@ public class FileConfigController {
         List<FileConfigDTO> dtos = fileConfigService.getByGlMaintenanceId(glMaintenanceId);
         return ResponseEntity.ok(dtos);
     }
+
+    @GetMapping("/module-type/{moduleTypeId}")
+    public ResponseEntity<List<FileConfigDTO>> getByModuleTypeId(@PathVariable Long moduleTypeId) {
+        List<FileConfigDTO> dtos = fileConfigService.getByModuleTypeId(moduleTypeId);
+        return ResponseEntity.ok(dtos);
+    }
     
     @PutMapping("/{id}")
     public ResponseEntity<FileConfigDTO> update(@PathVariable Long id, @Valid @RequestBody FileConfigDTO dto) {
