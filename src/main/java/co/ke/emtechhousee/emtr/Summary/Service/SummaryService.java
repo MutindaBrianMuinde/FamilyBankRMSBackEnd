@@ -595,7 +595,7 @@ public class SummaryService {
                 }
 
                 if (item.outputName != null && !item.outputName.isBlank()) {
-                    computedValues.put(item.outputName, value);
+                    registerOutputValue(computedValues, item.outputName, value);
                 }
 
                 Cell cell = row.createCell(SUMMARY_DATA_START_COLUMN + glIndex);
@@ -613,7 +613,7 @@ public class SummaryService {
             }
 
             if (item.outputName != null && !item.outputName.isBlank()) {
-                outputRowByName.put(item.outputName, currentExcelRow);
+                registerOutputRow(outputRowByName, item.outputName, currentExcelRow);
             }
             rowIdx++;
         }
@@ -671,9 +671,9 @@ public class SummaryService {
         if (item.outputName == null) {
             return 0.0;
         }
-        Map<String, Object> calculation = calculationMap.get(item.outputName);
+        Map<String, Object> calculation = lookupByOutputName(calculationMap, item.outputName);
         if (calculation == null) {
-            double fallbackValue = computedValues.getOrDefault(item.outputName, 0.0);
+            double fallbackValue = getOutputValue(computedValues, item.outputName);
             log.info("Worksheet calc fallback value used: outputName='{}', gl='{}', value={}",
                     item.outputName,
                     gl != null ? gl.getGlNumber() : "N/A",
@@ -694,7 +694,7 @@ public class SummaryService {
                 sessionId,
                 computedValues
         );
-        computedValues.put(item.outputName, value);
+        registerOutputValue(computedValues, item.outputName, value);
         log.info("Worksheet calc computed: outputName='{}', gl='{}', value={}",
                 item.outputName,
                 gl != null ? gl.getGlNumber() : "N/A",
@@ -713,7 +713,7 @@ public class SummaryService {
         if (item.outputName == null || item.outputName.isBlank()) {
             return null;
         }
-        Map<String, Object> calculation = calculationMap.get(item.outputName);
+        Map<String, Object> calculation = lookupByOutputName(calculationMap, item.outputName);
         if (calculation == null) {
             return null;
         }
@@ -755,15 +755,16 @@ public class SummaryService {
                 operand = renderWorksheetFormulaGroup(item, columnIndex, outputRowByName);
             } else if ("source".equalsIgnoreCase(type)) {
                 String sourceKey = Objects.toString(item.get("source"), "").trim();
-                Double numericLiteral = parseNumericLiteral(sourceKey);
-                if (numericLiteral != null) {
-                    operand = toPlainNumberString(numericLiteral);
+                Integer rowNumber = getOutputRow(outputRowByName, sourceKey);
+                if (rowNumber != null) {
+                    operand = CellReference.convertNumToColString(columnIndex) + rowNumber;
                 } else {
-                    Integer rowNumber = outputRowByName.get(sourceKey);
-                    if (rowNumber == null) {
+                    Double numericLiteral = parseNumericLiteral(sourceKey);
+                    if (numericLiteral != null) {
+                        operand = toPlainNumberString(numericLiteral);
+                    } else {
                         return null;
                     }
-                    operand = CellReference.convertNumToColString(columnIndex) + rowNumber;
                 }
             } else {
                 continue;
@@ -823,8 +824,9 @@ public class SummaryService {
                 nextValue = evaluateWorksheetExpressionGroup(item, gl, reconDate, customBalances, sessionId, computedValues);
             } else if ("source".equalsIgnoreCase(type)) {
                 String sourceKey = Objects.toString(item.get("source"), "");
-                if (computedValues.containsKey(sourceKey)) {
-                    nextValue = computedValues.getOrDefault(sourceKey, 0.0);
+                Double computed = findOutputValue(computedValues, sourceKey);
+                if (computed != null) {
+                    nextValue = computed;
                     log.info("Worksheet calc source resolved from computed cache: source='{}', value={}", sourceKey, toPlainNumberString(nextValue));
                 } else {
                     nextValue = resolveValue(sourceKey, gl, reconDate, customBalances, sessionId);
@@ -943,9 +945,59 @@ public class SummaryService {
             String name = Objects.toString(calculation.get("computed_name"), "").trim();
             if (!name.isBlank()) {
                 map.put(name, calculation);
+                map.put(outputReferenceKey(name), calculation);
             }
         }
         return map;
+    }
+
+    private void registerOutputValue(Map<String, Double> target, String outputName, double value) {
+        if (outputName == null || outputName.isBlank()) return;
+        target.put(outputName, value);
+        target.put(outputReferenceKey(outputName), value);
+    }
+
+    private Double findOutputValue(Map<String, Double> target, String sourceKey) {
+        if (target.containsKey(sourceKey)) {
+            return target.getOrDefault(sourceKey, 0.0);
+        }
+        String normalized = outputReferenceKey(sourceKey);
+        return target.containsKey(normalized) ? target.getOrDefault(normalized, 0.0) : null;
+    }
+
+    private double getOutputValue(Map<String, Double> target, String outputName) {
+        Double value = findOutputValue(target, outputName);
+        return value == null ? 0.0 : value;
+    }
+
+    private void registerOutputRow(Map<String, Integer> target, String outputName, int rowNumber) {
+        if (outputName == null || outputName.isBlank()) return;
+        target.put(outputName, rowNumber);
+        target.put(outputReferenceKey(outputName), rowNumber);
+    }
+
+    private Integer getOutputRow(Map<String, Integer> target, String sourceKey) {
+        Integer direct = target.get(sourceKey);
+        if (direct != null) {
+            return direct;
+        }
+        return target.get(outputReferenceKey(sourceKey));
+    }
+
+    private <T> T lookupByOutputName(Map<String, T> map, String outputName) {
+        if (outputName == null) return null;
+        T direct = map.get(outputName);
+        if (direct != null) {
+            return direct;
+        }
+        return map.get(outputReferenceKey(outputName));
+    }
+
+    private String outputReferenceKey(String outputName) {
+        if (outputName == null) return "";
+        String normalized = outputName.trim();
+        if (normalized.isEmpty()) return "";
+        return normalized.startsWith("out::") ? normalized : "out::" + normalized;
     }
 
     private List<SummaryMetricCell> extractSummaryMetricCells(Sheet sheet, int startRowInclusive, int endRowExclusive) {
@@ -1571,7 +1623,11 @@ public class SummaryService {
 
         String fileTypeLabel = resolveBalanceFileTypeLabel(gl, reconDate, sourceType, sessionId, selection);
         String baseLabel = label.substring(0, label.length() - suffix.length()).trim();
-        return fileTypeLabel + " " + baseLabel;
+        String resolved = fileTypeLabel + " " + baseLabel;
+        if (selection != null && selection.hasTag()) {
+            resolved = resolved + " (" + selection.tag() + ")";
+        }
+        return resolved;
     }
 
     private String resolveBalanceFileTypeLabel(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId, BalanceSourceSelection selection) {
@@ -1669,8 +1725,13 @@ public class SummaryService {
                 }
             }
 
+            boolean openingRequested = normalizedKey.contains("opening_balance")
+                    || normalizedKey.contains("opening_bal");
+
             return findBalance(gl, reconDate, sourceType, sessionId, selection)
-                    .map(GLBalance::getClosingBalance)
+                    .map(balance -> openingRequested
+                            ? (balance.getOpeningBalance() != null ? balance.getOpeningBalance() : 0.0)
+                            : (balance.getClosingBalance() != null ? balance.getClosingBalance() : 0.0))
                     .orElse(0.0);
         }
 
