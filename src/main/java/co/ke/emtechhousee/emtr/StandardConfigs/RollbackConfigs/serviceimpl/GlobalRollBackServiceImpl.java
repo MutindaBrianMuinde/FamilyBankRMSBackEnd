@@ -115,7 +115,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 
     @Transactional
-
     public GlobalRollbackRequest verifyReconcilialitionRollBackRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
         GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(() ->
                 new ResourceNotFoundException("Roll back not found"));
@@ -526,8 +525,10 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         logBuilder.append(logMsg);
         var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-            CompletableFuture.runAsync(transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId()));
-        }
+            CompletableFuture.runAsync(() ->
+                    transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId())
+            );       }
+
     }
 
 
@@ -575,8 +576,9 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         logBuilder.append(logMsg);
         var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-        CompletableFuture.runAsync(transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId()));
-       }
+            CompletableFuture.runAsync(() ->
+                    transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId())
+            );       }
     }
 
 
