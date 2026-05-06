@@ -46,20 +46,12 @@ public class MoneyGramSettlementEngine {
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
-    /**
-     * Date format used for Excel sheet names and narration strings.
-     */
     private static final String SETTLEMENT_DATE_PATTERN = "dd.MM.yyyy";
     private final SettlementRepository settlementRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final RatesConfigRepository ratesConfigRepository;
 
-    private static MoneyGramTransactionRecord settlementRow(
-            MoneyGramTransactionRecord r,
-            BigDecimal fileAmount,
-            BigDecimal postingAmount,
-            String tranType,
-            String remarks) {
+    private static MoneyGramTransactionRecord settlementRow(MoneyGramTransactionRecord r, BigDecimal fileAmount, BigDecimal postingAmount, String tranType, String remarks) {
         return MoneyGramTransactionRecord.builder()
                 .tranDate(r.getTranDate())
                 .tranId(r.getTranId())
@@ -82,11 +74,7 @@ public class MoneyGramSettlementEngine {
         return r.getTranRef() != null ? r.getTranRef() : "";
     }
 
-    public void settleMoneygram(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord> summary,
-            String reconDate,
-            Long glMaintenanceId) {
+    public void settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("Activity records must not be null or empty.");
@@ -98,7 +86,6 @@ public class MoneyGramSettlementEngine {
         BigDecimal activityTotal = activity.stream()
                 .map(r -> r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        log.info("MoneyGram activity total ({}): {}", reconDate, activityTotal);
 
         // ── Step 2: locate the Net Total (LOC) row in the summary ─────────────
         MoneyGamDailySummaryRecord netTotalRow = summary.stream()
@@ -118,13 +105,14 @@ public class MoneyGramSettlementEngine {
         // ── Step 3: reconciliation check ──────────────────────────────────────
         if (activityTotal.compareTo(summaryLocTotal) != 0) {
             String msg = String.format(
-                    "MoneyGram reconciliation FAILED for %s: " +
+                    "MoneyGram settlement FAILED for %s: " +
                     "activity total = %s, summary Net Total (LOC) = %s, difference = %s",
                     reconDate,
                     activityTotal.toPlainString(),
                     summaryLocTotal.toPlainString(),
                     activityTotal.subtract(summaryLocTotal).toPlainString());
             log.error(msg);
+            //TODO confirm if proceed
 //            throw new ReconciliationMismatchException(msg);
         }
         log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
@@ -133,11 +121,10 @@ public class MoneyGramSettlementEngine {
         String formattedDate = formatSettlementDate(reconDate);
 
         Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "GL Maintenance not found: " + glMaintenanceId))
+                .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glMaintenanceId))
                 .getModuleType().getId();
 
-        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
         List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate, sendFeeRate, sendCommRate);
@@ -150,9 +137,7 @@ public class MoneyGramSettlementEngine {
         saveToDatabase(settlementRows, glMaintenanceId, reconDate);
     }
 
-    private List<MoneyGramTransactionRecord> buildSettlementRows(
-            List<MoneyGramTransactionRecord> activity, String formattedDate,
-            BigDecimal sendFeeRate, BigDecimal sendCommRate) {
+    private List<MoneyGramTransactionRecord> buildSettlementRows(List<MoneyGramTransactionRecord> activity, String formattedDate,BigDecimal sendFeeRate, BigDecimal sendCommRate) {
 
         List<MoneyGramTransactionRecord> receiveRows = new ArrayList<>();
         List<MoneyGramTransactionRecord> exciseDutyRows = new ArrayList<>();
@@ -229,8 +214,7 @@ public class MoneyGramSettlementEngine {
     }
 
 
-    private void saveToDatabase(List<MoneyGramTransactionRecord> rows,
-                                Long glMaintenanceId, String reconDate) {
+    private void saveToDatabase(List<MoneyGramTransactionRecord> rows, Long glMaintenanceId, String reconDate) {
         try {
             GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -240,7 +224,7 @@ public class MoneyGramSettlementEngine {
 
             List<Settlements> entities = rows.stream()
                     .map(r -> Settlements.builder()
-                            .settlementDate(settlementDate)   // always use reconDate — cell dates can encode wrong locale
+                            .settlementDate(settlementDate)
                             .referenceNumber(r.getTranRef())
                             .gl_account(r.getAccountNumber())
                             .partTranType(r.getTranType())
@@ -270,10 +254,7 @@ public class MoneyGramSettlementEngine {
         }
     }
 
-    /**
-     * Loads the stored percentage for {@code rateType} / {@code moduleTypeId} from DB
-     * and converts it to a decimal fraction (e.g. 40 → 0.40).
-     */
+
     private BigDecimal loadRate(Long moduleTypeId, RateType rateType) {
         return ratesConfigRepository
                 .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
@@ -282,12 +263,6 @@ public class MoneyGramSettlementEngine {
                         "No RatesConfig found for moduleTypeId=" + moduleTypeId
                         + ", rateType=" + rateType
                         + ". Please configure this rate before running settlement."));
-    }
-
-    public static class ReconciliationMismatchException extends RuntimeException {
-        public ReconciliationMismatchException(String message) {
-            super(message);
-        }
     }
 }
 

@@ -77,22 +77,20 @@ public class ImtPostingFileService {
         Date parsedDate = java.sql.Date.valueOf(settlementDate);
 
         // 2. Fetch settlement records
-        List<Settlements> records = settlementRepository
-                .findByModuleAndDate(moduleType.getId(), parsedDate);
+        List<Settlements> records = settlementRepository.findByModuleAndDate(moduleType.getId(), parsedDate);
+
         if (records.isEmpty()) {
-            throw new ResourceValidationException(
-                    "No settlement records found for module " + moduleType.getModuleName()
-                    + " on " + request.getSettlementDate()
+            throw new ResourceValidationException("No settlement records found for module " + moduleType.getModuleName()+ " on " + request.getSettlementDate()
                     + ". Please process settlement first.");
         }
 
         // 3. Resolve currency from active GL maintenance
-        List<GlMaintenance> glList = glMaintenanceRepository
-                .findActiveReconciliationGlsManagedUnderModuleType(moduleType.getId());
+        List<GlMaintenance> glList = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleType.getId());
+
         if (glList.isEmpty()) {
-            throw new ResourceValidationException(
-                    "No active GL Maintenance linked to module: " + moduleType.getModuleName());
+            throw new ResourceValidationException("No active GL Maintenance linked to module: " + moduleType.getModuleName());
         }
+
         String currency = glList.get(0).getCurrency().getCurrencyName();
 
         // 4. Resolve settlement GL account (SETTLEMENT type, APPROVED)
@@ -118,8 +116,8 @@ public class ImtPostingFileService {
         DailySettlementSummary daySummary = dailySettlementSummaryRepository
                 .findFirstByModuleType_IdAndSettlementDate(moduleType.getId(), parsedDate)
                 .orElse(null);
-        BigDecimal hoTotal = daySummary != null && daySummary.getLocTotal() != null
-                ? daySummary.getLocTotal() : null;
+        BigDecimal hoTotal = daySummary != null && daySummary.getLocTotal().abs() != null
+                ? daySummary.getLocTotal().abs() : null;
         if (hoTotal == null) {
             log.warn("No DailySettlementSummary (locTotal) found for moduleTypeId={} date={} — H/O row will be omitted",
                     moduleType.getId(), request.getSettlementDate());
@@ -132,7 +130,7 @@ public class ImtPostingFileService {
         byte[] fileBytes = buildXlsx(
                 records, moduleType.getId(), currency, settlementAccount,
                 dateStr, finCycle, periodCode, batchNo,
-                moduleType.getModuleName(), hoTotal);
+                moduleType.getModuleName(), hoTotal);   
 
         String filename = "imt_posting_"
                 + moduleType.getModuleName().toLowerCase().replace(" ", "_")
