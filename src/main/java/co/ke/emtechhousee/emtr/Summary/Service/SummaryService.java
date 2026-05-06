@@ -559,18 +559,17 @@ public class SummaryService {
 
         for (WorksheetOrderedItem item : orderedItems) {
             if ("section".equalsIgnoreCase(item.kind)) {
-                rowIdx = renderCombinedStatusSection(
-                    sheet,
-                    rowIdx,
-                    item.source,
-                    activeGls,
+                rowIdx = renderWorksheetSectionItem(
+                        sheet,
+                        rowIdx,
+                        item,
+                        activeGls,
                         reconDate,
-                    styles,
-                    chargeTotalsByReconDate,
-                    combinedDisplayColumns,
-                    sessionId,
-                    totalRenderedRecords,
-                    item.outputName
+                        styles,
+                        chargeTotalsByReconDate,
+                        combinedDisplayColumns,
+                        sessionId,
+                        totalRenderedRecords
                 );
                 continue;
             }
@@ -619,6 +618,85 @@ public class SummaryService {
         }
 
         return rowIdx;
+    }
+
+    private int renderWorksheetSectionItem(
+            Sheet sheet,
+            int rowIdx,
+            WorksheetOrderedItem item,
+            List<GlMaintenance> activeGls,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> combinedDisplayColumns,
+            Long sessionId,
+            long[] totalRenderedRecords
+    ) {
+        String rawSource = item.source == null ? "" : item.source.trim();
+        if (!rawSource.startsWith("section_merge::")) {
+            return renderCombinedStatusSection(
+                    sheet,
+                    rowIdx,
+                    rawSource,
+                    activeGls,
+                    reconDate,
+                    styles,
+                    chargeTotalsByReconDate,
+                    combinedDisplayColumns,
+                    sessionId,
+                    totalRenderedRecords,
+                    item.outputName
+            );
+        }
+
+        String mergedKeysRaw = rawSource.substring("section_merge::".length());
+        List<String> statusKeys = Arrays.stream(mergedKeysRaw.split("\\|\\|"))
+                .map(String::trim)
+                .filter(key -> !key.isBlank())
+                .toList();
+
+        if (statusKeys.isEmpty()) {
+            return rowIdx;
+        }
+
+        List<Transactions> combinedTransactions = new ArrayList<>();
+        List<Transactions> combinedCharges = new ArrayList<>();
+
+        for (String statusKey : statusKeys) {
+            StatusDescriptor descriptor = parseStatusKey(statusKey);
+            for (GlMaintenance gl : activeGls) {
+                List<Transactions> txs = findTransactionsByStatus(
+                        descriptor.baseStatus(),
+                        gl,
+                        reconDate,
+                        descriptor.sourceType(),
+                        sessionId,
+                        descriptor.includesPending(),
+                        descriptor.creditDebit()
+                );
+                combinedTransactions.addAll(txs);
+
+                if (descriptor.includesCharges()) {
+                    List<Transactions> charges = findRelatedChargesByRrns(
+                            gl,
+                            descriptor.sourceType(),
+                            reconDate,
+                            txs.stream().map(Transactions::getRrn).filter(Objects::nonNull).distinct().toList(),
+                            sessionId
+                    );
+                    if (descriptor.creditDebit() != null) {
+                        charges = filterTransactionsByCreditDebit(charges, descriptor.creditDebit());
+                    }
+                    combinedCharges.addAll(charges);
+                }
+            }
+        }
+
+        String title = (item.outputName != null && !item.outputName.isBlank()) ? item.outputName : "Combined Section";
+        boolean useSignedAmounts = true;
+        accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
+        totalRenderedRecords[0] += combinedTransactions.size();
+        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, combinedDisplayColumns, styles, useSignedAmounts);
     }
 
     private void autoSizeContentColumns(Sheet sheet) {
@@ -1239,19 +1317,88 @@ public class SummaryService {
 
     private Object resolveHeaderValue(HeaderRowConfig config, GlMaintenance gl, Date reconDate) {
         String type = config.type() == null ? "" : config.type().trim().toLowerCase(Locale.ROOT);
-        return switch (type) {
+        Object value = switch (type) {
             case "text" -> config.value() == null ? "" : config.value();
             case "field" -> resolveHeaderField(config.field(), gl, reconDate);
+            case "calculation" -> evaluateHeaderCalculation(config.value(), gl, reconDate);
             case "template" -> renderTemplate(
                     config.template(),
                     field -> Objects.toString(resolveHeaderField(field, gl, reconDate), "")
             );
             default -> "";
         };
+
+        if (value instanceof Number numberValue) {
+            return BigDecimal.valueOf(numberValue.doubleValue()).toPlainString();
+        }
+
+        return value;
+    }
+
+    private double evaluateHeaderCalculation(String expression, GlMaintenance gl, Date reconDate) {
+        if (expression == null || expression.isBlank()) {
+            return 0.0;
+        }
+
+        String[] tokens = expression.trim().split("\\s+");
+        Double running = null;
+        String operator = null;
+
+        for (String token : tokens) {
+            String trimmed = token == null ? "" : token.trim();
+            if (trimmed.isBlank()) {
+                continue;
+            }
+
+            if ("+".equals(trimmed) || "-".equals(trimmed) || "*".equals(trimmed) || "/".equals(trimmed)) {
+                operator = trimmed;
+                continue;
+            }
+
+            Double value = resolveHeaderCalculationToken(trimmed, gl, reconDate);
+            if (value == null) {
+                continue;
+            }
+
+            if (running == null) {
+                running = value;
+                continue;
+            }
+
+            if (operator == null) {
+                continue;
+            }
+
+            running = switch (operator) {
+                case "+" -> running + value;
+                case "-" -> running - value;
+                case "*" -> running * value;
+                case "/" -> value == 0.0 ? running : running / value;
+                default -> running;
+            };
+            operator = null;
+        }
+
+        return running == null ? 0.0 : running;
+    }
+
+    private Double resolveHeaderCalculationToken(String token, GlMaintenance gl, Date reconDate) {
+        if (token.startsWith("balance_")) {
+            return resolveValue(token, gl, reconDate, null, null);
+        }
+
+        try {
+            return Double.parseDouble(token);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private Object resolveHeaderField(String field, GlMaintenance gl, Date reconDate) {
         String key = field == null ? "" : field.trim();
+        if (key.startsWith("balance_")) {
+            return resolveValue(key, gl, reconDate, null, null);
+        }
         return switch (key) {
             case "reconDate" -> safeFormatDate(reconDate);
             case "glNumber" -> gl != null ? gl.getGlNumber() : "";
@@ -2917,6 +3064,9 @@ public class SummaryService {
         return switch (field == null ? "" : field.trim()) {
             case "glNumber" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlNumber() : "";
             case "glName" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlName() : "";
+            case "glCurrency" -> tx.getGlMaintenance() != null && tx.getGlMaintenance().getCurrency() != null
+                    ? tx.getGlMaintenance().getCurrency().getCurrencyName()
+                    : "";
             case "reconDate" -> tx.getReconDate();
             case "tranDate" -> tx.getTranDate();
             case "valueDate" -> tx.getValueDate();
@@ -2924,8 +3074,10 @@ public class SummaryService {
             case "refNum" -> tx.getRefNum();
             case "tranId" -> tx.getTranId();
             case "tranParticular" -> tx.getTranParticular();
+            case "tranParticular2" -> tx.getTranParticular2();
             case "tranRemarks" -> tx.getTranRemarks();
             case "status" -> tx.getStatus();
+            case "source" -> tx.getSource() != null ? tx.getSource().name() : "";
             case "tranType" -> tx.getTranType();
             case "tranAmount" -> useSignedAmounts ? toSignedAmount(tx) : (tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0);
             case "totalAmount" -> tx.getTotalAmount();
@@ -2974,7 +3126,11 @@ public class SummaryService {
             return "";
         }
 
-        Field field = TRANSACTION_FIELD_LOOKUP.get(fieldName.trim());
+        String normalizedFieldName = fieldName.trim();
+        Field field = TRANSACTION_FIELD_LOOKUP.get(normalizedFieldName);
+        if (field == null) {
+            field = TRANSACTION_FIELD_LOOKUP.get(normalizedFieldName.toLowerCase(Locale.ROOT));
+        }
         if (field == null) {
             return "";
         }
@@ -2996,6 +3152,7 @@ public class SummaryService {
             }
             field.setAccessible(true);
             lookup.put(field.getName(), field);
+            lookup.put(field.getName().toLowerCase(Locale.ROOT), field);
         }
         return Collections.unmodifiableMap(lookup);
     }
@@ -3072,6 +3229,7 @@ public class SummaryService {
         return switch (field == null ? "" : field.trim()) {
             case "glNumber" -> "GL Number";
             case "glName" -> "GL Name";
+            case "glCurrency" -> "GL Currency";
             case "reconDate" -> "Date";
             case "tranDate" -> "Transaction Date";
             case "valueDate" -> "Value Date";

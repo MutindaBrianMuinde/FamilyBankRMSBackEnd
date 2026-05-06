@@ -115,7 +115,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 
     @Transactional
-
     public GlobalRollbackRequest verifyReconcilialitionRollBackRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
         GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(() ->
                 new ResourceNotFoundException("Roll back not found"));
@@ -206,8 +205,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         log.warn("last roll back date {}  ::::api reconDate {}  ", moduleType.getLastRollBackDate(), dto.getReconDate());
         log.warn("recon date {} ::: rmgt Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
-        if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isAfter(moduleType.getLastRollBackDate())) {
-            throw new IllegalArgumentException("Roll back not allowed for date later than " + moduleType.getLastRollBackDate().minusDays(1));
+        if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
+            throw new IllegalArgumentException("Roll back not allowed for date earliear than " + moduleType.getLastRollBackDate().minusDays(1));
         } else {
 
             if (requestDate
@@ -217,8 +216,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //                            .toInstant())
 
                     .compareTo(rmgtLastSuccessful.getReconDate()) > 0) {
-
-
+log.warn("Rolling back for date that is greater than initial last roll back Date");
+//
                 throw new IllegalArgumentException("Roll back not allowed for date later than " + rmgtLastSuccessful.getReconDate());
             } else if (requestDate.compareTo(rmgtLastSuccessful.getReconDate()) < 0) {
 
@@ -524,6 +523,12 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
+        var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
+            CompletableFuture.runAsync(() ->
+                    transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId())
+            );       }
+
     }
 
 
@@ -571,8 +576,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         logBuilder.append(logMsg);
         var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-        CompletableFuture.runAsync(transactionsRepository::deleteAll);
-       }
+            CompletableFuture.runAsync(() ->
+                    transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId())
+            );       }
     }
 
 
@@ -653,6 +659,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 return reconLocal.equals(targetLocalDate);
             });
         }
+
     }
 
 
