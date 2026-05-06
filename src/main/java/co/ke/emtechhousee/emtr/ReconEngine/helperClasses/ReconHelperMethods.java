@@ -941,38 +941,30 @@ public class ReconHelperMethods {
         }
     }
 
-    private FileProcessingResult safeProcessFile(SourceType sourceType, Long glId, String reconDateStr, Long sessionId, ModuleType moduleType, GlMaintenance gl, boolean proceedOnFileMiss) throws Exception{
+    private FileProcessingResult safeProcessFile(SourceType sourceType, Long glId, String reconDateStr, Long sessionId, ModuleType moduleType, GlMaintenance gl, boolean proceedOnFileMiss) throws Exception {
 
         List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
-
         if (fileConfigs.isEmpty()) {
             throw new ResourceValidationException("No file configuration found for source type :" + sourceType);
         }
+
         try {
-            return transactionFilePreview.processReconciliationFileWithBalances(sourceType, glId, reconDateStr, sessionId, moduleType);
+            return transactionFilePreview.processReconciliationFileWithBalances(sourceType, glId, reconDateStr, sessionId, moduleType, proceedOnFileMiss);
         } catch (FileNotFoundException f) {
-
-            boolean hasCoreFile = fileConfigs.stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
-
+            boolean hasCoreFile = fileConfigs.stream()
+                    .anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
             if (hasCoreFile) {
                 throw f;
             }
             if (!Boolean.TRUE.equals(gl.getAllowFileMiss())) {
                 throw f;
             }
-
-            if (proceedOnFileMiss) {
-                return FileProcessingResult.empty();
-            }
-
             String[] missingFileNames = f.getMessage().split("\n");
             List<FileMissChoiceException.MissingFileInfo> infos = Arrays.stream(missingFileNames)
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
-                    .map(name -> new FileMissChoiceException.MissingFileInfo(
-                            name, gl.getId(), gl.getGlName()))
+                    .map(name -> new FileMissChoiceException.MissingFileInfo(name, gl.getId(), gl.getGlName()))
                     .toList();
-
             throw new FileMissChoiceException(infos);
         }
     }
