@@ -606,9 +606,11 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                     // for previousDate and pick the one with the highest sessionId
                     previousStatus = transaction.getOutstandingTracker().stream()
                             .filter(ot -> {
-                                LocalDate reconLocal = ot.reconDate().toInstant()
-                                        .atZone(ZoneId.systemDefault())
-                                        .toLocalDate();
+                                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+
+//                                LocalDate reconLocal = ot.reconDate().toInstant()
+//                                        .atZone(ZoneId.systemDefault())
+//                                        .toLocalDate();
                                 return previousLocalDate.equals(reconLocal);
                             })
                             .max(Comparator.comparingLong(OutstandingTracker::sessionId))
@@ -641,9 +643,10 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                 //  No session:
                 transaction.getOutstandingTracker().stream()
                         .filter(ot -> {
-                            LocalDate reconLocal = ot.reconDate().toInstant()
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDate();
+                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                            LocalDate reconLocal = ot.reconDate().toInstant()
+//                                    .atZone(ZoneId.systemDefault())
+//                                    .toLocalDate();
                             return previousLocalDate.equals(reconLocal);
                         })
                         .findFirst()
@@ -653,9 +656,11 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
 
             // Always remove the target date's tracker entry (regardless of session)
             transaction.getOutstandingTracker().removeIf(ot -> {
-                LocalDate reconLocal = ot.reconDate().toInstant()
-                        .atZone(ZoneId.systemDefault())
-                        .toLocalDate();
+                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+
+//                LocalDate reconLocal = ot.reconDate().toInstant()
+//                        .atZone(ZoneId.systemDefault())
+//                        .toLocalDate();
                 return reconLocal.equals(targetLocalDate);
             });
         }
