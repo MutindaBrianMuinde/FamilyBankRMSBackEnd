@@ -15,7 +15,7 @@ import java.util.*;
 @Repository
 public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
-	@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId AND DATE(s.settlementDate) = :settlementDate")
+	@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId AND DATE(s.settlementDate) = :settlementDate order by s.partTranType asc")
 	List<Settlements> findByModuleAndDate(@Param("moduleTypeId") Long moduleTypeId, @Param("settlementDate") Date settlementDate);
 
 	@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId AND DATE(s.settlementDate) = :date")

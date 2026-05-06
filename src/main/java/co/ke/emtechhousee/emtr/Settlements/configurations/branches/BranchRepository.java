@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,8 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 	boolean existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(String legacyCode, Long subsidiaryId, Long moduleTypeId, String currency);
 
 	boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
+
+	boolean existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(String branchCode, ModuleType moduleType, Long id);
 
 	@Query("""
 			SELECT b FROM Branch b
