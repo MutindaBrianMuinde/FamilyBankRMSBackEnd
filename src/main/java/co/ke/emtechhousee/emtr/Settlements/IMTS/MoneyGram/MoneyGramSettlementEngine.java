@@ -33,21 +33,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MoneyGramSettlementEngine {
 
-    /**
-     * Portion of {@code feeAmount} included in the send transaction's posted total.
-     * Formula: sendTotal = baseAmount + (SEND_FEE_INCLUSION_RATE × feeAmount)
-     * Loaded from DB: RateType.SETTLEMENT for the MoneyGram module.
-     */
-    // SEND_FEE_INCLUSION_RATE — loaded from RatesConfig at runtime
-    /**
-     * Portion of {@code feeAmount} used for the standalone Commission settlement row.
-     * Formula: commissionTotal = SEND_COMMISSION_RATE × feeAmount
-     * Loaded from DB: RateType.COMMISSION for the MoneyGram module.
-     */
-    // SEND_COMMISSION_RATE — loaded from RatesConfig at runtime
-    /**
-     * Decimal scale applied to all derived amounts (2 d.p., HALF_UP).
-     */
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
