@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.dto.ColumnDetails;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.model.NostroFileColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo.NostroFileColumnConfigRepo;
@@ -67,6 +68,7 @@ public class NostroFileReader {
     private final AuditTrailProvider audit;
     private final TransactionFilePreview transactionFilePreview;
     private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
+    private final GLBalanceRepository glBalanceRepository;
 
     private static final Map<String, ColumnDetails> COLUMN_DETAILS = Map.ofEntries(
 
@@ -1673,6 +1675,13 @@ public class NostroFileReader {
 
                     balances.setOpeningBalance(0.0);
                     balances.setClosingBalance(0.0);
+
+                    glBalanceRepository.findLastBalanceBySourceType(glId, SourceType.DESTINATION).ifPresent(glBalance -> {
+                        if (!Objects.isNull(glBalance.getClosingBalance())) {
+                            balances.setOpeningBalance(glBalance.getClosingBalance());
+                            balances.setClosingBalance(glBalance.getClosingBalance());
+                        }
+                    });
                 }
 
                 destTransactionsByGl.put(glId, new ArrayList<>());

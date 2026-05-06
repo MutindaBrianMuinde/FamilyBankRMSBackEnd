@@ -32,6 +32,7 @@ import java.util.Date;
                 @Index(name = "idx_gl_balance_custom_source", columnList = "customSource")
         }
 )
+//trigger auto update
 public class GLBalance implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -56,6 +56,9 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
             ReconMgtStatus status
     );
 
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusOrderByReconDateAsc(Long moduleTypeId, ReconMgtStatus status);
+
+
 
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 

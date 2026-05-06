@@ -91,7 +91,9 @@ public class BranchService {
             request.setLegacyCode(request.getBranchCode());
         }
 
-        if (branchRepository.existsByBranchCodeIgnoreCaseAndIdNot(request.getBranchCode(), id)) {
+        log.info("branch code {} id {}", request.getBranchCode(), id);
+
+        if (branchRepository.existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(request.getBranchCode(), moduleType, id)) {
             throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
         }
 
