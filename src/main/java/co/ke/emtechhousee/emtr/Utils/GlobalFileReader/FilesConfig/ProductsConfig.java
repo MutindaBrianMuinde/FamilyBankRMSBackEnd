@@ -160,6 +160,9 @@ public class ProductsConfig {
         private String xmlPath;
         private String attributeName;
         private List<String> xmlPaths;  // For COMBINE rules with multiple XML paths
+
+        // Post-extraction transforms (REGEX rules only)
+        private List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.PostTransform> postProcessSteps;
     }
 
     @Data

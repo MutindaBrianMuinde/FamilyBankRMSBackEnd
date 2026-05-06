@@ -173,6 +173,7 @@ public class GlobalFileReader {
                     } else {
                         transactionRecordList.addAll(fileTypeReaders.processedCSVFinacleFile(fileInfo, file));
                     }
+
                 }
                 case "xml" -> {
                     if (shouldExtractBalances) {
