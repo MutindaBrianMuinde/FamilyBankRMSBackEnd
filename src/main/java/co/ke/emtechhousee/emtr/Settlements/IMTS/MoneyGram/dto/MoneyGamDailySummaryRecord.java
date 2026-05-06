@@ -11,13 +11,13 @@ import java.util.Date;
 @NoArgsConstructor
 @AllArgsConstructor
 public class MoneyGamDailySummaryRecord {
-    private Date        tranDate;
-    private String      tranType;
-    private Integer     tranCount;
-    private BigDecimal  baseAmount;
-    private BigDecimal  feeAmount;
-    private BigDecimal  fxRevShare;
-    private BigDecimal  commAmount;
-    private BigDecimal  adjustments;
-    private BigDecimal  totalAmount;
+    private Date tranDate;
+    private String tranType;
+    private Integer tranCount;
+    private BigDecimal baseAmount;
+    private BigDecimal feeAmount;
+    private BigDecimal fxRevShare;
+    private BigDecimal commAmount;
+    private BigDecimal adjustments;
+    private BigDecimal totalAmount;
 }
