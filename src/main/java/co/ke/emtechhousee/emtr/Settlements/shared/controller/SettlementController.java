@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.text.ParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -28,7 +29,7 @@ public class SettlementController {
     private final SettlementService settlementService;
 
     @PostMapping("/process")
-    public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) {
+    public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) throws ParseException {
         log.info("Process — moduleTypeId: {}, session: {}, date: {}",
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
         return ResponseEntity.ok(settlementService.process(request));
