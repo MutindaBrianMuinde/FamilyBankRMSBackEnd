@@ -524,6 +524,10 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                 glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
+        var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
+            CompletableFuture.runAsync(transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId()));
+        }
     }
 
 
@@ -571,7 +575,7 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         logBuilder.append(logMsg);
         var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-        CompletableFuture.runAsync(transactionsRepository::deleteAll);
+        CompletableFuture.runAsync(transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId()));
        }
     }
 
@@ -653,6 +657,7 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                 return reconLocal.equals(targetLocalDate);
             });
         }
+
     }
 
 
