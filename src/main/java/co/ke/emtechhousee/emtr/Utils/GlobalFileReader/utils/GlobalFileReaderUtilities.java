@@ -107,16 +107,54 @@ public class GlobalFileReaderUtilities {
             return null;
         }
         
-        // Position-based extraction
-        if (columnConfig.isPositionBased()) {
-            return extractByPosition(line, columnConfig.getStartPosition(), columnConfig.getEndPosition());
-        }
-        
-        // Index-based extraction (legacy/default)
+        String extractedValue = null;
+
+        // 1. Extraction Phase
         if (columnConfig.isIndexBased()) {
-            return getStringValueByIndex(values, columnConfig.getIndex());
+            extractedValue = getStringValueByIndex(values, columnConfig.getIndex());
+        } else if (columnConfig.isPositionBased()) {
+            // Legacy strict position fallback from entire line
+            extractedValue = extractByPosition(line, columnConfig.getStartPosition(), columnConfig.getEndPosition());
         }
-        return null;
+
+        if (extractedValue == null || extractedValue.isBlank()) return extractedValue;
+
+        // 2. Substring Phase (Applies to indexed columns if positions are also defined)
+        if (columnConfig.isIndexBased() && columnConfig.isPositionBased()) {
+             extractedValue = extractByPosition(extractedValue, columnConfig.getStartPosition(), columnConfig.getEndPosition());
+        }
+
+        if (extractedValue == null) return null;
+
+        // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
+        if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
+            String paddingInst = columnConfig.getDefaultValue().trim();
+            log.info("Field {}: Applying padding instruction '{}' to value '{}'", 
+                     columnConfig.getColName(), paddingInst, extractedValue);
+            
+            if (paddingInst.startsWith("PREPEND:")) {
+                String prefix = paddingInst.substring(8);
+                extractedValue = prefix + extractedValue;
+                log.debug("After PREPEND: '{}'", extractedValue);
+            } else if (paddingInst.startsWith("PADLEFT:")) {
+                 // Format e.g., PADLEFT:10:0
+                 String[] parts = paddingInst.split(":");
+                 if (parts.length == 3) {
+                     try {
+                         int targetLength = Integer.parseInt(parts[1]);
+                         String padChar = parts[2];
+                         if (padChar != null && !padChar.isEmpty()) {
+                             while (extractedValue.length() < targetLength) {
+                                 extractedValue = padChar + extractedValue;
+                             }
+                         }
+                         log.debug("After PADLEFT: '{}'", extractedValue);
+                     } catch (NumberFormatException ignored) {}
+                 }
+            }
+        }
+
+        return extractedValue;
     }
     
     /**
@@ -132,18 +170,7 @@ public class GlobalFileReaderUtilities {
             return null;
         }
         
-        String strValue;
-        
-        // Position-based extraction
-        if (columnConfig.isPositionBased()) {
-            strValue = extractByPosition(line, columnConfig.getStartPosition(), columnConfig.getEndPosition());
-        }
-        // Index-based extraction
-        else if (columnConfig.isIndexBased()) {
-            strValue = getStringValueByIndex(values, columnConfig.getIndex());
-        } else {
-            return null;
-        }
+        String strValue = extractStringValue(line, values, columnConfig);
         
         // Convert to BigDecimal
         if (strValue == null || strValue.isBlank()) {
