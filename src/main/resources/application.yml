@@ -57,9 +57,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecondumbrian
+    url: jdbc:postgresql://localhost:5432/fam_recon_db_5
     username: recon_user
-    password: SQLpassword@123
+    password: StrongPassword123
 
 
 
