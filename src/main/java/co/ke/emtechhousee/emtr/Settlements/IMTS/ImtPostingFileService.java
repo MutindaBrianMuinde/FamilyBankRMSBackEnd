@@ -1,8 +1,5 @@
 package co.ke.emtechhousee.emtr.Settlements.IMTS;
 
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
-import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
@@ -45,7 +42,6 @@ import java.util.Random;
 public class ImtPostingFileService {
 
     private final SettlementRepository                settlementRepository;
-    private final SettlementGlConfigRepository        settlementGlConfigRepository;
     private final GlMaintenanceRepository             glMaintenanceRepository;
     private final BranchRepository                    branchRepository;
     private final DailySettlementSummaryRepository    dailySettlementSummaryRepository;
@@ -93,42 +89,29 @@ public class ImtPostingFileService {
 
         String currency = glList.get(0).getCurrency().getCurrencyName();
 
-        // 4. Resolve settlement GL account (SETTLEMENT type, APPROVED)
-        String settlementAccount = settlementGlConfigRepository
-                .findByModuleType_Id(moduleType.getId())
-                .stream()
-                .filter(c -> c.getApprovalStatus() == ApprovalStatus.APPROVED)
-                .filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
-                .map(c -> c.getGlAccount())
-                .findFirst()
-                .orElseThrow(() -> new ResourceValidationException(
-                        "No approved SETTLEMENT GL Config found for module "
-                        + moduleType.getModuleName()
-                        + ". Please configure and approve a Settlement account"
-                        + " before generating the posting file."));
-
-        // 5. Derived date strings
+        // 4. Derived date strings
         String dateStr    = DATE_FMT.format(settlementDate);
         String finCycle   = "FY" + settlementDate.getYear();
         String periodCode = PERIOD_FMT.format(settlementDate).toUpperCase();
 
-        // 6. Fetch locTotal from daily settlement summary for the H/O totals row
+        // 5. Fetch locTotal from daily settlement summary for the H/O totals row
         DailySettlementSummary daySummary = dailySettlementSummaryRepository
                 .findFirstByModuleType_IdAndSettlementDate(moduleType.getId(), parsedDate)
                 .orElse(null);
-        BigDecimal hoTotal = daySummary != null && daySummary.getLocTotal().abs() != null
-                ? daySummary.getLocTotal().abs() : null;
+        // Keep the raw signed value — sign determines DR/CR; abs() used only when writing the amount cell
+        BigDecimal hoTotal = (daySummary != null && daySummary.getLocTotal() != null)
+                ? daySummary.getLocTotal() : null;
         if (hoTotal == null) {
             log.warn("No DailySettlementSummary (locTotal) found for moduleTypeId={} date={} — H/O row will be omitted",
                     moduleType.getId(), request.getSettlementDate());
         }
 
-        // 7. Random 4-digit batch number (same for all rows in this run)
+        // 6. Random 4-digit batch number (same for all rows in this run)
         String batchNo = String.format("%04d", new Random().nextInt(10000));
 
-        // 8. Build XLSX workbook
+        // 7. Build XLSX workbook
         byte[] fileBytes = buildXlsx(
-                records, moduleType.getId(), currency, settlementAccount,
+                records, moduleType.getId(), currency,
                 dateStr, finCycle, periodCode, batchNo,
                 moduleType.getModuleName(), hoTotal);   
 
@@ -145,7 +128,7 @@ public class ImtPostingFileService {
     // ── Private helpers ──────────────────────────────────────────────────────
 
     private byte[] buildXlsx(List<Settlements> records, Long moduleTypeId,
-                              String currency, String settlementAccount,
+                              String currency,
                               String dateStr, String finCycle, String periodCode,
                               String batchNo, String moduleName, BigDecimal hoTotal) {
         InputStream templateStream = getClass().getClassLoader()
@@ -196,7 +179,9 @@ public class ImtPostingFileService {
             int counter = 1;
             for (Settlements s : records) {
                 String branchCode = resolveBranchCode(s, moduleTypeId);
-                String amount     = formatAmount(s.getSettlementAmount());
+                // Amounts are always absolute; DR_CR column carries the sign direction
+                String amount = formatAmount(
+                        s.getSettlementAmount() != null ? s.getSettlementAmount().abs() : BigDecimal.ZERO);
 
                 XSSFRow row = sheet.createRow(rowIdx++);
                 setCell(row,  0, "EXTSYS");
@@ -211,7 +196,7 @@ public class ImtPostingFileService {
                 setCell(row,  9, amount);
                 setCell(row, 10, amount);
                 setCell(row, 11, "1");
-                setCell(row, 12, settlementAccount);
+                setCell(row, 12, s.getGl_account() != null ? s.getGl_account() : "");
                 setCell(row, 13, branchCode);
                 setCell(row, 14, "ATA");
                 setCell(row, 15, s.getPartTranType() != null ? s.getPartTranType() : "");
@@ -232,7 +217,9 @@ public class ImtPostingFileService {
                             "No H/O branch (type=BRANCH, branchCode='000') configured for module '"
                             + moduleName + "'. Please maintain the H/O branch before generating the posting file."));
             if (hoTotal != null) {
-                String netStr = formatAmount(hoTotal);
+                // Amount is always positive; DR_CR is derived from the sign of locTotal
+                String netStr  = formatAmount(hoTotal.abs());
+                String hoDrCr  = hoTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
                 XSSFRow hoRow = sheet.createRow(rowIdx++);
                 setCell(hoRow,  0, "EXTSYS");
                 setCell(hoRow,  1, batchNo);
@@ -249,7 +236,7 @@ public class ImtPostingFileService {
                 setCell(hoRow, 12, hosBranch.getSettlementAccount());
                 setCell(hoRow, 13, "000");
                 setCell(hoRow, 14, "ATA");
-                setCell(hoRow, 15, hoTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D");
+                setCell(hoRow, 15, hoDrCr);
                 setCell(hoRow, 16, dateStr);
                 setCell(hoRow, 17, "H/O SETT " + moduleName + " " + dateStr);
                 setCell(hoRow, 18, "");

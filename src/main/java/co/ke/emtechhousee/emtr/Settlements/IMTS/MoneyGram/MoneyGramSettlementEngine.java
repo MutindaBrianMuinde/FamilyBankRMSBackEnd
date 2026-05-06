@@ -2,6 +2,9 @@ package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
@@ -19,8 +22,10 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -50,6 +55,7 @@ public class MoneyGramSettlementEngine {
     private final SettlementRepository settlementRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final RatesConfigRepository ratesConfigRepository;
+    private final SettlementGlConfigRepository settlementGlConfigRepository;
 
     private static MoneyGramTransactionRecord settlementRow(MoneyGramTransactionRecord r, BigDecimal fileAmount, BigDecimal postingAmount, String tranType, String remarks) {
         return MoneyGramTransactionRecord.builder()
@@ -222,11 +228,14 @@ public class MoneyGramSettlementEngine {
             ModuleType moduleType = gl.getModuleType();
             Date settlementDate = java.sql.Date.valueOf(LocalDate.parse(reconDate));
 
+            // Load approved GL accounts once — validate all required types are present
+            Map<ConfigType, String> accountMap = loadAccountMap(moduleType);
+
             List<Settlements> entities = rows.stream()
                     .map(r -> Settlements.builder()
                             .settlementDate(settlementDate)
                             .referenceNumber(r.getTranRef())
-                            .gl_account(r.getAccountNumber())
+                            .gl_account(resolveGlAccount(r.getRemarks(), accountMap, moduleType.getModuleName()))
                             .partTranType(r.getTranType())
                             .settlementAmount(r.getPostingAmount())
                             .tranId(r.getTranId())
@@ -252,6 +261,59 @@ public class MoneyGramSettlementEngine {
                     reconDate, e.getMessage(), e);
             throw new RuntimeException("Failed to save MoneyGram settlement rows for " + reconDate + ": " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Loads all approved SettlementGlConfigs for the module into a ConfigType → glAccount map.
+     * MG requires at minimum: SETTLEMENT, EXCESS_DUTY, COMMISSION.
+     */
+    private Map<ConfigType, String> loadAccountMap(ModuleType moduleType) {
+        Map<ConfigType, String> map = new EnumMap<>(ConfigType.class);
+        settlementGlConfigRepository.findByModuleType_Id(moduleType.getId()).stream()
+                .filter(c -> c.getApprovalStatus() == ApprovalStatus.APPROVED)
+                .forEach(c -> map.put(c.getConfigType(), c.getGlAccount()));
+
+        if (!map.containsKey(ConfigType.SETTLEMENT)) {
+            throw new IllegalStateException(
+                    "No approved SETTLEMENT GL Config found for module '" + moduleType.getModuleName()
+                    + "'. Please configure and approve a Settlement account before processing.");
+        }
+        if (!map.containsKey(ConfigType.EXCESS_DUTY)) {
+            throw new IllegalStateException(
+                    "No approved EXCESS_DUTY GL Config found for module '" + moduleType.getModuleName()
+                    + "'. Please configure and approve an Excise Duty account before processing.");
+        }
+        if (!map.containsKey(ConfigType.COMMISSION)) {
+            throw new IllegalStateException(
+                    "No approved COMMISSION GL Config found for module '" + moduleType.getModuleName()
+                    + "'. Please configure and approve a Commission account before processing.");
+        }
+        return map;
+    }
+
+    /**
+     * Derives ConfigType from the row's narration prefix and looks up the GL account.
+     * MG narration patterns:
+     *   "EXCISE DUTY ..."  → EXCESS_DUTY
+     *   "COMMISSION ..."   → COMMISSION
+     *   "REF: ..."         → SETTLEMENT (receive / send rows)
+     */
+    private String resolveGlAccount(String remarks, Map<ConfigType, String> accountMap, String moduleName) {
+        ConfigType type;
+        if (remarks != null && remarks.startsWith("EXCISE DUTY")) {
+            type = ConfigType.EXCESS_DUTY;
+        } else if (remarks != null && remarks.startsWith("COMMISSION ")) {
+            type = ConfigType.COMMISSION;
+        } else {
+            type = ConfigType.SETTLEMENT;
+        }
+        String account = accountMap.get(type);
+        if (account == null) {
+            throw new IllegalStateException(
+                    "No approved " + type + " GL Config found for module '" + moduleName
+                    + "'. Please configure and approve this account before processing.");
+        }
+        return account;
     }
 
 
