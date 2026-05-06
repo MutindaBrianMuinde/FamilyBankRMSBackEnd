@@ -116,7 +116,8 @@ public class OnboardExceptionsService {
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
                 tx.setValueDate(valueDate);           // null-safe — only set when column exists & parseable
-                tx.setRrn(getString(row.getCell(columnMap.get("ref"))));
+                Integer refIdx = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference");
+                tx.setRrn(refIdx != null ? getString(row.getCell(refIdx)) : null);
                 tx.setTranParticular(getString(row.getCell(columnMap.get("narration"))));
                 tx.setGlMaintenance(glMaintenance);
                 tx.setModuleType(moduleType);
@@ -140,7 +141,7 @@ public class OnboardExceptionsService {
 
                 // Source logic
                 String sourceVal = getOptionalString(row, columnMap, "source");
-                if ("core banking".equalsIgnoreCase(sourceVal) || "source".equalsIgnoreCase(sourceVal)) {
+                if ("core".equalsIgnoreCase(sourceVal) || "source".equalsIgnoreCase(sourceVal)) {
                     tx.setSource(SourceType.SOURCE);
                 } else if ("statement".equalsIgnoreCase(sourceVal) || "destination".equalsIgnoreCase(sourceVal)) {
                     tx.setSource(SourceType.DESTINATION);
@@ -420,13 +421,21 @@ public class OnboardExceptionsService {
     private Map<String, Integer> buildColumnIndexMap(Row headerRow) {
         Map<String, Integer> map = new HashMap<>();
         for (Cell cell : headerRow) {
-            if (cell != null) {
-                cell.setCellType(CellType.STRING);
-                String key = cell.getStringCellValue().trim().toLowerCase();
-                map.put(key, cell.getColumnIndex());
+            String header = cell.getStringCellValue();
+            if (header != null) {
+                map.put(header.toLowerCase().trim(), cell.getColumnIndex());
             }
         }
         return map;
+    }
+
+
+    private Integer getColumnIndex(Map<String, Integer> columnMap, String... candidates) {
+        for (String key : candidates) {
+            Integer idx = columnMap.get(key.toLowerCase().trim());
+            if (idx != null) return idx;
+        }
+        return null;
     }
 
     /**

@@ -13,7 +13,6 @@ public class SchedulerConfigDTO {
 
     private Long sourceLocationId;
 
-    private String fileName; 
 
     private ScheduleType scheduleType;
 
