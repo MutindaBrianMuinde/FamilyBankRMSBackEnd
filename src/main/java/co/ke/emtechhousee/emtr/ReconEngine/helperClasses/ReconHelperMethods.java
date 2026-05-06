@@ -697,6 +697,7 @@ public class ReconHelperMethods {
                 .reconDate(reconDate)
                 .sourceType(sourceType)
                 .fileType(balances.getFileType())
+                .tag(balances.getTag())
                 .moduleType(moduleType)
                 .session(session)
                 .glMaintenance(glMaintenance)

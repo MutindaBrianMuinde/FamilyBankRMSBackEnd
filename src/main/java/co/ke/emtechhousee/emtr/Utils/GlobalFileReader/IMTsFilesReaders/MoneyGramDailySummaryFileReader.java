@@ -255,17 +255,9 @@ public class MoneyGramDailySummaryFileReader {
         String trimmed = raw.trim();
 
         // Detect negative in all common formats:
-        //   leading minus:          -1,234.56
-        //   trailing minus:          1,234.56-
-        //   parenthetical negative: (1,234.56)
-        boolean negative = trimmed.startsWith("-")
-                || trimmed.endsWith("-")
-                || (trimmed.startsWith("(") && trimmed.endsWith(")"));
+        boolean negative = trimmed.startsWith("-") || trimmed.endsWith("-") || (trimmed.startsWith("(") && trimmed.endsWith(")"));
 
-        String digitsOnly = trimmed
-                .replaceAll("[,\\s]", "")
-                .replaceAll("[^0-9.]", "")
-                .trim();
+        String digitsOnly = trimmed.replaceAll("[,\\s]", "").replaceAll("[^0-9.]", "").trim();
 
         if (digitsOnly.isBlank()) {
             throw new FileCorruptedException(
