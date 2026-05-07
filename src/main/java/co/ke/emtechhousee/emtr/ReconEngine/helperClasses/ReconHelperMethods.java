@@ -348,7 +348,6 @@ public class ReconHelperMethods {
                 }
 
             } else {
-                try {
                     FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                     List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
                     mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
@@ -362,12 +361,6 @@ public class ReconHelperMethods {
                     if (!allCharges.isEmpty()) {
                         chargeIdentificationService.identifyCharges(txns, allCharges);
                     }
-
-                } catch (FileMissChoiceException e) {
-                    if (!proceedOnFileMiss) {
-                        missingFileInfos.addAll(e.getMissingFiles());
-                    }
-                }
             }
 
         } else {
@@ -385,7 +378,6 @@ public class ReconHelperMethods {
                         continue;
                     }
 
-                    try {
                         FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
@@ -398,11 +390,6 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(txns, charges);
                         }
 
-                    } catch (FileMissChoiceException e) {
-                        if (!proceedOnFileMiss) {
-                            missingFileInfos.addAll(e.getMissingFiles());
-                        }
-                    }
                 }
             }
         }
