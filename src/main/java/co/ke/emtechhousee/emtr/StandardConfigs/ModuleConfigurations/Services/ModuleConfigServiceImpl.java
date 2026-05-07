@@ -175,7 +175,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 //        Page<ModuleType> pagedData = moduleTypeRepo.findAll(pageable);
-        Page<ModuleType> pagedData=moduleTypeRepo.searchModulesByPolicies(policyIds, reconType, pageable);
+        Page<ModuleType> pagedData = moduleTypeRepo.searchModulesByPolicies(policyIds, reconType, pageable);
 
         if (pagedData.isEmpty()) {
             throw new ResourceNotFoundException("No modules found");
