@@ -37,7 +37,7 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     LEFT JOIN PolicyModule pm ON pm.moduleType = m
     WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
     AND (:reconType IS NULL OR m.reconType = :reconType)
-""")
+    """)
     Page<ModuleType> searchModulesByPolicies(@Param("policyId") List<Long> policyId, @Param("reconType") ReconType reconType, Pageable pageable);
 
 
