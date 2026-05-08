@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,10 +79,21 @@ public class BranchService {
         branch.setCreatedDate(LocalDateTime.now());
 
         BranchResponse response = branchMapper.toObject(branchRepository.save(branch));
+        Map<String, Object> createMeta = new HashMap<>();
+        createMeta.put("name", String.valueOf(branch.getName()));
+        createMeta.put("branchCode", String.valueOf(branch.getBranchCode()));
+        createMeta.put("legacyCode", String.valueOf(branch.getLegacyCode()));
+        createMeta.put("terminalId", String.valueOf(branch.getTerminalId()));
+        createMeta.put("settlementAccount", String.valueOf(branch.getSettlementAccount()));
+        createMeta.put("commissionAccount", String.valueOf(branch.getCommissionAccount()));
+        createMeta.put("fxgainAccount", String.valueOf(branch.getFxgainAccount()));
+        createMeta.put("sharedAccount", String.valueOf(branch.getSharedAccount()));
+        createMeta.put("currency", String.valueOf(branch.getCurrency()));
+        createMeta.put("module", moduleType.getModuleName());
+        createMeta.put("isSpecialRate", String.valueOf(branch.getIsSpecialRate()));
+        createMeta.put("specialRateCode", String.valueOf(branch.getSpecialRateCode()));
         audit.log("Branch Configuration", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-                Map.of("branchCode", branch.getBranchCode(), "name", branch.getName(),
-                        "module", moduleType.getModuleName()),
-                "Branch created by " + getCurrentUser());
+                createMeta, "Branch created by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch created successfully");
     }
 
@@ -107,18 +119,18 @@ public class BranchService {
         }
 
         // Snapshot state BEFORE mutation so audit captures true before/after diff
-        Map<String, Object> before = Map.of(
-                "name", String.valueOf(existing.getName()),
-                "branchCode", String.valueOf(existing.getBranchCode()),
-                "legacyCode", String.valueOf(existing.getLegacyCode()),
-                "terminalId", String.valueOf(existing.getTerminalId()),
-                "settlementAccount", String.valueOf(existing.getSettlementAccount()),
-                "commissionAccount", String.valueOf(existing.getCommissionAccount()),
-                "fxgainAccount", String.valueOf(existing.getFxgainAccount()),
-                "sharedAccount", String.valueOf(existing.getSharedAccount()),
-                "currency", String.valueOf(existing.getCurrency()),
-                "isSpecialRate", String.valueOf(existing.getIsSpecialRate())
-        );
+        Map<String, String> before = new HashMap<>();
+        before.put("name", String.valueOf(existing.getName()));
+        before.put("branchCode", String.valueOf(existing.getBranchCode()));
+        before.put("legacyCode", String.valueOf(existing.getLegacyCode()));
+        before.put("terminalId", String.valueOf(existing.getTerminalId()));
+        before.put("settlementAccount", String.valueOf(existing.getSettlementAccount()));
+        before.put("commissionAccount", String.valueOf(existing.getCommissionAccount()));
+        before.put("fxgainAccount", String.valueOf(existing.getFxgainAccount()));
+        before.put("sharedAccount", String.valueOf(existing.getSharedAccount()));
+        before.put("currency", String.valueOf(existing.getCurrency()));
+        before.put("isSpecialRate", String.valueOf(existing.getIsSpecialRate()));
+        before.put("specialRateCode", String.valueOf(existing.getSpecialRateCode()));
 
         branchMapper.updateEntity(existing, request, subsidiary, moduleType);
         existing.setStatus("PENDING");
@@ -129,22 +141,32 @@ public class BranchService {
 
         BranchResponse response = branchMapper.toObject(branchRepository.save(existing));
 
-        Map<String, Object> after = Map.of(
-                "name", String.valueOf(existing.getName()),
-                "branchCode", String.valueOf(existing.getBranchCode()),
-                "legacyCode", String.valueOf(existing.getLegacyCode()),
-                "terminalId", String.valueOf(existing.getTerminalId()),
-                "settlementAccount", String.valueOf(existing.getSettlementAccount()),
-                "commissionAccount", String.valueOf(existing.getCommissionAccount()),
-                "fxgainAccount", String.valueOf(existing.getFxgainAccount()),
-                "sharedAccount", String.valueOf(existing.getSharedAccount()),
-                "currency", String.valueOf(existing.getCurrency()),
-                "isSpecialRate", String.valueOf(existing.getIsSpecialRate())
-        );
+        // Build diff: only fields that actually changed
+        Map<String, String> after = new HashMap<>();
+        after.put("name", String.valueOf(existing.getName()));
+        after.put("branchCode", String.valueOf(existing.getBranchCode()));
+        after.put("legacyCode", String.valueOf(existing.getLegacyCode()));
+        after.put("terminalId", String.valueOf(existing.getTerminalId()));
+        after.put("settlementAccount", String.valueOf(existing.getSettlementAccount()));
+        after.put("commissionAccount", String.valueOf(existing.getCommissionAccount()));
+        after.put("fxgainAccount", String.valueOf(existing.getFxgainAccount()));
+        after.put("sharedAccount", String.valueOf(existing.getSharedAccount()));
+        after.put("currency", String.valueOf(existing.getCurrency()));
+        after.put("isSpecialRate", String.valueOf(existing.getIsSpecialRate()));
+        after.put("specialRateCode", String.valueOf(existing.getSpecialRateCode()));
+
+        Map<String, Map<String, String>> changes = new HashMap<>();
+        for (String field : before.keySet()) {
+            String oldVal = before.get(field);
+            String newVal = after.get(field);
+            if (!oldVal.equals(newVal)) {
+                changes.put(field, Map.of("from", oldVal, "to", newVal));
+            }
+        }
 
         audit.log("Branch Configuration", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
-                Map.of("id", id, "before", before, "after", after),
-                "Branch updated by " + getCurrentUser());
+                Map.of("id", id, "changes", changes),
+                "Branch updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
         return ResponseBuilder.success(response, "Branch updated successfully");
     }
 
