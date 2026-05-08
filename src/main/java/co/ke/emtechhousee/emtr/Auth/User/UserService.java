@@ -888,4 +888,9 @@ public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse
         );
     }
 
+    public void logoutDeices(String userEmail) {
+       User user= userRepository.findByEmail(userEmail).orElseThrow(()->new UserNotFoundException("User not found"));
+       user.setTokenRevokedAt(LocalDateTime.now());
+
+    }
 }

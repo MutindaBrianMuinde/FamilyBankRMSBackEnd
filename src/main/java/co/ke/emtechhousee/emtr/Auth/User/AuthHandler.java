@@ -56,6 +56,13 @@ public class AuthHandler  {
 //        }
     }
 
+    @PostMapping("/logout-other-devices")
+    public ResponseEntity<ApiResponse> logoutOtherDevices(
+           @RequestParam String userEmail) {
+        userService.logoutDeices(userEmail);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,
+                "Other devices revoked successfully",LocalDateTime.now().toString()));
+    }
     @PostMapping("/update-password")
     public ResponseEntity<AuthEntityResponse> updatePassword(@RequestBody UpdatePasswordRequest body) {
         AuthEntityResponse response;
