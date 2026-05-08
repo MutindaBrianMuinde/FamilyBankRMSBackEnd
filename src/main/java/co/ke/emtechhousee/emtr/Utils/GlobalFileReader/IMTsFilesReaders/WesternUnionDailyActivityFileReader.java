@@ -88,7 +88,6 @@ public class WesternUnionDailyActivityFileReader {
 
             for (File reconFile : reconFiles) {
                 List<WesternUnionActivityRecord> batch = processXLSXActivityFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
                 allRecords.addAll(batch);
             }
         }

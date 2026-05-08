@@ -9,6 +9,6 @@ import org.springframework.data.domain.Page;
 
     public interface AuditTrailRepo extends JpaRepository<AuditTrail, Long> {
 
-        @Query("SELECT a FROM AuditTrail a WHERE DATE(a.timestamp) = :date")
+        @Query("SELECT a FROM AuditTrail a WHERE DATE(a.timestamp) = :date order by a.timestamp desc")
         Page<AuditTrail> findByTimestampDate(Date date, Pageable pageable);
     }

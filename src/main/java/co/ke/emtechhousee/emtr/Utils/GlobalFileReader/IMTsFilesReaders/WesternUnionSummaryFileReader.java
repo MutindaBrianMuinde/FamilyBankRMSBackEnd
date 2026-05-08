@@ -89,7 +89,6 @@ public class WesternUnionSummaryFileReader {
 
             for (File reconFile : reconFiles) {
                 List<WesternUnionSummaryRecord> batch = processXLSXSummaryFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
                 allRecords.addAll(batch);
             }
         }

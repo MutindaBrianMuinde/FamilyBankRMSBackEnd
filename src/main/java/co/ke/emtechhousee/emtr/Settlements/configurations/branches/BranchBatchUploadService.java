@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.branches;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchRequest;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.dto.BranchUploadResult;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
@@ -10,6 +13,7 @@ import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -18,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -64,6 +69,11 @@ public class BranchBatchUploadService {
     private static final int MAX_DATA_ROWS = 1000;
 
     private final BranchService branchService;
+    private final AuditTrailProvider audit;
+
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
 
     public byte[] generateTemplate() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook();
@@ -76,7 +86,11 @@ public class BranchBatchUploadService {
             wb.setActiveSheet(wb.getSheetIndex(SHEET_DATA));
 
             wb.write(out);
-            return out.toByteArray();
+            byte[] template = out.toByteArray();
+            audit.log("Branch Configuration", AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
+                    Map.of(),
+                    "Branch upload template downloaded by " + getCurrentUser());
+            return template;
         }
     }
 
@@ -233,12 +247,19 @@ public class BranchBatchUploadService {
             }
         }
 
-        return BranchUploadResult.builder()
+        BranchUploadResult result = BranchUploadResult.builder()
                 .totalRows(rowResults.size())
                 .successCount(successCount)
                 .failureCount(failureCount)
                 .rows(rowResults)
                 .build();
+        audit.log("Branch Configuration", AuditEventType.IMPORT, AuditEventStatus.SUCCESS,
+                Map.of("file", String.valueOf(file.getOriginalFilename()),
+                        "totalRows", result.getTotalRows(),
+                        "success", result.getSuccessCount(),
+                        "failed", result.getFailureCount()),
+                "Batch branch upload by " + getCurrentUser());
+        return result;
     }
 
     private BranchRequest mapRow(Row row, int displayRowNum) {
