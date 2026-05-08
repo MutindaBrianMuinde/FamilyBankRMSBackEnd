@@ -93,7 +93,7 @@ public class BranchService {
         createMeta.put("isSpecialRate", String.valueOf(branch.getIsSpecialRate()));
         createMeta.put("specialRateCode", String.valueOf(branch.getSpecialRateCode()));
         audit.log("Branch Configuration", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-                createMeta, "Branch created by " + getCurrentUser());
+                createMeta, "Branch '" + branch.getName() + "' (code: " + branch.getBranchCode() + ") created by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch created successfully");
     }
 
@@ -166,7 +166,7 @@ public class BranchService {
 
         audit.log("Branch Configuration", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
                 Map.of("id", id, "changes", changes),
-                "Branch updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
+                "Branch '" + existing.getName() + "' (code: " + existing.getBranchCode() + ") updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
         return ResponseBuilder.success(response, "Branch updated successfully");
     }
 
@@ -177,7 +177,7 @@ public class BranchService {
         BranchResponse response = branchMapper.toObject(branch);
         audit.log("Branch Configuration", AuditEventType.READ, AuditEventStatus.SUCCESS,
                 Map.of("id", id, "branchCode", branch.getBranchCode()),
-                "Branch record accessed by " + getCurrentUser());
+                "Branch '" + branch.getName() + "' (code: " + branch.getBranchCode() + ") viewed by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch found");
     }
 
@@ -205,7 +205,7 @@ public class BranchService {
         String message = list.isEmpty() ? "No branches found." : "Branches fetched successfully.";
         audit.log("Branch Configuration", AuditEventType.READ, AuditEventStatus.SUCCESS,
                 Map.of("page", page, "size", size, "totalResults", branchPage.getTotalElements()),
-                "Branch list accessed by " + getCurrentUser());
+                "Branch list viewed by " + getCurrentUser() + " (page " + page + ", " + branchPage.getTotalElements() + " total records)");
         return ResponseBuilder.paged(list, branchPage.getNumber(), branchPage.getTotalElements(), branchPage.getTotalPages(), message);
     }
 
@@ -240,7 +240,7 @@ public class BranchService {
                 normalizedAction.equals("VERIFIED") ? AuditEventType.APPROVE : AuditEventType.REJECT,
                 AuditEventStatus.SUCCESS,
                 Map.of("id", id, "branchCode", branch.getBranchCode(), "action", normalizedAction),
-                "Branch " + normalizedAction.toLowerCase() + " by " + currentUser);
+                "Branch '" + branch.getName() + "' (code: " + branch.getBranchCode() + ") " + normalizedAction.toLowerCase() + " by " + currentUser);
         return ResponseBuilder.success(response, message);
     }
 

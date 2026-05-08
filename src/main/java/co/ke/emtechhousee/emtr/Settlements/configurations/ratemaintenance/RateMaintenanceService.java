@@ -92,7 +92,7 @@ public class RateMaintenanceService {
                         "fixedShare", String.valueOf(r.getFixedShare()))
         ).collect(Collectors.toList()));
         audit.log("Rate Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-                createMeta, "Rate maintenance created by " + getCurrentUser());
+                createMeta, "Rate maintenance '" + rateMaintenance.getRateCode() + "' created by " + getCurrentUser());
 
         return ResponseBuilder.success(response, "Rate maintenance created successfully");
     }
@@ -152,7 +152,7 @@ public class RateMaintenanceService {
 
         audit.log("Rate Maintenance", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
                 Map.of("id", id, "changes", changes),
-                "Rate maintenance updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
+                "Rate maintenance '" + existing.getRateCode() + "' updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
 
         return ResponseBuilder.success(response, "Rate maintenance updated successfully");
     }
@@ -166,7 +166,7 @@ public class RateMaintenanceService {
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenance);
         audit.log("Rate Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS,
                 Map.of("id", id, "rateCode", String.valueOf(rateMaintenance.getRateCode())),
-                "Rate maintenance record accessed by " + getCurrentUser());
+                "Rate maintenance '" + rateMaintenance.getRateCode() + "' viewed by " + getCurrentUser());
         return ResponseBuilder.success(response, "Rate maintenance found");
     }
 
@@ -197,7 +197,7 @@ public class RateMaintenanceService {
         String message = list.isEmpty() ? "No rate maintenances found." : "Rate maintenances fetched successfully.";
         audit.log("Rate Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS,
                 Map.of("page", page, "size", size, "totalResults", rateMaintenancePage.getTotalElements()),
-                "Rate maintenance list accessed by " + getCurrentUser());
+                "Rate maintenance list viewed by " + getCurrentUser() + " (page " + page + ", " + rateMaintenancePage.getTotalElements() + " total records)");
         return ResponseBuilder.paged(list, rateMaintenancePage.getNumber(), rateMaintenancePage.getTotalElements(),
                 rateMaintenancePage.getTotalPages(), message);
     }
@@ -223,7 +223,7 @@ public class RateMaintenanceService {
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenanceRepository.save(rateMaintenance));
         audit.log("Rate Maintenance", AuditEventType.APPROVE, AuditEventStatus.SUCCESS,
                 Map.of("id", id, "rateCode", String.valueOf(rateMaintenance.getRateCode())),
-                "Rate maintenance verified by " + currentUser);
+                "Rate maintenance '" + rateMaintenance.getRateCode() + "' verified by " + currentUser);
         return ResponseBuilder.success(response, "Rate maintenance verified successfully");
     }
 
