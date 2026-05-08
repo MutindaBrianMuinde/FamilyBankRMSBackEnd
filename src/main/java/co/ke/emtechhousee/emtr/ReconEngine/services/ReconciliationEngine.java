@@ -397,7 +397,7 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
     }

@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -48,7 +49,7 @@ public class SettlementService {
     private final ImtPostingFileService imtPostingFileService;
     private final GlMaintenanceRepository glMaintenanceRepository;
 
-    public Object process(SettlementProcessRequest request) {
+    public Object process(SettlementProcessRequest request) throws ParseException {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
         if (ReconType.PESALINK.equals(moduleType.getReconType())) {
