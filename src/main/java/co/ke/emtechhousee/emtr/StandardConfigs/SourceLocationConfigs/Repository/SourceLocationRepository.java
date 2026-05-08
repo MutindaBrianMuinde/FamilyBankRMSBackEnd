@@ -81,5 +81,8 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
         ORDER BY sl.localPath
         """)
     Set<SourceLocationConfigDTO> findDistinctCore(Set<Long> glMaintenanceIds);
+
+    @Query("SELECT s FROM SourceLocation s LEFT JOIN FETCH s.reconFileConfig WHERE s.id = :id")
+    Optional<SourceLocation> findByIdWithFileConfig(@Param("id") Long id);
 }
 

@@ -306,6 +306,8 @@ public class SourceLocationService {
                 .status(gl.getStatus())
                 .build();
     }
+
+
     private String encryptPassword(String password, Boolean encrypt) {
         try {
             String secretKey = secretHashKey;
@@ -327,6 +329,13 @@ public class SourceLocationService {
         } catch (Exception e) {
             throw new RuntimeException("Encryption/Decryption failed", e);
         }
+    }
+
+
+    @Transactional(readOnly = true)
+    public SourceLocation loadWithFileConfig(Long id) {
+        return sourceLocationRepository.findByIdWithFileConfig(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SourceLocation not found: " + id));
     }
 
 }
