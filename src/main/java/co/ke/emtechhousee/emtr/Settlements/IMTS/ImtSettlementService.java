@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.Settlements.IMTS;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.MgMonthlyReportService;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.MoneyGramSettlementEngine;
@@ -29,6 +33,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
@@ -37,6 +42,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -62,6 +68,15 @@ public class ImtSettlementService {
 
     private final ReconMgtService reconMgtService;
     private final ReconMgtRepo reconMgtRepo;
+    private final AuditTrailProvider audit;
+    private final UserRepository userRepository;
+
+    private String getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(u -> u.getFirstName() + " " + u.getLastName())
+                .orElse(email);
+    }
 
     public String settleMoneygram(ImtSettleRequest request) throws ParseException {
         Instant executionStartTime = Instant.now();
@@ -76,11 +91,19 @@ public class ImtSettlementService {
         // Guard: only allow initiation if no record exists, or the existing record is FAILED
         reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
             if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
+                audit.log("IMTS - MoneyGram", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                                "reason", "Settlement already COMPLETED"),
+                        "Settlement initiation blocked for " + reconDate + " - already COMPLETED");
                 throw new ResourceValidationException(
                         "MoneyGram settlement for " + reconDate + " has already been completed. "
                         + "Rollback the settlement or contact system admin if reprocessing is required.");
             }
             if (ReconMgtStatus.IN_PROGRESS.equals(existing.getStatus())) {
+                audit.log("IMTS - MoneyGram", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                                "reason", "Settlement already IN_PROGRESS"),
+                        "Settlement initiation blocked for " + reconDate + " - currently IN_PROGRESS");
                 throw new ResourceValidationException(
                         "MoneyGram settlement for " + reconDate + " is currently in progress. "
                         + "Wait for it to complete or fail before re-initiating.");
@@ -90,25 +113,31 @@ public class ImtSettlementService {
         // Mark IN_PROGRESS — pass executionStartTime as endTime so Duration.between never receives null
         reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                 executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.IN_PROGRESS, null);
-
-        log.info("[MG] Starting settlement for glId={}, date={}", glId, reconDate);
+        audit.log("IMTS - MoneyGram", AuditEventType.INITIATE, AuditEventStatus.IN_PROGRESS,
+                Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName()),
+                "Settlement initiated by " + getCurrentUser() + " for " + reconDate);
 
         try {
-            List<MoneyGramTransactionRecord> activity =
-                    mgActivityReader.readMoneyGramActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
-            List<MoneyGamDailySummaryRecord> summary =
-                    mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.SUMMARY, glId, reconDate);
+            List<MoneyGramTransactionRecord> activity = mgActivityReader.readMoneyGramActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
+            List<MoneyGamDailySummaryRecord> summary = mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
             mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
             saveMgDailySummary(activity, summary, glId, reconDate);
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
-                    executionStartTime, Instant.now(),ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
+            audit.log("IMTS - MoneyGram", AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName()),
+                    "Settlement completed by " + getCurrentUser() + " for " + reconDate);
 
             return "MoneyGram settlement completed for " + reconDate;
 
         } catch (Exception e) {
             log.error("[MG] Settlement FAILED for glId={}, date={}: {}", glId, reconDate, e.getMessage(), e);
+            audit.log("IMTS - MoneyGram", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                            "error", String.valueOf(e.getMessage())),
+                    "Settlement FAILED for " + reconDate + ": " + e.getMessage());
             try {
                 reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                         executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.FAILED, null);
@@ -133,11 +162,19 @@ public class ImtSettlementService {
         // Guard: only allow initiation if no record exists, or the existing record is FAILED
         reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
             if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
+                audit.log("IMTS - Western Union", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                                "reason", "Settlement already COMPLETED"),
+                        "Settlement initiation blocked for " + reconDate + " - already COMPLETED");
                 throw new ResourceValidationException(
                         "Western Union settlement for " + reconDate + " has already been completed. "
                         + "Rollback the settlement or contact system admin if reprocessing is required.");
             }
             if (ReconMgtStatus.IN_PROGRESS.equals(existing.getStatus())) {
+                audit.log("IMTS - Western Union", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                                "reason", "Settlement already IN_PROGRESS"),
+                        "Settlement initiation blocked for " + reconDate + " - currently IN_PROGRESS");
                 throw new ResourceValidationException(
                         "Western Union settlement for " + reconDate + " is currently in progress. "
                         + "Wait for it to complete or fail before re-initiating.");
@@ -147,27 +184,33 @@ public class ImtSettlementService {
         // Mark IN_PROGRESS
         reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                 executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.IN_PROGRESS, null);
+        audit.log("IMTS - Western Union", AuditEventType.INITIATE, AuditEventStatus.IN_PROGRESS,
+                Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName()),
+                "Settlement initiated by " + getCurrentUser() + " for " + reconDate);
 
-        log.info("[WU] Starting settlement for glId={}, date={}", glId, reconDate);
 
         try {
-            List<WesternUnionActivityRecord> activity =
-                    wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
-            List<WesternUnionCommissionRecord> commission =
-                    wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, glId, reconDate);
-            List<WesternUnionSummaryRecord> summary =
-                    wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
+            List<WesternUnionActivityRecord> activity = wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
+            List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, glId, reconDate);
+            List<WesternUnionSummaryRecord> summary = wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
             wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
             saveWuDailySummary(activity, commission, summary, glId, reconDate);
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
+            audit.log("IMTS - Western Union", AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName()),
+                    "Settlement completed by " + getCurrentUser() + " for " + reconDate);
 
             return "Western Union settlement completed for " + reconDate;
 
         } catch (Exception e) {
             log.error("[WU] Settlement FAILED for glId={}, date={}: {}", glId, reconDate, e.getMessage(), e);
+            audit.log("IMTS - Western Union", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("glId", glId, "date", reconDate, "module", moduleType.getModuleName(),
+                            "error", String.valueOf(e.getMessage())),
+                    "Settlement FAILED for " + reconDate + ": " + e.getMessage());
             try {
                 reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                         executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.FAILED, null);
@@ -194,8 +237,7 @@ public class ImtSettlementService {
                 req.getImtType(), glId, yearMonth);
 
         // Resolve moduleTypeId to look up SettlementGlConfig accounts
-        GlMaintenance gl = glMaintenanceRepository.findById(glId)
-                .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glId));
+        GlMaintenance gl = glMaintenanceRepository.findById(glId).orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glId));
         Long moduleTypeId = gl.getModuleType().getId();
 
         List<Settlements> rows = settlementRepository.findByGlIdAndDateRange(glId, from, to);
@@ -244,10 +286,8 @@ public class ImtSettlementService {
         }
     }
 
-    private void saveWuDailySummary(List<WesternUnionActivityRecord> activity,
-                                    List<WesternUnionCommissionRecord> commission,
-                                    List<WesternUnionSummaryRecord> summary,
-                                    Long glId, String reconDate) {
+    private void saveWuDailySummary(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
+                                    List<WesternUnionSummaryRecord> summary, Long glId, String reconDate) {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
