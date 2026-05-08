@@ -8,6 +8,9 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Repository.SubsidiaryConfigRepo;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -35,15 +39,18 @@ public class BranchService {
     private final BranchMapper branchMapper;
     private final SubsidiaryConfigRepo subsidiaryConfigRepo;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final AuditTrailProvider audit;
 
     public BranchService(BranchRepository branchRepository,
                          BranchMapper branchMapper,
                          SubsidiaryConfigRepo subsidiaryConfigRepo,
-                         ModuleTypeRepo moduleTypeRepo) {
+                         ModuleTypeRepo moduleTypeRepo,
+                         AuditTrailProvider audit) {
         this.branchRepository = branchRepository;
         this.branchMapper = branchMapper;
         this.subsidiaryConfigRepo = subsidiaryConfigRepo;
         this.moduleTypeRepo = moduleTypeRepo;
+        this.audit = audit;
     }
 
     @Transactional
@@ -71,6 +78,10 @@ public class BranchService {
         branch.setCreatedDate(LocalDateTime.now());
 
         BranchResponse response = branchMapper.toObject(branchRepository.save(branch));
+        audit.log("Branch Configuration", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
+                Map.of("branchCode", branch.getBranchCode(), "name", branch.getName(),
+                        "module", moduleType.getModuleName()),
+                "Branch created by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch created successfully");
     }
 
@@ -91,11 +102,23 @@ public class BranchService {
             request.setLegacyCode(request.getBranchCode());
         }
 
-        log.info("branch code {} id {}", request.getBranchCode(), id);
-
         if (branchRepository.existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(request.getBranchCode(), moduleType, id)) {
             throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
         }
+
+        // Snapshot state BEFORE mutation so audit captures true before/after diff
+        Map<String, Object> before = Map.of(
+                "name", String.valueOf(existing.getName()),
+                "branchCode", String.valueOf(existing.getBranchCode()),
+                "legacyCode", String.valueOf(existing.getLegacyCode()),
+                "terminalId", String.valueOf(existing.getTerminalId()),
+                "settlementAccount", String.valueOf(existing.getSettlementAccount()),
+                "commissionAccount", String.valueOf(existing.getCommissionAccount()),
+                "fxgainAccount", String.valueOf(existing.getFxgainAccount()),
+                "sharedAccount", String.valueOf(existing.getSharedAccount()),
+                "currency", String.valueOf(existing.getCurrency()),
+                "isSpecialRate", String.valueOf(existing.getIsSpecialRate())
+        );
 
         branchMapper.updateEntity(existing, request, subsidiary, moduleType);
         existing.setStatus("PENDING");
@@ -105,6 +128,23 @@ public class BranchService {
         existing.setUpdatedDate(LocalDateTime.now());
 
         BranchResponse response = branchMapper.toObject(branchRepository.save(existing));
+
+        Map<String, Object> after = Map.of(
+                "name", String.valueOf(existing.getName()),
+                "branchCode", String.valueOf(existing.getBranchCode()),
+                "legacyCode", String.valueOf(existing.getLegacyCode()),
+                "terminalId", String.valueOf(existing.getTerminalId()),
+                "settlementAccount", String.valueOf(existing.getSettlementAccount()),
+                "commissionAccount", String.valueOf(existing.getCommissionAccount()),
+                "fxgainAccount", String.valueOf(existing.getFxgainAccount()),
+                "sharedAccount", String.valueOf(existing.getSharedAccount()),
+                "currency", String.valueOf(existing.getCurrency()),
+                "isSpecialRate", String.valueOf(existing.getIsSpecialRate())
+        );
+
+        audit.log("Branch Configuration", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
+                Map.of("id", id, "before", before, "after", after),
+                "Branch updated by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch updated successfully");
     }
 
@@ -113,6 +153,9 @@ public class BranchService {
         Branch branch = branchRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
         BranchResponse response = branchMapper.toObject(branch);
+        audit.log("Branch Configuration", AuditEventType.READ, AuditEventStatus.SUCCESS,
+                Map.of("id", id, "branchCode", branch.getBranchCode()),
+                "Branch record accessed by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch found");
     }
 
@@ -138,6 +181,9 @@ public class BranchService {
 
         List<BranchResponse> list = branchMapper.toObjectList(branchPage.getContent());
         String message = list.isEmpty() ? "No branches found." : "Branches fetched successfully.";
+        audit.log("Branch Configuration", AuditEventType.READ, AuditEventStatus.SUCCESS,
+                Map.of("page", page, "size", size, "totalResults", branchPage.getTotalElements()),
+                "Branch list accessed by " + getCurrentUser());
         return ResponseBuilder.paged(list, branchPage.getNumber(), branchPage.getTotalElements(), branchPage.getTotalPages(), message);
     }
 
@@ -168,6 +214,11 @@ public class BranchService {
 
         String message = normalizedAction.equals("VERIFIED") ? "Branch verified successfully" : "Branch rejected successfully";
         BranchResponse response = branchMapper.toObject(branchRepository.save(branch));
+        audit.log("Branch Configuration",
+                normalizedAction.equals("VERIFIED") ? AuditEventType.APPROVE : AuditEventType.REJECT,
+                AuditEventStatus.SUCCESS,
+                Map.of("id", id, "branchCode", branch.getBranchCode(), "action", normalizedAction),
+                "Branch " + normalizedAction.toLowerCase() + " by " + currentUser);
         return ResponseBuilder.success(response, message);
     }
 
