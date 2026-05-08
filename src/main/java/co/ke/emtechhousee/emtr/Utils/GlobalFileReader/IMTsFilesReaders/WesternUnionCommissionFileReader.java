@@ -89,7 +89,6 @@ public class WesternUnionCommissionFileReader {
 
             for (File reconFile : reconFiles) {
                 List<WesternUnionCommissionRecord> batch = processXLSXCommissionFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
                 allRecords.addAll(batch);
             }
         }
