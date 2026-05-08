@@ -2446,6 +2446,8 @@ public class SummaryService {
 
                 boolean includePending = asBoolean(rawStatus.get("includePending"));
                 boolean includeCharges = asBoolean(rawStatus.get("includeCharges"));
+                String chargeMode = Objects.toString(rawStatus.get("chargeMode"), "RELATED_TXN").trim();
+                String inlineChargeField = Objects.toString(rawStatus.get("inlineChargeField"), "").trim();
                 boolean splitCreditsDebits = asBoolean(rawStatus.get("splitCreditsDebits"));
 
                 if (splitCreditsDebits) {
@@ -2454,6 +2456,8 @@ public class SummaryService {
                             sourceType,
                             includePending,
                             includeCharges,
+                            chargeMode,
+                            inlineChargeField,
                             true,
                             "debit"
                     ));
@@ -2462,6 +2466,8 @@ public class SummaryService {
                             sourceType,
                             includePending,
                             includeCharges,
+                            chargeMode,
+                            inlineChargeField,
                             true,
                             "credit"
                     ));
@@ -2471,6 +2477,8 @@ public class SummaryService {
                             sourceType,
                             includePending,
                             includeCharges,
+                            chargeMode,
+                            inlineChargeField,
                             false,
                             null
                     ));
@@ -2561,11 +2569,15 @@ public class SummaryService {
             List<Transactions> txs = findStatusTransactions(section, gl, reconDate, sessionId);
             combinedTransactions.addAll(txs);
             if (section.includeCharges()) {
-                List<Transactions> charges = findRelatedChargesByTransactions(gl, section.sourceType(), reconDate, txs, section.includePending(), sessionId);
-                if (section.creditDebit() != null) {
-                    charges = filterTransactionsByCreditDebit(charges, section.creditDebit());
+                if (section.usesInlineCharges()) {
+                    accumulateInlineChargeTotals(chargeTotalsByReconDate, txs, section.inlineChargeField());
+                } else {
+                    List<Transactions> charges = findRelatedChargesByTransactions(gl, section.sourceType(), reconDate, txs, section.includePending(), sessionId);
+                    if (section.creditDebit() != null) {
+                        charges = filterTransactionsByCreditDebit(charges, section.creditDebit());
+                    }
+                    combinedCharges.addAll(charges);
                 }
-                combinedCharges.addAll(charges);
             }
         }
 
@@ -2573,6 +2585,40 @@ public class SummaryService {
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
         totalRenderedRecords[0] += combinedTransactions.size();
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts);
+    }
+
+    private void accumulateInlineChargeTotals(
+            Map<Date, Double> chargeTotalsByReconDate,
+            List<Transactions> transactions,
+            String inlineChargeField
+    ) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+        if (inlineChargeField == null || inlineChargeField.isBlank()) {
+            return;
+        }
+
+        for (Transactions tx : deduplicateTransactions(transactions)) {
+            Date chargeReconDate = tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate();
+            if (chargeReconDate == null) {
+                continue;
+            }
+            double amount = toDoubleOrZero(rawStatusFieldValue(inlineChargeField, tx, false));
+            chargeTotalsByReconDate.merge(chargeReconDate, amount, Double::sum);
+        }
+    }
+
+    private double toDoubleOrZero(Object value) {
+        if (value == null) return 0.0;
+        if (value instanceof Number numberValue) return numberValue.doubleValue();
+        String text = Objects.toString(value, "").trim();
+        if (text.isBlank()) return 0.0;
+        try {
+            return Double.parseDouble(text.replace(",", ""));
+        } catch (Exception ignore) {
+            return 0.0;
+        }
     }
 
     private String buildConfiguredStatusTitle(
@@ -3504,6 +3550,8 @@ public class SummaryService {
             SourceType sourceType,
             boolean includePending,
             boolean includeCharges,
+            String chargeMode,
+            String inlineChargeField,
             boolean splitCreditsDebits,
             String creditDebit
     ) {
@@ -3512,6 +3560,10 @@ public class SummaryService {
                 return statusName;
             }
             return creditDebit + " " + statusName;
+        }
+
+        boolean usesInlineCharges() {
+            return includeCharges && "INLINE_COLUMN".equalsIgnoreCase(chargeMode);
         }
     }
 
