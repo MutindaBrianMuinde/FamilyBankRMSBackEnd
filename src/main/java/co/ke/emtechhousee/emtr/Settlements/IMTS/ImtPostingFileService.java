@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
+import static co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.MoneyGramSettlementEngine.formatSettlementDate;
+
 /**
  * Generates the bank-upload posting file (.xlsx) for IMT modules
  * (MoneyGram and Western Union).
@@ -238,7 +240,7 @@ public class ImtPostingFileService {
                 setCell(hoRow, 14, "ATA");
                 setCell(hoRow, 15, hoDrCr);
                 setCell(hoRow, 16, dateStr);
-                setCell(hoRow, 17, "H/O SETT " + moduleName + " " + dateStr);
+                setCell(hoRow, 17, "H/O SETT " + moduleName + " " + formatSettlementDate("dd/MMM/yyyy", dateStr));
                 setCell(hoRow, 18, "");
                 XSSFCell endHo = hoRow.createCell(19);
                 endHo.setCellValue("~~END~~");

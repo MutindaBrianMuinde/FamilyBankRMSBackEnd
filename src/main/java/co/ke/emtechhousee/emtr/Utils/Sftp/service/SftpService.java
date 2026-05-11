@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-
+import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.Cipher;
 import javax.crypto.NoSuchPaddingException;
 import javax.crypto.spec.SecretKeySpec;
@@ -41,7 +41,7 @@ public class SftpService {
     @Value("${secret.key}")
     private String secretHashKey;
 
-
+    @Transactional
     public void processSftpFiles(SourceLocation location, Date date) throws Exception {
         validateSourceType(location);
         validateSftpConfig(location);
@@ -76,27 +76,30 @@ public class SftpService {
         Date date;
     }
 
-    public SftpJobSpec buildJobSpec(SourceLocation location, Date date) {
-        validateSourceType(location);
-        validateSftpConfig(location);
-        FileConfig fileConfig = location.getReconFileConfig();
-        validateFileConfig(fileConfig);
 
-        return SftpJobSpec.builder()
-                .hostname(location.getHostname())
-                .port(location.getPort())
-                .username(location.getUsername())
-                .password(safeDecrypt(location.getPassword()))
-                .remotePathTemplate(location.getRemotePath())
-                .localPathTemplate(location.getLocalPath())
-                .fileDateFormat(fileConfig.getFileDateFormat())
-                .fileConfig(fileConfig)
-                .date(date)
-                .build();
+    @Transactional(readOnly = true)    
+    public SftpJobSpec buildJobSpec(SourceLocation location, Date date) {
+            validateSourceType(location);
+            validateSftpConfig(location);
+            FileConfig fileConfig = location.getReconFileConfig();
+            validateFileConfig(fileConfig);
+
+            return SftpJobSpec.builder()
+                    .hostname(location.getHostname())
+                    .port(location.getPort())
+                    .username(location.getUsername())
+                    .password(safeDecrypt(location.getPassword()))
+                    .remotePathTemplate(location.getRemotePath())
+                    .localPathTemplate(location.getLocalPath())
+                    .fileDateFormat(fileConfig.getFileDateFormat())
+                    .fileConfig(fileConfig)
+                    .date(date)
+                    .build();
     }
 
 
     @SneakyThrows
+    @Transactional
     public void processSftpFolderAsync(SourceLocation location, String dateStr, String jobId) {
             Date date = parseDate(dateStr);
             SftpJobSpec spec = buildJobSpec(location, date);

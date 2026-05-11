@@ -97,7 +97,6 @@ public class MoneyGramDailySummaryFileReader {
 
             for (File reconFile : reconFiles) {
                 List<MoneyGamDailySummaryRecord> batch = processXLSXDailySummaryFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
                 allRecords.addAll(batch);
             }
         }

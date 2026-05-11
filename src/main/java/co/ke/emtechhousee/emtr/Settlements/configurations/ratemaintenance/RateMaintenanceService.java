@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Settlements.configurations.ratemaintenance;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
@@ -27,7 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -37,15 +43,18 @@ public class RateMaintenanceService {
     private final RateMaintenanceMapper rateMaintenanceMapper;
     private final SubsidiaryConfigRepo subsidiaryConfigRepo;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final AuditTrailProvider audit;
 
     public RateMaintenanceService(RateMaintenanceRepository rateMaintenanceRepository,
                                   RateMaintenanceMapper rateMaintenanceMapper,
                                   SubsidiaryConfigRepo subsidiaryConfigRepo,
-                                  ModuleTypeRepo moduleTypeRepo) {
+                                  ModuleTypeRepo moduleTypeRepo,
+                                  AuditTrailProvider audit) {
         this.rateMaintenanceRepository = rateMaintenanceRepository;
         this.rateMaintenanceMapper = rateMaintenanceMapper;
         this.subsidiaryConfigRepo = subsidiaryConfigRepo;
         this.moduleTypeRepo = moduleTypeRepo;
+        this.audit = audit;
     }
 
     @Transactional
@@ -69,6 +78,22 @@ public class RateMaintenanceService {
         rateMaintenance.setCreatedDate(LocalDateTime.now());
 
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenanceRepository.save(rateMaintenance));
+
+        Map<String, Object> createMeta = new HashMap<>();
+        createMeta.put("rateCode", String.valueOf(rateMaintenance.getRateCode()));
+        createMeta.put("rangeType", String.valueOf(rateMaintenance.getRangeType()));
+        createMeta.put("module", moduleType.getModuleName());
+        createMeta.put("subsidiary", subsidiary.getSubsidiaryName());
+        createMeta.put("ranges", rateMaintenance.getRmRanges().stream().map(r ->
+                Map.of("lower", String.valueOf(r.getLowerLimit()),
+                        "upper", String.valueOf(r.getUpperLimit()),
+                        "bankShare", String.valueOf(r.getBankShare()),
+                        "agentShare", String.valueOf(r.getAgentShare()),
+                        "fixedShare", String.valueOf(r.getFixedShare()))
+        ).collect(Collectors.toList()));
+        audit.log("Rate Maintenance", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
+                createMeta, "Rate maintenance '" + rateMaintenance.getRateCode() + "' created by " + getCurrentUser());
+
         return ResponseBuilder.success(response, "Rate maintenance created successfully");
     }
 
@@ -92,6 +117,14 @@ public class RateMaintenanceService {
                     " already exists for this subsidiary and module type");
         }
 
+        // Snapshot before-state for diff
+        String beforeRateCode = String.valueOf(existing.getRateCode());
+        String beforeRangeType = String.valueOf(existing.getRangeType());
+        String beforeRanges = existing.getRmRanges().stream().map(r ->
+                r.getLowerLimit() + "-" + r.getUpperLimit() +
+                ":bank=" + r.getBankShare() + ",agent=" + r.getAgentShare() + ",fixed=" + r.getFixedShare()
+        ).collect(Collectors.joining(" | "));
+
         rateMaintenanceMapper.updateEntity(existing, request, subsidiary, moduleType);
         existing.setStatus("PENDING");
         existing.setVerifiedBy(null);
@@ -100,6 +133,27 @@ public class RateMaintenanceService {
         existing.setUpdatedDate(LocalDateTime.now());
 
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenanceRepository.save(existing));
+
+        // Build diff — only log what actually changed
+        Map<String, Map<String, String>> changes = new HashMap<>();
+        if (!beforeRateCode.equals(String.valueOf(existing.getRateCode()))) {
+            changes.put("rateCode", Map.of("from", beforeRateCode, "to", String.valueOf(existing.getRateCode())));
+        }
+        if (!beforeRangeType.equals(String.valueOf(existing.getRangeType()))) {
+            changes.put("rangeType", Map.of("from", beforeRangeType, "to", String.valueOf(existing.getRangeType())));
+        }
+        String afterRanges = existing.getRmRanges().stream().map(r ->
+                r.getLowerLimit() + "-" + r.getUpperLimit() +
+                ":bank=" + r.getBankShare() + ",agent=" + r.getAgentShare() + ",fixed=" + r.getFixedShare()
+        ).collect(Collectors.joining(" | "));
+        if (!beforeRanges.equals(afterRanges)) {
+            changes.put("ranges", Map.of("from", beforeRanges, "to", afterRanges));
+        }
+
+        audit.log("Rate Maintenance", AuditEventType.UPDATE, AuditEventStatus.SUCCESS,
+                Map.of("id", id, "changes", changes),
+                "Rate maintenance '" + existing.getRateCode() + "' updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
+
         return ResponseBuilder.success(response, "Rate maintenance updated successfully");
     }
 
@@ -110,6 +164,9 @@ public class RateMaintenanceService {
             throw new ResourceNotFoundException("Rate maintenance not found");
         }
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenance);
+        audit.log("Rate Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS,
+                Map.of("id", id, "rateCode", String.valueOf(rateMaintenance.getRateCode())),
+                "Rate maintenance '" + rateMaintenance.getRateCode() + "' viewed by " + getCurrentUser());
         return ResponseBuilder.success(response, "Rate maintenance found");
     }
 
@@ -138,7 +195,10 @@ public class RateMaintenanceService {
 
         List<RateMaintenanceResponse> list = rateMaintenanceMapper.toObjectList(rateMaintenancePage.getContent());
         String message = list.isEmpty() ? "No rate maintenances found." : "Rate maintenances fetched successfully.";
-        return ResponseBuilder.paged(list, rateMaintenancePage.getNumber(), rateMaintenancePage.getTotalElements(), 
+        audit.log("Rate Maintenance", AuditEventType.READ, AuditEventStatus.SUCCESS,
+                Map.of("page", page, "size", size, "totalResults", rateMaintenancePage.getTotalElements()),
+                "Rate maintenance list viewed by " + getCurrentUser() + " (page " + page + ", " + rateMaintenancePage.getTotalElements() + " total records)");
+        return ResponseBuilder.paged(list, rateMaintenancePage.getNumber(), rateMaintenancePage.getTotalElements(),
                 rateMaintenancePage.getTotalPages(), message);
     }
 
@@ -161,6 +221,9 @@ public class RateMaintenanceService {
         rateMaintenance.setUpdatedDate(LocalDateTime.now());
 
         RateMaintenanceResponse response = rateMaintenanceMapper.toObject(rateMaintenanceRepository.save(rateMaintenance));
+        audit.log("Rate Maintenance", AuditEventType.APPROVE, AuditEventStatus.SUCCESS,
+                Map.of("id", id, "rateCode", String.valueOf(rateMaintenance.getRateCode())),
+                "Rate maintenance '" + rateMaintenance.getRateCode() + "' verified by " + currentUser);
         return ResponseBuilder.success(response, "Rate maintenance verified successfully");
     }
 

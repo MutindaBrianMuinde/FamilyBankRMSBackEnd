@@ -59,7 +59,7 @@ public class AuthHandler  {
     @PostMapping("/logout-other-devices")
     public ResponseEntity<ApiResponse> logoutOtherDevices(
            @RequestParam String userEmail) {
-        userService.logoutDeices(userEmail);
+        userService.logoutOtherDevices(userEmail);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,
                 "Other devices revoked successfully",LocalDateTime.now().toString()));
     }
@@ -97,8 +97,8 @@ public class AuthHandler  {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(@RequestBody AuthRequest req,HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
-        userService.logOut(req.getAccessToken(),httpServletResponse,httpServletRequest);
+    public ResponseEntity<?> logout(HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
+        userService.logOut(httpServletResponse,httpServletRequest);
         return ResponseEntity.ok().build();
     }
 

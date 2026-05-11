@@ -109,7 +109,7 @@ public class MoneyGramSettlementEngine {
         log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
 
         // ── Step 4: build ordered settlement rows and write report ────────────
-        String formattedDate = formatSettlementDate(reconDate);
+        String formattedDate = formatSettlementDate("yyyy-MM-dd", reconDate);
 
         Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glMaintenanceId))
@@ -192,9 +192,9 @@ public class MoneyGramSettlementEngine {
         return ordered;
     }
 
-    private String formatSettlementDate(String reconDate) {
+    public static String formatSettlementDate(String dateFrmt, String reconDate) {
         try {
-            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
+            SimpleDateFormat in = new SimpleDateFormat(dateFrmt, Locale.ENGLISH);
             SimpleDateFormat out = new SimpleDateFormat(SETTLEMENT_DATE_PATTERN, Locale.ENGLISH);
             in.setLenient(false);
             return out.format(in.parse(reconDate));

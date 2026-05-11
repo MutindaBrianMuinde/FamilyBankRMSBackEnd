@@ -116,7 +116,6 @@ public class MoneyGramDailyActivityFileReader {
 
             for (File reconFile : reconFiles) {
                 List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
                 allRecords.addAll(batch);
             }
         }
