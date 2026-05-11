@@ -113,7 +113,6 @@ public class UserService extends BaseConfig {
 
         User user = userRepository.findByEmail(email.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
-
         // Check account status
         if (!Objects.equals(user.getStatus(), "Active")) {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,

@@ -530,7 +530,8 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
 
             transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
                     log.warn("finished deleting onboarded exception");}
-            );       }
+            );
+        }
 
     }
 
