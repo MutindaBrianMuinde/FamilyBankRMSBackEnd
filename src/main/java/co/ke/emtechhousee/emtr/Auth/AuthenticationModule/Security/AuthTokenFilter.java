@@ -107,6 +107,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                         // === NEW: "Log out other devices" check ===
                         long tokenIssuedAt = jwtUtils.getIssuedAtFromToken(jwt);
+                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
                         if (userConfirmed.getTokenRevokedAt() != null) {
                             long revokedAtSeconds = userConfirmed.getTokenRevokedAt()
                                     .atZone(ZoneId.systemDefault())
