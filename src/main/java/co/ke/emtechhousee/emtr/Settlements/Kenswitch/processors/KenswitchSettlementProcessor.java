@@ -15,6 +15,17 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +39,8 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.time.Instant;
+
 
 @Service("KENSWITCH")
 @RequiredArgsConstructor
@@ -38,6 +51,18 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
     private final ModuleTypeRepo moduleRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final FileConfigRepository fileConfigRepository;
+
+    private final ReconMgtService reconMgtService;
+    private final ReconMgtRepo reconMgtRepo;
+    private final AuditTrailProvider audit;
+    private final UserRepository userRepository;
+
+    private String getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(u -> u.getFirstName() + " " + u.getLastName())
+                .orElse(email);
+    }
 
     
     private static final Set<String> FBL_BINS = Set.of(
@@ -54,58 +79,85 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
     @Override
     public SettlementProcessResponse process(SettlementProcessRequest request) {
 
+        Instant executionStartTime = Instant.now();
         int totalRead = 0;
         int totalInserted = 0;
         int totalSkipped = 0;
 
         List<Settlements> batch = new ArrayList<>();
 
+        ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
+                .orElseThrow(() -> new RuntimeException("Invalid moduleTypeId"));
+        log.info("Found moduleType to be processed: {}", moduleType);
+
+        GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("GL Maintenance not found"));
+        log.info("Found GL Maintenance to be processed: {}", glMaintenance);
+
+       
+        Date processingDate = parseDate(request.getSettlementDate());
+
+        //  Guard: block if COMPLETED or IN_PROGRESS 
+        reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
+            if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
+                audit.log("Kenswitch Settlements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("moduleTypeId", request.getModuleTypeId(),
+                               "date", request.getSettlementDate(),
+                               "module", moduleType.getModuleName(),
+                               "reason", "Settlement already COMPLETED"),
+                        "Kenswitch Settlement initiation blocked for " + request.getSettlementDate() + " - already COMPLETED");
+                throw new ResourceValidationException(
+                        "Kenswitch settlement for " + request.getSettlementDate() + " has already been completed. "
+                        + "Rollback the settlement or contact system admin if reprocessing is required.");
+            }
+            if (ReconMgtStatus.IN_PROGRESS.equals(existing.getStatus())) {
+                audit.log("Kenswitch Settlements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("moduleTypeId", request.getModuleTypeId(),
+                               "date", request.getSettlementDate(),
+                               "module", moduleType.getModuleName(),
+                               "reason", "Settlement already IN_PROGRESS"),
+                        "Kenswitch Settlement initiation blocked for " + request.getSettlementDate() + " - currently IN_PROGRESS");
+                throw new ResourceValidationException(
+                        "Kenswitch settlement for " + request.getSettlementDate() + " is currently in progress. "
+                        + "Wait for it to complete or fail before re-initiating.");
+            }
+        });
+
+        //  Mark IN_PROGRESS
+        reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT,
+                ReconMgtStatus.IN_PROGRESS, null);
+        audit.log("IMTS - Kenswitch", AuditEventType.INITIATE, AuditEventStatus.IN_PROGRESS,
+                Map.of("moduleTypeId", request.getModuleTypeId(),
+                       "date", request.getSettlementDate(),
+                       "module", moduleType.getModuleName()),
+                "Kenswitch Settlement initiated by " + getCurrentUser() + " for " + request.getSettlementDate());
+
         try {
-           
-            ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
-                    .orElseThrow(() -> new RuntimeException("Invalid moduleTypeId"));
-
-
-            log.info("found module typE to be processsesd {}", moduleType);
-
-           
-            GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
-                    .findFirst()
-                    .orElseThrow(() -> new RuntimeException("GL Maintenance not found"));
-
-             log.info("found Gl maintenance to be processsesd {}", glMaintenance);       
-
-
             FileConfig reconfileConfig = fileConfigRepository
                     .findByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.DESTINATION)
                     .orElseThrow(() -> new RuntimeException("File config not found"));
-
-            log.info("found reconfile config to be processsesd {}", reconfileConfig);       
-        
-
+            log.info("Found reconfile config to be processed: {}", reconfileConfig);
 
             SourceLocation sourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(reconfileConfig.getId())
                     .orElseThrow(() -> new RuntimeException("Source location not found"));
+            log.info("Found source location to be processed: {}", sourceLocation);
 
-            log.info("found sOurce location to be to be processsesd {}", sourceLocation);       
-       
-
-            
             FileConfig fileConfig = sourceLocation.getReconFileConfig();
 
-           
             String fileName = fileConfig.getFileName();
-
             if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
                 SimpleDateFormat sdf = new SimpleDateFormat(fileConfig.getFileDateFormat());
                 String formattedDate = sdf.format(new SimpleDateFormat("yyyy-MM-dd").parse(request.getSettlementDate()));
                 fileName += formattedDate;
             }
-
             fileName += fileConfig.getFileExtension();
 
-            String fullPath = sourceLocation.getLocalPath() + fileName;
+
+            String fullPath = normaliseTrailingSlash(sourceLocation.getLocalPath()) + fileName;
+
             log.info("Processing Kenswitch file: {}", fullPath);
 
             File file = new File(fullPath);
@@ -113,53 +165,34 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 throw new RuntimeException("File not found: " + fullPath);
             }
 
-           
             try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-
                     totalRead++;
-
                     try {
                         String[] parts = line.split(",");
 
-                        if (parts.length < 5) {
-                            totalSkipped++;
-                            continue;
-                        }
+                        if (parts.length < 5) { totalSkipped++; continue; }
 
-                       
-                        String cardNumber = safeGet(parts, 0);
-                        String reference = safeGet(parts, 13);
-                        String dateStr = request.getSettlementDate();
-                        String transTime = safeGet(parts, 17);
-                        BigDecimal amount = parseAmount(safeGet(parts, 4));
+                        String cardNumber   = safeGet(parts, 0);
+                        String reference    = safeGet(parts, 13);
+                        String dateStr      = request.getSettlementDate();
+                        String transTime    = safeGet(parts, 17);
+                        BigDecimal amount   = parseAmount(safeGet(parts, 4));
                         String terminalNumber = safeGet(parts, 14);
 
-                        // Skip zero amounts
-                        if (Objects.equals(amount, BigDecimal.ZERO)) {
-                            totalSkipped++;
-                            continue;
-                        }
-
-                        // Divide amount by 100
+                        if (Objects.equals(amount, BigDecimal.ZERO))    { totalSkipped++; continue; }
                         amount = amount.divide(BigDecimal.valueOf(100));
 
                         Date settlementDate = parseDate(dateStr);
 
-                        if (reference == null || reference.isEmpty()) {
-                            totalSkipped++;
-                            continue;
-                        }
+                        if (reference == null || reference.isEmpty())   { totalSkipped++; continue; }
 
                         String bin = extractBin(cardNumber);
-                        if (bin.isEmpty()) {
-                            totalSkipped++;
-                            continue;
-                        }
+                        if (bin.isEmpty())                              { totalSkipped++; continue; }
+
                         String partTranType = resolvePartTranType(bin);
 
-                       
                         Settlements settlement = Settlements.builder()
                                 .transactionType("KENSWITCH")
                                 .gl_account("L50210001")
@@ -169,7 +202,8 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                                 .settlementAmount(amount)
                                 .subsidiary("KEN")
                                 .partTranType(partTranType)
-                                .transParticular(transTime + " " + cardNumber + " " + reference + " Amount " + amount + " TID " + terminalNumber)
+                                .transParticular(transTime + " " + cardNumber + " " + reference
+                                        + " Amount " + amount + " TID " + terminalNumber)
                                 .terminalNumber(terminalNumber)
                                 .moduleType(moduleType)
                                 .glMaintenance(fileConfig.getGlMaintenance())
@@ -178,7 +212,6 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                         batch.add(settlement);
                         totalInserted++;
 
-                        // Batch insert every 1000
                         if (batch.size() == 1000) {
                             settlementsRepository.saveAll(batch);
                             batch.clear();
@@ -190,15 +223,24 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                     }
                 }
 
-                // save remaining batch
                 if (!batch.isEmpty()) {
                     settlementsRepository.saveAll(batch);
                 }
             }
 
+            //  Mark COMPLETED 
+            reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                    ReconMgtStatus.COMPLETED, null);
+            audit.log("IMTS - Kenswitch", AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName()),
+                    "Kenswitch Settlement completed by " + getCurrentUser() + " for " + request.getSettlementDate());
+
             return SettlementProcessResponse.builder()
                     .status("SUCCESS")
-                    .message("Kenswitch TXT processed successfully")
+                    .message("Kenswitch Settlement processed successfully")
                     .resolvedFilePath(fullPath)
                     .totalLinesRead(totalRead)
                     .totalInserted(totalInserted)
@@ -206,7 +248,26 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                     .build();
 
         } catch (Exception ex) {
-            log.error("Kenswitch processing failed", ex);
+            log.error("Kenswitch Settlement FAILED for moduleTypeId={}, date={}: {}",
+                    request.getModuleTypeId(), request.getSettlementDate(), ex.getMessage(), ex);
+
+            audit.log("Kenswitch Settlement", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName(),
+                           "error", String.valueOf(ex.getMessage())),
+                    "Settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
+
+            //  Mark FAILED
+            try {
+                reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                        executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                        ReconMgtStatus.FAILED, null);
+            } catch (Exception statusEx) {
+                log.error("Kenswitch Could not persist FAILED status for moduleTypeId={}, date={}: {}",
+                        request.getModuleTypeId(), request.getSettlementDate(), statusEx.getMessage(), statusEx);
+            }
+
             return SettlementProcessResponse.builder()
                     .status("FAILED")
                     .message(ex.getMessage())
@@ -217,6 +278,9 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
         }
     }
 
+    private String normaliseTrailingSlash(String path) {
+        return (path != null && !path.endsWith("/")) ? path + "/" : path;
+    }
    
 
     @Transactional(readOnly = true)
@@ -438,4 +502,6 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             throw new RuntimeException("Invalid settlement date format: " + value, e);
         }
     }
+
+
 }
