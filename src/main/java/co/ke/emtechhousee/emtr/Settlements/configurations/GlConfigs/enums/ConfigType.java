@@ -2,8 +2,9 @@ package co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums;
 
 public enum ConfigType {
     COMMISSION,
-    EXCESS_DUTY,
+    EXCISE_DUTY,
     SETTLEMENT,
+    EXCHANGE,
     WITHHOLDING_TAX,
     MARKETING
 }

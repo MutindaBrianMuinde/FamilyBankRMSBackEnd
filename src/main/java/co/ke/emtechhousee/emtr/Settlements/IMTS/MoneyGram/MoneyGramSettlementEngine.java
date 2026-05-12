@@ -263,9 +263,9 @@ public class MoneyGramSettlementEngine {
                     "No approved SETTLEMENT GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve a Settlement account before processing.");
         }
-        if (!map.containsKey(ConfigType.EXCESS_DUTY)) {
+        if (!map.containsKey(ConfigType.EXCISE_DUTY)) {
             throw new IllegalStateException(
-                    "No approved EXCESS_DUTY GL Config found for module '" + moduleType.getModuleName()
+                    "No approved EXCISE_DUTY GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve an Excise Duty account before processing.");
         }
         if (!map.containsKey(ConfigType.COMMISSION)) {
@@ -286,7 +286,7 @@ public class MoneyGramSettlementEngine {
     private String resolveGlAccount(String remarks, Map<ConfigType, String> accountMap, String moduleName) {
         ConfigType type;
         if (remarks != null && remarks.startsWith("EXCISE DUTY")) {
-            type = ConfigType.EXCESS_DUTY;
+            type = ConfigType.EXCISE_DUTY;
         } else if (remarks != null && remarks.startsWith("COMMISSION ")) {
             type = ConfigType.COMMISSION;
         } else {
