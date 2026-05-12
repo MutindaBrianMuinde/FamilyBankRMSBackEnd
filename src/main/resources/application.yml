@@ -59,7 +59,7 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/famrecon
 
-    username: root
+    username: recon_user
     password: admin
 
 
