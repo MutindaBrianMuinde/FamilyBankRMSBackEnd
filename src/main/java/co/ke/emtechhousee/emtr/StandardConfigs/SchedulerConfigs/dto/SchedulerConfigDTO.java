@@ -10,18 +10,14 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 public class SchedulerConfigDTO {
 
     private Long id;
-
     private Long sourceLocationId;
 
-    private String fileName; 
-
     private ScheduleType scheduleType;
-
     private String inputTime;
-
     private Frequency frequency;
-
     private String customRegex;
-
     private boolean enabled;
+
+    private String fileName;
+    private String glMaintenanceName;
 }

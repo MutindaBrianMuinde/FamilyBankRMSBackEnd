@@ -1,9 +1,14 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileCorruptedException;
@@ -22,11 +27,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -40,7 +42,6 @@ public class MoneyGramDailyActivityFileReader {
     private static final int COL_TRAN_TYPE = 10;            // K
     private static final int COL_BASE_AMOUNT = 23;            // X
     private static final int[] COLS_FEE_AMOUNT = {24, 25, 26};  // Y, Z, AA
-    private static final int[] COLS_FX_AMOUNT = {28, 29, 30};  // AC, AD, AE
     private static final int[] COLS_COMM_AMOUNT = {32, 33};      // AG, AH
     private static final int COL_TOTAL_AMOUNT = 35;            // AJ
     // "Account Number" label: B-E (1-4), value: F-N (5-13)
@@ -59,10 +60,27 @@ public class MoneyGramDailyActivityFileReader {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final TransactionFilePreview transactionFilePreview;
-    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview) {
+    private final BranchRepository branchRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
+
+    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository,
+                                            SourceLocationRepository sourceLocationRepository,
+                                            TransactionFilePreview transactionFilePreview,
+                                            BranchRepository branchRepository,
+                                            GlMaintenanceRepository glMaintenanceRepository) {
         this.fileConfigRepository = fileConfigRepository;
         this.sourceLocationRepository = sourceLocationRepository;
         this.transactionFilePreview = transactionFilePreview;
+        this.branchRepository = branchRepository;
+        this.glMaintenanceRepository = glMaintenanceRepository;
+    }
+
+    /**
+     * Returns a + b treating null as zero; returns null only when both operands are null.
+     */
+    private static BigDecimal safeAdd(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) return null;
+        return (a != null ? a : BigDecimal.ZERO).add(b != null ? b : BigDecimal.ZERO);
     }
 
     public List<MoneyGramTransactionRecord> readMoneyGramActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
@@ -71,6 +89,22 @@ public class MoneyGramDailyActivityFileReader {
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
+
+        // Build legacyCode → branchCode map for the module so transaction records carry the branch code.
+        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
+                .map(GlMaintenance::getModuleType)
+                .map(mt -> mt.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "GL Maintenance not found: " + glMaintenanceId));
+
+        List<Branch> branches = branchRepository.findAllByTypeAndModuleType_Id(BranchType.BRANCH, moduleTypeId);
+        Map<String, String> accntBranchesMap = branches.stream()
+                .filter(b -> b.getLegacyCode() != null && b.getBranchCode() != null)
+                .collect(Collectors.toMap(
+                        b -> b.getLegacyCode().trim().toUpperCase(),
+                        b -> b.getBranchCode().trim().toUpperCase(),
+                        (existing, duplicate) -> existing
+                ));
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
@@ -111,15 +145,14 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile);
-                batch.forEach(r -> log.info("Processing {}", r));
+                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile, accntBranchesMap);
                 allRecords.addAll(batch);
             }
         }
         return allRecords;
     }
 
-    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file) {
+    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file, Map<String, String> accntBranchesMap) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -142,10 +175,7 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             int lastRow = sheet.getLastRowNum();
-            log.info("Processing XLSX '{}': {} data row(s) (skipping {} header row(s))",
-                    file.getName(),
-                    Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1),
-                    HEADER_ROWS_TO_SKIP);
+            log.info("Processing XLSX '{}': {} data row(s) (skipping {} header row(s))", file.getName(), Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1), HEADER_ROWS_TO_SKIP);
 
             // All transactions within a section inherit these values.
             String currentAccountNumber = null;
@@ -198,7 +228,8 @@ public class MoneyGramDailyActivityFileReader {
                 try {
                     records.add(extractIMTRecord(
                             row, rowIdx, tranRef, tranType,
-                            currentAccountNumber, currentBranchName, currentLegacyId));
+                            currentAccountNumber, currentBranchName, currentLegacyId,
+                            accntBranchesMap));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -207,14 +238,12 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             // ── Deduplicate by tranRef: sum amounts across rows with the same ref ──────
-            // Typically occurs for SEN transactions where a second row carries commAmount only.
+            // Typically occurs for SEN transactions where a second row carries excise duty amount only.
             LinkedHashMap<String, MoneyGramTransactionRecord> mergedMap = new LinkedHashMap<>();
             for (MoneyGramTransactionRecord r : records) {
                 MoneyGramTransactionRecord existing = mergedMap.get(r.getTranRef());
                 if (existing != null) {
                     log.debug("Merging duplicate tranRef '{}' — accumulating commAmount only", r.getTranRef());
-                    // Duplicate rows only carry additional commAmount.
-                    // baseAmount and feeAmount are complete in the first row and must never be summed.
                     mergedMap.put(r.getTranRef(), MoneyGramTransactionRecord.builder()
                             .tranDate(existing.getTranDate())
                             .tranId(existing.getTranId())
@@ -232,6 +261,7 @@ public class MoneyGramDailyActivityFileReader {
                     mergedMap.put(r.getTranRef(), r);
                 }
             }
+
             List<MoneyGramTransactionRecord> deduped = new ArrayList<>(mergedMap.values());
             log.info("Extracted {} raw row(s) from '{}' → {} record(s) after dedup by tranRef",
                     records.size(), file.getName(), deduped.size());
@@ -252,7 +282,8 @@ public class MoneyGramDailyActivityFileReader {
     private MoneyGramTransactionRecord extractIMTRecord(
             Row row, int rowIdx,
             String tranRef, String tranType,
-            String accountNumber, String branchName, String legacyId) {
+            String accountNumber, String branchName, String legacyId,
+            Map<String, String> accntBranchesMap) {
 
         Date tranDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
         String tranId = readFirstNonBlank(row, COLS_TRAN_ID);
@@ -261,17 +292,25 @@ public class MoneyGramDailyActivityFileReader {
         String mappedTranType = switch (tranType.trim().toUpperCase()) {
             case "SEN" -> "D";   // Debit  / Send
             case "REC" -> "C";   // Credit / Receive
-            default    -> tranType;
+            default -> tranType;
         };
 
         // SEN transactions: base amount is taken from col AJ (the total send amount).
         // REC transactions: base amount is taken from col X.
-        // totalAmount is NOT read from the file — it is computed by the settlement engine.
         BigDecimal baseAmount = "SEN".equalsIgnoreCase(tranType.trim())
                 ? parseAmount(row, rowIdx, "baseAmount", COL_TOTAL_AMOUNT)
                 : parseAmount(row, rowIdx, "baseAmount", COL_BASE_AMOUNT);
-        BigDecimal feeAmount  = parseAmount(row, rowIdx, "feeAmount",  COLS_FEE_AMOUNT);
+        BigDecimal feeAmount = parseAmount(row, rowIdx, "feeAmount", COLS_FEE_AMOUNT);
         BigDecimal commAmount = parseAmount(row, rowIdx, "commAmount", COLS_COMM_AMOUNT);
+
+        // Resolve branch code from the section-level legacy ID using the branches map.
+        String branchCode = (legacyId != null)
+                ? accntBranchesMap.get(legacyId.trim().toUpperCase())
+                : null;
+        if (branchCode == null) {
+            log.warn("Row {}: legacyId '{}' not matched to any branch legacy code [tranRef={}]",
+                    rowIdx + 1, legacyId, tranRef);
+        }
 
         return MoneyGramTransactionRecord.builder()
                 .tranDate(tranDate)
@@ -279,6 +318,7 @@ public class MoneyGramDailyActivityFileReader {
                 .tranRef(tranRef)
                 .legacyid(legacyId)
                 .branchName(branchName)
+                .branchCode(branchCode)
                 .accountNumber(accountNumber)
                 .tranType(mappedTranType)
                 .baseAmount(baseAmount)
@@ -343,19 +383,12 @@ public class MoneyGramDailyActivityFileReader {
 
         String trimmed = raw.trim();
 
-        // Detect negative in all common formats:
-        //   leading minus:          -1,234.56
-        //   trailing minus:          1,234.56-   (some accounting exports)
-        //   parenthetical negative: (1,234.56)   (standard accounting / Excel format)
-        boolean negative = trimmed.startsWith("-")
-                || trimmed.endsWith("-")
-                || (trimmed.startsWith("(") && trimmed.endsWith(")"));
+        // Detect negative in all common formats: (leading minus: -1,234.56, trailing minus: 1,234.56- (some accounting exports),
+        // parenthetical negative: (1,234.56)   (standard accounting / Excel format)
+        boolean negative = trimmed.startsWith("-") || trimmed.endsWith("-") || (trimmed.startsWith("(") && trimmed.endsWith(")"));
 
         // Strip everything except digits and the decimal point
-        String digitsOnly = trimmed
-                .replaceAll("[,\\s]", "")   // thousand separators and spaces
-                .replaceAll("[^0-9.]", "")  // all non-digit non-decimal characters
-                .trim();
+        String digitsOnly = trimmed.replaceAll("[,\\s]", "").replaceAll("[^0-9.]", "").trim();
 
         if (digitsOnly.isBlank()) {
             throw new FileCorruptedException(
@@ -371,12 +404,6 @@ public class MoneyGramDailyActivityFileReader {
                     "File corrupted: cannot parse '" + raw + "' as a number for field '" +
                     fieldName + "' at row " + (rowIdx + 1) + ".");
         }
-    }
-
-    /** Returns a + b treating null as zero; returns null only when both operands are null. */
-    private static BigDecimal safeAdd(BigDecimal a, BigDecimal b) {
-        if (a == null && b == null) return null;
-        return (a != null ? a : BigDecimal.ZERO).add(b != null ? b : BigDecimal.ZERO);
     }
 
     private Date parseDate(String raw, int rowIdx, String fieldName) {

@@ -125,7 +125,7 @@ public class JwtUtils {
         }
         return false;
     }
-    private String getValueFromCookie(HttpServletRequest request, String cookieName) {
+    public String getValueFromCookie(HttpServletRequest request, String cookieName) {
         if (request.getCookies() == null)
             return null;
 
@@ -138,4 +138,22 @@ public class JwtUtils {
         }
         return null;
     }
+    public long getIssuedAtFromToken(String token) {
+        try {
+            Date issuedAt = Jwts.parser()
+                    .setSigningKey(jwtSecret)
+                    .parseClaimsJws(token)
+                    .getBody()
+                    .getIssuedAt();
+            return issuedAt.getTime() / 1000L;   // convert to seconds
+        } catch (ExpiredJwtException e) {
+            Date issuedAt = e.getClaims().getIssuedAt();
+            return issuedAt != null ? issuedAt.getTime() / 1000L : 0;
+        } catch (Exception e) {
+            log.error("Failed to extract issuedAt from token: {}", e.getMessage());
+            throw new TokenValidationException("Unable to read token issued time");
+        }
+    }
+
+
 }

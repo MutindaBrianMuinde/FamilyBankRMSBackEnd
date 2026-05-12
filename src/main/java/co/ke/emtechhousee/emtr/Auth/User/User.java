@@ -103,6 +103,8 @@ public class User implements Serializable {
 
     private LocalDateTime lastRefreshedAt;
 
+    private LocalDateTime tokenRevokedAt;
+
 
 
     //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})

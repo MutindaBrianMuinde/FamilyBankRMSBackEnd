@@ -54,7 +54,8 @@ public class ModuleTypeController {
 
         String message = data.getContent().isEmpty() ? "No modules found." : "Modules found successfully.";
 
-        ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), message);
+        // ApiResponse<?> response = ResponseBuilder.paged(data.getContent(), data.getNumber(), data.getTotalElements(), data.getTotalPages(), message);
+        ApiResponse<?> response = ResponseBuilder.paged(data);
 
         return ResponseEntity.ok(response);
     }

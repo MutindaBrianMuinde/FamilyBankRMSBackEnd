@@ -21,9 +21,6 @@ import java.util.List;
 @Entity
 @Table
 @Builder
-
-//@ToString(exclude = {"moduleType", "session"})
-
 public class ReconMgt {
 
     @Id
@@ -34,6 +31,7 @@ public class ReconMgt {
     @Builder.Default
     private String initiatedBy = initUser();
     @Temporal(TemporalType.DATE)
+    @Column(nullable = false)
     private Date reconDate;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true, foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))
@@ -44,6 +42,8 @@ public class ReconMgt {
     @JoinColumn(name = "module_type_id")
     @JsonIgnore
     private ModuleType moduleType;
+    @Enumerated(EnumType.STRING)
+    private ModuleType.ProcessType processType;
     private Instant startTime;
     private Instant endTime;
     @Column(name = "processing_time_seconds")

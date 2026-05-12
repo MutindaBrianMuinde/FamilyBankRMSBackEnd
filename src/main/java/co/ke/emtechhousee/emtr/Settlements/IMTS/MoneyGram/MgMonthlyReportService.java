@@ -11,6 +11,9 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.Approv
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -18,10 +21,7 @@ import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
+import java.io.*;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -34,6 +34,7 @@ import java.util.*;
 public class MgMonthlyReportService {
 
     private final SettlementGlConfigRepository settlementGlConfigRepository;
+    private final ModuleTypeRepo moduleTypeRepo;
 
     private static final int BLOCK1_START_ROW = 0;   // header row of block-1
     private static final int BLOCK2_START_ROW = 9;   // rows 7-8 are empty gap
@@ -131,11 +132,7 @@ public class MgMonthlyReportService {
         return a.add(b);
     }
 
-    public byte[] buildMonthlyReportFromDb(
-            List<Settlements> rows,
-            List<DailySettlementSummary> summaries,
-            String yearMonth,
-            Long moduleTypeId) {
+    public byte[] buildMonthlyReportFromDb(List<Settlements> rows, List<DailySettlementSummary> summaries, String yearMonth, Long moduleTypeId) {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadMgAccounts(moduleTypeId);
@@ -187,11 +184,11 @@ public class MgMonthlyReportService {
                 }
             }
 
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
             workbook.write(bos);
             return bos.toByteArray();
 
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new RuntimeException("Failed to build MG monthly report from DB: " + e.getMessage(), e);
         }
     }
@@ -246,11 +243,7 @@ public class MgMonthlyReportService {
         return computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
     }
 
-    public MgDailySummaryData computeDailySummary(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord> summary,
-            LocalDate date,
-            BigDecimal sendFeeRate,
+    public MgDailySummaryData computeDailySummary(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, LocalDate date, BigDecimal sendFeeRate,
             BigDecimal sendCommRate) {
 
         // Receive: Σ |baseAmount| for C records (col X — the credited receive amount)
@@ -540,23 +533,24 @@ public class MgMonthlyReportService {
      * Throws if any config is not APPROVED or a required type is missing.
      */
     private String[] loadMgAccounts(Long moduleTypeId) {
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(()-> new ResourceNotFoundException("Unavailable module type with id " + moduleTypeId));
         List<SettlementGlConfig> configs = settlementGlConfigRepository.findByModuleType_Id(moduleTypeId);
         if (configs.isEmpty()) {
             throw new IllegalStateException(
-                    "No Settlement GL Configs found for module " + moduleTypeId +
+                    "No Settlement GL Configs found for module " + moduleType.getModuleName() +
                     ". Please configure Settlement, Commission and Excise Duty accounts before generating the report.");
         }
         for (SettlementGlConfig cfg : configs) {
             if (cfg.getApprovalStatus() != ApprovalStatus.APPROVED) {
                 throw new IllegalStateException(
-                        "Settlement GL Config [" + cfg.getConfigType() + "] for module " + moduleTypeId +
+                        "Settlement GL Config [" + cfg.getConfigType() + "] for module " + moduleType.getModuleName() +
                         " is not APPROVED (status: " + cfg.getApprovalStatus() + "). Cannot generate report.");
             }
         }
-        java.util.Comparator<SettlementGlConfig> byId = java.util.Comparator.comparing(SettlementGlConfig::getId);
+        Comparator<SettlementGlConfig> byId = Comparator.comparing(SettlementGlConfig::getId);
         List<String> settlements  = configs.stream().filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
-        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCESS_DUTY)
+        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCISE_DUTY)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
         List<String> commissions  = configs.stream().filter(c -> c.getConfigType() == ConfigType.COMMISSION)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());

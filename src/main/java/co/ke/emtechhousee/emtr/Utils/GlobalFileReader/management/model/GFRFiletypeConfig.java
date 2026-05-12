@@ -36,7 +36,7 @@ public class GFRFiletypeConfig {
      * e.g. "0" (single sheet), "0,1,2" (multi-sheet).
      * Null means fall back to legacy sheetIndex field.
      */
-    @Column(name = "data_sheet_indexes", nullable = true, columnDefinition = "VARCHAR(500) DEFAULT '0'")
+    @Column(name = "data_sheet_indexes", nullable = true, length = 500)
     private String dataSheetIndexes;
 
     // XML-specific fields
