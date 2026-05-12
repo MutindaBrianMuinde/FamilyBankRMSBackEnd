@@ -1,9 +1,14 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileCorruptedException;
@@ -23,6 +28,7 @@ import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -54,11 +60,19 @@ public class MoneyGramDailyActivityFileReader {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final TransactionFilePreview transactionFilePreview;
+    private final BranchRepository branchRepository;
+    private final GlMaintenanceRepository glMaintenanceRepository;
 
-    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview) {
+    public MoneyGramDailyActivityFileReader(FileConfigRepository fileConfigRepository,
+                                            SourceLocationRepository sourceLocationRepository,
+                                            TransactionFilePreview transactionFilePreview,
+                                            BranchRepository branchRepository,
+                                            GlMaintenanceRepository glMaintenanceRepository) {
         this.fileConfigRepository = fileConfigRepository;
         this.sourceLocationRepository = sourceLocationRepository;
         this.transactionFilePreview = transactionFilePreview;
+        this.branchRepository = branchRepository;
+        this.glMaintenanceRepository = glMaintenanceRepository;
     }
 
     /**
@@ -75,6 +89,22 @@ public class MoneyGramDailyActivityFileReader {
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
+
+        // Build legacyCode → branchCode map for the module so transaction records carry the branch code.
+        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
+                .map(GlMaintenance::getModuleType)
+                .map(mt -> mt.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "GL Maintenance not found: " + glMaintenanceId));
+
+        List<Branch> branches = branchRepository.findAllByTypeAndModuleType_Id(BranchType.BRANCH, moduleTypeId);
+        Map<String, String> accntBranchesMap = branches.stream()
+                .filter(b -> b.getLegacyCode() != null && b.getBranchCode() != null)
+                .collect(Collectors.toMap(
+                        b -> b.getLegacyCode().trim().toUpperCase(),
+                        b -> b.getBranchCode().trim().toUpperCase(),
+                        (existing, duplicate) -> existing
+                ));
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
@@ -115,14 +145,14 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile);
+                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile, accntBranchesMap);
                 allRecords.addAll(batch);
             }
         }
         return allRecords;
     }
 
-    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file) {
+    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file, Map<String, String> accntBranchesMap) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -198,7 +228,8 @@ public class MoneyGramDailyActivityFileReader {
                 try {
                     records.add(extractIMTRecord(
                             row, rowIdx, tranRef, tranType,
-                            currentAccountNumber, currentBranchName, currentLegacyId));
+                            currentAccountNumber, currentBranchName, currentLegacyId,
+                            accntBranchesMap));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -251,7 +282,8 @@ public class MoneyGramDailyActivityFileReader {
     private MoneyGramTransactionRecord extractIMTRecord(
             Row row, int rowIdx,
             String tranRef, String tranType,
-            String accountNumber, String branchName, String legacyId) {
+            String accountNumber, String branchName, String legacyId,
+            Map<String, String> accntBranchesMap) {
 
         Date tranDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
         String tranId = readFirstNonBlank(row, COLS_TRAN_ID);
@@ -271,12 +303,22 @@ public class MoneyGramDailyActivityFileReader {
         BigDecimal feeAmount = parseAmount(row, rowIdx, "feeAmount", COLS_FEE_AMOUNT);
         BigDecimal commAmount = parseAmount(row, rowIdx, "commAmount", COLS_COMM_AMOUNT);
 
+        // Resolve branch code from the section-level legacy ID using the branches map.
+        String branchCode = (legacyId != null)
+                ? accntBranchesMap.get(legacyId.trim().toUpperCase())
+                : null;
+        if (branchCode == null) {
+            log.warn("Row {}: legacyId '{}' not matched to any branch legacy code [tranRef={}]",
+                    rowIdx + 1, legacyId, tranRef);
+        }
+
         return MoneyGramTransactionRecord.builder()
                 .tranDate(tranDate)
                 .tranId(tranId)
                 .tranRef(tranRef)
                 .legacyid(legacyId)
                 .branchName(branchName)
+                .branchCode(branchCode)
                 .accountNumber(accountNumber)
                 .tranType(mappedTranType)
                 .baseAmount(baseAmount)
