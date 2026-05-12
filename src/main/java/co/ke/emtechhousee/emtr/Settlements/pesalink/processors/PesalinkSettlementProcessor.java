@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.pesalink.processors;
 
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.RatesConfig;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
@@ -27,6 +29,8 @@ import co.ke.emtechhousee.emtr.Utils.CodeUtils;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import jakarta.transaction.Transactional;
@@ -42,6 +46,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -54,11 +59,13 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
     private final TransactionFilePreview    transactionFilePreview;
     private final RateMaintenanceRepository rateMaintenanceRepository;
-    private final RatesConfigRepository     ratesConfigRepository;
-    private final SettlementRepository      settlementRepository;
-    private final ModuleSessionRepository   moduleSessionRepository;
-    private final BranchRepository          branchRepository;
-    private final SettlementCycleSummary    settlementCycleSummary;
+    private final RatesConfigRepository ratesConfigRepository;
+    private final SettlementRepository settlementRepository;
+    private final ModuleSessionRepository moduleSessionRepository;
+    private final BranchRepository branchRepository;
+    private final SettlementCycleSummary settlementCycleSummary;
+    private final ReconMgtService reconMgtService;
+    private final ReconLockRegistry reconLockRegistry;
 
     private static final DateTimeFormatter INPUT_FMT  = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter OUTPUT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -84,35 +91,55 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
 
     @Transactional
     public void settlePesalink(SettlementProcessRequest request, ModuleType moduleType) {
+        long lockKey = ReconHelperMethods.buildLockKey(moduleType.getId());
 
-        String settlementDate = request.getSettlementDate();
-        Long   sessionId      = request.getSessionId();
-        Date   parsedDate     = parseSettlementDate(settlementDate);
+        try (ReconLockRegistry.LockHandle ignored = reconLockRegistry.acquire(lockKey)) {
 
-        if (settlementRepository.existsByModuleType_IdAndSession_IdAndSettlementDate(
-                moduleType.getId(), sessionId, parsedDate)) {
-            throw new ResourceValidationException(
-                    "Settlement records for this session and date have already been submitted.");
+            String settlementDate = request.getSettlementDate();
+            Long sessionId = request.getSessionId();
+            Date parsedDate = parseSettlementDate(settlementDate);
+            ModuleSession session = resolveSession(sessionId);
+            List<GlMaintenance> glMaintenances = moduleType.getGlMaintenances();
+            Instant startTime = Instant.now();
+
+            try {
+                reconMgtService.saveReconMgtDetails(moduleType, glMaintenances, parsedDate, startTime, startTime, ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.IN_PROGRESS, session);
+
+                if (settlementRepository.existsByModuleType_IdAndSession_IdAndSettlementDate(moduleType.getId(), sessionId, parsedDate)) {
+                    throw new ResourceValidationException("Settlement records for this session and date have already been submitted.");
+                }
+
+                List<TransactionRecord> rawRecords = new ArrayList<>();
+                populateSettlementRecords(moduleType, sessionId, settlementDate, rawRecords);
+
+                if (rawRecords.isEmpty()) {
+                    throw new ResourceValidationException("No settlement records found to save for date: " + settlementDate);
+                }
+
+                Map<String, Branch> branchLookup = buildBranchLookup(moduleType);
+                validateDebitOriginators(rawRecords, branchLookup, moduleType);
+
+                List<Settlements> entities = settlementsMapper(rawRecords, parsedDate, moduleType, glMaintenances.getFirst(), session);
+
+                settlementRepository.saveAll(entities);
+
+                Instant endTime = Instant.now();
+
+                reconMgtService.saveReconMgtDetails(moduleType, glMaintenances, parsedDate, startTime, endTime, ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, session);
+
+                log.info("Saved {} Pesalink settlement records for module: {}, session: {}, date: {}", entities.size(), moduleType.getModuleName(), sessionId, settlementDate);
+
+            } catch (Exception e) {
+                Instant endTime = Instant.now();
+
+                reconMgtService.saveReconMgtDetails(moduleType, glMaintenances, parsedDate, startTime, endTime, ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.FAILED, session);
+
+                log.error("Pesalink settlement failed for module: {}, session: {}, date: {}. Reason: {}", moduleType.getModuleName(), sessionId, settlementDate, e.getMessage(), e);
+
+                throw e;
+            }
+
         }
-
-        List<TransactionRecord> rawRecords = new ArrayList<>();
-        populateSettlementRecords(moduleType, sessionId, settlementDate, rawRecords);
-
-        if (rawRecords.isEmpty()) {
-            throw new ResourceValidationException("No settlement records found to save for date: " + settlementDate);
-        }
-
-        Map<String, Branch> branchLookup = buildBranchLookup(moduleType);
-        validateDebitOriginators(rawRecords, branchLookup, moduleType);
-
-        ModuleSession     session  = resolveSession(sessionId);
-        GlMaintenance     gl       = moduleType.getGlMaintenances().getFirst();
-        List<Settlements> entities = settlementsMapper(rawRecords, parsedDate, moduleType, gl, session);
-
-        settlementRepository.saveAll(entities);
-
-        log.info("Saved {} Pesalink settlement records for module: {}, session: {}, date: {}",
-                entities.size(), moduleType.getModuleName(), sessionId, settlementDate);
     }
 
     public List<ParticipantResponse> review(Long moduleTypeId, Long sessionId, String settlementDate, ModuleType moduleType) {
