@@ -90,7 +90,7 @@ public class SummaryService {
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
-        Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
+        Map<ChargeSummaryKey, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
         boolean useWorksheetOrdering = hasWorksheetLayout(tree);
@@ -250,7 +250,7 @@ public class SummaryService {
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
-        Map<Date, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
+        Map<ChargeSummaryKey, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
         boolean useWorksheetOrdering = hasWorksheetLayout(tree);
@@ -551,7 +551,7 @@ public class SummaryService {
             String headerOrientation,
             String customBalances,
             Long sessionId,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             long[] totalRenderedRecords,
             List<ConfiguredStatusSection> configuredStatusSections
@@ -653,7 +653,7 @@ public class SummaryService {
             List<GlMaintenance> activeGls,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             Long sessionId,
             long[] totalRenderedRecords,
@@ -742,7 +742,7 @@ public class SummaryService {
             List<GlMaintenance> gls,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             Long sessionId,
             long[] totalRenderedRecords,
@@ -814,7 +814,7 @@ public class SummaryService {
             List<GlMaintenance> gls,
             Date reconDate,
             Long sessionId,
-            Map<Date, Double> chargeTotalsByReconDate
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate
     ) {
         if (configuredStatusSections == null || configuredStatusSections.isEmpty() || gls == null || gls.isEmpty()) {
             return;
@@ -2734,7 +2734,7 @@ public class SummaryService {
             List<GlMaintenance> gls,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             Long sessionId,
             long[] totalRenderedRecords
@@ -2766,7 +2766,7 @@ public class SummaryService {
     }
 
     private void accumulateInlineChargeTotals(
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<Transactions> transactions,
             String inlineChargeField
     ) {
@@ -2783,7 +2783,7 @@ public class SummaryService {
                 continue;
             }
             double amount = toDoubleOrZero(rawStatusFieldValue(inlineChargeField, tx, false));
-            chargeTotalsByReconDate.merge(chargeReconDate, amount, Double::sum);
+            chargeTotalsByReconDate.merge(new ChargeSummaryKey(chargeReconDate, resolveChargeSource(tx)), amount, Double::sum);
         }
     }
 
@@ -3091,7 +3091,7 @@ public class SummaryService {
             GlMaintenance gl,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             Long sessionId
     ) {
@@ -3128,7 +3128,7 @@ public class SummaryService {
             List<GlMaintenance> gls,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             Long sessionId,
             long[] totalRenderedRecords
@@ -3155,7 +3155,7 @@ public class SummaryService {
             List<GlMaintenance> gls,
             Date reconDate,
             SummaryExcelStyles styles,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             Long sessionId,
             long[] totalRenderedRecords,
@@ -3414,10 +3414,18 @@ public class SummaryService {
         return switch (field == null ? "" : field.trim()) {
             case "reconDate", "tranDate", "valueDate" -> summaryRow.reconDate();
             case "tranParticular", "tranRemarks", "status" -> summaryRow.narration();
+            case "source" -> summaryRow.source();
             case "tranAmount", "totalAmount", "commissionAmount", "feeAmount" -> summaryRow.amount();
             case "aging" -> getAgeInDays(summaryRow.reconDate());
             default -> "";
         };
+    }
+
+    private String resolveChargeSource(Transactions tx) {
+        if (tx == null || tx.getSource() == null) {
+            return "UNKNOWN";
+        }
+        return tx.getSource().name();
     }
 
     private String renderTemplate(String template, java.util.function.Function<String, Object> resolver) {
@@ -3506,7 +3514,7 @@ public class SummaryService {
         };
     }
 
-    private void accumulateChargeTotals(Map<Date, Double> chargeTotalsByReconDate, List<Transactions> charges, boolean useSignedAmounts) {
+    private void accumulateChargeTotals(Map<ChargeSummaryKey, Double> chargeTotalsByReconDate, List<Transactions> charges, boolean useSignedAmounts) {
         if (charges == null || charges.isEmpty()) {
             return;
         }
@@ -3519,7 +3527,7 @@ public class SummaryService {
 
             double amount = useSignedAmounts ? toSignedAmount(charge)
                     : (charge.getTranAmount() != null ? charge.getTranAmount().doubleValue() : 0.0);
-            chargeTotalsByReconDate.merge(chargeReconDate, amount, Double::sum);
+            chargeTotalsByReconDate.merge(new ChargeSummaryKey(chargeReconDate, resolveChargeSource(charge)), amount, Double::sum);
         }
     }
 
@@ -3543,7 +3551,7 @@ public class SummaryService {
     private int writeChargesSummarySection(
             Sheet sheet,
             int rowIdx,
-            Map<Date, Double> chargeTotalsByReconDate,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> displayColumns,
             SummaryExcelStyles styles
     ) {
@@ -3559,12 +3567,13 @@ public class SummaryService {
         }
 
         double grandTotal = 0.0;
-        for (Map.Entry<Date, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
+        for (Map.Entry<ChargeSummaryKey, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
             Row chargeRow = sheet.createRow(rowIdx++);
             ChargeSummaryRow summaryRow = new ChargeSummaryRow(
-                    chargeEntry.getKey(),
-                    "Charges for " + safeFormatDate(chargeEntry.getKey()),
-                    chargeEntry.getValue()
+                    chargeEntry.getKey().reconDate(),
+                    "Charges for " + safeFormatDate(chargeEntry.getKey().reconDate()) + " (" + chargeEntry.getKey().source() + ")",
+                    chargeEntry.getValue(),
+                    chargeEntry.getKey().source()
             );
             for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
                 writeChargeSummaryColumnValue(chargeRow, colIdx, resolvedColumns.get(colIdx), summaryRow, styles);
@@ -3573,7 +3582,7 @@ public class SummaryService {
         }
 
         Row totalRow = sheet.createRow(rowIdx++);
-        ChargeSummaryRow totalSummaryRow = new ChargeSummaryRow(null, "Charges Total", grandTotal);
+        ChargeSummaryRow totalSummaryRow = new ChargeSummaryRow(null, "Charges Total", grandTotal, "ALL");
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             writeChargeSummaryColumnValue(totalRow, colIdx, resolvedColumns.get(colIdx), totalSummaryRow, styles);
         }
@@ -3638,25 +3647,8 @@ public class SummaryService {
             return Collections.emptyList();
         }
 
-        if (includePending) {
-            return sessionId != null
-                    ? transactionsRepository.findTransactionsByOutstandingStatusesRrnAtReconDateAndGlAndSession(
-                            chargeStatuses,
-                            rrns,
-                            reconDate,
-                            gl.getId(),
-                            sourceType,
-                            sessionId
-                    )
-                    : transactionsRepository.findTransactionsByOutstandingStatusesRrnAtReconDateAndGl(
-                            chargeStatuses,
-                            rrns,
-                            reconDate,
-                            gl.getId(),
-                            sourceType
-                    );
-        }
-
+        // Keep related-charge lookup anchored on charge statuses at the selected recon date.
+        // Pending scope affects the base records, not how charge records are identified.
         return sessionId != null
                 ? transactionsRepository.findTransactionsByStatusRrnReconDateAndGlAndSession(
                         chargeStatuses,
@@ -3751,6 +3743,8 @@ public class SummaryService {
 
     private record StatusDisplayColumn(String field, String label, String type, String template) {}
 
-    private record ChargeSummaryRow(Date reconDate, String narration, double amount) {}
+    private record ChargeSummaryRow(Date reconDate, String narration, double amount, String source) {}
+
+    private record ChargeSummaryKey(Date reconDate, String source) {}
 
 }
