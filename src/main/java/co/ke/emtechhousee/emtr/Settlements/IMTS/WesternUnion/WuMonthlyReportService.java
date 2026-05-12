@@ -711,7 +711,7 @@ public class WuMonthlyReportService {
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
         List<String> marketings   = configs.stream().filter(c -> c.getConfigType() == ConfigType.MARKETING)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
-        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCESS_DUTY)
+        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCISE_DUTY)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
 
         // Each type needs at least one account — the single SETTLEMENT account is shared across all settlement rows

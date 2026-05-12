@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepositor
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -117,12 +118,8 @@ public class WesternUnionSettlementEngine {
     }
 
 
-    public void settleWesternUnion(
-            List<WesternUnionActivityRecord> activity,
-            List<WesternUnionCommissionRecord> commission,
-            List<WesternUnionSummaryRecord> summary,
-            String reconDate,
-            Long glMaintenanceId) {
+    public void settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
+            String reconDate, Long glMaintenanceId) throws ResourceNotFoundException {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("WU activity records must not be null or empty.");
@@ -249,12 +246,8 @@ public class WesternUnionSettlementEngine {
      * 5. Market Share lump sum (one row, 10% accumulated from all records)
      * 6. Send (S) rows
      */
-    private List<WuSettlementRow> buildSettlementRows(
-            List<WesternUnionActivityRecord> activity,
-            List<WesternUnionCommissionRecord> commission,
-            String formattedDate,
-            BigDecimal fxGainRate,
-            BigDecimal commRate) {
+    private List<WuSettlementRow> buildSettlementRows(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
+            String formattedDate, BigDecimal fxGainRate, BigDecimal commRate) {
 
         List<WuSettlementRow> payRows = new ArrayList<>();
         List<WuSettlementRow> exciseDutyRows = new ArrayList<>();
@@ -364,8 +357,7 @@ public class WesternUnionSettlementEngine {
         }
     }
 
-    private void saveToDatabase(List<WuSettlementRow> rows,
-                                Long glMaintenanceId, String reconDate) {
+    private void saveToDatabase(List<WuSettlementRow> rows, Long glMaintenanceId, String reconDate) {
         try {
             GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
                     .orElseThrow(() -> new IllegalArgumentException(
@@ -397,7 +389,7 @@ public class WesternUnionSettlementEngine {
 
             settlementRepository.saveAll(entities);
             log.info("Saved {} WU settlement rows to DB for {}", entities.size(), reconDate);
-        } catch (IllegalArgumentException e) {
+        } catch (ResourceNotFoundException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to save WU settlement rows to DB for {}: {}",
@@ -408,7 +400,7 @@ public class WesternUnionSettlementEngine {
 
     /**
      * Loads all approved SettlementGlConfigs for the module into a ConfigType → glAccount map.
-     * WU requires at minimum: SETTLEMENT, EXCESS_DUTY, COMMISSION, MARKETING.
+     * WU requires at minimum: SETTLEMENT, EXCHANGE, EXCESS_DUTY, COMMISSION, MARKETING.
      */
     private Map<ConfigType, String> loadAccountMap(ModuleType moduleType) {
         Map<ConfigType, String> map = new EnumMap<>(ConfigType.class);
@@ -417,43 +409,39 @@ public class WesternUnionSettlementEngine {
                 .forEach(c -> map.put(c.getConfigType(), c.getGlAccount()));
 
         if (!map.containsKey(ConfigType.SETTLEMENT)) {
-            throw new IllegalStateException(
+            throw new ResourceNotFoundException(
                     "No approved SETTLEMENT GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve a Settlement account before processing.");
         }
-        if (!map.containsKey(ConfigType.EXCESS_DUTY)) {
-            throw new IllegalStateException(
+        if (!map.containsKey(ConfigType.EXCHANGE)) {
+            throw new ResourceNotFoundException(
+                    "No approved EXCHANGE FX GAIN GL Config found for module '" + moduleType.getModuleName()
+                    + "'. Please configure and approve a Settlement account before processing.");
+        }
+        if (!map.containsKey(ConfigType.EXCISE_DUTY)) {
+            throw new ResourceNotFoundException(
                     "No approved EXCESS_DUTY GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve an Excise Duty account before processing.");
         }
         if (!map.containsKey(ConfigType.COMMISSION)) {
-            throw new IllegalStateException(
+            throw new ResourceNotFoundException(
                     "No approved COMMISSION GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve a Commission account before processing.");
         }
         if (!map.containsKey(ConfigType.MARKETING)) {
-            throw new IllegalStateException(
+            throw new ResourceNotFoundException(
                     "No approved MARKETING GL Config found for module '" + moduleType.getModuleName()
                     + "'. Please configure and approve a Marketing (Market Share) account before processing.");
         }
         return map;
     }
 
-    /**
-     * Derives ConfigType from the row's narration prefix and looks up the GL account.
-     * WU narration patterns:
-     *   "EXCISE DUTY ..."  → EXCESS_DUTY
-     *   "COMM FXGAIN ..." → SETTLEMENT  (FX-gain portion goes to settlement account)
-     *   "COMM MktShare ..."→ MARKETING
-     *   "COMM ..."         → COMMISSION
-     *   "REF: ..."         → SETTLEMENT (pay / send rows)
-     */
     private String resolveGlAccount(String remarks, Map<ConfigType, String> accountMap, String moduleName) {
         ConfigType type;
         if (remarks != null && remarks.startsWith("EXCISE DUTY")) {
-            type = ConfigType.EXCESS_DUTY;
+            type = ConfigType.EXCISE_DUTY;
         } else if (remarks != null && remarks.startsWith("COMM FXGAIN")) {
-            type = ConfigType.SETTLEMENT;
+            type = ConfigType.EXCHANGE;
         } else if (remarks != null && remarks.startsWith("COMM MktShare")) {
             type = ConfigType.MARKETING;
         } else if (remarks != null && remarks.startsWith("COMM ")) {
@@ -463,7 +451,7 @@ public class WesternUnionSettlementEngine {
         }
         String account = accountMap.get(type);
         if (account == null) {
-            throw new IllegalStateException(
+            throw new ResourceNotFoundException(
                     "No approved " + type + " GL Config found for module '" + moduleName
                     + "'. Please configure and approve this account before processing.");
         }
