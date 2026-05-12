@@ -31,6 +31,7 @@ public class ReconMgt {
     @Builder.Default
     private String initiatedBy = initUser();
     @Temporal(TemporalType.DATE)
+    @Column(nullable = false)
     private Date reconDate;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true, foreignKey = @ForeignKey(name = "fk_recon_mgt_session"))

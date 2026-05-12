@@ -101,7 +101,7 @@ public class WuMonthlyReportService {
     /** Per-day sheet transaction column headers. */
     private static final String[] TXN_HEADERS = {
         "Ref (MTCN)", "Terminal ID", "File Amount", "Posting Amount",
-        "Tran Type", "Account", "Remarks"
+        "Tran Type", "Account", "Branch Code", "Remarks"
     };
 
     public File updateMonthlyReport(
@@ -278,7 +278,8 @@ public class WuMonthlyReportService {
                 setAmountCell(row, 3, r.getSettlementAmount(), s.posting);
                 setString(row, 4, r.getPartTranType());
                 setString(row, 5, r.getGl_account());
-                setString(row, 6, r.getTransParticular());
+                setString(row, 6, r.getBranchCode());
+                setString(row, 7, r.getTransParticular());
             }
         }
 
@@ -299,7 +300,8 @@ public class WuMonthlyReportService {
                 setAmountCell(row, 3, r.getSettlementAmount(), s.posting);
                 setString(row, 4, r.getPartTranType());
                 setString(row, 5, r.getGl_account());
-                setString(row, 6, r.getTransParticular());
+                setString(row, 6, r.getBranchCode());
+                setString(row, 7, r.getTransParticular());
             }
         }
 
@@ -307,7 +309,7 @@ public class WuMonthlyReportService {
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    null, locTotal, netTranType, "",
+                    null, locTotal, netTranType, "", "000",
                     "REF: " + sheetName, s);
         }
 
@@ -481,7 +483,7 @@ public class WuMonthlyReportService {
                         mtcn(r), r.getTerminalId(),
                         base,             // file amount  = |baseAmount|
                         base,             // posting      = |baseAmount| (credit)
-                        "C", r.getAccount(),
+                        "C", r.getAccount(), r.getBranchCode(),
                         "REF: " + mtcn(r) + "  " + sheetName,
                         s);
             }
@@ -494,7 +496,7 @@ public class WuMonthlyReportService {
                         mtcn(r), r.getTerminalId(),
                         BigDecimal.ZERO, // no direct file amount for derived row
                         tax,             // posting = |taxAmount| (credit)
-                        "C", r.getAccount(),
+                        "C", r.getAccount(), r.getBranchCode(),
                         "EXCISE DUTY " + mtcn(r) + " " + sheetName,
                         s);
             }
@@ -509,7 +511,7 @@ public class WuMonthlyReportService {
                         mtcn(r), r.getTerminalId(),
                         fileAmt,
                         fileAmt,          // posting = same negative value → shown as (x) in Excel
-                        "D", r.getAccount(),
+                        "D", r.getAccount(), r.getBranchCode(),
                         "REF: " + mtcn(r) + "  " + sheetName,
                         s);
             }
@@ -538,16 +540,16 @@ public class WuMonthlyReportService {
                 BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
 
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO, fxGain,
-                        "C", account, "COMM FXGAIN " + sheetName, s);
+                        "C", account, c.getBranchCode(), "COMM FXGAIN " + sheetName, s);
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO, commAmt,
-                        "C", account, "COMM " + sheetName, s);
+                        "C", account, c.getBranchCode(), "COMM " + sheetName, s);
 
                 mktAccumulator = mktAccumulator.add(mktShareThis);
             }
             // Market Share lump sum
             if (!commission.isEmpty()) {
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO,
-                        mktAccumulator.abs(), "C", "", "COMM MktShare " + sheetName, s);
+                        mktAccumulator.abs(), "C", "", "000", "COMM MktShare " + sheetName, s);
             }
         }
 
@@ -555,7 +557,7 @@ public class WuMonthlyReportService {
         if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, "",
+                    locTotal, locTotal, netTranType, "", "000",
                     "REF: " + sheetName, s);
         }
 
@@ -593,8 +595,8 @@ public class WuMonthlyReportService {
     private int writeTxnRow(Sheet sheet, int rowIdx,
                              String ref, String terminalId,
                              BigDecimal fileAmt, BigDecimal postingAmt,
-                             String tranType, String account, String remarks,
-                             Styles s) {
+                             String tranType, String account, String branchCode,
+                             String remarks, Styles s) {
         Row row = sheet.createRow(rowIdx++);
         setString(row, 0, ref);
         setString(row, 1, terminalId);
@@ -602,7 +604,8 @@ public class WuMonthlyReportService {
         setAmountCell(row, 3, postingAmt, s.posting);
         setString(row, 4, tranType);
         setString(row, 5, account);
-        setString(row, 6, remarks);
+        setString(row, 6, branchCode);
+        setString(row, 7, remarks);
         return rowIdx;
     }
 
@@ -711,7 +714,7 @@ public class WuMonthlyReportService {
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
         List<String> marketings   = configs.stream().filter(c -> c.getConfigType() == ConfigType.MARKETING)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
-        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCESS_DUTY)
+        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCISE_DUTY)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
 
         // Each type needs at least one account — the single SETTLEMENT account is shared across all settlement rows

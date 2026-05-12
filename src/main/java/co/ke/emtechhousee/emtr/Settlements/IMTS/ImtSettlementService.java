@@ -190,8 +190,8 @@ public class ImtSettlementService {
 
 
         try {
-            List<WesternUnionActivityRecord> activity = wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
-            List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, glId, reconDate);
+            List<WesternUnionActivityRecord> activity = wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, moduleType.getId(), glId, reconDate);
+            List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, moduleType.getId(), glId, reconDate);
             List<WesternUnionSummaryRecord> summary = wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
             wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
