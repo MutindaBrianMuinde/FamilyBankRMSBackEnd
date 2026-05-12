@@ -1,6 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionActivityRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -22,10 +25,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -35,14 +36,16 @@ public class WesternUnionDailyActivityFileReader {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final TransactionFilePreview transactionFilePreview;
+    private final BranchRepository branchRepository;
 
-    public WesternUnionDailyActivityFileReader(FileConfigRepository fileConfigRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview) {
+    public WesternUnionDailyActivityFileReader(FileConfigRepository fileConfigRepository, SourceLocationRepository sourceLocationRepository, TransactionFilePreview transactionFilePreview, BranchRepository branchRepository) {
         this.fileConfigRepository = fileConfigRepository;
         this.sourceLocationRepository = sourceLocationRepository;
         this.transactionFilePreview = transactionFilePreview;
+        this.branchRepository = branchRepository;
     }
 
-    public List<WesternUnionActivityRecord> readWesternUnionActivityFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<WesternUnionActivityRecord> readWesternUnionActivityFiles(SourceType sourceType, Long moduletypeId, Long glMaintenanceId, String reconDate) {
         List<WesternUnionActivityRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
@@ -87,7 +90,7 @@ public class WesternUnionDailyActivityFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<WesternUnionActivityRecord> batch = processXLSXActivityFile(reconFile);
+                List<WesternUnionActivityRecord> batch = processXLSXActivityFile(reconFile, moduletypeId);
                 allRecords.addAll(batch);
             }
         }
@@ -114,7 +117,16 @@ public class WesternUnionDailyActivityFileReader {
             "dd MMMM yyyy", "M/d/yyyy", "M/d/yy"
     );
 
-    List<WesternUnionActivityRecord> processXLSXActivityFile(File file) {
+    List<WesternUnionActivityRecord> processXLSXActivityFile(File file, Long moduletypeId) {
+
+        List<Branch> branches = branchRepository.findAllByTypeAndModuleType_Id(BranchType.BRANCH, moduletypeId);
+        Map<String, String> accntBranchesMap = branches.stream()
+                .filter(b -> b.getLegacyCode() != null && b.getBranchCode() != null)
+                .collect(Collectors.toMap(
+                        b -> b.getLegacyCode().trim().toUpperCase(),
+                        b -> b.getBranchCode().trim().toUpperCase(),
+                        (existing, duplicate) -> existing  // keep first on duplicate legacy code
+                ));
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -160,7 +172,7 @@ public class WesternUnionDailyActivityFileReader {
                 }
 
                 try {
-                    records.add(extractActivityRecord(row, rowIdx, mtcn, tranType));
+                    records.add(extractActivityRecord(row, rowIdx, mtcn, tranType, accntBranchesMap));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -183,11 +195,20 @@ public class WesternUnionDailyActivityFileReader {
         }
     }
 
-    private WesternUnionActivityRecord extractActivityRecord(Row row, int rowIdx, String mtcn, String tranType) {
+    private WesternUnionActivityRecord extractActivityRecord(Row row, int rowIdx, String mtcn, String tranType,
+                                                              Map<String, String> accntBranchesMap) {
 
         Date tranDate = readDateCell(row, rowIdx, COL_TRAN_DATE);
         String terminalId = readCell(row, COL_TERMINAL_ID);
         String account = readCell(row, COL_ACCOUNT);
+
+        // Resolve file account number → branch code using the legacyCode→branchCode map
+        String branchCode = (account != null)
+                ? accntBranchesMap.get(account.trim().toUpperCase())
+                : null;
+        if (branchCode == null) {
+            log.warn("Row {}: account '{}' not matched to any branch legacy code [mtcn={}]", rowIdx + 1, account, mtcn);
+        }
 
         // baseAmount column depends on tranType:
         //   "S" (Send)  → col 14
@@ -205,6 +226,7 @@ public class WesternUnionDailyActivityFileReader {
                 .tranType(tranType)
                 .terminalId(terminalId)
                 .account(account)
+                .branchCode(branchCode)
                 .baseAmount(baseAmount)
                 .feeAmount(feeAmount)
                 .taxAmount(taxAmount)

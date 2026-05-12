@@ -1,6 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.IMTsFilesReaders;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionCommissionRecord;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -22,10 +25,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -34,16 +35,18 @@ public class WesternUnionCommissionFileReader {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final TransactionFilePreview transactionFilePreview;
+    private final BranchRepository branchRepository;
 
     public WesternUnionCommissionFileReader(FileConfigRepository fileConfigRepository,
                                             SourceLocationRepository sourceLocationRepository,
-                                            TransactionFilePreview transactionFilePreview) {
+                                            TransactionFilePreview transactionFilePreview, BranchRepository branchRepository) {
         this.fileConfigRepository = fileConfigRepository;
         this.sourceLocationRepository = sourceLocationRepository;
         this.transactionFilePreview = transactionFilePreview;
+        this.branchRepository = branchRepository;
     }
 
-    public List<WesternUnionCommissionRecord> readWesternUnionCommissionFiles(SourceType sourceType, Long glMaintenanceId, String reconDate) {
+    public List<WesternUnionCommissionRecord> readWesternUnionCommissionFiles(SourceType sourceType, Long moduleTypeId, Long glMaintenanceId, String reconDate) {
         List<WesternUnionCommissionRecord> allRecords = new ArrayList<>();
         List<FileConfig> reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndFileType(glMaintenanceId, sourceType);
         if (reconFileConfigs.isEmpty()) {
@@ -88,7 +91,7 @@ public class WesternUnionCommissionFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<WesternUnionCommissionRecord> batch = processXLSXCommissionFile(reconFile);
+                List<WesternUnionCommissionRecord> batch = processXLSXCommissionFile(reconFile, moduleTypeId);
                 allRecords.addAll(batch);
             }
         }
@@ -108,7 +111,16 @@ public class WesternUnionCommissionFileReader {
             "dd MMMM yyyy", "M/d/yyyy", "M/d/yy"
     );
 
-    List<WesternUnionCommissionRecord> processXLSXCommissionFile(File file) {
+    List<WesternUnionCommissionRecord> processXLSXCommissionFile(File file, Long moduleTypeId) {
+
+        List<Branch> branches = branchRepository.findAllByTypeAndModuleType_Id(BranchType.BRANCH, moduleTypeId);
+        Map<String, String> accntBranchesMap = branches.stream()
+                .filter(b -> b.getLegacyCode() != null && b.getBranchCode() != null)
+                .collect(Collectors.toMap(
+                        b -> b.getLegacyCode().trim().toUpperCase(),
+                        b -> b.getBranchCode().trim().toUpperCase(),
+                        (existing, duplicate) -> existing  // keep first on duplicate legacy code
+                ));
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -147,7 +159,7 @@ public class WesternUnionCommissionFileReader {
                 }
 
                 try {
-                    records.add(extractCommissionRecord(row, rowIdx, account));
+                    records.add(extractCommissionRecord(row, rowIdx, account, accntBranchesMap));
                 } catch (FileCorruptedException e) {
                     throw e;
                 } catch (FileReaderException e) {
@@ -170,16 +182,27 @@ public class WesternUnionCommissionFileReader {
         }
     }
 
-    private WesternUnionCommissionRecord extractCommissionRecord(Row row, int rowIdx, String account) {
+    private WesternUnionCommissionRecord extractCommissionRecord(Row row, int rowIdx, String account, Map<String, String> accntBranchesMap) {
 
         BigDecimal shareOfFX      = parseAmount(row, rowIdx, "shareOfFX",      COL_SHARE_FX);
         BigDecimal shareOfCharges = parseAmount(row, rowIdx, "shareOfCharges",  COL_SHARE_CHARGES);
-
         BigDecimal totalCommission = safeAdd(shareOfFX, shareOfCharges);
+
+        // Resolve file account number → branch code using the legacyCode→branchCode map
+        String branchCode = (account != null)
+                ? accntBranchesMap.get(account.trim().toUpperCase())
+                : null;
+        if (branchCode == null) {
+            log.warn("Row {}: account '{}' not matched to any branch legacy code", rowIdx + 1, account);
+        }
+
+        log.info("Account number is {} and branch code {}", account, branchCode);
+
 
         return WesternUnionCommissionRecord.builder()
                 .tranDate(null)
                 .account(account)
+                .branchCode(branchCode)
                 .shareOfFX(shareOfFX)
                 .shareOfCharges(shareOfCharges)
                 .totalCommission(totalCommission)

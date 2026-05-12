@@ -174,6 +174,7 @@ public class WesternUnionSettlementEngine {
                     .tranType(r.getTranType())
                     .terminalId(r.getTerminalId())
                     .account(r.getAccount())
+                    .branchCode(r.getBranchCode())
                     .baseAmount(r.getBaseAmount())
                     .feeAmount(r.getFeeAmount())
                     .taxAmount(r.getTaxAmount())
@@ -267,6 +268,7 @@ public class WesternUnionSettlementEngine {
                         sett,
                         sett.abs(),
                         "C", r.getAccount(),
+                        r.getBranchCode(),
                         "REF: " + mtcn(r) + "  " + formattedDate));
 
             } else if ("S".equals(type)) {
@@ -278,6 +280,7 @@ public class WesternUnionSettlementEngine {
                         BigDecimal.ZERO,
                         tax.abs(),
                         "C", r.getAccount(),
+                        r.getBranchCode(),
                         "EXCISE DUTY " + mtcn(r) + " " + formattedDate));
 
                 // Send: fileAmount = settlementAmount as-is; postingAmount = -|settlementAmount| [debit]
@@ -286,6 +289,7 @@ public class WesternUnionSettlementEngine {
                         sett,
                         sett.abs().negate(),
                         "D", r.getAccount(),
+                        r.getBranchCode(),
                         "REF: " + mtcn(r) + "  " + formattedDate));
 
             } else {
@@ -308,7 +312,7 @@ public class WesternUnionSettlementEngine {
                     "", "",
                     BigDecimal.ZERO,
                     fxGain,
-                    "C", account,
+                    "C", account, c.getBranchCode(),
                     "COMM FXGAIN " + formattedDate));
 
             // Comm Account: commRate % of totalCommission [absolute, credit]
@@ -317,7 +321,7 @@ public class WesternUnionSettlementEngine {
                     "", "",
                     BigDecimal.ZERO,
                     commAmt,
-                    "C", account,
+                    "C", account, c.getBranchCode(),
                     "COMM " + formattedDate));
 
             // Market Share: remainder = totalAbs - fxGain - commAmt (avoids rounding drift)
@@ -331,7 +335,7 @@ public class WesternUnionSettlementEngine {
                     "", "",
                     BigDecimal.ZERO,
                     mktShareAccumulator.abs(),
-                    "C", "",
+                    "C", "", "000",
                     "COMM MktShare " + formattedDate));
         }
 
@@ -374,6 +378,7 @@ public class WesternUnionSettlementEngine {
                             .referenceNumber(r.ref())
                             .gl_account(resolveGlAccount(r.remarks(), accountMap, moduleType.getModuleName()))
                             .accountNumber(r.account())  // agent/branch account from source file
+                            .branchCode(r.branchCode)
                             .partTranType(r.tranType())
                             .settlementAmount(r.postingAmount())
                             // fileAmount → totalAmount (zero for derived rows stored as null)
@@ -465,6 +470,7 @@ public class WesternUnionSettlementEngine {
             BigDecimal postingAmount,
             String tranType,
             String account,
+            String branchCode,
             String remarks) {
     }
 
