@@ -434,8 +434,6 @@ public class BalanceBuilderService {
             // Check sourceType first (defaults to FILE_EXTRACTION for backward compatibility)
             BalanceSourceType sourceType = rule.getSourceType() != null ? 
                     rule.getSourceType() : BalanceSourceType.FILE_EXTRACTION;
-            log.info("[BalanceExtraction] sourceType resolution: ruleId={}, balanceType={}, rawSourceType={}, effectiveSourceType={}, extractionMethod={}",
-                    rule.getId(), rule.getBalanceType(), rule.getSourceType(), sourceType, rule.getExtractionMethod());
 
             switch (sourceType) {
                 case FILE_EXTRACTION:

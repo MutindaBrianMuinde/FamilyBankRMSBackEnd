@@ -5,10 +5,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNo
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceExtractionMethod;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
-import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.*;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
@@ -368,22 +365,13 @@ public class ReconTypeConfigProcessor {
         if (configRule == null) {
             return null;
         }
-        log.info("[BALANCE_RULE_RUNTIME] product -> runtime (before map): id={}, balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
-                configRule.getId(),
-                configRule.getBalanceType(),
-                configRule.getSourceType(),
-                configRule.getExtractionMethod(),
-                configRule.getQueryType(),
-                configRule.getDatabaseQuery() != null && !configRule.getDatabaseQuery().isBlank(),
-                configRule.getQueryParameters());
 
         BalanceRule balanceRule = BalanceRule.builder()
                 .id(configRule.getId())
                 .balanceType(configRule.getBalanceType() != null ?
                         BalanceType.valueOf(configRule.getBalanceType().name()) : null)
                 .enabled(configRule.getEnabled())
-                .sourceType(configRule.getSourceType() != null ?
-                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType.valueOf(configRule.getSourceType()) : null)
+                .sourceType(configRule.getSourceType() != null ? BalanceSourceType.valueOf(configRule.getSourceType()) : null)
                 .queryType(configRule.getQueryType())
                 .databaseQuery(configRule.getDatabaseQuery())
                 .queryParameters(configRule.getQueryParameters())
@@ -424,14 +412,6 @@ public class ReconTypeConfigProcessor {
                 // Common
                 .fallbackValue(configRule.getFallbackValue())
                 .build();
-        log.info("[BALANCE_RULE_RUNTIME] runtime mapped: id={}, balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
-                balanceRule.getId(),
-                balanceRule.getBalanceType(),
-                balanceRule.getSourceType(),
-                balanceRule.getExtractionMethod(),
-                balanceRule.getQueryType(),
-                balanceRule.getDatabaseQuery() != null && !balanceRule.getDatabaseQuery().isBlank(),
-                balanceRule.getQueryParameters());
 
         // Convert conditions
         if (configRule.getConditions() != null && !configRule.getConditions().isEmpty()) {
