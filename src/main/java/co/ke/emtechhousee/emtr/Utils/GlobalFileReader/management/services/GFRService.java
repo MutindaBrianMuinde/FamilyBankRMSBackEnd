@@ -427,13 +427,6 @@ public class GFRService {
     }
 
     private BalanceRule createBalanceRule(BalanceRuleRequest ruleReq) {
-        log.info("[BALANCE_RULE_SAVE] incoming request: balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
-                ruleReq.getBalanceType(),
-                ruleReq.getSourceType(),
-                ruleReq.getExtractionMethod(),
-                ruleReq.getQueryType(),
-                ruleReq.getDatabaseQuery() != null && !ruleReq.getDatabaseQuery().isBlank(),
-                ruleReq.getQueryParameters());
         BalanceRule rule = BalanceRule.builder()
                 .balanceType(BalanceType.valueOf(String.valueOf(ruleReq.getBalanceType())))
                 .enabled(ruleReq.getEnabled())
@@ -475,13 +468,6 @@ public class GFRService {
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
                 .build();
-        log.info("[BALANCE_RULE_SAVE] mapped entity: balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
-                rule.getBalanceType(),
-                rule.getSourceType(),
-                rule.getExtractionMethod(),
-                rule.getQueryType(),
-                rule.getDatabaseQuery() != null && !rule.getDatabaseQuery().isBlank(),
-                rule.getQueryParameters());
 
         // Map conditions
         if (ruleReq.getConditions() != null && !ruleReq.getConditions().isEmpty()) {
