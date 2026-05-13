@@ -100,7 +100,7 @@ public class ReconLockRegistry {
                             existing.getHoldingThread().getName(), existing.getStartTime(), existing.getLastActivityTime())
                     : "Unknown holder";
             log.warn("Reconciliation lock acquisition failed for key {}. {}", key, details);
-            throw new ResourceNotFoundException("Similar reconciliation process is running in memory. Please wait....q");
+            throw new ResourceNotFoundException("Similar reconciliation process is running in memory. Please wait....");
         }
         return new LockHandle(key, this);
     }
