@@ -78,12 +78,6 @@ public class GlobalFileReader {
         ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                 glMaintenanceId, request.getSourceType(), mgtType, action, request);
 
-        FileProcessingResult result = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(request.getFileConfigId(),
-                        glMaintenanceId, request.getSourceType())
-                .map(reconFileConfig -> processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action))
-                .orElseThrow(() -> new FileReaderException(
-                        "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
-
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("Gl maintenance not found"));
 
         // Resolve typed params for DATABASE_QUERY balance rules
@@ -92,6 +86,14 @@ public class GlobalFileReader {
             if (reconDate != null) parsedReconDate = LocalDate.parse(reconDate);
         } catch (Exception ignored) {}
         String glAccount = glMaintenance.getGlNumber();
+        final LocalDate effectiveReconDate = parsedReconDate;
+        final String effectiveGlAccount = glAccount;
+
+        FileProcessingResult result = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(request.getFileConfigId(),
+                        glMaintenanceId, request.getSourceType())
+                .map(reconFileConfig -> processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, effectiveReconDate, effectiveGlAccount))
+                .orElseThrow(() -> new FileReaderException(
+                        "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
         // Re-run balance extraction with resolved params so DATABASE_QUERY rules can bind :glAccount / :reconDate
         // fileInfo.getRawFileLines() / getXmlElements() were populated by processTransactionsFilesWithBalances above
@@ -109,13 +111,13 @@ public class GlobalFileReader {
 
     @SneakyThrows
     private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action) {
-        FileProcessingResult result = processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action);
+        FileProcessingResult result = processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, null, null);
         return result.getTransactions();
     }
 
     @SneakyThrows
     private FileProcessingResult processTransactionsFilesWithBalances(
-            ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action) {
+            ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action, LocalDate reconDate, String glAccount) {
         if (CollectionUtils.isEmpty(files)) {
             throw new FileNotFoundException("Files for selected date not available");
         }
@@ -230,7 +232,7 @@ public class GlobalFileReader {
         }
 
         // Extract balances if balance config is present and enabled
-        Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, null, null);
+        Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glAccount);
 
         return FileProcessingResult.builder()
                 .transactions(transactionRecordList)

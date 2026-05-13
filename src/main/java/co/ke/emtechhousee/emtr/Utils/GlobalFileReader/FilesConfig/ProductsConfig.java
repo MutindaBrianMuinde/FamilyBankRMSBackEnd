@@ -204,6 +204,7 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class BalanceRule{
+        private Long id;
         private BalanceType balanceType;
         private Boolean enabled;
         private BalanceExtractionMethod extractionMethod;

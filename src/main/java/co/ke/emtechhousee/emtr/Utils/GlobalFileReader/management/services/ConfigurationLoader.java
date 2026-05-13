@@ -544,9 +544,15 @@ public class ConfigurationLoader {
             co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule entityRule) {
 
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
+        balanceRule.setId(entityRule.getId());
         balanceRule.setBalanceType(entityRule.getBalanceType() != null ?
                 ProductsConfig.BalanceType.valueOf(entityRule.getBalanceType().name()) : null);
         balanceRule.setEnabled(entityRule.getEnabled());
+        // Multi-source balance fields
+        balanceRule.setSourceType(entityRule.getSourceType() != null ? entityRule.getSourceType().name() : null);
+        balanceRule.setQueryType(entityRule.getQueryType());
+        balanceRule.setDatabaseQuery(entityRule.getDatabaseQuery());
+        balanceRule.setQueryParameters(entityRule.getQueryParameters() != null ? new HashMap<>(entityRule.getQueryParameters()) : null);
         balanceRule.setExtractionMethod(entityRule.getExtractionMethod() != null ?
                 ProductsConfig.BalanceExtractionMethod.valueOf(entityRule.getExtractionMethod().name()) : null);
 
