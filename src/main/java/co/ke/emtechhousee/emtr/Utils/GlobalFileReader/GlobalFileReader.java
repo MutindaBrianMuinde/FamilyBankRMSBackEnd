@@ -78,8 +78,7 @@ public class GlobalFileReader {
         ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                 glMaintenanceId, request.getSourceType(), mgtType, action, request);
 
-        GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
-                .orElseThrow(() -> new ResourceNotFoundException("Gl maintenance not found"));
+        GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("Gl maintenance not found"));
 
         // Resolve typed params for DATABASE_QUERY balance rules
         LocalDate parsedReconDate = null;
