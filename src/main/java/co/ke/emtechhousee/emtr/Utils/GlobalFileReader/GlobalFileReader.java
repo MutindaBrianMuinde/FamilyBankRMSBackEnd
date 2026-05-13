@@ -233,7 +233,6 @@ public class GlobalFileReader {
         }
 
         // Extract balances if balance config is present and enabled
-        log.info("[BalanceExtraction] process-time context: reconDate={}, glAccount={}", reconDate, glAccount);
         Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glAccount);
 
         return FileProcessingResult.builder()
