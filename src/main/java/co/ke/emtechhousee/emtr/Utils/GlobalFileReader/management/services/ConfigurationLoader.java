@@ -542,11 +542,25 @@ public class ConfigurationLoader {
      */
     private ProductsConfig.BalanceRule mapEntityBalanceRuleToProductConfigBalanceRule(
             co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule entityRule) {
+        log.info("[BALANCE_RULE_LOAD] entity -> product (before map): id={}, balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
+                entityRule.getId(),
+                entityRule.getBalanceType(),
+                entityRule.getSourceType(),
+                entityRule.getExtractionMethod(),
+                entityRule.getQueryType(),
+                entityRule.getDatabaseQuery() != null && !entityRule.getDatabaseQuery().isBlank(),
+                entityRule.getQueryParameters());
 
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
+        balanceRule.setId(entityRule.getId());
         balanceRule.setBalanceType(entityRule.getBalanceType() != null ?
                 ProductsConfig.BalanceType.valueOf(entityRule.getBalanceType().name()) : null);
         balanceRule.setEnabled(entityRule.getEnabled());
+        // Multi-source balance fields
+        balanceRule.setSourceType(entityRule.getSourceType() != null ? entityRule.getSourceType().name() : null);
+        balanceRule.setQueryType(entityRule.getQueryType());
+        balanceRule.setDatabaseQuery(entityRule.getDatabaseQuery());
+        balanceRule.setQueryParameters(entityRule.getQueryParameters() != null ? new HashMap<>(entityRule.getQueryParameters()) : null);
         balanceRule.setExtractionMethod(entityRule.getExtractionMethod() != null ?
                 ProductsConfig.BalanceExtractionMethod.valueOf(entityRule.getExtractionMethod().name()) : null);
 
@@ -598,6 +612,13 @@ public class ConfigurationLoader {
 
         // Common fields
         balanceRule.setFallbackValue(entityRule.getFallbackValue());
+        log.info("[BALANCE_RULE_LOAD] product mapped: balanceType={}, sourceType={}, extractionMethod={}, queryType={}, hasDatabaseQuery={}, queryParameters={}",
+                balanceRule.getBalanceType(),
+                balanceRule.getSourceType(),
+                balanceRule.getExtractionMethod(),
+                balanceRule.getQueryType(),
+                balanceRule.getDatabaseQuery() != null && !balanceRule.getDatabaseQuery().isBlank(),
+                balanceRule.getQueryParameters());
 
         return balanceRule;
     }
