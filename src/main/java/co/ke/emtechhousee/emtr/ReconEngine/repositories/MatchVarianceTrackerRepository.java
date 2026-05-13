@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface VarianceTrackerRepository extends JpaRepository<MatchesVarianceTracker, Long> {
+public interface MatchVarianceTrackerRepository extends JpaRepository<MatchesVarianceTracker, Long> {
     Optional<MatchesVarianceTracker> findByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
     void deleteByGlMaintenanceInAndReconDate(List<GlMaintenance> gls, Date reconDate);
 }

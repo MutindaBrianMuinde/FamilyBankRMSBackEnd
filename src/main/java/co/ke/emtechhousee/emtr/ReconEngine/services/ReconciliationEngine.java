@@ -126,6 +126,7 @@ public class ReconciliationEngine {
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             processingDate = helperMethods.parseReconDate(processingDateStr);
+            lockRegistry.updateActivity(lockKey);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
@@ -174,7 +175,7 @@ public class ReconciliationEngine {
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
-
+            lockRegistry.updateActivity(lockKey);
 
             if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
                 if (!allThirdPartyRecords.isEmpty()) {
@@ -437,7 +438,7 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
     }
@@ -670,6 +671,9 @@ public class ReconciliationEngine {
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
+
+            long lockKey = ReconHelperMethods.buildLockKey(coreTxn.getGlMaintenance().getModuleType().getId());
+            lockRegistry.updateActivity(lockKey);
 
             if (isMultiPairerResolution) {
                 //Document 9

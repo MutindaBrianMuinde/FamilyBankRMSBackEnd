@@ -8,7 +8,7 @@ import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.ManualExecutionRequestRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
@@ -42,7 +42,7 @@ public class ManualExecutionService {
     private final TransactionsRepository transactionsRepository;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final AuditTrailProvider auditTrailProvider;
-    private final VarianceTrackerRepository varianceTrackerRepository;
+    private final MatchVarianceTrackerRepository matchVarianceTrackerRepository;
     private final ManualExecutionRequestRepository manualMatchRequestRepository;
     private final DynamicAnalyticsService dynamicAnalyticsService;
     private final DynamicAnalyticsRepository analyticsRepository;
