@@ -167,7 +167,7 @@ public class WesternUnionSettlementEngine {
         List<WesternUnionActivityRecord> result = new ArrayList<>(activity.size());
         for (WesternUnionActivityRecord r : activity) {
             BigDecimal settAmt = computeSettlementAmount(r);
-            String narration = "REF: " + mtcn(r) + "  " + formattedDate;
+            String narration = "MTCN: " + mtcn(r) + "  " + formattedDate;
             result.add(WesternUnionActivityRecord.builder()
                     .tranDate(r.getTranDate())
                     .mtcn(r.getMtcn())
@@ -269,7 +269,7 @@ public class WesternUnionSettlementEngine {
                         sett.abs(),
                         "C", r.getAccount(),
                         r.getBranchCode(),
-                        "REF: " + mtcn(r) + "  " + formattedDate));
+                        "MTCN: " + mtcn(r) + "  " + formattedDate));
 
             } else if ("S".equals(type)) {
                 BigDecimal tax = r.getTaxAmount() != null ? r.getTaxAmount() : BigDecimal.ZERO;
@@ -290,7 +290,7 @@ public class WesternUnionSettlementEngine {
                         sett.abs().negate(),
                         "D", r.getAccount(),
                         r.getBranchCode(),
-                        "REF: " + mtcn(r) + "  " + formattedDate));
+                        "MTCN: " + mtcn(r) + "  " + formattedDate));
 
             } else {
                 log.warn("Unknown WU tranType '{}' for MTCN '{}' — skipped in settlement rows", type, r.getMtcn());

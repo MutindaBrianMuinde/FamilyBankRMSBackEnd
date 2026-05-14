@@ -310,7 +310,7 @@ public class WuMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     null, locTotal, netTranType, "", "000",
-                    "REF: " + sheetName, s);
+                    "MTCN: " + sheetName, s);
         }
 
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
@@ -484,7 +484,7 @@ public class WuMonthlyReportService {
                         base,             // file amount  = |baseAmount|
                         base,             // posting      = |baseAmount| (credit)
                         "C", r.getAccount(), r.getBranchCode(),
-                        "REF: " + mtcn(r) + "  " + sheetName,
+                        "MTCN: " + mtcn(r) + "  " + sheetName,
                         s);
             }
             // Excise Duty rows (one per Send)
@@ -512,7 +512,7 @@ public class WuMonthlyReportService {
                         fileAmt,
                         fileAmt,          // posting = same negative value → shown as (x) in Excel
                         "D", r.getAccount(), r.getBranchCode(),
-                        "REF: " + mtcn(r) + "  " + sheetName,
+                        "MTCN: " + mtcn(r) + "  " + sheetName,
                         s);
             }
         }
@@ -558,7 +558,7 @@ public class WuMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     locTotal, locTotal, netTranType, "", "000",
-                    "REF: " + sheetName, s);
+                    "SETT: " + sheetName, s);
         }
 
         // Auto-size all transaction columns
