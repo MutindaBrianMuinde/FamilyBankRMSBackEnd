@@ -87,6 +87,7 @@ public class Transactions {
     @JoinColumn(name = "session_id", nullable = true,
             foreignKey = @ForeignKey(name = "fk_transaction_session"))
     private ModuleSession session;
+    private Long matchedOnSessionId;
     @Temporal(TemporalType.DATE)
     private Date reconDate;
     @Temporal(TemporalType.DATE)
