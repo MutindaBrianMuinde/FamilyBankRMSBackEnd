@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -62,6 +63,7 @@ public class ReconStatusService {
     private final AuditTrailProvider audit;
     private final ReconHelperMethods reconHelperMethods;
     private final ColumnRepository columnRepository;
+    private final ReconLockRegistry lockRegistry;
     private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
             Map.<String, Function<Transactions, Object>>ofEntries(
@@ -553,6 +555,7 @@ public class ReconStatusService {
 
     @Transactional
     public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate, Long sessionId) {
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         List<ReconStatus> reconStatuses = reconStatusRepo.findActiveReconStatuses(moduleTypeId);
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
@@ -564,6 +567,7 @@ public class ReconStatusService {
         log.info("------------------ PROCESSING RECON STATUSES ------------------");
 
         for (ReconStatus reconStatus : reconStatuses) {
+            lockRegistry.updateActivity(lockKey);
             log.info("Processing ReconStatus: {}", reconStatus.getStatusName());
 
             if (reconStatus.getConditions() == null || reconStatus.getConditions().isEmpty()) {
@@ -626,10 +630,12 @@ public class ReconStatusService {
         log.info("----- Creating Outstanding Trackers -----");
 
         for (Transactions sourceRecord : sourceRecords) {
+            lockRegistry.updateActivity(lockKey);
             createOutstandingTracker(reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
+            lockRegistry.updateActivity(lockKey);
             createOutstandingTracker(reconDate, sessionId, destinationRecord);
         }
 
