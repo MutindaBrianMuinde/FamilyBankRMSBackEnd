@@ -44,9 +44,9 @@ public class ReconLockRegistry {
         ReentrantLock lock = locks.computeIfAbsent(key, k -> new ReentrantLock());
         if (lock.tryLock()) {
             lockMetadata.put(key, new LockMetadata(key, Thread.currentThread()));
-            return true;
+            return false;
         }
-        return false;
+        return true;
     }
 
     public void updateActivity(Long key) {
@@ -93,14 +93,14 @@ public class ReconLockRegistry {
     }
 
     public LockHandle acquire(long key) throws ResourceNotFoundException {
-        if (!tryAcquire(key)) {
+        if (tryAcquire(key)) {
             LockMetadata existing = lockMetadata.get(key);
             String details = (existing != null) ?
                     String.format("Held by thread [%s] since %s. Last activity: %s",
                             existing.getHoldingThread().getName(), existing.getStartTime(), existing.getLastActivityTime())
                     : "Unknown holder";
             log.warn("Reconciliation lock acquisition failed for key {}. {}", key, details);
-            throw new ResourceNotFoundException("Similar reconciliation process is running in memory. Please wait....");
+            throw new ResourceNotFoundException("A similar request is currently being processed. Please wait a few minutes.");
         }
         return new LockHandle(key, this);
     }
