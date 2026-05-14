@@ -759,6 +759,9 @@ public class UserService extends BaseConfig {
 
     public void logOut(HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
         var accessToken = jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
+        if(accessToken==null)
+            return;
+
         String email = jwtUtils.getUserNameFromJwtToken(accessToken);
 
         Optional<User> userOpt = userRepository.findByEmail(email);
