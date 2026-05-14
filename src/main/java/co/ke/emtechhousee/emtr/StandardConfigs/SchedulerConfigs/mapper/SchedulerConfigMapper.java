@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.mapper;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.dto.SchedulerConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
@@ -36,6 +37,21 @@ public class SchedulerConfigMapper {
         dto.setFrequency(entity.getFrequency());
         dto.setCustomRegex(entity.getCustomRegex());
         dto.setEnabled(entity.isEnabled());
+
+        if (entity.getSourceLocation() != null &&
+            entity.getSourceLocation().getReconFileConfig() != null) {
+
+            FileConfig fileConfig = entity.getSourceLocation().getReconFileConfig();
+
+            dto.setFileName(fileConfig.getFileName());
+
+            
+            if (fileConfig.getGlMaintenance() != null) {
+                dto.setGlMaintenanceName(
+                    fileConfig.getGlMaintenance().getGlName()
+                );
+            }
+        }
 
         return dto;
     }

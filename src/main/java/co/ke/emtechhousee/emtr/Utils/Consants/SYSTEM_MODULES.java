@@ -7,4 +7,5 @@ public class SYSTEM_MODULES {
     public static final String RECON_ENGINE = "Recon Engine";
     public static final String RECON_MGT = "Recon Management";
     public static final String SUMMARY = "Summary";
+    public static final String  ROLLBACK="Roll Back";
 }

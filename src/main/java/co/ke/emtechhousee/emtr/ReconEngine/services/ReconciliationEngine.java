@@ -117,15 +117,21 @@ public class ReconciliationEngine {
 
         try (var ignored = lockRegistry.acquire(lockKey)) {
             EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session, PreConditionAction.RECON);
-            if (preConditionCheck != null) return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
+            if (preConditionCheck != null) {
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr, "reason", preConditionCheck.getMessage()),
+                        "Reconciliation pre-condition check failed: " + preConditionCheck.getMessage());
+                return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
+            }
 
             log.info("Reconciliation started for module={}, date={}", moduleTypeId, reconDate);
             processingDate = helperMethods.parseReconDate(processingDateStr);
+            lockRegistry.updateActivity(lockKey);
 
             List<GlMaintenance> gls = glMaintenanceRepository.findActiveReconciliationGlsManagedUnderModuleType(moduleTypeId);
             if (gls.isEmpty()) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
-                        Map.of("Failed to initiate recon for date " + processingDate + " For Module ", moduleType.getModuleName()),
+                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
                         "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail() + ": No active gls configured under this module");
                 throw new ResourceNotFoundException("No active gls configured under this module");
             }
@@ -134,10 +140,11 @@ public class ReconciliationEngine {
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
 
             if (matchingConfigOpt.isEmpty() && moduleType.getReconType() != ReconType.FLOAT) {
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
+                        "No matching configurations associated to this module");
                 throw new ResourceNotFoundException("No matching configurations associated to this module");
-
             }
-
 
             MatchingConfig matchingConfig = matchingConfigOpt.get();
             ValidationOutcome validationOutcome = checkEngineConfigs(matchingConfig);
@@ -151,6 +158,9 @@ public class ReconciliationEngine {
             for (GlMaintenance gl : gls) {
                 GlMaintenance validatedGl = validateAndLoadGl(gl.getId(), moduleType);
                 if (validatedGl == null) {
+                    audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                            Map.of("module", moduleType.getModuleName(), "gl", gl.getGlName()),
+                            "GL not eligible for RECON");
                     throw new ResourceValidationException("One or more gls are not eligible for RECON");
                 }
                 validatedGls.add(validatedGl);
@@ -165,7 +175,7 @@ public class ReconciliationEngine {
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
-
+            lockRegistry.updateActivity(lockKey);
 
             if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
                 if (!allThirdPartyRecords.isEmpty()) {
@@ -182,6 +192,9 @@ public class ReconciliationEngine {
             allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
 
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
+                        "No data found for Reconciliation");
                 throw new ResourceNotFoundException("No data found for Reconciliation");
             }
             List<Transactions> chargesCore = new ArrayList<>();
@@ -373,6 +386,9 @@ public class ReconciliationEngine {
             log.info("Duplicates - Core: {}, ThirdParty: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
 
             if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
+                        "No valid records found for Reconciliation after duplicate separation");
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
                 reconcile(moduleType, gls,
@@ -382,6 +398,21 @@ public class ReconciliationEngine {
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
+
+            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of(
+                            "module", moduleType.getModuleName(),
+                            "date", processingDateStr,
+                            "coreRecords", coreSize,
+                            "thirdPartyRecords", tpSize,
+                            "uniqueCore", uniqueCore.size(),
+                            "uniqueThirdParty", uniqueThirdParty.size(),
+                            "coreDuplicates", coreDuplicates.size(),
+                            "thirdPartyDuplicates", thirdPartyDuplicates.size(),
+                            "durationMs", Instant.now().toEpochMilli() - executionStartTime.toEpochMilli()
+                    ),
+                    "Reconciliation completed successfully for module: " + moduleType.getModuleName());
+
             EntityResponse<Object> successResponse = EntityResponse.builder()
                     .message(successMessage)
                     .statusCode(200)
@@ -390,6 +421,16 @@ public class ReconciliationEngine {
             success = true;
             return ResponseEntity.ok(successResponse);
 
+        } catch (Exception e) {
+            log.error("Reconciliation failed for module={}, date={}", moduleTypeId, processingDateStr, e);
+            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.FAILED,
+                    Map.of(
+                            "module", moduleType.getModuleName(),
+                            "date", processingDateStr,
+                            "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
+                    ),
+                    "Reconciliation failed for module " + moduleType.getModuleName() + ": " + e.getMessage());
+            throw e;
         } finally {
             if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
                     && session != null && processingDate != null) {
@@ -397,7 +438,7 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, processingDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
             varianceTracking.cleanUp();
         }
     }
@@ -516,10 +557,6 @@ public class ReconciliationEngine {
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
 
-        audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.CREATE, AuditEventStatus.SUCCESS,
-                Map.of("Initiating reconciliation date " + processingDate + " For Module", moduleType.getModuleName()),
-                "Initiated by: " + subsidiaryConfigImpl.getFullNameOrEmail());
-
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
@@ -634,6 +671,9 @@ public class ReconciliationEngine {
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
+
+            long lockKey = ReconHelperMethods.buildLockKey(coreTxn.getGlMaintenance().getModuleType().getId());
+            lockRegistry.updateActivity(lockKey);
 
             if (isMultiPairerResolution) {
                 //Document 9

@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.IdentifierMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.StaticRowPosition;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
@@ -370,9 +371,14 @@ public class ReconTypeConfigProcessor {
         }
 
         BalanceRule balanceRule = BalanceRule.builder()
+                .id(configRule.getId())
                 .balanceType(configRule.getBalanceType() != null ?
                         BalanceType.valueOf(configRule.getBalanceType().name()) : null)
                 .enabled(configRule.getEnabled())
+                .sourceType(configRule.getSourceType() != null ? BalanceSourceType.valueOf(configRule.getSourceType()) : null)
+                .queryType(configRule.getQueryType())
+                .databaseQuery(configRule.getDatabaseQuery())
+                .queryParameters(configRule.getQueryParameters())
                 .extractionMethod(configRule.getExtractionMethod() != null ?
                         BalanceExtractionMethod.valueOf(configRule.getExtractionMethod().name()) : null)
                 // Running Balance

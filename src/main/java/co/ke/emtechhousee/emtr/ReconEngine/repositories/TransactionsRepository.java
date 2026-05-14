@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -780,5 +781,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     List<String> findExistingRrns(@Param("rrns") List<String> rrns);
 
 
-    Runnable deleteAllByGlMaintenance_Id(Long glMaintenanceId);
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
 }

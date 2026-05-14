@@ -44,7 +44,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
     @Override
     public void create(SubsidiaryRequestDTO dto) throws DuplicateKeyException {
         if (subsidiaryConfigRepo.findBySubsidiaryCode(dto.getSubsidiaryCode()).isPresent()) {
-            audit.log("STANDARD CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, "Failed to create subsidiary config");
+            audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, String.format("Failed to create subsidiary: Code '%s' already exists", dto.getSubsidiaryCode()));
             throw new DuplicateKeyException(
                     "Subsidiary Code '" + dto.getSubsidiaryCode() + "' already exists"
             );
@@ -53,8 +53,8 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
         Subsidiary subsidiaryConfig = new Subsidiary();
         BeanUtils.copyProperties(dto, subsidiaryConfig);
         subsidiaryConfig.setCreatedBy(getFullNameOrEmail());
-        subsidiaryConfigRepo.save(subsidiaryConfig);
-        audit.log("STANDARD CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Created new subsidiary");
+        Subsidiary saved = subsidiaryConfigRepo.save(subsidiaryConfig);
+        audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, String.format("Created subsidiary '%s' with code '%s'", saved.getSubsidiaryName(), saved.getSubsidiaryCode()));
     }
 
 
@@ -82,7 +82,7 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
         if (!Objects.equals(oldShortName, newShortName))
             changes.put("description", Map.of("from", oldShortName, "to", newShortName));
 
-        audit.log("STANDARD CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes,
+        audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes,
                 "Updated subsidiary configuration",
                 existing.getUpdatedBy()
         );
@@ -96,11 +96,16 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
         Subsidiary e = subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
 
+        String oldStatus = String.valueOf(e.getStatus());
         e.setStatus(false);
         e.setUpdatedBy(getFullNameOrEmail());
         e.setDeletedBy(getFullNameOrEmail());
         subsidiaryConfigRepo.save(e);
-        audit.log("STANDARD CONFIGURATIONS", AuditEventType.DEACTIVATE, AuditEventStatus.SUCCESS, null, "Deactivated subsidiary configuration");
+
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("status", Map.of("from", oldStatus, "to", "false"));
+
+        audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.DELETE, AuditEventStatus.SUCCESS, changes, "Soft deleted subsidiary configuration: " + e.getSubsidiaryName(), e.getDeletedBy());
         return Map.of("message", "Subsidiary deactivated");
     }
 
