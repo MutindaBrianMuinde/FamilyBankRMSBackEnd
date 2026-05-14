@@ -322,6 +322,7 @@ public class  FloatReconService {
                             processingDate,
                             executionStartTime,
                             Instant.now(),
+                            ModuleType.ProcessType.RECONCILIATION,
                             reconSuccess ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED,
                             null);
                 } catch (Exception e) {

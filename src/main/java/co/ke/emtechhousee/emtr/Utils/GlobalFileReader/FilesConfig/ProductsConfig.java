@@ -31,6 +31,8 @@ public class ProductsConfig {
         private Long glMaintenanceId;
         private Long fileConfigId;
         private int sheetIndex;
+        /** Zero-based sheet indexes for transaction data (Excel multi-sheet). Null falls back to sheetIndex. */
+        private List<Integer> dataSheetIndexes;
         private int totalColumns;
         private String delimiter;
         private String customDelimiter;
@@ -158,6 +160,9 @@ public class ProductsConfig {
         private String xmlPath;
         private String attributeName;
         private List<String> xmlPaths;  // For COMBINE rules with multiple XML paths
+
+        // Post-extraction transforms (REGEX rules only)
+        private List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.PostTransform> postProcessSteps;
     }
 
     @Data
@@ -190,6 +195,8 @@ public class ProductsConfig {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class BalanceConfig {
         private Boolean enabled;
+        /** Sheet index for balance extraction when balances are on a separate sheet (Excel only). */
+        private Integer balanceSheetIndex;
         private BalanceRule openingBalanceRule;
         private BalanceRule closingBalanceRule;
     }

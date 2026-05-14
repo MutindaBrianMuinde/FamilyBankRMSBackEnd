@@ -1,10 +1,10 @@
-package co.ke.emtechhousee.emtr.Utils.SFTP.controller;
+package co.ke.emtechhousee.emtr.Utils.Sftp.controller;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
-import co.ke.emtechhousee.emtr.Utils.SFTP.handler.ConnectionTestResponse;
-import co.ke.emtechhousee.emtr.Utils.SFTP.service.SftpService;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.ConnectionTestResponse;
+import co.ke.emtechhousee.emtr.Utils.Sftp.service.SftpService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
@@ -56,64 +56,32 @@ public class SftpfilesController {
 
 
     @PostMapping("/download-folder")
-    public ResponseEntity<?> downloadFolderFromSFTP(
-            @RequestParam Long sourceLocationId,
-            @RequestParam String dateStr,
-            @RequestParam(required = false, defaultValue = "true") boolean async) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFolderFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr) {
 
-        try {
-            SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
+        SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Source Location not found"));
 
-            String sessionId = "sftp-" + UUID.randomUUID().toString().substring(0, 8);
+        String jobId = UUID.randomUUID().toString();
 
-            if (async) {
-                CompletableFuture<Map<String, Object>> future =
-                        sftpService.processSftpFolder(location, dateStr, sessionId);
+        sftpService.processSftpFolderAsync(location, dateStr, jobId);
 
-                Map<String, Object> response = new HashMap<>();
-                response.put("sessionId", sessionId);
-                response.put("status", "PROCESSING");
-                response.put("message", "Folder download started in background");
-                response.put("progressUrl", "/api/v1/sftp-files/progress/" + sessionId);
-                response.put("cancelUrl", "/api/v1/sftp-files/cancel/" + sessionId);
-                response.put("timestamp", new Date());
+        ApiResponse<Map<String, Object>> response = ApiResponse
+                .<Map<String, Object>>builder()
+                .success(true)
+                .code(HttpStatus.ACCEPTED.value())
+                .message("Remote directory verified. Folder download started in background.")
+                .result(Map.of(
+                        "jobId", jobId,
+                        "status", "ACCEPTED"
+                ))
+                .timestamp(LocalDateTime.now().toString())
+                .build();
 
-                return ResponseEntity.accepted().body(response);
-            } else {
-                sftpService.processSftpFolderSync(location, dateStr);
-                return ResponseEntity.ok("Folder download completed successfully");
-            }
-
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", e.getMessage()));
-        }
+        return ResponseEntity.accepted().body(response);
     }
 
-    @GetMapping("/progress/{sessionId}")
-    public ResponseEntity<?> getDownloadProgress(@PathVariable String sessionId) {
-        Map<String, Object> status = sftpService.getDownloadStatus(sessionId);
 
-        if ("NOT_FOUND".equals(status.get("status"))) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(status);
-        }
-
-        return ResponseEntity.ok(status);
-    }
-
-    @PostMapping("/cancel/{sessionId}")
-    public ResponseEntity<?> cancelDownload(@PathVariable String sessionId) {
-        sftpService.cancelDownload(sessionId);
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("sessionId", sessionId);
-        response.put("status", "CANCELLED");
-        response.put("message", "Download cancellation requested");
-        response.put("timestamp", new Date());
-
-        return ResponseEntity.ok(response);
-    }
 
     @PostMapping("/test-connection")
     public ResponseEntity<ConnectionTestResponse> testSftpConnection(

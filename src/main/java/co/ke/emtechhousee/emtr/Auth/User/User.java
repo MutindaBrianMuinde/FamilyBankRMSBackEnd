@@ -15,6 +15,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.io.Serializable;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -100,6 +101,11 @@ public class User implements Serializable {
 
     private String approvalRemarks;
 
+    private LocalDateTime lastRefreshedAt;
+
+    private LocalDateTime tokenRevokedAt;
+
+
 
     //    @ManyToMany(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.DETACH, CascadeType.REFRESH})
 //    @JoinTable(
@@ -111,7 +117,7 @@ public class User implements Serializable {
 //    private Set<ReconTypeEntity> assignedRecons = new HashSet<>();
     @PrePersist
     public void prePersist() {
-        approvalStatus = ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
-        status = "Inactive";
+//        approvalStatus = ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
+//        status = "Inactive";
     }
 }

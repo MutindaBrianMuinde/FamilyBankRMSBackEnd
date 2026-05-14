@@ -128,7 +128,7 @@ public class RollbackController {
 //    }
 
     @PutMapping("/update-rollback")
-    public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody UpdateRollbackRequestDto dto) {
+    public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody CreateRollbackRequestDto dto) {
         var updatedRequest = service.updateRequest(id, dto);
 
         if (updatedRequest != null) {

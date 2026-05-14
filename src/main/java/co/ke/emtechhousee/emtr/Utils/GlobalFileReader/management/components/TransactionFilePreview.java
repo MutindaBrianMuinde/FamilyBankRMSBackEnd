@@ -30,6 +30,8 @@ import javax.annotation.processing.FilerException;
 import java.io.File;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -137,12 +139,15 @@ public class TransactionFilePreview {
      * @param reconDate Reconciliation date
      * @return FileProcessingResult containing transactions and extracted balances
      */
-    public FileProcessingResult processReconciliationFileWithBalances(
-            SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
+    public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType) throws FilerException, FileNotFoundException {
+        return processReconciliationFileWithBalances(sourceType, glMaintenanceId, reconDate, sessionId, moduleType, false);
+    }
+
+
+    public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType, boolean proceedOnFileMiss)
             throws FilerException, FileNotFoundException {
         List<String> missingFiles = new ArrayList<>();
 
-        // Fetch session name if sessionId is provided
         String sessionName = null;
         if (sessionId != null) {
             ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
@@ -153,50 +158,36 @@ public class TransactionFilePreview {
 
         List<FileConfig> reconFileConfigs;
 
-
         if (sessionId != null) {
             reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
-
             if (reconFileConfigs.isEmpty()) {
-                throw new ResourceNotFoundException(
-                        "No file configs found for session ID: " + sessionId);
+                throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
             }
         } else {
             reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(glMaintenanceId, sourceType, true);
         }
 
         if (reconFileConfigs.isEmpty()) {
-            throw new ResourceNotFoundException(
-                    sourceType + " file for selected date not available for processing");
+            throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
 
-//        FileProcessingResult combinedResult = FileProcessingResult.builder()
-//                .transactions(new ArrayList<>())
-//                .balances(Balances.builder()
-//                        .openingBalance(0.0)
-//                        .closingBalance(0.0)
-//                        .build())
-//                .build();
         FileProcessingResult combinedResult = FileProcessingResult.builder()
                 .transactions(new ArrayList<>())
                 .balances(null)
+                .balancesList(new ArrayList<>())
                 .build();
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
-            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(
-                    reconFileConfig.getId())
-                    .orElseThrow(() -> new RuntimeException(
-                            sourceType + " file configuration not found"));
+            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(sourceType + " file configuration not found"));
 
             String localPath = sourceLocation.getLocalPath();
 
-            // Resolve path with placeholders if they exist
             if (localPath.contains("{")) {
                 localPath = resolvePath(localPath, reconDate, sessionName);
                 log.info("Resolved path from '{}' to '{}'", sourceLocation.getLocalPath(), localPath);
             }
 
-            // Legacy NOSTROS path handling (backward compatibility) - only if no placeholders were used
             if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 localPath += dateStr;
@@ -216,25 +207,24 @@ public class TransactionFilePreview {
                 case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
                     reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
                 }
-                default -> throw new FilerException(
-                        "Unsupported file extension: " + reconFileConfig.getFileExtension());
+                default -> throw new FilerException("Unsupported file extension: " + reconFileConfig.getFileExtension());
             }
 
             if (reconFiles.isEmpty()) {
-                String resolvedFileName = resolveFileName(
-                        reconFileConfig.getFileName(), reconDate, sessionName);
+                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
-                        reconFileConfig.getFileName(), resolvedFileName,
-                        dateStr, reconFileConfig.getFileExtension());
+                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
 
-                missingFiles.add(String.format("Recon file '%s' not found for date '%s'",
-                        resolvedFileName, dateStr));
+                if (proceedOnFileMiss) {
+                    log.warn("proceedOnFileMiss=true, skipping missing file '{}' and continuing", resolvedFileName);
+                    continue;
+                }
+
+                missingFiles.add(String.format("Recon file '%s' not found for date '%s'", resolvedFileName, dateStr));
                 continue;
             }
 
-
-            // Load configuration from database and process with balance extraction
             log.info("Processing file with balance extraction for config ID: {}", reconFileConfig.getId());
             FileProcessingResult result = globalFileReader.readTransactionsFileWithBalances(
                     glMaintenanceId,
@@ -248,19 +238,27 @@ public class TransactionFilePreview {
                     reconDate);
 
             result.getTransactions().forEach(txn -> txn.setFileType(reconFileConfig.getFileType().name()));
-            // Add transactions to combined result
+            log.info("Total transactions set [{}]", result.getTransactions().size());
             combinedResult.getTransactions().addAll(result.getTransactions());
 
-            // Use the last file's balances (or you could implement aggregation logic)
-            if (result.getBalances() != null ) {
+            if (result.getBalances() != null) {
+                String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
+                result.getBalances().setTag(balanceTag);
+                combinedResult.getBalancesList().add(result.getBalances());
+
                 if (shouldReplaceCombinedBalance(combinedResult.getBalances(), result.getBalances())) {
                     combinedResult.setBalances(result.getBalances());
                     log.info("Selected {} balance file type for {} balances", reconFileConfig.getFileType(), sourceType);
                 }
-                log.info("Extracted balances - Opening: {}, Closing: {}",  result.getBalances().getOpeningBalance(),  result.getBalances().getClosingBalance());
+                log.info("Extracted balances - Opening: {}, Closing: {}, tag: {}, type: {}",
+                        result.getBalances().getOpeningBalance(),
+                        result.getBalances().getClosingBalance(),
+                        result.getBalances().getTag(),
+                        result.getBalances().getFileType());
             }
         }
+
 
         if (!missingFiles.isEmpty()) {
             throw new FileNotFoundException(String.join("\n", missingFiles));
@@ -449,25 +447,60 @@ public class TransactionFilePreview {
     }
 
     /**
-     * Resolves filename placeholders like {SESSION}
+     * Resolves filename placeholders like {SESSION}, {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, etc.
      * eg "0001100104442_54_{SESSION}_" with session="0830" → "0001100104442_54_0830_"
+     * eg "FILE_{date:yyyyMMdd}_{SESSION}" with date="2025-03-02", session="0830" → "FILE_20250302_0830"
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
+            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+
             return fileNamePattern; // No placeholders
         }
 
-        String resolved = fileNamePattern;
-
-        if (sessionName != null && !sessionName.isEmpty()) {
-            resolved = resolved.replace("{SESSION}", sessionName);
-        } else {
-            resolved = resolved.replace("{SESSION}", "");
+        Date date;
+        try {
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyy-MM-dd");
+            date = inputFormat.parse(reconDate);
+        } catch (ParseException e) {
+            throw new FileDateFormatException("Error parsing date: " + reconDate);
         }
 
-        return resolved;
-    }
+        Pattern placeholderPattern = Pattern.compile("\\{([^}]+)\\}");
+        Matcher matcher = placeholderPattern.matcher(fileNamePattern);
+        StringBuffer sb = new StringBuffer();
 
+        while (matcher.find()) {
+            String content = matcher.group(1);
+            String replacement = resolvePlaceholder(content, date, sessionName);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+        log.warn("resolved file Name  :::::::::::::: {}",sb.toString());
+
+
+        return sb.toString();
+    }
+//    public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
+//        if (fileNamePattern == null || !fileNamePattern.contains("{")) {
+//            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
+//            log.warn("ReconDate :::::{}",reconDate);
+//
+//            return fileNamePattern; // No placeholders
+//        }
+//
+//        String resolved = fileNamePattern;
+//        if (resolved.contains("{Date:")) {
+//            resolved = resolveDate(resolved, reconDate);
+//        }
+//        if (sessionName != null && !sessionName.isEmpty()) {
+//            resolved = resolved.replace("{SESSION}", sessionName);
+//        } else {
+//            resolved = resolved.replace("{SESSION}", "");
+//        }
+//        log.warn("resolved file Name  :::::::::::::: {}",resolved);
+//        return resolved;
+//    }
     /**
      * Resolves path placeholders like {year:yyyy}, {month:MMM}, {date:yyyyMMdd}, {date:yyyyMMdd:SESSION}, {SESSION}.
      * eg:
@@ -626,6 +659,30 @@ public class TransactionFilePreview {
         LOWERCASE,
         CAPITALIZE,
         ORIGINAL
+    }
+
+    private String resolveDate(String pattern, String reconDate) {
+
+        if (reconDate == null || reconDate.isEmpty()) {
+            return pattern;
+        }
+
+        // extract format between {Date:...}
+        Pattern p = Pattern.compile("\\{Date:(.+?)\\}");
+        Matcher m = p.matcher(pattern);
+
+        String result = pattern;
+
+        while (m.find()) {
+            String format = m.group(1);
+
+            LocalDate date = LocalDate.parse(reconDate);
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+
+            result = result.replace(m.group(0), date.format(formatter));
+        }
+
+        return result;
     }
 
 }

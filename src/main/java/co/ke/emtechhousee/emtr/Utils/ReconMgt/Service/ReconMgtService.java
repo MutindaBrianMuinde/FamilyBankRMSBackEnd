@@ -60,7 +60,7 @@ public class ReconMgtService {
 
     @Transactional
     public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
-                                    Date reconDate, Instant startTime, Instant endTime,
+                                    Date reconDate, Instant startTime, Instant endTime, ModuleType.ProcessType processType,
                                     ReconMgtStatus status, ModuleSession session) {
 
         ReconMgt reconMgt = session != null
@@ -85,6 +85,7 @@ public class ReconMgtService {
             targetReconMgt.setReconDate(reconDate);
             targetReconMgt.setSession(session);
             targetReconMgt.setStatus(status);
+            targetReconMgt.setProcessType(processType);
             targetReconMgt.setStartTime(startTime);
             targetReconMgt.setEndTime(endTime);
             targetReconMgt.setProcessingTimeSeconds(processingTimeSeconds);
@@ -97,6 +98,7 @@ public class ReconMgtService {
                     .reconDate(reconDate)
                     .session(session)
                     .status(status)
+                    .processType(processType)
                     .startTime(startTime)
                     .endTime(endTime)
                     .processingTimeSeconds(processingTimeSeconds)
@@ -237,6 +239,15 @@ public class ReconMgtService {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.", e);
         }
+    }
+public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId) {
+    return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+            moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find latest success recon management record"));
+}
+
+    public ReconMgt fetcharliestSuccessRmgtByModule(Long moduleTypeId) {
+        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
+                moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
     }
 
     public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(

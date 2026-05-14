@@ -25,6 +25,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findByIdAndManuallyInsertedTrue(Long id);
 
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);
+
     Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
 
 
@@ -107,6 +109,10 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     );
 
     Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
+
+    List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceType(Long glMaintenanceId, Date reconDate, SourceType sourceType);
+
+    List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId);
 
 
 }

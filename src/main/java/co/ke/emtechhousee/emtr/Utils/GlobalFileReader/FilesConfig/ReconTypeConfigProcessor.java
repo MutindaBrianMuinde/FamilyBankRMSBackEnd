@@ -72,7 +72,14 @@ public class ReconTypeConfigProcessor {
             String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
+            List<Integer> dataSheetIndexes = matchedFileTypeConfig.getDataSheetIndexes();
             String amountFormat = matchedFileTypeConfig.getAmountFormat();
+
+            // Extract balance sheet index early so it can be set directly on ReconTypeFileInfo
+            // (avoids any potential JPA-proxy indirection when reading from BalanceConfig entity)
+            Integer balanceSheetIndex = (matchedFileTypeConfig.getBalanceConfig() != null)
+                    ? matchedFileTypeConfig.getBalanceConfig().getBalanceSheetIndex()
+                    : null;
 
             // XML parsing configuration
             String recordPath = matchedFileTypeConfig.getRecordPath();
@@ -178,6 +185,8 @@ public class ReconTypeConfigProcessor {
                     .lineFilters(lineFilters)
 
                     .sheetIndex(sheetIndex)
+                    .dataSheetIndexes(dataSheetIndexes)
+                    .balanceSheetIndex(balanceSheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
 
@@ -292,6 +301,7 @@ public class ReconTypeConfigProcessor {
                 .valueSeparator(configRule.getValueSeparator())
                 .prefix(configRule.getPrefix())
                 .suffix(configRule.getSuffix())
+                .postProcessSteps(configRule.getPostProcessSteps())
                 .conditions(new ArrayList<>())
                 .build();
 
@@ -333,6 +343,7 @@ public class ReconTypeConfigProcessor {
 
         BalanceConfig entityBalanceConfig = BalanceConfig.builder()
                 .enabled(configBalanceConfig.getEnabled())
+                .balanceSheetIndex(configBalanceConfig.getBalanceSheetIndex())
                 .build();
 
         // Convert opening balance rule

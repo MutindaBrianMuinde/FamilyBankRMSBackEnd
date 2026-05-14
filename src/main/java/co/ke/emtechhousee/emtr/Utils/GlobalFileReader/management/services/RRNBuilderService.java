@@ -220,7 +220,7 @@ public class RRNBuilderService {
             return null;
         }
 
-        return switch (ruleType) {
+        String rrn = switch (ruleType) {
             case DIRECT -> applyDirectRule(rule, row, line);
             case REGEX -> applyRegexRule(rule, row, line);
             case SUBSTRING -> applySubstringRule(rule, row, line);
@@ -234,6 +234,7 @@ public class RRNBuilderService {
                 yield null;
             }
         };
+         return rrn;
     }
 
 
@@ -318,11 +319,19 @@ public class RRNBuilderService {
                 // Ensure the capture group exists
                 if (captureGroup <= matcher.groupCount()) {
                     String extracted = matcher.group(captureGroup);
-                    return StringUtils.hasText(extracted) ? extracted.trim() : null;
+                    if (StringUtils.hasText(extracted)) {
+                        extracted = applyPostTransforms(extracted.trim(), rule.getPostProcessSteps());
+                        return StringUtils.hasText(extracted) ? extracted : null;
+                    }
+                    return null;
                 } else if (captureGroup == 0) {
                     // Group 0 is the entire match
                     String extracted = matcher.group(0);
-                    return StringUtils.hasText(extracted) ? extracted.trim() : null;
+                    if (StringUtils.hasText(extracted)) {
+                        extracted = applyPostTransforms(extracted.trim(), rule.getPostProcessSteps());
+                        return StringUtils.hasText(extracted) ? extracted : null;
+                    }
+                    return null;
                 } else {
                     return null;
                 }
@@ -335,6 +344,52 @@ public class RRNBuilderService {
                     regexPattern, rule.getName(), e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Applies a list of post-extraction transforms to a string value in sequence.
+     * Supported types: replace, split, trim, uppercase, lowercase.
+     */
+    private String applyPostTransforms(String value, List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.PostTransform> transforms) {
+        if (transforms == null || transforms.isEmpty() || value == null) return value;
+        String result = value;
+        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.PostTransform t : transforms) {
+            if (t == null || !StringUtils.hasText(t.getType())) continue;
+            try {
+                switch (t.getType().toLowerCase()) {
+                    case "replace":
+                        if (StringUtils.hasText(t.getFrom())) {
+                            String to = t.getTo() != null ? t.getTo() : "";
+                            result = Boolean.TRUE.equals(t.getUseRegex())
+                                    ? result.replaceAll(t.getFrom(), to)
+                                    : result.replace(t.getFrom(), to);
+                        }
+                        break;
+                    case "split":
+                        if (StringUtils.hasText(t.getDelimiter())) {
+                            String[] parts = result.split(Pattern.quote(t.getDelimiter()));
+                            int idx = t.getIndex() != null ? t.getIndex() : 0;
+                            if (idx < 0) idx = parts.length + idx;
+                            if (idx >= 0 && idx < parts.length) result = parts[idx];
+                        }
+                        break;
+                    case "trim":
+                        result = result.trim();
+                        break;
+                    case "uppercase":
+                        result = result.toUpperCase();
+                        break;
+                    case "lowercase":
+                        result = result.toLowerCase();
+                        break;
+                    default:
+                        log.warn("[PostTransform] Unknown transform type '{}' for rule, skipping", t.getType());
+                }
+            } catch (Exception e) {
+                log.error("[PostTransform] Error applying transform type '{}': {}", t.getType(), e.getMessage());
+            }
+        }
+        return result;
     }
 
     private String applySubstringRule(ReferenceRule rule, String[] row, String line) {

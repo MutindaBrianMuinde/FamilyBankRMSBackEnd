@@ -31,14 +31,32 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     @NonNull
     @Override
     Page<ModuleType> findAll(@NonNull Pageable pageable);
+//
+//    @Query("""
+//    SELECT m FROM ModuleType m
+//    LEFT JOIN PolicyModule pm ON pm.moduleType = m
+//    WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
+//    AND (:reconType IS NULL OR m.reconType = :reconType)
+//    """)
+//    Page<ModuleType> searchModulesByPolicies(@Param("policyId") List<Long> policyId, @Param("reconType") ReconType reconType, Pageable pageable);
+
+
 
     @Query("""
-    SELECT m FROM ModuleType m
-    LEFT JOIN PolicyModule pm ON pm.moduleType = m
-    WHERE (:policyId IS NULL OR pm.policiesConfig.id IN :policyId)
-    AND (:reconType IS NULL OR m.reconType = :reconType)
+SELECT m FROM ModuleType m
+WHERE (:reconType IS NULL OR m.reconType = :reconType)
+AND (
+    :policyId IS NULL
+    OR EXISTS (
+        SELECT 1 FROM PolicyModule pm
+        WHERE pm.moduleType = m
+        AND pm.policiesConfig.id IN :policyId
+    )
+)
 """)
-    Page<ModuleType> searchModulesByPolicies(@Param("policyId") List<Long> policyId, @Param("reconType") ReconType reconType, Pageable pageable);
-
+    Page<ModuleType> searchModulesByPolicies(
+            @Param("policyId") List<Long> policyId,
+            @Param("reconType") ReconType reconType,
+            Pageable pageable);
 
 }

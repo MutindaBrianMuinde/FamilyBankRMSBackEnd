@@ -288,6 +288,7 @@ public class SourceLocationService {
                 .fileType(config.getFileType() != null ? config.getFileType().name() : null)
                 .sourceType(config.getSourceType() != null ? config.getSourceType().name() : null)
                 .glMaintenance(mapGlMaintenanceSummary(config.getGlMaintenance()))
+                .hasDateFormat(config.getFileHasDate())
                 .build();
     }
 
@@ -305,6 +306,8 @@ public class SourceLocationService {
                 .status(gl.getStatus())
                 .build();
     }
+
+
     private String encryptPassword(String password, Boolean encrypt) {
         try {
             String secretKey = secretHashKey;
@@ -326,6 +329,13 @@ public class SourceLocationService {
         } catch (Exception e) {
             throw new RuntimeException("Encryption/Decryption failed", e);
         }
+    }
+
+
+    @Transactional(readOnly = true)
+    public SourceLocation loadWithFileConfig(Long id) {
+        return sourceLocationRepository.findByIdWithFileConfig(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SourceLocation not found: " + id));
     }
 
 }

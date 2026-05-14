@@ -67,6 +67,7 @@ public class ManualExecutionService {
         List<String> statuses = null;
         if (moduleId != null) {
             List<ReconStatus> reconStatuses = reconStatusRepo.findManualMatchingStatusesByModuleTypeId(moduleId);
+            log.info("Statuses collected size {}", reconStatuses.size());
 
             statuses = reconStatuses.stream()
                     .map(ReconStatus::getStatusName)
@@ -80,7 +81,8 @@ public class ManualExecutionService {
         log.info("Recon statuses {}", statuses);
         log.info("GL IDS {}", glIds);
 
-        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable                );
+        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable);
+
 
         List<TransactionDTO> dtoList = page.getContent().stream()
                 .map(dynamicAnalyticsService::convertToDTO)

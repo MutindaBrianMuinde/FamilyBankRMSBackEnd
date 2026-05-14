@@ -105,6 +105,10 @@ public class GFRService {
             filetypeConfig.setCustomDelimiter(req.getCustomDelimiter());
             filetypeConfig.setSkipLines(req.getSkipLines());
             filetypeConfig.setSheetIndex(req.getSheetIndex());
+            if (req.getDataSheetIndexes() != null && !req.getDataSheetIndexes().isEmpty()) {
+                filetypeConfig.setDataSheetIndexes(req.getDataSheetIndexes().stream()
+                        .map(Object::toString).collect(Collectors.joining(",")));
+            }
             filetypeConfig.setTotalColumns(req.getTotalColumns());
             filetypeConfig.setAmountFormat(req.getAmountFormat());
             filetypeConfig.setCustomDelimiter(req.getDelimiter());
@@ -336,6 +340,8 @@ public class GFRService {
         existingRule.setXmlPath(req.getXmlPath());
         existingRule.setAttributeName(req.getAttributeName());
         existingRule.setXmlPaths(req.getXmlPaths());
+        // post-extraction transforms
+        existingRule.setPostProcessSteps(req.getPostProcessSteps());
 
         // update conditions
         List<RuleCondition> conditions = req.getConditions() != null
@@ -385,6 +391,8 @@ public class GFRService {
         rule.setXmlPath(req.getXmlPath());
         rule.setAttributeName(req.getAttributeName());
         rule.setXmlPaths(req.getXmlPaths());
+        // post-extraction transforms
+        rule.setPostProcessSteps(req.getPostProcessSteps());
 
         return rule;
     }
@@ -401,6 +409,7 @@ public class GFRService {
     private BalanceConfig createBalanceConfig(BalanceConfigRequest balanceConfigReq, GFRFiletypeConfig filetypeConfig) {
         BalanceConfig balanceConfig = BalanceConfig.builder()
                 .enabled(balanceConfigReq.getEnabled())
+                .balanceSheetIndex(balanceConfigReq.getBalanceSheetIndex())
                 .filetypeConfig(filetypeConfig)
                 .build();
 
@@ -598,6 +607,10 @@ public class GFRService {
         existingFiletype.setCustomDelimiter(req.getCustomDelimiter());
         existingFiletype.setSkipLines(req.getSkipLines());
         existingFiletype.setSheetIndex(req.getSheetIndex());
+        if (req.getDataSheetIndexes() != null && !req.getDataSheetIndexes().isEmpty()) {
+            existingFiletype.setDataSheetIndexes(req.getDataSheetIndexes().stream()
+                    .map(Object::toString).collect(Collectors.joining(",")));
+        }
         existingFiletype.setCustomDelimiter(req.getDelimiter());
         existingFiletype.setParsingMethod(req.getParsingMethod());
         existingFiletype.setTotalColumns(req.getTotalColumns());
@@ -867,6 +880,7 @@ public class GFRService {
             if (existingBalanceConfig != null) {
                 // Update existing balance config
                 existingBalanceConfig.setEnabled(balanceConfigReq.getEnabled());
+                existingBalanceConfig.setBalanceSheetIndex(balanceConfigReq.getBalanceSheetIndex());
 
                 // Update opening balance rule
                 if (balanceConfigReq.getOpeningBalanceRule() != null) {
@@ -1268,10 +1282,18 @@ public class GFRService {
             rawFileLines = new ArrayList<>();
         }
 
-        if (rawFileLines.isEmpty() && (xmlElements == null || xmlElements.isEmpty())) {
+        // Prefer dedicated balance sheet lines when configured (Excel files with separate balance sheet).
+        // The balance sheet lines are populated by GlobalFileReader when balanceSheetIndex != null.
+        List<String> balanceSheetLines = fileInfo.getBalanceSheetRawLines();
+        boolean usingDedicatedBalanceSheet = balanceSheetLines != null && !balanceSheetLines.isEmpty();
+
+        if (rawFileLines.isEmpty() && (xmlElements == null || xmlElements.isEmpty()) && !usingDedicatedBalanceSheet) {
             log.warn("No raw file data available in fileInfo - balance extraction may be limited");
         } else if (xmlElements != null && !xmlElements.isEmpty()) {
             log.info("Using {} XML elements from preview for balance extraction", xmlElements.size());
+        } else if (usingDedicatedBalanceSheet) {
+            log.info("[GFRService] Using {} dedicated balance sheet lines for balance extraction (balanceSheetIndex={})",
+                    balanceSheetLines.size(), fileInfo.getBalanceSheetIndex());
         } else {
             log.info("Using {} raw file lines from preview for balance extraction", rawFileLines.size());
         }
@@ -1318,9 +1340,13 @@ public class GFRService {
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
                     balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
         } else {
-            // Standard text-based balance extraction with line filters
+            // Use dedicated balance sheet lines when available; otherwise fall back to transaction lines.
+            // Transaction line filters (skip_header etc.) are still passed in both cases —
+            // BalanceBuilderService.applyLineFilters only applies preprocessing filters (skip_header/skip_footer)
+            // so column-specific transaction filters are never applied to balance data.
+            List<String> linesForExtraction = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
             extractedBalances = balanceBuilderService.extractBalances(
-                    balanceConfig, fileTransactions, rawFileLines, account, delimiter, lineFilters,
+                    balanceConfig, fileTransactions, linesForExtraction, account, delimiter, lineFilters,
                     parsedReconDate, glAccountForQuery);
         }
 

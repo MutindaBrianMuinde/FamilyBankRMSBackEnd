@@ -90,6 +90,11 @@ public class ReferenceRule {
     private String prefix;
     private String suffix;
 
+    // Post-extraction transforms (REGEX rules only — applied to the extracted value before returning)
+    @Column(name = "post_process_steps", columnDefinition = "JSON")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<PostTransform> postProcessSteps = new ArrayList<>();
+
     // THE REQUIRED MAPPING
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pipeline_id", nullable = false)

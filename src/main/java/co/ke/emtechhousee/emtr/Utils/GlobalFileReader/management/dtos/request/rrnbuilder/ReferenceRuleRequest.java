@@ -51,6 +51,7 @@ public class ReferenceRuleRequest {
     //rule conditions
     private List<RuleConditionRequest> conditions;
 
-
+    // Post-extraction transforms applied to the regex result (REGEX rules only, optional)
+    private List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.PostTransform> postProcessSteps;
 
 }

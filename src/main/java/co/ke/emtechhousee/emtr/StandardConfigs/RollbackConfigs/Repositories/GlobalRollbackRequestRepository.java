@@ -29,7 +29,6 @@ public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRol
             (:verifiedFrom IS NULL OR r.verifiedAt>=:verifiedFrom) AND
             (:verifiedTo IS NULL OR r.verifiedAt<=:verifiedTo)
             
-            
             """)
     Page<GlobalRollbackRequest> search(
             @Param("requestStatus") RequestStatus requestStatus,

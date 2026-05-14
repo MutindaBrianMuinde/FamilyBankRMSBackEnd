@@ -143,15 +143,24 @@ public class FileConfigService {
     }
     
     public List<FileConfigDTO> getByGlMaintenanceId(Long glMaintenanceId) {
-        // Validate GL Maintenance exists
         if (!glMaintenanceRepository.existsById(glMaintenanceId)) {
             throw new ResourceNotFoundException(
                 "GL Maintenance not found with id: " + glMaintenanceId);
         }
-        
+
         return fileConfigRepository.findByGlMaintenanceId(glMaintenanceId).stream()
             .map(this::mapToDTO)
             .collect(Collectors.toList());
+    }
+
+    public List<FileConfigDTO> getByModuleTypeId(Long moduleTypeId) {
+        if (moduleTypeId == null) {
+            throw new ResourceValidationException("Module type id is required");
+        }
+
+        return fileConfigRepository.findByModuleTypeId(moduleTypeId).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
     }
     
     @Transactional

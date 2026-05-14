@@ -102,6 +102,85 @@ public class GlobalFileTypeReaders {
         }
     }
 
+    /**
+     * Reads multiple sheets from an Excel file, merging all transactions and raw lines.
+     * Each TransactionRecord is tagged with the sheet index it came from via {@code sourceSheet}.
+     * Falls back to single-sheet behaviour if {@code dataSheetIndexes} is null or empty.
+     */
+    public FileReadResult processedXLSXMultiSheetTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
+        List<TransactionRecord> transactionRecordList = new ArrayList<>();
+        List<String> allRawLines = new ArrayList<>();
+
+        IOUtils.setByteArrayMaxOverride(1073741824);
+
+        List<Integer> sheetIndexes = (fileInfo.getDataSheetIndexes() != null && !fileInfo.getDataSheetIndexes().isEmpty())
+                ? fileInfo.getDataSheetIndexes()
+                : List.of(fileInfo.getSheetIndex());
+
+        try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
+            for (Integer sheetIdx : sheetIndexes) {
+                Sheet sheet = workbook.getSheetAt(sheetIdx);
+                List<String> sheetLines = new ArrayList<>();
+                for (Row row : sheet) {
+                    sheetLines.add(convertExcelRowToString(row, fileInfo.getDelimiter()));
+                }
+                allRawLines.addAll(sheetLines);
+                List<String> filteredLines = applyLineFilter(sheetLines, fileInfo);
+                for (String line : filteredLines) {
+                    TransactionRecord record = extractFileData(fileInfo, line);
+                    record.setSourceSheet("Sheet" + sheetIdx);
+                    transactionRecordList.add(record);
+                }
+            }
+            return FileReadResult.builder()
+                    .transactions(transactionRecordList)
+                    .rawFileLines(allRawLines)
+                    .build();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Reads a single Excel sheet as raw delimiter-separated lines.
+     * Used for extracting balance information from a dedicated balance sheet.
+     */
+    public List<String> readExcelSheetAsRawLines(File file, int sheetIndex, String delimiter) {
+        IOUtils.setByteArrayMaxOverride(1073741824);
+        try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
+            int totalSheets = workbook.getNumberOfSheets();
+            if (sheetIndex < 0 || sheetIndex >= totalSheets) {
+                String sheetNames = buildSheetNameList(workbook);
+                throw new FileReaderException(String.format(
+                        "Balance sheet index %d is out of bounds — '%s' has %d sheet(s) (valid indices: 0 to %d). " +
+                        "Available sheets: [%s]. Please update the balance sheet index in your configuration.",
+                        sheetIndex, file.getName(), totalSheets, totalSheets - 1, sheetNames));
+            }
+            Sheet sheet = workbook.getSheetAt(sheetIndex);
+            List<String> lines = new ArrayList<>();
+            for (Row row : sheet) {
+                lines.add(convertExcelRowToString(row, delimiter));
+            }
+            log.info("Read {} raw lines from balance sheet index {} ('{}') in file {}",
+                    lines.size(), sheetIndex, sheet.getSheetName(), file.getName());
+            return lines;
+        } catch (FileReaderException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Error reading Excel sheet {} from file {}: {}", sheetIndex, file.getName(), e.getMessage(), e);
+            throw new FileReaderException("Failed to read Excel sheet " + sheetIndex + " from '" + file.getName() + "': " + e.getMessage());
+        }
+    }
+
+    private String buildSheetNameList(Workbook workbook) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(i).append("='").append(workbook.getSheetName(i)).append("'");
+        }
+        return sb.toString();
+    }
+
     public List<TransactionRecord> processedCSVFinacleFile(ReconTypeFileInfo fileInfo, File file) {
         FileReadResult result = processedCSVFinacleFileWithRawLines(fileInfo, file);
         return result.getTransactions();
@@ -309,7 +388,6 @@ public class GlobalFileTypeReaders {
 
     /**
      * LEGACY: Extraction method that supports ColumnConfig-based extraction
-     *
      * @deprecated Use extractFileDataDynamic for new implementations
      */
     @Deprecated

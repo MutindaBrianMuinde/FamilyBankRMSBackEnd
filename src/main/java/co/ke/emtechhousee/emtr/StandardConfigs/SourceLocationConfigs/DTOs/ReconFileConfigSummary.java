@@ -21,5 +21,7 @@ public class ReconFileConfigSummary {
     @Sanitize
     private String sourceType;
 
+    private Boolean hasDateFormat;
+
     private GlMaintenanceSummary glMaintenance;
 }
