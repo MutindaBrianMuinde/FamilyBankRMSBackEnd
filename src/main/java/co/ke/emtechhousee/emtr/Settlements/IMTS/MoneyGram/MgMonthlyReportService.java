@@ -227,7 +227,7 @@ public class MgMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     null, locTotal, netTranType, "", "000",
-                    "REF: " + sheetName, s);
+                    "SETT: " + sheetName, s);
         }
 
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
