@@ -97,8 +97,8 @@ public class AuthHandler  {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
-        userService.logOut(httpServletResponse,httpServletRequest);
+    public ResponseEntity<?> logout(@RequestBody String accessToken,HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
+        userService.logOut(accessToken,httpServletResponse,httpServletRequest);
         return ResponseEntity.ok().build();
     }
 

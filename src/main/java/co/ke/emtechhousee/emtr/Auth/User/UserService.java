@@ -53,6 +53,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
+import org.springframework.web.bind.annotation.RequestBody;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -757,8 +758,16 @@ public class UserService extends BaseConfig {
 
     }
 
-    public void logOut(HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
-        var accessToken = jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
+    public void logOut(  String accessTokenParam, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
+        String cookieToken=jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
+      var accTokenNormalized =  accessTokenParam
+                .replace("\"", "")
+                .replace("Bearer ", "")
+                .replace("}", "").substring(13)
+                .trim();
+        log.warn("cookietoken   {}  cookieparam {}",cookieToken,accTokenNormalized);
+        var accessToken =cookieToken==null? accTokenNormalized:cookieToken;
+        log.warn(accessToken);
         String email = jwtUtils.getUserNameFromJwtToken(accessToken);
 
         Optional<User> userOpt = userRepository.findByEmail(email);

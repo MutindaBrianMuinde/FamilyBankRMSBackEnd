@@ -46,6 +46,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -174,13 +176,29 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         String logBuilder = "";
         try {
 
-
             // Validation: Check if the GL Maintenance ID actually exists
             var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
             var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
             var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
             Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
-
+            if (dto.getSessionId() != null) {
+                globalRollbackRequestRepository.findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(moduleType,dto.getReconDate(),ProcessingStatus.PENDING, dto.getSessionId())
+                        .ifPresent(existingRollbackRequest -> {
+                            throw new IllegalArgumentException(
+                                    "Roll Back Already Exists and Is Pending Approval");
+                        });
+            }else {
+            globalRollbackRequestRepository
+                    .findByModuleTypeAndReconDateAndProcessingStatus(
+                            moduleType,
+                            dto.getReconDate(),
+                            ProcessingStatus.PENDING
+                    )
+                    .ifPresent(existing -> {
+                        throw new IllegalArgumentException(
+                                "Roll Back Already Exists and Is Pending Approval"
+                        );
+                    });}
             log.warn("last roll back date {}  ::::api reconDate {}  ", moduleType.getLastRollBackDate(), dto.getReconDate());
 
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
@@ -432,15 +450,24 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
-        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
-        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-            CompletableFuture.runAsync(() -> {
-                        log.warn("Started deleting onboarded exception");
 
-                        transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                        log.warn("finished deleting onboarded exception");
-                    }
-            );
+        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+
+        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> {
+                        log.warn("Started deleting onboarded exception");
+                        try {
+                            transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                        } catch (Exception e) {
+                            log.error("Error deleting onboarded exception", e);
+                        }
+                        log.warn("Finished deleting onboarded exception");
+                    });
+                }
+            });
         }
 
     }
@@ -490,13 +517,20 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         logBuilder.append(logMsg);
         var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-            CompletableFuture.runAsync(() -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> {
                         log.warn("Started deleting onboarded exception");
-
-                        transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                        log.warn("finished deleting onboarded exception");
-                    }
-            );
+                        try {
+                            transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                        } catch (Exception e) {
+                            log.error("Error deleting onboarded exception", e);
+                        }
+                        log.warn("Finished deleting onboarded exception");
+                    });
+                }
+            });
         }
 
     }
@@ -514,7 +548,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         for (Transactions transaction : transactions) {
             if (transaction.getOutstandingTracker() == null) continue;
-
             if (transaction.getSession() != null) {
                 // --- Session-aware status restoration ---
                 int sessionOrder = transaction.getSession().getSessionOrder();
@@ -536,6 +569,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                             .max(Comparator.comparingLong(OutstandingTracker::sessionId))
                             .map(OutstandingTracker::status)
                             .orElse(null);
+                    log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}",transaction.getOutstandingTracker().toString(),previousStatus,transaction.getId());
+
                 } else {
                     // Not the first session: go to same date, previous session (sessionOrder - 1)
                     // Find the tracker entry matching previousDate's sessionId by order proximity
@@ -554,14 +589,27 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                             .map(OutstandingTracker::status)
                             .orElse(null);
                 }
+                log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}",transaction.getOutstandingTracker().toString(),previousStatus,transaction.getId());
 
                 if (previousStatus != null) {
                     transaction.setStatus(previousStatus);
                 }
 
             } else {
-                //  No session:
-                transaction.getOutstandingTracker().stream()
+//
+//                  No session:
+             var prevOutstandingTracker=   transaction.getOutstandingTracker().stream()
+                        .filter(ot -> {
+                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                            LocalDate reconLocal = ot.reconDate().toInstant()
+//                                    .atZone(ZoneId.systemDefault())
+//                                    .toLocalDate();
+                            return previousLocalDate.equals(reconLocal);
+                        })
+                        .findFirst();
+//                        .map(OutstandingTracker::status);
+
+               transaction.getOutstandingTracker().stream()
                         .filter(ot -> {
                             LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
 //                            LocalDate reconLocal = ot.reconDate().toInstant()
@@ -572,9 +620,27 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                         .findFirst()
                         .map(OutstandingTracker::status)
                         .ifPresent(transaction::setStatus);
-            }
+                log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}",transaction.getOutstandingTracker().toString(),prevOutstandingTracker.toString(),transaction.getId());
+//                Optional<OutstandingTracker> matchedTracker = transaction.getOutstandingTracker().stream()
+//                        .filter(ot -> {
+//                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                            return previousLocalDate.equals(reconLocal);
+//                        })
+//                        .findFirst();
+//
+//                matchedTracker.ifPresent(ot -> transaction.setStatus(ot.status()));
+//
+//                assert matchedTracker.orElse(null) != null;
+//                log.warn(
+//                        "Outstanding tracker previous status {} transaction status {} transaction Id {}",
+//                        matchedTracker.orElse(null).toString(),
+//                        transaction.getStatus(),
+//                        transaction.getId()
+//                );
+//            }
 
             // Always remove the target date's tracker entry (regardless of session)
+
             transaction.getOutstandingTracker().removeIf(ot -> {
                 LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
 
@@ -585,7 +651,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             });
         }
 
-    }
+    }}
 
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
