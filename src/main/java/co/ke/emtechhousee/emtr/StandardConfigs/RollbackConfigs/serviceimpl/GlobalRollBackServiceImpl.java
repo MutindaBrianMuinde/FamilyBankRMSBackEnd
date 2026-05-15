@@ -211,7 +211,14 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
-            if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
+
+            // store last session Id to be able to check
+//           if (dto.getSessionId()!=null){
+//
+//           }
+
+
+           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
                 throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
             } else {
 
@@ -508,7 +515,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //            page = transactionsRepository.findByGlMaintenanceAndSessionId(glMaintance, sessionId, pageable);
             page =
 //                    transactionsRepository.findByGlMaintenanceAndSessionIdAndLastCheckedDate(glMaintance, sessionId, targetDate, pageable);
-transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
+//transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
+            transactionsRepository.findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(glMaintance, targetDate,sessionId, pageable);
 
             List<Transactions> batch = page.getContent();
             log.warn("Updating transaction status");
@@ -743,6 +751,9 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
         if (transaction.getOutstandingTracker() == null) continue;
 
         if (transaction.getSession() != null) {
+            if(transaction.getStatus().equals("Match")){
+                transaction.setMatchedOnSessionId(null);
+            }
             handleSessionAwareTransaction(transaction, previousLocalDate, targetLocalDate,currentSessionId);
         } else {
             handleNoSessionTransaction(transaction, previousLocalDate, targetLocalDate);
@@ -774,7 +785,6 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousLocalDate)
                 : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId);
-
         log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
                 transaction.getId(), transaction.getOutstandingTracker(), previousStatus);
 
@@ -787,19 +797,25 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
 
     private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
         // First session: look at previous date, pick tracker with highest sessionId
-        return transaction.getOutstandingTracker().stream()
+      var prevOutstandingTracker=  transaction.getOutstandingTracker().stream()
                 .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
-                .max(Comparator.comparingLong(OutstandingTracker::sessionId))
+                .max(Comparator.comparingLong(OutstandingTracker::sessionId));
+
+      transaction.setLastCheckedSessionId(prevOutstandingTracker.get().sessionId());
+        return prevOutstandingTracker
                 .map(OutstandingTracker::status)
                 .orElse(null);
     }
 
     private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId) {
         // Not first session: same date, session just before current (sessionId - 1)
-        return transaction.getOutstandingTracker().stream()
+       var previousOuTracker= transaction.getOutstandingTracker().stream()
                 .filter(ot -> targetLocalDate.equals(trackerLocalDate(ot))
                         && ot.sessionId().equals(currentSessionId - 1))
-                .findFirst()
+                .findFirst();
+
+        transaction.setLastCheckedSessionId(previousOuTracker.get().sessionId());
+        return previousOuTracker
                 .map(OutstandingTracker::status)
                 .orElse(null);
     }
