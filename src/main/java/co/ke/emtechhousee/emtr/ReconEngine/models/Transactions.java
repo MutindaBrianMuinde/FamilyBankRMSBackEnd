@@ -94,6 +94,7 @@ public class Transactions {
     private Date matchDate;
     @Temporal(TemporalType.DATE)
     private Date lastCheckedDate;
+    private Long lastCheckedSessionId;
     @CreationTimestamp
     private Date processedDate;
     @ManyToOne(fetch = FetchType.LAZY)
