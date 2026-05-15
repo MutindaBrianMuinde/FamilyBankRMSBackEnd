@@ -783,4 +783,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
+
+    Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
 }
