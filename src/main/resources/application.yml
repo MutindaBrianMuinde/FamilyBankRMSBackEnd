@@ -59,12 +59,14 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/famrecondumbrian
 
-    username: recon_user
-    password: SQLpassword@123
+    username: root
+    password: admin
 
 
 
 
+    username: dev
+    password: portmore
 
     driverClassName: org.postgresql.Driver
     hikari:
