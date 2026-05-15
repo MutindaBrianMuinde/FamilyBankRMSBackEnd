@@ -372,9 +372,13 @@ public class ManualExecutionService {
                     if (tx.getManualMatchReconDate() != null) {
                         tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
                     }
+                    if (tx.getSession() != null) {
+                        tx.setMatchedOnSessionId(tx.getSession().getId());
+                    }
                 } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
                     tx.setStatus(CONSTANTS.EXCEPTION);
                     tx.setMatchDate(null);
+                    tx.setMatchedOnSessionId(null);
                 }
                 transactionsRepository.save(tx);
                 continue;
@@ -404,12 +408,20 @@ public class ManualExecutionService {
                 if (counterpart.getManualMatchReconDate() != null) {
                     counterpart.setMatchDate(java.sql.Date.valueOf(counterpart.getManualMatchReconDate().toLocalDate()));
                 }
+                if (tx.getSession() != null) {
+                    tx.setMatchedOnSessionId(tx.getSession().getId());
+                }
+                if (counterpart.getSession() != null) {
+                    counterpart.setMatchedOnSessionId(counterpart.getSession().getId());
+                }
             }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
 
                 tx.setStatus(CONSTANTS.EXCEPTION);
                 tx.setMatchDate(null);
+                tx.setMatchedOnSessionId(null);
                 counterpart.setStatus(CONSTANTS.EXCEPTION);
                 counterpart.setMatchDate(null);
+                counterpart.setMatchedOnSessionId(null);
 
             }
 
