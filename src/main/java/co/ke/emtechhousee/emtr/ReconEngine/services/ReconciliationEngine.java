@@ -308,6 +308,9 @@ public class ReconciliationEngine {
                                 txn.setReconDate(finalProcessingDate1);
                             }
                             txn.setLastCheckedDate(finalProcessingDate1);
+                            if (sessionId != null) {
+                                txn.setLastCheckedSessionId(sessionId);
+                            }
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -352,6 +355,9 @@ public class ReconciliationEngine {
                                 txn.setReconDate(finalProcessingDate);
                             }
                             txn.setLastCheckedDate(finalProcessingDate);
+                            if (sessionId != null) {
+                                txn.setLastCheckedSessionId(sessionId);
+                            }
                             txn.setCreatedBy(createdBy);
                         })
                         .filter(txn -> {
@@ -1656,6 +1662,9 @@ public class ReconciliationEngine {
         original.setMatchedOnSessionId(sessionId);
         original.setStatus(CONSTANTS.MATCH);
         original.setLastCheckedDate(processingDate);
+        if (sessionId != null) {
+            original.setLastCheckedSessionId(sessionId);
+        }
 
         if (corresponding != null) {
             original.setCorrespondingRef(corresponding.getUniqueRef());
