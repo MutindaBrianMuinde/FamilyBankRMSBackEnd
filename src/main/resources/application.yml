@@ -1,5 +1,4 @@
-project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
-
+project-dir: /data/Documents/projects/fam-recon-master-backend/
 production: false
 
 server:
@@ -156,6 +155,9 @@ app:
       - "http://197.155.71.138:3040"
       - "http://localhost:3040"
       - "https://reconmaster.emtechhouse.co.ke:3040/"
+      - "http://localhost:3000"
+      - "http://104.248.25.89:3000"
+
 
 #Cron Jobs
 files:
