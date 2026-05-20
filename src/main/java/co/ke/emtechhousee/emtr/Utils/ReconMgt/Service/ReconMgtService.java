@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalyticsByGl;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.text.SimpleDateFormat;
@@ -53,6 +55,7 @@ public class ReconMgtService {
     private final UserService userService;
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlReconMgtRepo glReconMgtRepo;
+    private final ModuleSessionRepository moduleSessionRepository;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
        return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
@@ -285,4 +288,8 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId) {
         reconMgtRepo.deleteById(id);
     }
 
+    public ReconMgt findReconMgtByDateAndModuleTypeAndSessionId(Date reconDate, ModuleType moduleType, Long sessionId) {
+       ModuleSession moduleSession= moduleSessionRepository.findById(sessionId).orElseThrow(() -> new ResourceNotFoundException("Unable to find session"));
+       return reconMgtRepo.findByModuleTypeAndStatusAndReconDateAndSession(moduleType,ReconMgtStatus.COMPLETED,reconDate,moduleSession).orElseThrow(()->new ResourceNotFoundException("Unable to find recon management record"));
+    }
 }

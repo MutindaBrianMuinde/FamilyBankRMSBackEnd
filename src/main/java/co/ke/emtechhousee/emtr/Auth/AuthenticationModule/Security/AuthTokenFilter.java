@@ -63,7 +63,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        log.error("request {} ", request.toString());
+        log.warn("request {} ", request.toString());
         try {
             log.info("-------------------------------Authentication Entry");
 //            String accessToken = request.getHeader("Authorization");
