@@ -123,6 +123,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/module-export/*").access(p.configPolicy("EXPORT_MODULE_TYPE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/module-export/import").access(p.configPolicy("EXPORT_MODULE_TYPE"))
 
                                 // File Configs
                                 .requestMatchers(HttpMethod.GET, "/api/v1/file-configs/module-type/*").access(p.configPolicy("VIEW_FILE_CONFIGURATION"))
