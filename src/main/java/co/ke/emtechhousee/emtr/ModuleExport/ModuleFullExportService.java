@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ModuleExport;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,7 @@ public class ModuleFullExportService {
     private Long cachedFirstActiveCurrencyId = null;
     private final Map<Long, Long> cachedFirstMatchingConfigByModuleId = new HashMap<>();
     private Long cachedFirstMatchingConfigAny = null;
+    private final SubsidiaryConfigImpl subsidiaryConfigImpl;
 
     
     public Map<String, Object> exportModuleWithChildren(Long moduleTypeId) {
@@ -214,6 +216,7 @@ public class ModuleFullExportService {
                 importedModuleTypeId = applyParentModuleBinding(logicalTable, data, validColumns, importedModuleTypeId);
                 applySharedIdentityBinding(logicalTable, data, validColumns, importedModuleTypeId);
                 applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
+                applyImportAuditOverrides(data, validColumns);
 
                 data.entrySet().removeIf(entry -> !validColumns.contains(entry.getKey()));
                 if (data.isEmpty()) {
@@ -253,6 +256,21 @@ public class ModuleFullExportService {
         response.put("inserted", insertedCounts);
         response.put("importedAt", LocalDateTime.now().toString());
         return response;
+    }
+
+    private void applyImportAuditOverrides(Map<String, Object> row, Set<String> validColumns) {
+        String actor = subsidiaryConfigImpl.getFullNameOrEmail();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+
+        if (validColumns.contains("created_by")) {
+            row.put("created_by", actor);
+        }
+        if (validColumns.contains("updated_by")) {
+            row.put("updated_by", null);
+        }
+        if (validColumns.contains("created_at")) {
+            row.put("created_at", now);
+        }
     }
 
     private void validateModuleNameDoesNotExist(Map<String, Object> tablesWrapper) {
