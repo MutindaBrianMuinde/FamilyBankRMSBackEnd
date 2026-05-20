@@ -306,14 +306,20 @@ public class TransactionFilePreview {
             log.info("Using session: {} (ID: {})", sessionName, previewRequest.getSessionId());
         }
 
+        log.info("***** File config id {}, gl maintenance id {}, sourceType {}", previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType());
+
         FileConfig reconFileConfig = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(
                 previewRequest.getFileConfigId(), previewRequest.getGlMaintenanceId(), previewRequest.getSourceType())
                 .orElseThrow(() -> new RuntimeException(
-                        previewRequest.getFileType() + " file for selected date not available for processing"));
+                        "No FileConfig found for fileConfigId=" + previewRequest.getFileConfigId()
+                                + ", glMaintenanceId=" + previewRequest.getGlMaintenanceId()
+                                + ", sourceType=" + previewRequest.getSourceType()
+                                + ". File for selected date not available for processing."));
 
         SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
                 .orElseThrow(() -> new RuntimeException(
-                        previewRequest.getFileType() + " file for selected date not available for processing"));
+                        "No SourceLocation configured for fileConfigId=" + previewRequest.getFileConfigId()
+                                + " (sourceType=" + previewRequest.getSourceType() + ")."));
 
         String localPath = sourceLocation.getLocalPath();
 

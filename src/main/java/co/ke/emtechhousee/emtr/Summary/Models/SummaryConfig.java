@@ -16,7 +16,7 @@ public class SummaryConfig {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "module_type_id")
     private ModuleType moduleType;
     @Column(name = "summary_computation_tree", columnDefinition = "TEXT", nullable = false)

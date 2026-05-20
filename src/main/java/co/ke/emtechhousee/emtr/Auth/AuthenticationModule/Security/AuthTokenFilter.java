@@ -63,7 +63,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        log.error("request {} ", request.toString());
+        log.warn("request {} ", request.toString());
         try {
             log.info("-------------------------------Authentication Entry");
 //            String accessToken = request.getHeader("Authorization");
@@ -107,7 +107,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
                         // === NEW: "Log out other devices" check ===
                         long tokenIssuedAt = jwtUtils.getIssuedAtFromToken(jwt);
-                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
+//                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
                         if (userConfirmed.getTokenRevokedAt() != null) {
                             long revokedAtSeconds = userConfirmed.getTokenRevokedAt()
                                     .atZone(ZoneId.systemDefault())

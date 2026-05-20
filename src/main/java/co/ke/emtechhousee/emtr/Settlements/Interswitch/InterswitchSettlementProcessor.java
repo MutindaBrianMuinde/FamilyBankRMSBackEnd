@@ -16,7 +16,18 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.Sour
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +39,8 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.time.Instant;
+
 
 
 @Service("INTERSWITCH")
@@ -47,7 +60,11 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
     private final MpesaTransactionsReader mpesaReader;
     private final PesaPointStatementReader statementReader;
 
-
+    private final ReconMgtService reconMgtService;
+    private final ReconMgtRepo reconMgtRepo;
+    private final AuditTrailProvider audit;
+    private final UserRepository userRepository;
+    
     // File name prefixes — single source of truth, avoids repeated toLowerCase() scatter
     private static final String PREFIX_PESACONNECT  = "pesaconnect transaction details_family_";
     private static final String PREFIX_AGENCY       = "interswitch agency transaction details_family_";
@@ -74,52 +91,91 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             "TXN_CHARGES"
     );
 
+    private String getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(u -> u.getFirstName() + " " + u.getLastName())
+                .orElse(email);
+    }
 
+    
     @Override
     public SettlementProcessResponse process(SettlementProcessRequest request) {
 
+        Instant executionStartTime = Instant.now();
         int totalRead     = 0;
         int totalInserted = 0;
-
         List<Settlements> batch = new ArrayList<>();
 
+        //  Resolve module & GL upfront so guard logic has access 
+        ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
+                .orElseThrow(() -> new RuntimeException(
+                        "ModuleType not found for id: " + request.getModuleTypeId()));
+
+        GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException(
+                        "No GL Maintenance linked to ModuleType id: " + request.getModuleTypeId()));
+
+        Date processingDate = parseSettlementDate(request.getSettlementDate());
+
+        //  Guard: block if COMPLETED or IN_PROGRESS
+        reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
+            if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
+                audit.log("Interswitch settlements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("moduleTypeId", request.getModuleTypeId(),
+                               "date", request.getSettlementDate(),
+                               "module", moduleType.getModuleName(),
+                               "reason", "Interswitch Settlement already COMPLETED"),
+                        "Interswitch Settlement initiation blocked for " + request.getSettlementDate() + " - already COMPLETED");
+                throw new ResourceValidationException(
+                        "Interswitch settlement for " + request.getSettlementDate() + " has already been completed. "
+                        + "Rollback the settlement or contact system admin if reprocessing is required.");
+            }
+            if (ReconMgtStatus.IN_PROGRESS.equals(existing.getStatus())) {
+                audit.log("Interswitch Settlement", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                        Map.of("moduleTypeId", request.getModuleTypeId(),
+                               "date", request.getSettlementDate(),
+                               "module", moduleType.getModuleName(),
+                               "reason", "Interswitch Settlement already IN_PROGRESS"),
+                        "Interswitch Settlement initiation blocked for " + request.getSettlementDate() + " - currently IN_PROGRESS");
+                throw new ResourceValidationException(
+                        "Interswitch settlement for " + request.getSettlementDate() + " is currently in progress. "
+                        + "Wait for it to complete or fail before re-initiating.");
+            }
+        });
+
+        //  Mark IN_PROGRESS
+        reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT,
+                ReconMgtStatus.IN_PROGRESS, null);
+        audit.log("Interswitch settlement", AuditEventType.INITIATE, AuditEventStatus.IN_PROGRESS,
+                Map.of("moduleTypeId", request.getModuleTypeId(),
+                       "date", request.getSettlementDate(),
+                       "module", moduleType.getModuleName()),
+                "Interswitch Settlement initiated by " + getCurrentUser() + " for " + request.getSettlementDate());
+
         try {
-
-            ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
-                    .orElseThrow(() -> new RuntimeException(
-                            "ModuleType not found for id: " + request.getModuleTypeId()));
-
-            GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
-                    .findFirst()
-                    .orElseThrow(() -> new RuntimeException(
-                            "No GL Maintenance linked to ModuleType id: " + request.getModuleTypeId()));
-
             List<FileConfig> fileConfigs = fileConfigRepository
                     .findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.SETTLEMENT);
-
             if (fileConfigs.isEmpty()) {
                 throw new RuntimeException(
                         "No FileConfig records found for GL Maintenance id: " + glMaintenance.getId());
             }
 
-            Date settlementDate = parseSettlementDate(request.getSettlementDate());
-            String dateFolderSegment = new SimpleDateFormat(DATE_FOLDER_FORMAT).format(settlementDate);
+            String dateFolderSegment = new SimpleDateFormat(DATE_FOLDER_FORMAT).format(processingDate);
 
             for (FileConfig config : fileConfigs) {
-
                 SourceLocation sourceLocation = sourceLocationRepository
                         .findByReconFileConfigId(config.getId())
                         .orElseThrow(() -> new RuntimeException(
                                 "SourceLocation not found for FileConfig id: " + config.getId()
-                                        + " (fileName: " + config.getFileName() + ")"));
+                                + " (fileName: " + config.getFileName() + ")"));
 
-                // String basePath    = normaliseTrailingSlash(sourceLocation.getLocalPath());
-                // String subFolder   = determineSubFolder(config.getFileName());
-                // String fullFolderPath = basePath + subFolder + "/" + dateFolderSegment + "/";
+                String fullFolderPath = normaliseTrailingSlash(sourceLocation.getLocalPath())
+                        + dateFolderSegment + "/";
 
-                String fullFolderPath = normaliseTrailingSlash(sourceLocation.getLocalPath()) + dateFolderSegment + "/";
-
-                int read = processFolder(fullFolderPath, config, moduleType, glMaintenance, batch, settlementDate);
+                int read = processFolder(fullFolderPath, config, moduleType, glMaintenance, batch, processingDate);
                 totalRead += read;
             }
 
@@ -131,26 +187,71 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 log.warn("No transactions found across all configured folders");
             }
 
+            //  Mark COMPLETED
+            reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                    ReconMgtStatus.COMPLETED, null);
+            audit.log("Interswitch settlements", AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName()),
+                    "Interswitch Settlement completed by " + getCurrentUser() + " for " + request.getSettlementDate());
+
             return SettlementProcessResponse.builder()
                     .status("SUCCESS")
-                    .message("INTERSWITCH PDFs processed successfully")
+                    .message("INTERSWITCH Settlement processed successfully")
                     .totalLinesRead(totalRead)
                     .totalInserted(totalInserted)
                     .totalSkipped(totalRead - totalInserted)
                     .build();
 
         } catch (ResourceNotFoundException ex) {
+            //  Known resource errors: audit, persist FAILED, then re-throw 
             log.error("Resource not found during INTERSWITCH processing: {}", ex.getMessage());
+            audit.log("Interswitch settlement", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName(),
+                           "error", String.valueOf(ex.getMessage())),
+                    "Interswitch Settlement FAILED for " + request.getSettlementDate()
+                    + ": " + ex.getMessage());
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
             throw ex;
+
         } catch (Exception ex) {
-            log.error("INTERSWITCH processing failed", ex);
+            //  All other errors: audit, persist FAILED, return response 
+            log.error("[IS] Settlement FAILED for moduleTypeId={}, date={}: {}",
+                    request.getModuleTypeId(), request.getSettlementDate(), ex.getMessage(), ex);
+            audit.log("IMTS - Interswitch", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName(),
+                           "error", String.valueOf(ex.getMessage())),
+                    "Settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
+
             return SettlementProcessResponse.builder()
                     .status("FAILED")
                     .message(ex.getMessage())
                     .totalLinesRead(totalRead)
                     .totalInserted(totalInserted)
-                    .totalSkipped(0)
+                    .totalSkipped(totalRead - totalInserted)
                     .build();
+        }
+    }
+
+    // ── Private helper to avoid duplicating the FAILED persistence 
+    private void persistFailedStatus(ModuleType moduleType, GlMaintenance glMaintenance,
+                                      Date processingDate, Instant executionStartTime,
+                                      SettlementProcessRequest request) {
+        try {
+            reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                    ReconMgtStatus.FAILED, null);
+        } catch (Exception statusEx) {
+            log.error("Could not persist FAILED status for moduleTypeId={}, date={}: {}",
+                    request.getModuleTypeId(), request.getSettlementDate(),
+                    statusEx.getMessage(), statusEx);
         }
     }
 

@@ -141,7 +141,7 @@ public class OnboardExceptionsService {
 
                 // Source logic
                 String sourceVal = getOptionalString(row, columnMap, "source");
-                if ("core".equalsIgnoreCase(sourceVal) || "source".equalsIgnoreCase(sourceVal)) {
+                if ("core".equalsIgnoreCase(sourceVal) || "source".equalsIgnoreCase(sourceVal) || "core banking".equalsIgnoreCase(sourceVal)) {
                     tx.setSource(SourceType.SOURCE);
                 } else if ("statement".equalsIgnoreCase(sourceVal) || "destination".equalsIgnoreCase(sourceVal)) {
                     tx.setSource(SourceType.DESTINATION);

@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.serviceimpl;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrail;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatCoreRecordRepository;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
@@ -25,6 +29,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.Glob
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestSpecification;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
@@ -41,15 +46,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Calendar;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 @RequiredArgsConstructor
@@ -69,6 +73,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final SettlementRepository settlementRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private final VarianceCalculationService varianceCalculationService;
+    private final AuditTrailProvider auditTrailProvider;
 
     @Transactional
     @Override
@@ -168,97 +173,118 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 
     public GlobalRollbackResponseDTO createRequestReconcilitionRollBack(CreateRollbackRequestDto dto) {
+        String logBuilder = "";
+        try {
 
+            // Validation: Check if the GL Maintenance ID actually exists
+            var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
+            var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
 
-        // Validation: Check if the GL Maintenance ID actually exists
-        var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
-        var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
+            var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
+            Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
+            if(dto.getSessionId()!=null){
+              var rmgt=  reconMgtService.findReconMgtByDateAndModuleTypeAndSessionId(requestDate,moduleType,dto.getSessionId());
 
-//        var gl = glMaintenanceRepository.findById(dto.getGlMaintenanceId().getFirst()).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance id not found"));
-//        var moduleType = gl.getModuleType();
-//        log.warn("module type id{}", moduleType.getId());
-//        var reconDateAsDate = Date.from(dto.getReconDate().atStartOfDay(ZoneOffset.UTC).toInstant());
-
-//        var rmgt = reconMgtService.findReconMgtByDateAndModuleType(reconDateAsDate, moduleType, ReconMgtStatus.COMPLETED);
-
-//        if (moduleType.getLastRollBackDate() == null) {
-//            var rgmt = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
-//            if (rgmt.getReconDate().compareTo(dto.getReconDate()) != 0) {
-//                log.warn("rmgt Date {}  api date {}",rmgt.getReconDate(),reconDateAsDate);
-//                throw new ResourceValidationException("Roll back not allowed for date later than " + rmgt.getReconDate().toString());
-//            }
-//        }
-//        if (moduleType.getLastRollBackDate() != null && !dto.getReconDate().minusDays(1).isEqual(moduleType.getLastRollBackDate())) {
-//            log.warn("recon last rollback date is   {}", moduleType.getLastRollBackDate());
-//
-//            throw new IllegalArgumentException("Roll back not allowed for date later than " + moduleType.getLastRollBackDate().minusDays(1));
-//        } else {
-//            var rgmt = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
-//            log.warn("recon mgt {}", rgmt.toString());
-//            if (rgmt.getReconDate().compareTo(reconDateAsDate) == 0) {
-//                throw new ResourceValidationException("Roll back not allowed for date later than " + rmgt.getReconDate().toString());
-//            }
-//        }
-        var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
-        Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
-
-        log.warn("last roll back date {}  ::::api reconDate {}  ", moduleType.getLastRollBackDate(), dto.getReconDate());
-        log.warn("recon date {} ::: rmgt Date {}", requestDate, rmgtLastSuccessful.getReconDate());
-
-        if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
-            throw new IllegalArgumentException("Roll back not allowed for date earliear than " + moduleType.getLastRollBackDate().minusDays(1));
-        } else {
-
-            if (requestDate
-//                    Date.from(
-//                    dto.getReconDate()
-//                            .atStartOfDay(ZoneId.of("Africa/Nairobi"))
-//                            .toInstant())
-
-                    .compareTo(rmgtLastSuccessful.getReconDate()) > 0) {
-log.warn("Rolling back for date that is greater than initial last roll back Date");
-//
-                throw new IllegalArgumentException("Roll back not allowed for date later than " + rmgtLastSuccessful.getReconDate());
-            } else if (requestDate.compareTo(rmgtLastSuccessful.getReconDate()) < 0) {
-
-                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + rmgtLastSuccessful.getReconDate());
-
+            }else {
+                reconMgtService.findReconMgtByDateAndModuleType(requestDate,moduleType,ReconMgtStatus.COMPLETED);
             }
-        }
-        log.warn("starting roll back ");
+            if (dto.getSessionId() != null) {
+                globalRollbackRequestRepository.findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(moduleType, dto.getReconDate(), ProcessingStatus.PENDING, dto.getSessionId())
+                        .ifPresent(existingRollbackRequest -> {
+                            throw new IllegalArgumentException(
+                                    "Roll Back Already Exists and Is Pending Approval");
+                        });
+            } else {
+                globalRollbackRequestRepository
+                        .findByModuleTypeAndReconDateAndProcessingStatus(
+                                moduleType,
+                                dto.getReconDate(),
+                                ProcessingStatus.PENDING
+                        )
+                        .ifPresent(existing -> {
+                            throw new IllegalArgumentException(
+                                    "Roll Back Already Exists and Is Pending Approval"
+                            );
+                        });
+            }
+            log.warn("last roll back date {}  ::::api reconDate {}  ", moduleType.getLastRollBackDate(), dto.getReconDate());
 
-        GlobalRollbackRequest request = new GlobalRollbackRequest();
+            log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
+
+
+            // store last session Id to be able to check
+//           if (dto.getSessionId()!=null){
+//
+//           }
+
+
+           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
+                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
+            } else {
+
+                if (requestDate
+                        .compareTo(rmgtLastSuccessful.getReconDate()) > 0) {
+
+                    logBuilder = "Roll back not allowed for date later than " + rmgtLastSuccessful.getReconDate();
+                    throw new IllegalArgumentException(logBuilder);
+                } else if (requestDate.compareTo(rmgtLastSuccessful.getReconDate()) < 0) {
+                    logBuilder = "Roll back not allowed for date earlier than " + rmgtLastSuccessful.getReconDate();
+                    throw new IllegalArgumentException(logBuilder);
+
+                }
+            }
+            log.warn("starting roll back ");
+
+            GlobalRollbackRequest request = new GlobalRollbackRequest();
 //        request.setGlMaintenanceId(dto.getGlMaintenanceId());
-        request.setModuleType(moduleType);
-        request.setRequestedBy(getCurrentEmail());
-        for (Long glMaintanceId : glIds) {
-            boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
+            request.setModuleType(moduleType);
+            request.setRequestedBy(getCurrentEmail());
+            for (Long glMaintanceId : glIds) {
+                boolean glExists = glMaintenanceRepository.existsById(glMaintanceId);
 
-            if (!glExists) {
-                throw new ResourceNotFoundException("Cannot create rollback request. GL Maintenance Record with ID " + glIds + " does not exist.");
+                if (!glExists) {
+                    logBuilder = "Cannot create rollback request. GL Maintenance Record with ID " + glIds + " does not exist.";
+                    throw new ResourceNotFoundException(logBuilder);
+                }
+
             }
+            request.setReconDate(dto.getReconDate());
+            request.setReason(dto.getReason());
+
+            request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
+            request.setProcessingStatus(ProcessingStatus.PENDING);
+            request.setLastRollbackrequestDateModuleId(joinRbDateModuleId(LocalDate.now(), dto.getModuleTypeId().toString()));
+            request.setRollBackType(RollBackType.RECONCILIATION);
+            if (dto.getSessionId() != null) {
+                request.setSessionId(dto.getSessionId());
+            }
+            var gr = globalRollbackRequestRepository.save(request);
+            log.warn("saving request ");
+            Hibernate.initialize(gr);
+            logBuilder = "Rollback request initiated successfully for recon date "
+                    + dto.getReconDate();
+            auditTrailProvider.log(SYSTEM_MODULES.ROLLBACK, AuditEventType.INITIATE, AuditEventStatus.SUCCESS, Map.of("module id", request.getModuleType().getId(), "module name", request.getModuleType().getModuleName(), "message", logBuilder), "RECONCILIATION");
 
 
+            return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr, null);
+        } catch (Exception ex) {
+
+            // FAILURE AUDIT
+            auditTrailProvider.log(
+                    SYSTEM_MODULES.ROLLBACK,
+                    AuditEventType.INITIATE,
+                    AuditEventStatus.FAILED,
+                    Map.of(
+                            "message", logBuilder.isBlank()
+                                    ? ex.getMessage()
+                                    : logBuilder
+                    ),
+                    "RECONCILIATION"
+            );
+
+            throw ex;
         }
-        request.setReconDate(dto.getReconDate());
-        request.setReason(dto.getReason());
-
-        request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
-        request.setProcessingStatus(ProcessingStatus.PENDING);
-        request.setLastRollbackrequestDateModuleId(joinRbDateModuleId(LocalDate.now(), dto.getModuleTypeId().toString()));
-        request.setRollBackType(RollBackType.RECONCILIATION);
-        if (dto.getSessionId() != null) {
-            request.setSessionId(dto.getSessionId());
-        }
-        var gr = globalRollbackRequestRepository.save(request);
-        log.warn("saving request ");
-        Hibernate.initialize(gr);
-
-
-        return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr, null);
-
     }
-
 
     @Override
     public Page<GlobalRollbackResponseDTO> getAllRequests(
@@ -360,14 +386,17 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
             }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
-            request.setProcessingLog(logBuilder.toString());
+//            request.setProcessingLog(logBuilder.toString());
+            auditTrailProvider.log(SYSTEM_MODULES.ROLLBACK, AuditEventType.CREATE, AuditEventStatus.SUCCESS, Map.of("module id", request.getModuleType().getId(), "module name", request.getModuleType().getModuleName(), "message", logBuilder.toString()), "RECONCILIATION");
+
             log.info("Rollback request {} completed successfully.", request.getId());
             request.setLastRollBackDate(lastRollBackDate);
 
         } catch (Exception e) {
             log.error("Error processing rollback request {}: {}", request.getId(), e.getMessage());
             request.setProcessingStatus(ProcessingStatus.FAILED);
-            logBuilder.append("ERROR: ").append(e.getMessage());
+//            logBuilder.append("ERROR: ").append(e.getMessage());
+            auditTrailProvider.log(SYSTEM_MODULES.ROLLBACK, AuditEventType.CREATE, AuditEventStatus.FAILED, Map.of("module id", request.getModuleType().getId()==null?"null":request.getModuleType().getId(), "module name", request.getModuleType().getModuleName()==null?"null":request.getModuleType().getModuleName(), "message", e.getMessage()), "RECONCILIATION");
             request.setProcessingLog(logBuilder.toString());
             throw e;
         }
@@ -397,92 +426,6 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(globalRollbackRequestRepository.save(request), null);
     }
 
-//
-//    private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
-//        var zoneId = ZoneId.systemDefault();
-//        transactionsRepository.deleteByGlMaintenanceIdAndReconDate(glMaintance.getId(), Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant()),
-//                Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant()));
-//        List<Transactions> transactions = transactionsRepository.findByGlMaintenance(glMaintance);
-//
-//        Calendar cal = Calendar.getInstance();
-//        cal.setTime(targetDate);
-//        cal.add(Calendar.DAY_OF_MONTH, -1);
-//        Date previousDate = cal.getTime();
-//
-//        for (Transactions transaction : transactions) {
-//
-//            if (transaction.getOutstandingTracker() == null) {
-//                continue;
-//            }
-//
-//            transaction.getOutstandingTracker().stream()
-//                    .filter(ot -> previousDate.equals(ot.reconDate()))
-//                    .findFirst()
-//                    .map(OutstandingTracker::status)
-//                    .ifPresent(transaction::setStatus);
-//        }
-//        transactionsRepository.saveAll(transactions);
-//
-//
-//        String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
-//                glMaintance.getGlNumber(), targetDate);
-//        log.info(logMsg);
-//        logBuilder.append(logMsg);
-//    }
-
-    //    private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
-//        var zoneId = ZoneId.systemDefault();
-//        Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
-//        Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
-//
-//        // Batch delete in chunks of 100k
-//        int batchSize = 100_000;
-//        int deletedCount;
-//        do {
-//            deletedCount = transactionsRepository.deleteBatchByGlMaintenanceIdAndReconDateInBatch(
-//                    glMaintance.getId(), startOfDay, endOfDay, batchSize);
-//            log.info("Deleted batch of {} records for GL Number: {}", deletedCount, glMaintance.getGlNumber());
-//        } while (deletedCount == batchSize);
-//
-//        // Compute previous date once
-//        Calendar cal = Calendar.getInstance();
-//        cal.setTime(targetDate);
-//        cal.add(Calendar.DAY_OF_MONTH, -1);
-//        Date previousDate = cal.getTime();
-//
-//        // Fetch and update in batches
-//        int pageNumber = 0;
-//        Page<Transactions> page;
-//        do {
-//            Pageable pageable = PageRequest.of(pageNumber, batchSize);
-//            page = transactionsRepository.findByGlMaintenance(glMaintance, pageable);
-//
-//            List<Transactions> batch = page.getContent();
-//
-//            for (Transactions transaction : batch) {
-//                if (transaction.getOutstandingTracker() == null) {
-//                    continue;
-//                }
-//
-//                transaction.getOutstandingTracker().stream()
-//                        .filter(ot -> previousDate.equals(ot.reconDate()))
-//                        .findFirst()
-//                        .map(OutstandingTracker::status)
-//                        .ifPresent(transaction::setStatus);
-//            }
-//
-//            transactionsRepository.saveAll(batch);
-//            log.info("Updated batch {} of {} transactions for GL Number: {}",
-//                    pageNumber + 1, page.getTotalPages(), glMaintance.getGlNumber());
-//
-//            pageNumber++;
-//        } while (page.hasNext());
-//
-//        String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
-//                glMaintance.getGlNumber(), targetDate);
-//        log.info(logMsg);
-//        logBuilder.append(logMsg);
-//    }
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
@@ -510,7 +453,7 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
 
 
             List<Transactions> batch = page.getContent();
-            updateTransactionStatuses(batch, previousDate, targetDate);
+            updateTransactionStatuses(batch, previousDate, targetDate,null);
 
             transactionsRepository.saveAll(batch);
             log.info("Updated batch {} of {} transactions for GL Number: {}",
@@ -523,21 +466,31 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                 glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
-        var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
-        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-            CompletableFuture.runAsync(() ->{
-                    log.warn("Started deleting onboarded exception");
 
-            transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                    log.warn("finished deleting onboarded exception");}
-            );
+        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+
+        if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> {
+                        log.warn("Started deleting onboarded exception");
+                        try {
+                            transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                        } catch (Exception e) {
+                            log.error("Error deleting onboarded exception", e);
+                        }
+                        log.warn("Finished deleting onboarded exception");
+                    });
+                }
+            });
         }
 
     }
 
 
     private void performTransactionDeletionBySession(GlMaintenance glMaintance, Date targetDate, Long sessionId, StringBuilder logBuilder) {
-        log.warn("sessionId {}    reconDate {}",sessionId,targetDate);
+        log.warn("sessionId {}    reconDate {}", sessionId, targetDate);
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
         Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
@@ -560,12 +513,14 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         do {
             Pageable pageable = PageRequest.of(pageNumber, batchSize);
 //            page = transactionsRepository.findByGlMaintenanceAndSessionId(glMaintance, sessionId, pageable);
-            page = transactionsRepository.findByGlMaintenanceAndSessionIdAndLastCheckedDate(glMaintance, sessionId, targetDate, pageable);
-
+            page =
+//                    transactionsRepository.findByGlMaintenanceAndSessionIdAndLastCheckedDate(glMaintance, sessionId, targetDate, pageable);
+//transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
+            transactionsRepository.findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(glMaintance, targetDate,sessionId, pageable);
 
             List<Transactions> batch = page.getContent();
             log.warn("Updating transaction status");
-            updateTransactionStatuses(batch, previousDate, targetDate);
+            updateTransactionStatuses(batch, previousDate, targetDate,sessionId);
 
             transactionsRepository.saveAll(batch);
             log.info("Updated batch {} of {} transactions for GL Number: {} and Session: {}",
@@ -578,103 +533,335 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
                 glMaintance.getGlNumber(), sessionId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
-        var rmgtEarliestSucceful= reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
+        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
-            CompletableFuture.runAsync(() ->{
-                log.warn("Started deleting onboarded exception");
-
-                transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                log.warn("finished deleting onboarded exception");}
-            );       }
-
-    }
-
-
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate) {
-
-        LocalDate previousLocalDate = previousDate.toInstant()
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate();
-
-        LocalDate targetLocalDate = targetDate.toInstant()
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate();
-
-        for (Transactions transaction : transactions) {
-            if (transaction.getOutstandingTracker() == null) continue;
-
-            if (transaction.getSession() != null) {
-                // --- Session-aware status restoration ---
-                int sessionOrder = transaction.getSession().getSessionOrder();
-                String previousStatus;
-
-                if (sessionOrder == 1) {
-                    // First session: go to previousDate and find the LAST session used on that date
-                    // We don't know the last session ID upfront, so we scan all tracker entries
-                    // for previousDate and pick the one with the highest sessionId
-                    previousStatus = transaction.getOutstandingTracker().stream()
-                            .filter(ot -> {
-                                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
-
-//                                LocalDate reconLocal = ot.reconDate().toInstant()
-//                                        .atZone(ZoneId.systemDefault())
-//                                        .toLocalDate();
-                                return previousLocalDate.equals(reconLocal);
-                            })
-                            .max(Comparator.comparingLong(OutstandingTracker::sessionId))
-                            .map(OutstandingTracker::status)
-                            .orElse(null);
-                } else {
-                    // Not the first session: go to same date, previous session (sessionOrder - 1)
-                    // Find the tracker entry matching previousDate's sessionId by order proximity
-                    Long currentSessionId = transaction.getSession().getId();
-
-                    previousStatus = transaction.getOutstandingTracker().stream()
-                            .filter(ot -> {
-                                LocalDate reconLocal = ot.reconDate().toInstant()
-                                        .atZone(ZoneId.systemDefault())
-                                        .toLocalDate();
-                                // Same date (targetLocalDate), session just before current
-                                return targetLocalDate.equals(reconLocal)
-                                        && ot.sessionId().equals(currentSessionId - 1);
-                            })
-                            .findFirst()
-                            .map(OutstandingTracker::status)
-                            .orElse(null);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(() -> {
+                        log.warn("Started deleting onboarded exception");
+                        try {
+                            transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                        } catch (Exception e) {
+                            log.error("Error deleting onboarded exception", e);
+                        }
+                        log.warn("Finished deleting onboarded exception");
+                    });
                 }
-
-                if (previousStatus != null) {
-                    transaction.setStatus(previousStatus);
-                }
-
-            } else {
-                //  No session:
-                transaction.getOutstandingTracker().stream()
-                        .filter(ot -> {
-                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
-//                            LocalDate reconLocal = ot.reconDate().toInstant()
-//                                    .atZone(ZoneId.systemDefault())
-//                                    .toLocalDate();
-                            return previousLocalDate.equals(reconLocal);
-                        })
-                        .findFirst()
-                        .map(OutstandingTracker::status)
-                        .ifPresent(transaction::setStatus);
-            }
-
-            // Always remove the target date's tracker entry (regardless of session)
-            transaction.getOutstandingTracker().removeIf(ot -> {
-                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
-
-//                LocalDate reconLocal = ot.reconDate().toInstant()
-//                        .atZone(ZoneId.systemDefault())
-//                        .toLocalDate();
-                return reconLocal.equals(targetLocalDate);
             });
         }
 
     }
 
+
+//    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate) {
+//
+//        LocalDate previousLocalDate = previousDate.toInstant()
+//                .atZone(ZoneId.systemDefault())
+//                .toLocalDate();
+//
+//        LocalDate targetLocalDate = targetDate.toInstant()
+//                .atZone(ZoneId.systemDefault())
+//                .toLocalDate();
+//
+//        for (Transactions transaction : transactions) {
+//            if (transaction.getStatus().equals("Match")) {
+//                transaction.setMatchDate(null);
+//            }
+//            if (transaction.getOutstandingTracker() == null) continue;
+//            if (transaction.getSession() != null) {
+//                // --- Session-aware status restoration ---
+//                int sessionOrder = transaction.getSession().getSessionOrder();
+//
+//                String previousStatus;
+//
+//                if (sessionOrder == 1) {
+//                    // First session: go to previousDate and find the LAST session used on that date
+//                    // We don't know the last session ID upfront, so we scan all tracker entries
+//                    // for previousDate and pick the one with the highest sessionId
+//
+//                    previousStatus = transaction.getOutstandingTracker().stream()
+//                            .filter(ot -> {
+//                                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//
+////                                LocalDate reconLocal = ot.reconDate().toInstant()
+////                                        .atZone(ZoneId.systemDefault())
+////                                        .toLocalDate();
+//                                return previousLocalDate.equals(reconLocal);
+//                            })
+//                            .max(Comparator.comparingLong(OutstandingTracker::sessionId))
+//                            .map(OutstandingTracker::status)
+//                            .orElse(null);
+//                    log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}", transaction.getOutstandingTracker().toString(), previousStatus, transaction.getId());
+//
+//                } else {
+//                    // Not the first session: go to same date, previous session (sessionOrder - 1)
+//                    // Find the tracker entry matching previousDate's sessionId by order proximity
+//                    Long currentSessionId = transaction.getSession().getId();
+//
+//                    previousStatus = transaction.getOutstandingTracker().stream()
+//                            .filter(ot -> {
+//                                LocalDate reconLocal = ot.reconDate().toInstant()
+//                                        .atZone(ZoneId.systemDefault())
+//                                        .toLocalDate();
+//                                // Same date (targetLocalDate), session just before current
+//                                return targetLocalDate.equals(reconLocal)
+//                                        && ot.sessionId().equals(currentSessionId - 1);
+//                            })
+//                            .findFirst()
+//                            .map(OutstandingTracker::status)
+//                            .orElse(null);
+//                }
+//                log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}", transaction.getOutstandingTracker().toString(), previousStatus, transaction.getId());
+//
+//                if (previousStatus != null) {
+//                    transaction.setStatus(previousStatus);
+//                }
+//
+//            } else {
+////
+////                  No session:
+//                var prevOutstandingTracker = transaction.getOutstandingTracker().stream()
+//                        .filter(ot -> {
+//                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+////                            LocalDate reconLocal = ot.reconDate().toInstant()
+////                                    .atZone(ZoneId.systemDefault())
+////                                    .toLocalDate();
+//                            return previousLocalDate.equals(reconLocal);
+//                        })
+//                        .findFirst();
+////                        .map(OutstandingTracker::status);
+//
+//                transaction.getOutstandingTracker().stream()
+//                        .filter(ot -> {
+//                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+////                            LocalDate reconLocal = ot.reconDate().toInstant()
+////                                    .atZone(ZoneId.systemDefault())
+////                                    .toLocalDate();
+//                            return previousLocalDate.equals(reconLocal);
+//                        })
+//                        .findFirst()
+//                        .map(OutstandingTracker::status)
+//                        .ifPresent(transaction::setStatus);
+//                log.warn("Outstanding tracker current status {} outstanding tracker previous status {}  transaction Id {}", transaction.getOutstandingTracker().toString(), prevOutstandingTracker.toString(), transaction.getId());
+//
+//                // Always remove the target date's tracker entry (regardless of session)
+//
+//                transaction.getOutstandingTracker().removeIf(ot -> {
+//                    LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//
+////                LocalDate reconLocal = ot.reconDate().toInstant()
+////                        .atZone(ZoneId.systemDefault())
+////                        .toLocalDate();
+//                    return reconLocal.equals(targetLocalDate);
+//                });
+//            }
+//
+//        }
+////    }
+//private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate) {
+//
+//    LocalDate previousLocalDate = previousDate.toInstant()
+//            .atZone(ZoneId.systemDefault())
+//            .toLocalDate();
+//
+//    LocalDate targetLocalDate = targetDate.toInstant()
+//            .atZone(ZoneId.systemDefault())
+//            .toLocalDate();
+//
+//    for (Transactions transaction : transactions) {
+//        if (transaction.getStatus().equals("Match")) {
+//            transaction.setMatchDate(null);
+//        }
+//        if (transaction.getOutstandingTracker() == null) continue;
+//
+//        if (transaction.getSession() != null) {
+//            int sessionOrder = transaction.getSession().getSessionOrder();
+//            Long currentSessionId = transaction.getSession().getId();
+//            String previousStatus;
+//
+//            if (sessionOrder == 1) {
+//                previousStatus = transaction.getOutstandingTracker().stream()
+//                        .filter(ot -> {
+//                            LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                            return previousLocalDate.equals(reconLocal);
+//                        })
+//                        .max(Comparator.comparingLong(OutstandingTracker::sessionId))
+//                        .map(OutstandingTracker::status)
+//                        .orElse(null);
+//            } else {
+//                previousStatus = transaction.getOutstandingTracker().stream()
+//                        .filter(ot -> {
+//                            LocalDate reconLocal = ot.reconDate().toInstant()
+//                                    .atZone(ZoneId.systemDefault())
+//                                    .toLocalDate();
+//                            return targetLocalDate.equals(reconLocal)
+//                                    && ot.sessionId().equals(currentSessionId - 1);
+//                        })
+//                        .findFirst()
+//                        .map(OutstandingTracker::status)
+//                        .orElse(null);
+//            }
+//
+//            log.warn("Outstanding tracker current status {} outstanding tracker previous status {} transaction Id {}",
+//                    transaction.getOutstandingTracker().toString(), previousStatus, transaction.getId());
+//
+//            if (previousStatus != null) {
+//                transaction.setStatus(previousStatus);
+//            }
+//
+//            // Remove tracker entry for targetDate + currentSessionId only
+//            transaction.getOutstandingTracker().removeIf(ot -> {
+//                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                return reconLocal.equals(targetLocalDate)
+//                        && ot.sessionId().equals(currentSessionId);
+//            });
+//
+//        } else {
+//            var prevOutstandingTracker = transaction.getOutstandingTracker().stream()
+//                    .filter(ot -> {
+//                        LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                        return previousLocalDate.equals(reconLocal);
+//                    })
+//                    .findFirst();
+//
+//            prevOutstandingTracker
+//                    .map(OutstandingTracker::status)
+//                    .ifPresent(transaction::setStatus);
+//
+//            log.warn("Outstanding tracker current status {} outstanding tracker previous status {} transaction Id {}",
+//                    transaction.getOutstandingTracker().toString(), prevOutstandingTracker.toString(), transaction.getId());
+//
+//            // Remove tracker entry for targetDate (no session)
+//            transaction.getOutstandingTracker().removeIf(ot -> {
+//                LocalDate reconLocal = ((java.sql.Date) ot.reconDate()).toLocalDate();
+//                return reconLocal.equals(targetLocalDate);
+//            });
+//        }
+//    }
+//}
+
+private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate,Long currentSessionId) {
+    LocalDate previousLocalDate = toLocalDate(previousDate);
+    LocalDate targetLocalDate = toLocalDate(targetDate);
+
+    for (Transactions transaction : transactions) {
+        resetMatchDateIfMatched(transaction);
+        transaction.setLastCheckedDate(previousDate);
+        if (transaction.getOutstandingTracker() == null) continue;
+
+        if (transaction.getSession() != null) {
+            if(transaction.getStatus().equals("Match")){
+                transaction.setMatchedOnSessionId(null);
+            }
+            handleSessionAwareTransaction(transaction, previousLocalDate, targetLocalDate,currentSessionId);
+        } else {
+            handleNoSessionTransaction(transaction, previousLocalDate, targetLocalDate);
+        }
+    }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+    private LocalDate toLocalDate(Date date) {
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private LocalDate trackerLocalDate(OutstandingTracker ot) {
+        return ((java.sql.Date) ot.reconDate()).toLocalDate();
+    }
+
+    private void resetMatchDateIfMatched(Transactions transaction) {
+        if ("Match".equals(transaction.getStatus())) {
+            transaction.setMatchDate(null);
+        }
+    }
+
+// ─── Session-aware ────────────────────────────────────────────────────────────
+
+    private void handleSessionAwareTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate, Long currentSessionId) {
+        int sessionOrder = transaction.getSession().getSessionOrder();
+
+        String previousStatus = sessionOrder == 1
+                ? resolveStatusFromPreviousDate(transaction, previousLocalDate)
+                : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId);
+        log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
+                transaction.getId(), transaction.getOutstandingTracker(), previousStatus);
+
+        if (previousStatus != null) {
+            transaction.setStatus(previousStatus);
+        }
+
+        removeTrackerEntry(transaction, targetLocalDate, currentSessionId);
+    }
+
+    private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
+        // First session: look at previous date, pick tracker with highest sessionId
+      var prevOutstandingTracker=  transaction.getOutstandingTracker().stream()
+                .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
+                .max(Comparator.comparingLong(OutstandingTracker::sessionId));
+
+      transaction.setLastCheckedSessionId(prevOutstandingTracker.get().sessionId());
+        return prevOutstandingTracker
+                .map(OutstandingTracker::status)
+                .orElse(null);
+    }
+
+    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId) {
+        // Not first session: same date, session just before current (sessionId - 1)
+       var previousOuTracker= transaction.getOutstandingTracker().stream()
+                .filter(ot -> targetLocalDate.equals(trackerLocalDate(ot))
+                        && ot.sessionId().equals(currentSessionId - 1))
+                .findFirst();
+
+        transaction.setLastCheckedSessionId(previousOuTracker.get().sessionId());
+        return previousOuTracker
+                .map(OutstandingTracker::status)
+                .orElse(null);
+    }
+
+//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+//        boolean removed = transaction.getOutstandingTracker().removeIf(ot ->
+//                trackerLocalDate(ot).equals(targetLocalDate)
+//                        && ot.sessionId().equals(sessionId));
+//
+//        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
+//                transaction.getId(), targetLocalDate, sessionId, removed);
+//    }
+
+// ─── No session ───────────────────────────────────────────────────────────────
+
+    private void handleNoSessionTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate) {
+        Optional<OutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
+
+        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
+                transaction.getId(), transaction.getOutstandingTracker(), previousTracker);
+
+        previousTracker.map(OutstandingTracker::status).ifPresent(transaction::setStatus);
+
+        removeTrackerEntry(transaction, targetLocalDate, null);
+    }
+
+    private Optional<OutstandingTracker> findTrackerForDate(Transactions transaction, LocalDate date) {
+        return transaction.getOutstandingTracker().stream()
+                .filter(ot -> date.equals(trackerLocalDate(ot)))
+                .findFirst();
+    }
+
+
+    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
+        boolean removed = transaction.getOutstandingTracker().removeIf(ot -> {
+            boolean dateMatches = trackerLocalDate(ot).equals(targetLocalDate);
+            boolean sessionMatches = sessionId == null || ot.sessionId().equals(sessionId);
+            return dateMatches && sessionMatches;
+        });
+
+        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
+                transaction.getId(), targetLocalDate, sessionId, removed);
+    }
+
+    /// ////////
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
 
@@ -685,6 +872,7 @@ log.warn("Rolling back for date that is greater than initial last roll back Date
         log.info(logMsg);
         logBuilder.append(logMsg);
     }
+
 
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, Long sessionId, StringBuilder logBuilder) {

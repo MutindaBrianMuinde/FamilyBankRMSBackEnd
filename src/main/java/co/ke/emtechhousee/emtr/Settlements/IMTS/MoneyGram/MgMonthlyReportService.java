@@ -227,7 +227,7 @@ public class MgMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     null, locTotal, netTranType, "", "000",
-                    "REF: " + sheetName, s);
+                    "SETT: " + sheetName, s);
         }
 
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
@@ -550,7 +550,7 @@ public class MgMonthlyReportService {
         Comparator<SettlementGlConfig> byId = Comparator.comparing(SettlementGlConfig::getId);
         List<String> settlements  = configs.stream().filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
-        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCESS_DUTY)
+        List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCISE_DUTY)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
         List<String> commissions  = configs.stream().filter(c -> c.getConfigType() == ConfigType.COMMISSION)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());

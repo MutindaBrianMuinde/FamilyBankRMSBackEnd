@@ -604,6 +604,8 @@ public class ReconHelperMethods {
                             .reconDate(reconDate)
                             .source(sourceType)
                             .lastCheckedDate(reconDate)
+                            .lastCheckedSessionId(session==null?null:session.getId()
+                                    )
                             .moduleType(moduleType)
                             .glMaintenance(gl)
                             .session(session)

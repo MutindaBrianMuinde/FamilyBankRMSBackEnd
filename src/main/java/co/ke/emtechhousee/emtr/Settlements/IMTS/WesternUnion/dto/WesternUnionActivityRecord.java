@@ -15,7 +15,8 @@ public class WesternUnionActivityRecord {
     private String mtcn;
     private String tranType;
     private String terminalId;
-    private String account;
+    private String account;      // raw account number from file (used as legacyCode lookup key)
+    private String branchCode;   // resolved from account via legacyCode → branchCode map
     private BigDecimal baseAmount;
     private BigDecimal feeAmount;
     private BigDecimal taxAmount;

@@ -87,12 +87,14 @@ public class Transactions {
     @JoinColumn(name = "session_id", nullable = true,
             foreignKey = @ForeignKey(name = "fk_transaction_session"))
     private ModuleSession session;
+    private Long matchedOnSessionId;
     @Temporal(TemporalType.DATE)
     private Date reconDate;
     @Temporal(TemporalType.DATE)
     private Date matchDate;
     @Temporal(TemporalType.DATE)
     private Date lastCheckedDate;
+    private Long lastCheckedSessionId;
     @CreationTimestamp
     private Date processedDate;
     @ManyToOne(fetch = FetchType.LAZY)
