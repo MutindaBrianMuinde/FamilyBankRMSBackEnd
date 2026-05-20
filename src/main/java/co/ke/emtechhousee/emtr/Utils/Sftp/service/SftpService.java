@@ -217,7 +217,7 @@ public class SftpService {
             log.warn("Configured SSH key path does not exist or is not a file: {}", configuredSshKeyPath);
         }
 
-        String defaultKey = System.getProperty("user.home") + File.separator + ".ssh" + File.separator + "id_rsa";
+        String defaultKey = System.getProperty("user.home") + File.separator + ".ssh" + File.separator + "id_ed25519";
         File defaultFile = new File(defaultKey);
         if (defaultFile.exists() && defaultFile.isFile()) {
             return defaultKey;

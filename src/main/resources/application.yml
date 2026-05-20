@@ -63,11 +63,6 @@ spring:
     password: admin
 
 
-
-
-    username: dev
-    password: portmore
-
     driverClassName: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -132,7 +127,7 @@ recon-files-management:
     file-date: "02-MAY-2023"
 
 sftp:
-  ssh-key-path: /home/brian-muinde/.ssh/id_rsa
+  ssh-key-path: /home/brian-muinde/.ssh/id_ed25519
   host: 127.0.0.1
   port: 22
   username: shivachi
