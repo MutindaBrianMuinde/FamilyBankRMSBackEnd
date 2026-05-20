@@ -5,10 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -41,6 +38,30 @@ public class ModuleFullExportController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
                     .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
                     .message("Error generating module export")
+                    .build());
+        }
+    }
+
+    @PostMapping("/import")
+    public ResponseEntity<EntityResponse<?>> importModule(@RequestBody Map<String, Object> payload) {
+        try {
+            Map<String, Object> data = moduleFullExportService.importModuleWithChildren(payload);
+
+            return ResponseEntity.ok(EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Module import completed successfully")
+                    .entity(data)
+                    .build());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .message(e.getMessage())
+                    .build());
+        } catch (Exception e) {
+            log.error("Error importing module export payload: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Error importing module export payload")
                     .build());
         }
     }
