@@ -17,9 +17,21 @@ public class SwaggerConfig {
                         .title("Recon Master APIS")
                         .description("EMTTR API")
                         .version("1.0"))
-                .addSecurityItem(new SecurityRequirement().addList("Bearer Authentication"))
+                .addSecurityItem(new SecurityRequirement()
+                        .addList("Bearer Authentication"))
+
+                .addSecurityItem(new SecurityRequirement()
+                .addList("Cookie Authentication"))
                 .components(new Components()
-                        .addSecuritySchemes("Bearer Authentication", createApiKeyScheme()));
+                        .addSecuritySchemes("Bearer Authentication", createApiKeyScheme())
+                        .addSecuritySchemes(
+                                "Cookie Authentication",
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.APIKEY)
+                                        .in(SecurityScheme.In.COOKIE)
+                                        .name("accessToken")
+                        ));
+
     }
 
     private SecurityScheme createApiKeyScheme() {
@@ -27,6 +39,13 @@ public class SwaggerConfig {
                 .type(SecurityScheme.Type.HTTP)
                 .bearerFormat("JWT")
                 .scheme("bearer");
+    }
+
+    private SecurityScheme cookieScheme() {
+        return new SecurityScheme()
+                .type(SecurityScheme.Type.APIKEY)
+                .in(SecurityScheme.In.COOKIE)
+                .name("cookies");
     }
 
 

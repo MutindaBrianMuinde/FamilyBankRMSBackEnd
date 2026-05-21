@@ -30,6 +30,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
@@ -88,18 +90,25 @@ public class ReconciliationEngine {
     private final BoundaryHandler boundaryHandler;
     private final FloatReconService floatReconService;
     private final VarianceCalculationService varianceCalculationService;
+    private final GlobalRollbackRequestService globalRollbackRequestService;
     @PersistenceContext
     private EntityManager entityManager;
 
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         Instant executionStartTime = Instant.now();
-
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        if (!moduleType.getStatus().equals(Boolean.TRUE)) {
+        var pendingrollback=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.PENDING);
+        if(pendingrollback.isPresent()){
+            log.warn("pending roll back {}",pendingrollback.toString());
+            throw new InvalidConfigException("There is a pending Roll Back Request Awaiting Approval");
+        }
+
+            if (!moduleType.getStatus().equals(Boolean.TRUE)) {
             throw new ResourceValidationException("Activate reconciliation for this module first");
         }
 
-        // ── FLOAT recon has its own pipeline — no transaction table involved ──
+
+            // ── FLOAT recon has its own pipeline — no transaction table involved ──
         // Files are read from disk using the same TransactionFilePreview mechanism.
         // Delegate entirely to FloatReconService and return immediately.
         if (moduleType.getReconType() == ReconType.FLOAT) {
