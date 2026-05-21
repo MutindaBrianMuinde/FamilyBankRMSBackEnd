@@ -519,6 +519,24 @@ public class ModuleFullExportService {
             }
         }
 
+        if ("gl_maintenance".equals(logicalTable)) {
+            if (validColumns.contains("approval_status")) {
+                row.put("approval_status", "PENDING");
+            }
+            if (validColumns.contains("verified_by")) {
+                row.put("verified_by", null);
+            }
+            if (validColumns.contains("verified_at")) {
+                row.put("verified_at", null);
+            }
+            if (validColumns.contains("reviewed_by")) {
+                row.put("reviewed_by", null);
+            }
+            if (validColumns.contains("reviewed_at")) {
+                row.put("reviewed_at", null);
+            }
+        }
+
         if ("balance_config".equals(logicalTable)) {
             Long openingRuleId = asLong(row.get("opening_balance_rule_id"));
             Long closingRuleId = asLong(row.get("closing_balance_rule_id"));
