@@ -1,9 +1,7 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models;
 
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlResponse;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.enums.RollBackType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,7 +11,6 @@ import lombok.NoArgsConstructor;
 //import javax.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
 @Table(name = "global_rollback_requests")

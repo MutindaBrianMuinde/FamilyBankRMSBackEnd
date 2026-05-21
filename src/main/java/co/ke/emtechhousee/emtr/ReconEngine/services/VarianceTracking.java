@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -187,5 +188,9 @@ public class VarianceTracking {
         ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> unmatched = unmatchedVarianceAccumulators.get();
         if (unmatched != null) unmatched.clear();
         unmatchedVarianceAccumulators.remove();
+    }
+    public void deleteVarTrackByGlMaintenceAndReconDate(GlMaintenance glMaintenance, Date reconDate){
+        matchVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
+        outstandingVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
     }
 }
