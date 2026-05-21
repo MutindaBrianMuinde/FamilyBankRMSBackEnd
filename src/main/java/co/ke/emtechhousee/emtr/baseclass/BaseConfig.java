@@ -19,7 +19,7 @@ public class BaseConfig {
         ResponseCookie cookie = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(production)
-                .sameSite("Strict")
+                .sameSite(production?"Strict":"Lax")
                 .path("/")
                 .maxAge(ageInSeconds)
                 .build();

@@ -3,11 +3,13 @@ package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services;
 //import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 
 
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlobalRollbackResponseDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
 import org.springframework.data.domain.Page;
@@ -15,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 public interface GlobalRollbackRequestService {
 
@@ -36,5 +39,6 @@ public interface GlobalRollbackRequestService {
 //    GlobalRollbackRequest processRequest(Long id, LocalDate lastRollBackDate);
 
     GlobalRollbackResponseDTO updateRequest(Long glMaintanceId, CreateRollbackRequestDto dto);
+    Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleType moduleType, ProcessingStatus processingStatus);
 }
 

@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Utils.Sftp.components.LocalPathValidator;
 import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.jcraft.jsch.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -34,6 +35,10 @@ public class SftpSourceHandler implements SourceHandler {
 
     @Value("${secret.key}")
     private String secretHashKey;
+
+    @Value("${sftp.ssh-key-path:}")
+    private String configuredSshKeyPath;
+
     private final PathResolver pathResolver;
     private final LocalPathValidator localPathValidator;
 
@@ -55,8 +60,15 @@ public class SftpSourceHandler implements SourceHandler {
                     resolvedRemoteDir, fileName, resolvedLocalDir, fileName);
 
             JSch jsch = new JSch();
+            String password = location.getPassword();
+            if (password == null || password.isBlank()) {
+                String validKeyPath = findValidSshKeyPath();
+                jsch.addIdentity(validKeyPath);
+            }
             session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            session.setPassword(safeDecrypt(location.getPassword()));
+            if (password != null && !password.isBlank()) {
+                session.setPassword(safeDecrypt(password));
+            }
             session.setConfig("StrictHostKeyChecking", "no");
             session.connect();
 
@@ -130,8 +142,15 @@ public class SftpSourceHandler implements SourceHandler {
 
         try {
             JSch jsch = new JSch();
+            String password = location.getPassword();
+            if (password == null || password.isBlank()) {
+                String validKeyPath = findValidSshKeyPath();
+                jsch.addIdentity(validKeyPath);
+            }
             session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            session.setPassword(location.getPassword());
+            if (password != null && !password.isBlank()) {
+                session.setPassword(password);
+            }
             session.setConfig("StrictHostKeyChecking", "no");
             session.setTimeout(30000);
             session.connect();
@@ -165,8 +184,15 @@ public class SftpSourceHandler implements SourceHandler {
         ChannelSftp channelSftp = null;
         try {
             JSch jsch = new JSch();
+            String password = location.getPassword();
+            if (password == null || password.isBlank()) {
+                String validKeyPath = findValidSshKeyPath();
+                jsch.addIdentity(validKeyPath);
+            }
             session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            session.setPassword(location.getPassword());
+            if (password != null && !password.isBlank()) {
+                session.setPassword(location.getPassword());
+            }
             session.setConfig("StrictHostKeyChecking", "no");
             session.setTimeout(15000);
             session.connect();
@@ -195,8 +221,15 @@ public class SftpSourceHandler implements SourceHandler {
 
         try {
             JSch jsch = new JSch();
+            String password = location.getPassword();
+            if (password == null || password.isBlank()) {
+                String validKeyPath = findValidSshKeyPath();
+                jsch.addIdentity(validKeyPath);
+            }
             session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            session.setPassword(location.getPassword());
+            if (password != null && !password.isBlank()) {
+                session.setPassword(location.getPassword());
+            }
             session.setConfig("StrictHostKeyChecking", "no");
             session.setTimeout(30000);
             session.connect();
@@ -234,6 +267,26 @@ public class SftpSourceHandler implements SourceHandler {
             if (channelSftp != null) channelSftp.disconnect();
             if (session != null) session.disconnect();
         }
+    }
+
+
+    private String findValidSshKeyPath() {
+        if (configuredSshKeyPath != null && !configuredSshKeyPath.isBlank()) {
+            File keyFile = new File(configuredSshKeyPath);
+            if (keyFile.exists() && keyFile.isFile()) {
+                return configuredSshKeyPath;
+            }
+            log.warn("Configured SSH key path does not exist or is not a file: {}", configuredSshKeyPath);
+        }
+
+        String defaultKey = System.getProperty("user.home") + "/.ssh/id_rsa";
+        File defaultFile = new File(defaultKey);
+        if (defaultFile.exists() && defaultFile.isFile()) {
+            return defaultKey;
+        }
+
+        throw new ResourceNotFoundException("SSH private key could not be found at configured path (" 
+            + configuredSshKeyPath + ") or default path (" + defaultKey + ")");
     }
 
 
