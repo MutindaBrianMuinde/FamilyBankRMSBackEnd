@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.Cipher;
 import javax.crypto.NoSuchPaddingException;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
@@ -40,6 +41,9 @@ public class SftpService {
 
     @Value("${secret.key}")
     private String secretHashKey;
+
+    @Value("${sftp.ssh-key-path:}")
+    private String configuredSshKeyPath;
 
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date) throws Exception {
@@ -161,8 +165,16 @@ public class SftpService {
             String password   = location.getPassword();
             String remotePath = location.getRemotePath();
 
+            if (password == null || password.isBlank()) {
+                // If no password specified, try finding a valid SSH key
+                String validKeyPath = findValidSshKeyPath();
+                jsch.addIdentity(validKeyPath);
+            }
+
             session = jsch.getSession(username, host, port);
-            session.setPassword(password);
+            if (password != null && !password.isBlank()) {
+                session.setPassword(password);
+            }
             session.setConfig("StrictHostKeyChecking", "no");
             session.setTimeout(5000);
             session.connect();
@@ -182,6 +194,10 @@ public class SftpService {
             log.error("SFTP connection failed: {}", e.getMessage());
             return ConnectionTestResponse.failure(extractConnectionError(e), "CONNECTION_ERROR");
         } catch (Exception e) {
+            if (e instanceof ResourceNotFoundException) {
+                log.error("SFTP Key resource not found: {}", e.getMessage());
+                return ConnectionTestResponse.failure(e.getMessage(), "RESOURCE_NOT_FOUND");
+            }
             log.error("Unexpected error testing SFTP connection: {}", e.getMessage());
             return ConnectionTestResponse.failure("Unexpected error: " + e.getMessage(), "UNEXPECTED_ERROR");
         } finally {
@@ -190,6 +206,25 @@ public class SftpService {
                 log.debug("Test session disconnected");
             }
         }
+    }
+
+    private String findValidSshKeyPath() {
+        if (configuredSshKeyPath != null && !configuredSshKeyPath.isBlank()) {
+            File keyFile = new File(configuredSshKeyPath);
+            if (keyFile.exists() && keyFile.isFile()) {
+                return configuredSshKeyPath;
+            }
+            log.warn("Configured SSH key path does not exist or is not a file: {}", configuredSshKeyPath);
+        }
+
+        String defaultKey = System.getProperty("user.home") + File.separator + ".ssh" + File.separator + "id_ed25519";
+        File defaultFile = new File(defaultKey);
+        if (defaultFile.exists() && defaultFile.isFile()) {
+            return defaultKey;
+        }
+
+        throw new ResourceNotFoundException("SSH private key could not be found at configured path (" 
+            + configuredSshKeyPath + ") or default path (" + defaultKey + ")");
     }
 
     private boolean testRemotePathAccess(Session session, String remotePath) {
