@@ -145,9 +145,7 @@ dependencies {
 
 	implementation 'org.apache.tika:tika-core:2.4.1'
 	implementation 'org.apache.tika:tika-parsers:3.2.3'
-	implementation 'com.jcraft:jsch:0.1.55'
-	implementation group: 'com.github.ulisesbocchio', name: 'jasypt-spring-boot-starter', version: '3.0.5'
-	implementation 'com.jcraft:jsch:0.1.55'
+	implementation 'com.github.mwiede:jsch:0.2.20'
 	implementation group: 'com.github.ulisesbocchio', name: 'jasypt-spring-boot-starter', version: '3.0.5'
 
 	implementation group: 'org.json', name: 'json', version: '20231013'

@@ -429,7 +429,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(globalRollbackRequestRepository.save(request), null);
     }
-
+public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleType moduleType, ProcessingStatus processingStatus) {
+       return globalRollbackRequestRepository.findByModuleTypeAndProcessingStatus(moduleType,processingStatus);
+}
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder) {
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
@@ -784,8 +786,8 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
 // ─── Session-aware ────────────────────────────────────────────────────────────
 
     private void handleSessionAwareTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate, Long currentSessionId) {
-        int sessionOrder = transaction.getSession().getSessionOrder();
-
+        int sessionOrder = moduleSessionRepository.findById(currentSessionId).orElse(null).getSessionOrder();
+log.warn("Current session order :: {} ",sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousLocalDate)
                 : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId);
@@ -801,11 +803,12 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
 
     private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
         // First session: look at previous date, pick tracker with highest sessionId
+        log.warn("transaction {} previouse local date {}",transaction.getId(), previousLocalDate);
       var prevOutstandingTracker=  transaction.getOutstandingTracker().stream()
                 .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
                 .max(Comparator.comparingLong(OutstandingTracker::sessionId));
-
-      transaction.setLastCheckedSessionId(prevOutstandingTracker.get().sessionId());
+log.warn("previouse outstaanding tracker:: {}",prevOutstandingTracker.toString());
+        prevOutstandingTracker.ifPresent(outstandingTracker -> transaction.setLastCheckedSessionId(outstandingTracker.sessionId()));
         return prevOutstandingTracker
                 .map(OutstandingTracker::status)
                 .orElse(null);
@@ -817,8 +820,9 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
                 .filter(ot -> targetLocalDate.equals(trackerLocalDate(ot))
                         && ot.sessionId().equals(currentSessionId - 1))
                 .findFirst();
+        log.warn("previouse outstaanding tracker:: {}",previousOuTracker.toString());
 
-        transaction.setLastCheckedSessionId(previousOuTracker.get().sessionId());
+        previousOuTracker.ifPresent(t->transaction.setLastCheckedSessionId(previousOuTracker.get().sessionId()));
         return previousOuTracker
                 .map(OutstandingTracker::status)
                 .orElse(null);

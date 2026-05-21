@@ -51,4 +51,6 @@ public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRol
     Optional<Object> findByModuleTypeAndReconDateAndProcessingStatus(ModuleType moduleType, LocalDate reconDate, ProcessingStatus processingStatus);
 
     Optional<GlobalRollbackRequest> findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(ModuleType moduleType, LocalDate reconDate, ProcessingStatus processingStatus, Long sessionId);
+
+    Optional<GlobalRollbackRequest> findByModuleTypeAndProcessingStatus(ModuleType moduleType, ProcessingStatus processingStatus);
 }
