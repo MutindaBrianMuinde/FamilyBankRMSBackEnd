@@ -65,6 +65,18 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         log.warn("request {} ", request.toString());
         try {
+// please remove used for debugging
+//            Cookie[] cookies = request.getCookies();
+//            if (cookies == null) {
+//                log.warn("NO COOKIES present in request to {}", request.getRequestURI());
+//            } else {
+//                for (Cookie c : cookies) {
+//                    log.warn("COOKIE FOUND: name='{}' value='{}'", c.getName(), c.getValue().substring(0, 10) + "...");
+//                }
+//            }
+//     // To here
+
+
             log.info("-------------------------------Authentication Entry");
 //            String accessToken = request.getHeader("Authorization");
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
@@ -99,6 +111,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
             try {
                 if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
+//                    log.warn("access token {}",jwt);
                     String email = jwtUtils.getUserNameFromJwtToken(jwt);
                     Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
                     Optional<User> user = usersRepository.findByEmail(email);
@@ -140,6 +153,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         SecurityContextHolder.clearContext();
                     }
                 } else {
+                    log.warn("Missing token");
                     handleTokenException(response, new TokenValidationException("Invalid token"));
                     return;
                 }
