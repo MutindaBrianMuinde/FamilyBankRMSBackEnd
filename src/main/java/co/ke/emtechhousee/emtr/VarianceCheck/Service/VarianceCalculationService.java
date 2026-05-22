@@ -416,9 +416,10 @@ public class VarianceCalculationService {
             } else {
                 //Nostro transactions
                 nostroStmtReaderOutput = nostroFileReader.processNostroFiles(
-                        glMaintenances, glIds, moduleType, reconDateString, "Variance Check"
+                        glMaintenances, glIds, moduleType, reconDateString,
+                        "Variance Check", SourceType.DESTINATION
                 );
-                destTransactionsByGl.putAll(nostroStmtReaderOutput.destTransactionsByGl());
+                destTransactionsByGl.putAll(nostroStmtReaderOutput.transactionsByGl());
 
                 //Nostro balances
                 Map<Long, Balances> balancesMap = nostroStmtReaderOutput.balancesByGl();

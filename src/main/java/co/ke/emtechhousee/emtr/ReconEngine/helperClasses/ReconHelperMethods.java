@@ -272,22 +272,32 @@ public class ReconHelperMethods {
                     }
 
                 } else {
-                    FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
-                    List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                    if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && (Objects.isNull(gl.getGlNumber()) || gl.getGlNumber().isBlank())) {
+                        NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, Set.of(gl.getId()), moduleType, reconDateStr, "Recon", SourceType.SOURCE);
+                        List<TransactionRecord> transactionRecords = output.transactionsByGl().get(gl.getId());
+                        Balances balances = output.balancesByGl().get(gl.getId());
 
-                    if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-                        coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.ofNullable(transactionRecords).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                        allCoreRecords.addAll(coreRecords);
+                        allGlBalances.addAll(balancesMapper(balances, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    } else {
+                        FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+
+                        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
+                            coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                        }
+
+
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
+
+                        List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
+                                .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
+                        if (!chargeIdentifiers.isEmpty()) {
+                            chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                        }
+                        allCoreRecords.addAll(coreRecords);
                     }
-
-
-                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
-
-                    List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
-                            .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
-                    if (!chargeIdentifiers.isEmpty()) {
-                        chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
-                    }
-                    allCoreRecords.addAll(coreRecords);
                 }
             }
         }
@@ -323,8 +333,8 @@ public class ReconHelperMethods {
                 allGlBalances.addAll(tempBalances);
 
             } else {
-                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon");
-                Map<Long, List<TransactionRecord>> txByGl = output.destTransactionsByGl();
+                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.DESTINATION);
+                Map<Long, List<TransactionRecord>> txByGl = output.transactionsByGl();
                 Map<Long, Balances> balByGl = output.balancesByGl();
                 for (Long glId : glIds) {
                     GlMaintenance gl = glMap.get(glId);

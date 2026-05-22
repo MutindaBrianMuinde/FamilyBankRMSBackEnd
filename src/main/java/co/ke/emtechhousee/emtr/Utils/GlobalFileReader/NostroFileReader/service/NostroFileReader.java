@@ -26,7 +26,9 @@ import com.prowidesoftware.swift.model.MtSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessage;
 import com.prowidesoftware.swift.model.SwiftTagListBlock;
 import com.prowidesoftware.swift.model.Tag;
-import com.prowidesoftware.swift.model.field.Field61;
+import com.prowidesoftware.swift.model.field.*;
+import com.prowidesoftware.swift.model.mt.mt3xx.MT300;
+import com.prowidesoftware.swift.model.mt.mt3xx.MT320;
 import com.prowidesoftware.swift.model.mt.mt9xx.MT940;
 import com.prowidesoftware.swift.model.mt.mt9xx.MT950;
 import lombok.RequiredArgsConstructor;
@@ -79,12 +81,24 @@ public class NostroFileReader {
             entry("tranType", new ColumnDetails("Transaction Type", "text")),
             entry("refNum", new ColumnDetails("Reference Number", "text")),
             entry("valueDate", new ColumnDetails("Value Date", "date")),
-            entry("tranParticular", new ColumnDetails("Transaction Particular", "text")),
+            entry("tranParticular", new ColumnDetails("Transaction Particular/Party A BIC", "text")),
             entry("glAccount", new ColumnDetails("GL Account", "text")),
             entry("tranDate", new ColumnDetails("Transaction Date", "date")),
             entry("tranId", new ColumnDetails("Transaction ID", "text")),
+            entry("transactionCurrency", new ColumnDetails("Transaction Currency", "text")),
+            entry("fxAmount", new ColumnDetails("Forex Amount", "number")),
+            entry("refCurrency", new ColumnDetails("Forex Currency", "text")),
+            entry("rate", new ColumnDetails("Rate", "number")),
+            entry("tranParticular2", new ColumnDetails("User ID/Party B BIC", "text")),
+            entry("tranRemarks", new ColumnDetails("Incoming Reference/Receiving Agent 1 BIC", "text")),
+            entry("tranEventCode", new ColumnDetails("Receiving Agent 2 BIC", "text")),
+            entry("feeAmount", new ColumnDetails("Interest Amount", "number")),
+            entry("accountCurrency", new ColumnDetails("Interest Currency", "text")),
+            entry("consumerId", new ColumnDetails("Beneficiary Institution BIC", "text")),
 
             //Ambiguous Columns
+            entry("columnA", new ColumnDetails("Sequence No.", "number")),
+            entry("columnB", new ColumnDetails("Stmt No.", "number")),
             entry("columnF", new ColumnDetails("File Name", "text")),
             entry("columnG", new ColumnDetails("Message Type", "text")),
             entry("columnH", new ColumnDetails("File Ref", "text")),
@@ -92,10 +106,12 @@ public class NostroFileReader {
             entry("columnJ", new ColumnDetails("Receiver", "text")),
             entry("columnK", new ColumnDetails("Supplementary Details", "text")),
             entry("columnL", new ColumnDetails("Servicing Institution", "text")),
-            entry("columnA", new ColumnDetails("Sequence No.", "number")),
-            entry("columnB", new ColumnDetails("Stmt No.", "number")),
+            entry("columnM", new ColumnDetails("Swift Message Type", "text")),
             entry("columnN", new ColumnDetails("Transaction Code", "text")),
-            entry("columnM", new ColumnDetails("Swift Message Type", "text"))
+            entry("columnW", new ColumnDetails("Type of Operation", "text")),
+            entry("columnX", new ColumnDetails("Maturity Date", "text")),
+            entry("columnY", new ColumnDetails("Next Interest Due Date", "text")),
+            entry("columnZ", new ColumnDetails("Day Count Fraction", "text"))
     );
 
     public NostroStmtReaderOutput processNostroFiles(
@@ -103,7 +119,8 @@ public class NostroFileReader {
             Set<Long> glMaintenanceIds,
             ModuleType moduleType,
             String reconDate,
-            String action
+            String action,
+            SourceType sourceType
     ) {
 
         try {
@@ -182,7 +199,7 @@ public class NostroFileReader {
             //Read the statement files
             NostroStmtReaderOutput nostroStmtReaderOutput = readStatementFiles(
                     folderPath1, folderPath2, folderPath3, reconDate,
-                    glMaintenances, moduleType, action
+                    glMaintenances, moduleType, action, sourceType
             );
 
             log.info("********** Done Processing Nostro Statement Files For {} Module For Date {} **********",
@@ -224,7 +241,8 @@ public class NostroFileReader {
             String reconDate,
             List<GlMaintenance> glMaintenances,
             ModuleType moduleType,
-            String action
+            String action,
+            SourceType sourceType
     ) throws IOException, ParserConfigurationException, SAXException, ParseException {
 
         log.info("\n");
@@ -232,7 +250,7 @@ public class NostroFileReader {
         File[] files = folder.listFiles();
         log.info("---------- Folder Path 1: {} ----------", folder.getPath());
 
-        Map<Long, List<TransactionRecord>> destTransactionsByGl = new HashMap<>();
+        Map<Long, List<TransactionRecord>> transactionsByGl = new HashMap<>();
         Map<Long, Balances> balancesByGl = new HashMap<>();
         Map<Long, Double> accountClosingBalances = new HashMap<>();
         Map<Long, Double> accountOpeningBalances = new HashMap<>();
@@ -249,7 +267,7 @@ public class NostroFileReader {
         if (files != null) {
             readStmtFiles(
                     reconDate, glIdFromStmtAcMap, files, accountClosingBalances, accountOpeningBalances, 
-                    destTransactionsByGl, fileSqNumbers, fileStmtNumbers, moduleType
+                    transactionsByGl, fileSqNumbers, fileStmtNumbers, moduleType, sourceType
             );
         }
 
@@ -260,7 +278,7 @@ public class NostroFileReader {
         for (Map.Entry<String, Long> entry : glIdFromStmtAcMap.entrySet()){
             Long glId = entry.getValue();
 
-            if (!destTransactionsByGl.containsKey(glId) && !accountClosingBalances.containsKey(glId)){
+            if (!transactionsByGl.containsKey(glId) && !accountClosingBalances.containsKey(glId)){
 
                 log.info("\n");
                 if (!folderPath2Read && !folderPath2.isBlank()) {
@@ -272,8 +290,8 @@ public class NostroFileReader {
                     if (files2 != null) {
                         readStmtFiles(
                                 reconDate, glIdFromStmtAcMap, files2, accountClosingBalances, 
-                                accountOpeningBalances, destTransactionsByGl, fileSqNumbers,
-                                fileStmtNumbers, moduleType
+                                accountOpeningBalances, transactionsByGl, fileSqNumbers,
+                                fileStmtNumbers, moduleType, sourceType
                         );
                     } else {
                         log.error("An issue occurred when trying to access files in folder path 2");
@@ -290,8 +308,8 @@ public class NostroFileReader {
                     if (files3 != null) {
                         readStmtFiles(
                                 reconDate, glIdFromStmtAcMap, files3, accountClosingBalances, 
-                                accountOpeningBalances, destTransactionsByGl, fileSqNumbers,
-                                fileStmtNumbers, moduleType
+                                accountOpeningBalances, transactionsByGl, fileSqNumbers,
+                                fileStmtNumbers, moduleType, sourceType
                         );
                     } else {
                         log.error("An issue occurred when trying to access files in folder path 3");
@@ -307,7 +325,7 @@ public class NostroFileReader {
 
 
         Set<String> accountsWithoutFiles = recordBalances(
-                destTransactionsByGl,
+                transactionsByGl,
                 balancesByGl,
                 glIdFromStmtAcMap,
                 accountClosingBalances,
@@ -329,7 +347,7 @@ public class NostroFileReader {
 
         return new NostroStmtReaderOutput(
                 accountsWithoutFiles, missingFileSqNumbers, duplicateFileSqNumbers,
-                destTransactionsByGl, balancesByGl
+                transactionsByGl, balancesByGl
         );
     }
 
@@ -339,10 +357,11 @@ public class NostroFileReader {
             File[] files,
             Map<Long, Double> accountClosingBalances,
             Map<Long, Double> accountOpeningBalances,
-            Map<Long, List<TransactionRecord>> destTransactionsByGl,
+            Map<Long, List<TransactionRecord>> transactionsByGl,
             Map<String, Map<Integer, List<String>>> fileSqNumbers,
             Map<String, Map<Integer, List<String>>> fileStmtNumbers,
-            ModuleType moduleType
+            ModuleType moduleType,
+            SourceType sourceType
     ) throws IOException, ParserConfigurationException, SAXException, ParseException {
 
         Map<Long, List<TransactionRecord>> fileTransactionsByGl = new HashMap<>();
@@ -378,49 +397,46 @@ public class NostroFileReader {
                         }
                         MtSwiftMessage message = new MtSwiftMessage(sm);
 
-                        NostroStmtFileReaderResult result;
+                        NostroStmtFileReaderResult result = null;
+
                         if (Objects.equals(sm.getType(), "940")) {
                             result = mt940Processor(
                                     message, glIdFromStmtAcMap, file.getName(), reconDate, file.toPath(),
                                     filesToMove, sqNumbers, stmtNumbers, fileTransactionsByGl
                             );
 
-                        } else {
+                        } else if (Objects.equals(sm.getType(), "950")) {
                             result = mt950Processor(
                                     message, glIdFromStmtAcMap, file.getName(), reconDate, file.toPath(),
                                     filesToMove, sqNumbers, stmtNumbers, fileTransactionsByGl, moduleType
                             );
 
+                        } else {
+                            Long glId = glIdFromStmtAcMap.values().stream().findFirst().orElseThrow(() -> new ApiException(
+                                    HttpStatus.NOT_FOUND,
+                                    "GL not found!",
+                                    "GL_NOT_FOUND"
+                            ));
+
+                            if (Objects.equals(sm.getType(), "300")) {
+                                result = mt300Processor(
+                                        message, file.getName(), fileTransactionsByGl, glId, sourceType
+                                );
+                            } else if (Objects.equals(sm.getType(), "320")) {
+                                result = mt320Processor(
+                                        message, file.getName(), fileTransactionsByGl, glId, sourceType
+                                );
+                            }
                         }
 
-                        boolean isLastFile = result.isLastFile();
-                        boolean isFirstFile = result.isFirstFile();
-
-                        if (isLastFile) {
-                            accountClosingBalances.put(
-                                    result.glId(),
-                                    result.clBal()
-                                            .setScale(2, RoundingMode.HALF_UP)
-                                            .doubleValue()
-                            );
-                        }
-
-                        if (isFirstFile) {
-                            accountOpeningBalances.put(
-                                    result.glId(),
-                                    result.opBal()
-                                            .setScale(2, RoundingMode.HALF_UP)
-                                            .doubleValue()
-                            );
-                        }
-
+                        checkIfIsFirstOrLastSequence(accountClosingBalances, accountOpeningBalances, result);
 
 
                     } catch (ParseException e) {
                         throw new RuntimeException(e);
                     }
 
-                } else if (file.getName().toUpperCase().endsWith(".XML")){
+                } else if (file.getName().toUpperCase().endsWith(".XML")) {
                     //XML
                     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
                     factory.setNamespaceAware(true);
@@ -460,26 +476,7 @@ public class NostroFileReader {
                                 sqNumbers, stmtNumbers, fileTransactionsByGl
                         );
 
-                        boolean isLastFile = result.isLastFile();
-                        boolean isFirstFile = result.isFirstFile();
-
-                        if (isLastFile) {
-                            accountClosingBalances.put(
-                                    result.glId(),
-                                    result.clBal()
-                                            .setScale(2, RoundingMode.HALF_UP)
-                                            .doubleValue()
-                            );
-                        }
-
-                        if (isFirstFile) {
-                            accountOpeningBalances.put(
-                                    result.glId(),
-                                    result.opBal()
-                                            .setScale(2, RoundingMode.HALF_UP)
-                                            .doubleValue()
-                            );
-                        }
+                        checkIfIsFirstOrLastSequence(accountClosingBalances, accountOpeningBalances, result);
 
 
                     }
@@ -491,7 +488,7 @@ public class NostroFileReader {
         }
 
         //Add file txs to the combined txs map (use .put() to replace existing txs for a particular gl - in case both MT940 & MT950 are present for that gl)
-        destTransactionsByGl.putAll(fileTransactionsByGl);
+        transactionsByGl.putAll(fileTransactionsByGl);
 
         //Add sqNumbers and stmtNumbers to respective maps by replacing the account mapping if already present
         fileSqNumbers.putAll(sqNumbers);
@@ -500,6 +497,35 @@ public class NostroFileReader {
         //Dump files in The right folders
         dumpMTFilesCorrectly(reconDate, filesToMove, new HashSet<>(glIdFromStmtAcMap.values()));
 
+    }
+
+    private void checkIfIsFirstOrLastSequence(
+            Map<Long, Double> accountClosingBalances,
+            Map<Long, Double> accountOpeningBalances,
+            NostroStmtFileReaderResult result
+    ) {
+        if (!Objects.isNull(result)) {
+            boolean isLastFile = result.isLastFile();
+            boolean isFirstFile = result.isFirstFile();
+
+            if (isLastFile) {
+                accountClosingBalances.put(
+                        result.glId(),
+                        result.clBal()
+                                .setScale(2, RoundingMode.HALF_UP)
+                                .doubleValue()
+                );
+            }
+
+            if (isFirstFile) {
+                accountOpeningBalances.put(
+                        result.glId(),
+                        result.opBal()
+                                .setScale(2, RoundingMode.HALF_UP)
+                                .doubleValue()
+                );
+            }
+        }
     }
 
     public NostroStmtFileReaderResult mt940Processor(
@@ -1084,6 +1110,215 @@ public class NostroFileReader {
         );
     }
 
+    public NostroStmtFileReaderResult mt300Processor(
+            MtSwiftMessage message,
+            String filename,
+            Map<Long, List<TransactionRecord>> fileTransactionsByGl,
+            Long glId,
+            SourceType sourceType
+    ) throws ParseException {
+
+        MT300 mt = MT300.parse(message);
+
+        boolean sourceMatches = !Objects.isNull(mt.getSender())
+                && ((Objects.equals(sourceType, SourceType.SOURCE) && mt.getSender().toUpperCase().contains("FABLKEN"))
+                || (Objects.equals(sourceType, SourceType.DESTINATION) && !mt.getSender().toUpperCase().contains("FABLKEN")));
+
+        if (sourceMatches) {
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
+            SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+
+            TransactionRecord transaction = new TransactionRecord();
+
+            transaction.setColumnF(filename); //Filename
+            transaction.setColumnG(mt.getMessageType()); //Message Type
+            transaction.setColumnH(mt.getField20().getValue().trim()); //File Ref
+            transaction.setColumnI(mt.getSender()); //Sender
+            transaction.setColumnJ(mt.getReceiver()); //Receiver
+            transaction.setColumnW(mt.getField22A().getValue().trim()); //Operation
+
+            //Currencies & Amounts
+            Field32B field32B = mt.getField32B().getFirst();
+            String transactionCurrency = field32B.getCurrency().trim();
+            String tranAmount = field32B.getAmount().trim().replace(".", "").replace(",", ".");
+
+            transaction.setTranAmount(new BigDecimal(tranAmount));
+            transaction.setTransactionCurrency(transactionCurrency);
+
+            Field33B field33B = mt.getField33B();
+            String refCurrency = field33B.getCurrency().trim();
+            String fxAmount = field33B.getAmount().trim().replace(".", "").replace(",", ".");
+
+            transaction.setFxAmount(new BigDecimal(fxAmount));
+            transaction.setRefCurrency(refCurrency);
+
+            //Exchange Rate
+            transaction.setRate(new BigDecimal(mt.getField36().getRate().trim()));
+
+            //Ref Num & RRN
+            String refNum;
+
+            Field22C field22C = mt.getField22C(); //Common Reference
+            if (!Objects.isNull(field22C) && !field22C.getValue().isBlank()) {
+                refNum = field22C.getValue().trim();
+                transaction.setRefNum(refNum);
+            } else {
+                refNum = mt.getField36().getRate().trim(); //Use Exchange Rate
+                transaction.setRefNum(mt.getField20().getValue().trim());
+            }
+
+            transaction.setRrn(refNum);
+
+            //Tran Date & Value Date
+            String strTranDate = mt.getField30T().getDate().trim(); //Tran Date
+            String strValueDate = mt.getField30V().getDate().trim(); //Value Date
+
+            Date tranDate = inputFormat.parse(strTranDate);
+            Date valueDate = inputFormat.parse(strValueDate);
+
+            transaction.setTranDate(dateFormat.format(tranDate));
+            transaction.setValueDate(dateFormat.format(valueDate));
+
+            //Tran Particulars
+            transaction.setTranParticular(mt.getField82A().getComponent3().trim()); //Party A BIC
+            transaction.setTranParticular2(mt.getField87A().getComponent3().trim()); //Party B BIC
+
+            //Tran Remarks & Tran Event Code
+            List<Field57A> fields57A = mt.getField57A();
+
+            for (int i = 0; i < fields57A.size(); i++) {
+                String BIC = fields57A.get(i).getComponent3().trim();
+                if (i == 0) {
+                    transaction.setTranRemarks(BIC); //Receiving Agent BIC (for Field 32B)
+                } else if (i == 1) {
+                    transaction.setTranEventCode(BIC); //Receiving Agent BIC (for Field 33B)
+                    break;
+                }
+            }
+
+            fileTransactionsByGl.computeIfAbsent(glId, k -> new ArrayList<>()).add(transaction);
+
+        }
+
+        return new NostroStmtFileReaderResult(
+                false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO
+        );
+    }
+
+    public NostroStmtFileReaderResult mt320Processor(
+            MtSwiftMessage message,
+            String filename,
+            Map<Long, List<TransactionRecord>> fileTransactionsByGl,
+            Long glId,
+            SourceType sourceType
+    ) throws ParseException {
+
+        MT320 mt = MT320.parse(message);
+
+        boolean sourceMatches = !Objects.isNull(mt.getSender())
+                && ((Objects.equals(sourceType, SourceType.SOURCE) && mt.getSender().toUpperCase().contains("FABLKEN"))
+                || (Objects.equals(sourceType, SourceType.DESTINATION) && !mt.getSender().toUpperCase().contains("FABLKEN")));
+
+        if (sourceMatches) {
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
+            SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+
+            TransactionRecord transaction = new TransactionRecord();
+
+            transaction.setColumnF(filename); //Filename
+            transaction.setColumnG(mt.getMessageType()); //Message Type
+            transaction.setColumnH(mt.getField20().getValue().trim()); //File Ref
+            transaction.setColumnI(mt.getSender()); //Sender
+            transaction.setColumnJ(mt.getReceiver()); //Receiver
+            transaction.setColumnW(mt.getField22A().getValue().trim()); //Operation
+
+            //Currencies & Amounts
+            Field32B field32B = mt.getField32B();
+            String transactionCurrency = field32B.getCurrency().trim();
+            String tranAmount = field32B.getAmount().trim().replace(".", "").replace(",", ".");
+
+            transaction.setTranAmount(new BigDecimal(tranAmount)); //Principal Amount
+            transaction.setTransactionCurrency(transactionCurrency); //Principal Currency
+
+            Field34E field34E = mt.getField34E();
+            String accountCurrency = field34E.getCurrency().trim();
+            String feeAmount = field34E.getAmount().trim().replace(".", "").replace(",", ".");
+
+            transaction.setFeeAmount(new BigDecimal(feeAmount)); //Interest Amount
+            transaction.setAccountCurrency(accountCurrency); //Interest Currency
+
+            //Interest Rate
+            transaction.setRate(new BigDecimal(mt.getField37G().getRate().trim()));
+
+            //Ref Num & RRN
+            String refNum;
+
+            Field22C field22C = mt.getField22C(); //Common Reference
+            if (!Objects.isNull(field22C) && !field22C.getValue().isBlank()) {
+                refNum = field22C.getValue().trim();
+                transaction.setRefNum(refNum);
+            } else {
+                refNum = mt.getField36().getRate().trim(); //Use Exchange Rate
+                transaction.setRefNum(mt.getField20().getValue().trim());
+            }
+
+            transaction.setRrn(refNum);
+
+            //Tran Date, Value Date, Maturity Date & Next Interest Due Date
+            String strTranDate = mt.getField30T().getDate().trim(); //Tran Date
+            String strValueDate = mt.getField30V().getDate().trim(); //Value Date
+            String strMaturityDate = mt.getField30P().getDate().trim(); //Maturity Date
+            String strNextInterestDueDate = mt.getField30X().getDate().trim(); //Next Interest Due Date
+
+            Date tranDate = inputFormat.parse(strTranDate);
+            Date valueDate = inputFormat.parse(strValueDate);
+            Date maturityDate = inputFormat.parse(strMaturityDate);
+            Date nextInterestDueDate = inputFormat.parse(strNextInterestDueDate);
+
+            transaction.setTranDate(dateFormat.format(tranDate));
+            transaction.setValueDate(dateFormat.format(valueDate));
+            transaction.setColumnX(dateFormat.format(maturityDate));
+            transaction.setColumnY(dateFormat.format(nextInterestDueDate));
+
+            //Tran Particulars (Party A & Party B BICs)
+            transaction.setTranParticular(mt.getField82A().getComponent3().trim()); //Party A BIC
+            transaction.setTranParticular2(mt.getField87A().getComponent3().trim()); //Party B BIC
+
+            //Tran Remarks & Tran Event Code (Receiving Agent BICs)
+            List<Field57A> fields57A = mt.getField57A();
+
+            for (int i = 0; i < fields57A.size(); i++) {
+                String BIC = fields57A.get(i).getComponent3().trim();
+                if (i == 0) {
+                    transaction.setTranRemarks(BIC); //Receiving Agent BIC (first)
+                } else if (i == 1) {
+                    transaction.setTranEventCode(BIC); //Receiving Agent BIC (second)
+                    break;
+                }
+            }
+
+            //Day Count Fraction
+            transaction.setColumnZ(mt.getField14D().getDayCountFraction().trim());
+
+            //Consumer ID
+            mt.getField58A()
+                    .stream()
+                    .findFirst()
+                    .ifPresent(field58A -> {
+                        String BIC = field58A.getComponent3().trim();
+                        transaction.setConsumerId(BIC); //Beneficiary Institution BIC
+                    });
+
+
+            fileTransactionsByGl.computeIfAbsent(glId, k -> new ArrayList<>()).add(transaction);
+
+        }
+
+        return new NostroStmtFileReaderResult(
+                false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO
+        );
+    }
+
     public NostroStmtFileReaderResult readXml(
             Document document,
             Map<String, Long> glIdFromStmtAcMap,
@@ -1610,7 +1845,7 @@ public class NostroFileReader {
     }
 
     public Set<String> recordBalances(
-            Map<Long, List<TransactionRecord>> destTransactionsByGl,
+            Map<Long, List<TransactionRecord>> transactionsByGl,
             Map<Long, Balances> balancesByGl,
             Map<String, Long> glIdFromStmtAcMap,
             Map<Long, Double> accountClosingBalances,
@@ -1630,13 +1865,13 @@ public class NostroFileReader {
 
             log.info("Recording balance details for account: {}", ac);
 
-            if (destTransactionsByGl.containsKey(glId)) {
-                log.info("Account {} has {} transactions ", ac, destTransactionsByGl.get(glId).size());
+            if (transactionsByGl.containsKey(glId)) {
+                log.info("Account {} has {} transactions ", ac, transactionsByGl.get(glId).size());
 
                 //Closing Balance
                 Double closingBalance = accountClosingBalances.get(glId);
                 if (Objects.isNull(closingBalance)) {
-                    log.error("Last file not present for this account! Some files could have been left out during file transfer!");
+                    log.warn("Last file not present for this account! Some files could have been left out during file transfer!");
                     accountsWithoutFiles.add(ac);
                     balances.setClosingBalance(0.0);
 
@@ -1647,7 +1882,7 @@ public class NostroFileReader {
                 //Opening Balance
                 Double openingBalance = accountOpeningBalances.get(glId);
                 if (Objects.isNull(openingBalance)) {
-                    log.error("First file not present for this account! Some files could have been left out during file transfer!");
+                    log.warn("First file not present for this account! Some files could have been left out during file transfer!");
                     accountsWithoutFiles.add(ac);
                     balances.setOpeningBalance(0.0);
 
@@ -1684,7 +1919,7 @@ public class NostroFileReader {
                     });
                 }
 
-                destTransactionsByGl.put(glId, new ArrayList<>());
+                transactionsByGl.put(glId, new ArrayList<>());
 
             }
 
