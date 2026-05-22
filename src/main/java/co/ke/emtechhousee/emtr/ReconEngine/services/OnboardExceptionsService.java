@@ -130,6 +130,7 @@ public class OnboardExceptionsService {
             final Integer refIdx            = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference");
             final Integer particularIdx     = getColumnIndex(columnMap, "narration", "remarks",
                                                               "trans particulars", "description", "particulars");
+            final Integer cardNoIdx         = columnMap.get("card no");
 
             List<Transactions> batch    = new ArrayList<>(BATCH_SIZE);
             Date processedDate          = new Date(); // same timestamp for the whole import
@@ -146,6 +147,7 @@ public class OnboardExceptionsService {
                 Date    valueDate  = valueDateIdx != null ? getDate(row.getCell(valueDateIdx)) : null;
                 String  drCr       = drCrIdx      != null ? getString(row.getCell(drCrIdx))    : null;
                 String  sourceVal  = sourceIdx    != null ? getString(row.getCell(sourceIdx))   : null;
+                String  cardNo     = cardNoIdx    != null ? getString(row.getCell(cardNoIdx))   : null;
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
@@ -156,6 +158,7 @@ public class OnboardExceptionsService {
                 tx.setModuleType(moduleType);
                 tx.setStatus(CONSTANTS.EXCEPTION);
                 tx.setProcessedDate(processedDate);
+                tx.setCardNumber(cardNo);
 
                 // DR / CR logic
                 if ("D".equalsIgnoreCase(drCr) || rawAmount.signum() < 0) {
@@ -222,7 +225,7 @@ public class OnboardExceptionsService {
         return switch (sourceVal.toLowerCase()) {
             case "core", "source", "core banking" -> SourceType.SOURCE;
             case "statement", "destination"       -> SourceType.DESTINATION;
-            default -> "D".equals(tranType) ? SourceType.SOURCE : SourceType.DESTINATION;
+            default -> "D".equals(tranType) ? SourceType.SOURCE : SourceType.SOURCE;
         };
     }
 
