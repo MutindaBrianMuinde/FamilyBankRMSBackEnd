@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.MailComponent.enums;
 
+import java.util.Map;
+
 public enum NotificationType {
 
     LOGIN_OTP {
@@ -9,32 +11,16 @@ public enum NotificationType {
         }
 
         @Override
-        public String buildContent(java.util.Map<String, String> vars) {
-            return """
-                     <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-                                    Login Verification
-                                </p>
-                    <h2 style="color:#2A5CAA; margin-top:0;">Your One-Time Password</h2>
-                    <p style="font-size:15px; color:#444;">
-                        Use the code below to complete your verification.
-                        It expires in <strong> %s minutes</strong>.
-                    </p>
-                    <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
-                                text-align:center;">
-                        <span style="font-size:36px; font-weight:700; letter-spacing:12px; color:#2A5CAA;">
-                            %s
-                        </span>
-                    </div>
-                    <p style="font-size:13px; color:#888; margin-top:24px;">
-                        If you did not request this code, ignore this email or contact us at
-                        <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
-                            servicedesk@familybank.com
-                        </a>.
-                    </p>
-                    <p style="font-size:13px; color:#888;">
-                        Do not share this code with anyone, including Family Bank staff.
-                    </p>
-                    """.formatted(vars.get("expiry"),vars.get("otp"));
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "One-Time Password",
+                    paragraph(
+                            "Enter the code below to complete your login. " +
+                                    "This code expires in <strong>" + safe(vars.get("expiry")) + " minutes</strong>."
+                    ),
+                    otpBlock(vars.get("otp")),
+                    securityFooter(true)
+            );
         }
     },
 
@@ -45,105 +31,206 @@ public enum NotificationType {
         }
 
         @Override
-        public String buildContent(java.util.Map<String, String> vars) {
-            return """
-                        <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-                                    First Time Verification
-                                </p>
-                    <h2 style="color:#2A5CAA; margin-top:0;">Welcome to Family Bank Recon Master</h2>
-                    <p style="font-size:15px; color:#444;">
-                        Hello <strong>%s</strong>, your account has been created.
-                        Use the temporary password below to log in.
-                    </p>
-                    <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
-                             text-align:center;">
-                        <span style="font-size:24px; font-weight:700; letter-spacing:6px; color:#2A5CAA;">
-                            %s
-                        </span>
-                    </div>
-                    <p style="font-size:13px; color:#888; margin-top:24px;">
-                        You will be prompted to change this password on first login.
-                        If you did not expect this email, contact us immediately at
-                        <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
-                            servicedesk@familybank.com
-                        </a>.
-                    </p>
-                    """.formatted(vars.get("username"), vars.get("password"));
+        public String buildContent(Map<String, String> vars) {
+
+            return wrap(
+                    "Your Temporary Password",
+                    paragraph(
+                            "Hello <strong>" + safe(vars.get("username")) + "</strong>, your account has been created. " +
+                                    "Use the password below to log in. You will be required to change it on first login."
+                    ),
+                    passwordBlock(vars.get("password")),
+                    supportFooter(false)
+            );
         }
     },
 
     PASSWORD_RESET {
         @Override
         public String getSubject() {
-            return "Family Bank Recon Master - Your Password Reset";
+            return "Family Bank Recon Master - Your Password Has Been Reset";
         }
 
         @Override
-        public String buildContent(java.util.Map<String, String> vars) {
-            return """
-                    <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-                                    Password Reset Verification
-                                </p>
-                <h2 style="color:#2A5CAA; margin-top:0;">Your One-Time Password</h2>
-                <p style="font-size:15px; color:#444;">
-                Your Password has been reset by ADMIN.
-                    Use the password below to reset  your login.
-                </p>
-                <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
-                            text-align:center;">
-                    <span style="font-size:36px; font-weight:700; letter-spacing:12px; color:#2A5CAA;">
-                        %s
-                    </span>
-                </div>
-                <p style="font-size:13px; color:#888; margin-top:24px;">
-                    If you did not attempt to log in, contact us immediately at
-                    <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
-                        servicedesk@familybank.com
-                    </a>.
-                </p>
-                <p style="font-size:13px; color:#888;">
-                    Do not share this code with anyone, including Family Bank staff.
-                </p>
-                """.formatted( vars.get("password"));
+        public String buildContent(Map<String, String> vars) {
+
+            return wrap(
+                    "Your Password Has Been Reset",
+                    paragraph(
+                            "An administrator has reset your password. " +
+                                    "Use the password below to log in. You will be required to set a new password immediately."
+                    ),
+                    passwordBlock(vars.get("password")),
+                    securityFooter(false)
+            );
         }
     },
 
     PASSWORD_FORGOT_REQUEST {
         @Override
         public String getSubject() {
-            return "Family Bank Recon Master - Your Forgot Password Request OTP";
+            return "Family Bank Recon Master - Password Reset Request";
         }
 
         @Override
-        public String buildContent(java.util.Map<String, String> vars) {
-            return """
-                        <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-                                    Forgot Password Verification
-                                </p>
-                    <h2 style="color:#2A5CAA; margin-top:0;">Forgot Password Request</h2>
-                    <p style="font-size:15px; color:#444;">
-                        We received a request to reset your password.
-                        Use the OTP below to proceed. It expires in <strong>10 minutes</strong>.
-                    </p>
-                    <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
-                     text-align:center;">
-                        <span style="font-size:36px; font-weight:700; letter-spacing:12px; color:#2A5CAA;">
-                            %s
-                        </span>
-                    </div>
-                    <p style="font-size:13px; color:#888; margin-top:24px;">
-                        If you did not request this, ignore this email or contact us at
-                        <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
-                            servicedesk@familybank.com
-                        </a>.
-                    </p>
-                    <p style="font-size:13px; color:#888;">
-                        Do not share this OTP with anyone, including Family Bank staff.
-                    </p>
-                    """.formatted(vars.get("otp"));
+        public String buildContent(Map<String, String> vars) {
+
+            return wrap(
+                    "Password Reset Request",
+                    paragraph(
+                            "We received a request to reset your password. " +
+                                    "Use the OTP below to proceed. It expires in <strong>" +
+                                    safe(vars.get("expiry")) + " minutes</strong>."
+                    ),
+                    otpBlock(vars.get("otp")),
+                    securityFooter(true)
+            );
         }
     };
 
+    // =========================
+    // STYLES
+    // =========================
+
+    private static final String FONT =
+            "font-family:'Roboto',Arial,Helvetica,sans-serif;";
+
+    private static final String LABEL =
+            FONT +
+                    "font-size:10px;" +
+                    "font-weight:600;" +
+                    "color:#9CA3AF;" +
+                    "text-transform:uppercase;" +
+                    "letter-spacing:1px;" +
+                    "margin:0 0 10px 0;";
+
+    private static final String HEAD =
+            FONT +
+                    "font-size:18px;" +
+                    "font-weight:600;" +
+                    "color:#111827;" +
+                    "margin:0 0 16px 0;";
+
+    private static final String BODY =
+            FONT +
+                    "font-size:13px;" +
+                    "color:#4B5563;" +
+                    "line-height:1.7;" +
+                    "margin:0 0 20px 0;";
+
+    private static final String FINE =
+            FONT +
+                    "font-size:12px;" +
+                    "color:#9CA3AF;" +
+                    "line-height:1.6;" +
+                    "margin:0 0 8px 0;";
+
+    private static final String LINK =
+            "color:#2A5CAA;" +
+                    "text-decoration:none;" +
+                    "font-weight:500;";
+
+    // =========================
+    // TEMPLATE HELPERS
+    // =========================
+
+    private static String wrap(
+            String heading,
+            String intro,
+            String block,
+            String footer
+    ) {
+
+        return
+                "<h2 style=\"" + HEAD + "\">" + heading + "</h2>" +
+                        intro +
+                        block +
+                        "<hr style=\"border:none;border-top:1px solid #F3F4F6;margin:20px 0;\">" +
+                        footer;
+    }
+
+    private static String paragraph(String content) {
+        return "<p style=\"" + BODY + "\">" + content + "</p>";
+    }
+
+    private static String otpBlock(String otp) {
+        return codeBlock(otp, "OTP", true);
+    }
+
+    private static String passwordBlock(String password) {
+        return codeBlock(password, "Temporary Password", false);
+    }
+
+    private static String codeBlock(
+            String value,
+            String label,
+            boolean spaced
+    ) {
+
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:10px 13px;" +
+                        "background-color:#F9FAFB;" +
+                        "border-left:1px solid #2A5CAA;" +
+                        "border-radius:3px;\">" +
+
+                        "<p style=\"" + LABEL + "\">" + label + "</p>" +
+
+                        "<span style=\"" +
+                        "font-family:monospace;" +
+                        "font-size:20px;" +
+                        "font-weight:700;" +
+                        "color:#111827;" +
+                        (spaced ? "letter-spacing:5px;" : "") +
+                        "\">" +
+                        safe(value) +
+                        "</span>" +
+
+                        "</div>";
+    }
+
+    private static String supportFooter(boolean otp) {
+
+        return
+                "<p style=\"" + FINE + "\">" +
+                        "If you did not expect this email, contact us immediately at " +
+                        "<a href=\"mailto:servicedesk@familybank.com\" style=\"" + LINK + "\">" +
+                        "servicedesk@familybank.com</a>." +
+                        "</p>" +
+
+                        (otp
+                                ? "<p style=\"" + FINE + "\">" +
+                                  "Never share this OTP with anyone, including Family Bank staff." +
+                                  "</p>"
+                                : "");
+    }
+
+    private static String securityFooter(boolean otp) {
+
+        return
+                "<p style=\"" + FINE + "\">" +
+                        "If you did not initiate this request, contact us immediately at " +
+                        "<a href=\"mailto:servicedesk@familybank.com\" style=\"" + LINK + "\">" +
+                        "servicedesk@familybank.com</a> " +
+                        "or call +254 709 876 000." +
+                        "</p>" +
+
+                        "<p style=\"" + FINE + "\">" +
+                        (otp
+                                ? "Never share this OTP with anyone, including Family Bank staff."
+                                : "Never share your password with anyone, including Family Bank staff.") +
+                        "</p>";
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
+    }
+
     public abstract String getSubject();
-    public abstract String buildContent(java.util.Map<String, String> vars);
+
+    public abstract String buildContent(Map<String, String> vars);
 }
