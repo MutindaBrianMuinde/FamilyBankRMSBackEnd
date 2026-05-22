@@ -142,6 +142,16 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/sftp-files/download-file").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
                                 .requestMatchers("/api/v1/sftp-files/download-folder").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
 
+                                 // Global File Reader (GFR)
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/gfr").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/gfr/*").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/add").access(p.configPolicy("CREATE_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/rrn").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/balance").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.PUT,    "/api/v1/gfr/update").access(p.configPolicy("EDIT_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gfr/*").access(p.configPolicy("DELETE_GLOBAL_FILE_READER"))
+
 
                                 .anyRequest().authenticated()
 
