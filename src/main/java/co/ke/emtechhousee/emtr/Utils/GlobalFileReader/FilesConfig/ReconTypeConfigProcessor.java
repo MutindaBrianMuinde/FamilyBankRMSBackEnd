@@ -426,6 +426,19 @@ public class ReconTypeConfigProcessor {
             balanceRule.setConditions(conditions);
         }
 
+        // CALCULATED source: restore embedded calculation config + transaction filters 
+        if (configRule.getCalculationConfig() != null) {
+            balanceRule.setCalculationConfig(configRule.getCalculationConfig());
+        }
+        if (configRule.getTransactionFilters() != null && !configRule.getTransactionFilters().isEmpty()) {
+            // Re-attach back-reference so the filters belong to the rebuilt rule.
+            for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter f
+                    : configRule.getTransactionFilters()) {
+                f.setBalanceRule(balanceRule);
+            }
+            balanceRule.setTransactionFilters(configRule.getTransactionFilters());
+        }
+
         return balanceRule;
     }
 

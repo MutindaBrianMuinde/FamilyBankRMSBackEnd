@@ -42,7 +42,7 @@ public abstract class BaseEmailTemplate {
                     <div class="footer">
                         <p>Support: <a href="mailto:servicedesk@familybank.com">servicedesk@famank.com</a> | Phone: +254 709 876 000</p>
                         <p><a href="https://www.familybank.co.ke/terms">Terms of Use</a> | <a href="https://www.familybank.co.ke/privacy">Privacy Policy</a></p>
-                        <p>Family Bank, Tatu City, Nairobi</p>
+                        <p>Family Bank,Family Bank Towers Corp, Nairobi</p>
                         <p>Follow us: <a href="https://www.linkedin.com/company/family-bank">LinkedIn</a></p>
 
                     </div>

@@ -1,5 +1,4 @@
 project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
-
 production: false
 
 server:
@@ -17,6 +16,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 200MB
+      max-request-size: 200MB
   mvc:
     pathmatch:
       matching-strategy: ant_path_matcher
@@ -156,6 +156,9 @@ app:
       - "http://197.155.71.138:3040"
       - "http://localhost:3040"
       - "https://reconmaster.emtechhouse.co.ke:3040/"
+      - "http://localhost:3000"
+      - "http://104.248.25.89:3000"
+
 
 #Cron Jobs
 files:
@@ -192,7 +195,7 @@ mm:
   token:
     url: "http://localhost:4200/reset-password"
 
-company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
+company_logo_path: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/src/main/resources/templates/fam.svg
 equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
 
 fin:
