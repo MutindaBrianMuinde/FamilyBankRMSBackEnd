@@ -12,4 +12,6 @@ import java.util.Optional;
 public interface MatchVarianceTrackerRepository extends JpaRepository<MatchesVarianceTracker, Long> {
     Optional<MatchesVarianceTracker> findByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
     void deleteByGlMaintenanceInAndReconDate(List<GlMaintenance> gls, Date reconDate);
+
+    void deleteAllByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
 }

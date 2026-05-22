@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.shared.repository;
 
 import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -26,4 +27,6 @@ public interface DailySettlementSummaryRepository extends JpaRepository<DailySet
             Long glMaintenanceId,
             Date from,
             Date to);
+
+    void deleteAllByModuleTypeAndSettlementDate(ModuleType moduleType, Date settlementDate);
 }

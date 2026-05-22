@@ -1,5 +1,4 @@
-project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
-
+project-dir: /data/Documents/projects/fam-recon-master-backend/
 production: false
 
 server:
@@ -57,10 +56,10 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    url: jdbc:postgresql://localhost:5432/famrecon
 
     username: recon_user
-    password: admin
+    password: SQLpassword@123
 
 
 
@@ -157,6 +156,9 @@ app:
       - "http://197.155.71.138:3040"
       - "http://localhost:3040"
       - "https://reconmaster.emtechhouse.co.ke:3040/"
+      - "http://localhost:3000"
+      - "http://104.248.25.89:3000"
+
 
 #Cron Jobs
 files:

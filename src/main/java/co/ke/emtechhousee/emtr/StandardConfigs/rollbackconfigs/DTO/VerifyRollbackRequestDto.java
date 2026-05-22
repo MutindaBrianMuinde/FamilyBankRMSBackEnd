@@ -1,9 +1,7 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.DTO;
 
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.VerificationAction;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.VerificationAction;
 import lombok.Data;
-
-import java.util.List;
 
 @Data
 public class VerifyRollbackRequestDto {
