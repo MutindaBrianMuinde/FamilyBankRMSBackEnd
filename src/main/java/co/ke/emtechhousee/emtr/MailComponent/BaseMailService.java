@@ -44,10 +44,15 @@ public abstract class BaseMailService  extends BaseEmailTemplate{
         );
         helper.setText(formattedEmail, true);
 
-        File logo =
-                new File(company_logo_path);
+        try {
+            ClassPathResource logo = new ClassPathResource(company_logo_path);
 
-        helper.addInline("logoImage", logo);
+            if (logo.exists()) {
+                helper.addInline("logoImage", logo);
+            }
+        } catch (Exception e) {
+            log.warn("Logo attachment failed, continuing without it", e);
+        }
         mailSender.send(message);
 
 
