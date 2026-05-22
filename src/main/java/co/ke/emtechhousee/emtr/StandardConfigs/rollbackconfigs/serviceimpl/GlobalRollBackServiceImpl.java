@@ -616,7 +616,6 @@ log.warn("Current session order :: {} ",sessionOrder);
     }
 
     private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
-        // First session: look at previous date, pick tracker with highest sessionId
         log.warn("transaction {} previouse local date {}",transaction.getId(), previousLocalDate);
       var prevOutstandingTracker=  transaction.getOutstandingTracker().stream()
                 .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
@@ -629,7 +628,6 @@ log.warn("previouse outstaanding tracker:: {}",prevOutstandingTracker.toString()
     }
 
     private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId) {
-        // Not first session: same date, session just before current (sessionId - 1)
        var previousOuTracker= transaction.getOutstandingTracker().stream()
                 .filter(ot -> targetLocalDate.equals(trackerLocalDate(ot))
                         && ot.sessionId().equals(currentSessionId - 1))

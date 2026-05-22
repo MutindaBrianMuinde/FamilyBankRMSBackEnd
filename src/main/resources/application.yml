@@ -1,4 +1,4 @@
-project-dir: /data/Documents/projects/fam-recon-master-backend/
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 production: false
 
 server:
@@ -195,7 +195,7 @@ mm:
   token:
     url: "http://localhost:4200/reset-password"
 
-company_logo_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_logo.png
+company_logo_path: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/src/main/resources/templates/fam.svg
 equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
 
 fin:
