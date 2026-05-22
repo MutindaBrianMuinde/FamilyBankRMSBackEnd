@@ -252,7 +252,9 @@ public class ImtSettlementService {
             return mgMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth, moduleTypeId);
         }
     }
-
+    public void deleteDSSByModuleTypeAndSmntDate(ModuleType moduleType, java.util.Date settlementDate){
+dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleType,settlementDate);
+    }
     private void saveMgDailySummary(List<MoneyGramTransactionRecord> activity,
                                     List<MoneyGamDailySummaryRecord> summary,
                                     Long glId, String reconDate) {

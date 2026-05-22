@@ -1,6 +1,5 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.serviceimpl;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.serviceimpl;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrail;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
@@ -9,6 +8,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -17,18 +17,17 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.CreateRollbackRequestDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.GlobalRollbackResponseDTO;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.UpdateRollbackRequestDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO.VerifyRollbackRequestDto;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.VerificationAction;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestRepository;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories.GlobalRollbackRequestSpecification;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Services.GlobalRollbackRequestService;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.enums.RollBackType;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.DTO.CreateRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.DTO.GlobalRollbackResponseDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.DTO.VerifyRollbackRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.ProcessingStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.RequestStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.VerificationAction;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Repositories.GlobalRollbackRequestRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Repositories.GlobalRollbackRequestSpecification;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Services.GlobalRollbackRequestService;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.enums.RollBackType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
@@ -52,7 +51,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -71,9 +69,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
     private final SettlementRepository settlementRepository;
-    private final ModuleSessionRepository moduleSessionRepository;
     private final VarianceCalculationService varianceCalculationService;
+    private final ImtSettlementService imtSettlementService;
     private final AuditTrailProvider auditTrailProvider;
+
 
     @Transactional
     @Override
@@ -156,11 +155,16 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 requestRollBack.getReconDate()
                         .atStartOfDay(ZoneId.of("Africa/Nairobi"))
                         .toInstant());
+        var moduleType = requestRollBack.getModuleType();
+
         if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
             if (requestRollBack.getSessionId() != null) {
                 settlementRepository.deleteByModuleTypeAndSettlementDateAndSession_Id(requestRollBack.getModuleType(), date, requestRollBack.getSessionId());
             } else {
                 settlementRepository.deleteByModuleTypeAndSettlementDate(requestRollBack.getModuleType(), date);
+            }
+            if(moduleType.getReconType()==ReconType.IMTS){
+             imtSettlementService.deleteDSSByModuleTypeAndSmntDate(moduleType,date);
             }
         }
         requestRollBack.setVerifiedAt(LocalDateTime.now());
