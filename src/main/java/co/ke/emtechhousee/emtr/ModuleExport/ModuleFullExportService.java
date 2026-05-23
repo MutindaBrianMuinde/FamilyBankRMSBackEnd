@@ -116,6 +116,8 @@ public class ModuleFullExportService {
 
         List<Map<String, Object>> reconStatusRows = selectByModuleType("recon_statuses", moduleTypeId);
         tables.put("recon_statuses", reconStatusRows);
+        List<Long> reconStatusIds = extractIds(reconStatusRows);
+        tables.put("status_conditions", selectByForeignKeyIn("status_conditions", "recon_status_id", reconStatusIds));
 
         sanitizeExportTables(tables);
 
@@ -174,7 +176,8 @@ public class ModuleFullExportService {
                 "duplicate_keys_source_columns",
                 "duplicate_keys_dest_columns",
                 "charge_identifier",
-                "recon_statuses"
+                "recon_statuses",
+                "status_conditions"
         );
 
         Map<String, Map<Long, Long>> idMappings = new HashMap<>();
@@ -211,6 +214,7 @@ public class ModuleFullExportService {
                 data.remove("__row_ref");
                 applyResolvedForeignKeysFromRefs(data, idMappings);
                 remapForeignKeys(data, idMappings);
+                normalizeLegacyPayload(logicalTable, data);
                 remapSummaryGlMaintenanceIds(logicalTable, data, idMappings);
                 applyImportDefaults(logicalTable, data, validColumns);
                 importedModuleTypeId = applyParentModuleBinding(logicalTable, data, validColumns, importedModuleTypeId);
@@ -458,6 +462,36 @@ public class ModuleFullExportService {
         } else {
             row.put("gl_maintenance_ids", joinLongs(remapped, ","));
         }
+    }
+
+    private void normalizeLegacyPayload(String logicalTable, Map<String, Object> row) {
+        if (!"status_conditions".equals(logicalTable)) {
+            return;
+        }
+
+        // Backward compatibility: older exports may persist the comparison operator
+        // under operation_type while operator is null.
+        if (isNullish(row.get("operator"))) {
+            Object legacyOperator = row.get("operation_type");
+            if (!isNullish(legacyOperator)) {
+                row.put("operator", String.valueOf(legacyOperator).trim());
+            }
+        }
+
+        // Defensive default for order when source payload omits it.
+        if (isNullish(row.get("sequence_order"))) {
+            row.put("sequence_order", 0);
+        }
+    }
+
+    private boolean isNullish(Object value) {
+        if (value == null) {
+            return true;
+        }
+        if (value instanceof String text) {
+            return text.trim().isEmpty() || "null".equalsIgnoreCase(text.trim());
+        }
+        return false;
     }
 
     private List<Long> extractLongs(String text) {
@@ -802,6 +836,11 @@ public class ModuleFullExportService {
                 continue;
             }
             if (value instanceof String text) {
+                if (isDelimiterColumn(entry.getKey())) {
+                    String normalizedDelimiter = normalizeDelimiterValue(text);
+                    sanitized.put(entry.getKey(), normalizedDelimiter);
+                    continue;
+                }
                 String trimmed = text.trim();
                 if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) {
                     sanitized.put(entry.getKey(), null);
@@ -813,6 +852,28 @@ public class ModuleFullExportService {
             sanitized.put(entry.getKey(), value);
         }
         return sanitized;
+    }
+
+    private boolean isDelimiterColumn(String columnName) {
+        return "delimiter".equals(columnName) || "custom_delimiter".equals(columnName);
+    }
+
+    private String normalizeDelimiterValue(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        if ("null".equalsIgnoreCase(raw.trim())) {
+            return null;
+        }
+
+        // Preserve control delimiters (e.g. unit separator) that trim() would erase.
+        if ("\\u001f".equals(raw)) {
+            return String.valueOf('\u001f');
+        }
+        if ("\\u001e".equals(raw)) {
+            return String.valueOf('\u001e');
+        }
+        return raw;
     }
 
     private Object normalizeJsonColumnValue(Object value, String columnName) {
@@ -973,6 +1034,7 @@ public class ModuleFullExportService {
             case "pipeline_id" -> "reference_pipelines";
             case "rule_id" -> "reference_rules";
             case "opening_balance_rule_id", "closing_balance_rule_id", "balance_rule_id" -> "balance_rule";
+            case "recon_status_id" -> "recon_statuses";
             default -> null;
         };
     }
