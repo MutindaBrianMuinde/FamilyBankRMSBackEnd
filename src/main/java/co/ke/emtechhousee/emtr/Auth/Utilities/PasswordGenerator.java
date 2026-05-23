@@ -3,18 +3,63 @@ package co.ke.emtechhousee.emtr.Auth.Utilities;
 import java.io.Serializable;
 import java.util.Random;
 
-public class PasswordGenerator implements Serializable {
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class PasswordGenerator {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static final String UPPER =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    private static final String LOWER =
+            "abcdefghijklmnopqrstuvwxyz";
+
+    private static final String DIGITS =
+            "0123456789";
+
+    private static final String SPECIAL =
+            "@#$%&*!?";
+
+    private static final String ALL =
+            UPPER + LOWER + DIGITS + SPECIAL;
+
     public String generatePassword() {
-        String characters = "01234ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz56789";
-        StringBuilder sb = new StringBuilder();
-        Random rnd = new Random();
-        while (sb.length() < 8) {
-            int index = (int) (rnd.nextFloat() * characters.length());
-            sb.append(characters.charAt(index));
+
+        int length = 12;
+
+        List<Character> password = new ArrayList<>();
+
+        // Ensure complexity
+        password.add(randomChar(UPPER));
+        password.add(randomChar(LOWER));
+        password.add(randomChar(DIGITS));
+        password.add(randomChar(SPECIAL));
+
+        // Fill remaining characters
+        for (int i = password.size(); i < length; i++) {
+            password.add(randomChar(ALL));
         }
-        String s = sb.toString();
-        return s;
+
+        // Shuffle characters
+        Collections.shuffle(password, RANDOM);
+
+        StringBuilder sb = new StringBuilder();
+
+        for (Character ch : password) {
+            sb.append(ch);
+        }
+
+        return sb.toString();
     }
+
+    private char randomChar(String source) {
+        return source.charAt(RANDOM.nextInt(source.length()));
+    }
+
 
 
     public int generatePassResetToken()

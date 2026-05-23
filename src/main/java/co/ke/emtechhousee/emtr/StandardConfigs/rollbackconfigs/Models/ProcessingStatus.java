@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models;
 
 public enum ProcessingStatus {
     PENDING,
