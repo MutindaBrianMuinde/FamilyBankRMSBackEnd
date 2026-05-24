@@ -27,6 +27,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -34,7 +37,6 @@ import java.util.stream.Collectors;
 @Service
 public class MoneyGramDailyActivityFileReader {
 
-    static final int HEADER_ROWS_TO_SKIP = 8;
     // ── Transaction data columns ──────────────────────────────────────────────
     private static final int[] COLS_TRAN_DATE = {1, 2};        // B, C
     private static final int[] COLS_TRAN_ID = {3, 4, 5, 6};  // D, E, F, G
@@ -145,14 +147,14 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile, accntBranchesMap);
+                List<MoneyGramTransactionRecord> batch = processXLSXActivityFile(reconFile, accntBranchesMap, reconDate);
                 allRecords.addAll(batch);
             }
         }
         return allRecords;
     }
 
-    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file, Map<String, String> accntBranchesMap) {
+    List<MoneyGramTransactionRecord> processXLSXActivityFile(File file, Map<String, String> accntBranchesMap, String reconDate) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -175,14 +177,16 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             int lastRow = sheet.getLastRowNum();
-            log.info("Processing XLSX '{}': {} data row(s) (skipping {} header row(s))", file.getName(), Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1), HEADER_ROWS_TO_SKIP);
+            int dataStartRow = findDataStartRow(sheet, reconDate, file.getName());
+            log.info("Processing XLSX '{}': data starts at row {} ({} data row(s))",
+                    file.getName(), dataStartRow + 1, Math.max(0, lastRow - dataStartRow + 1));
 
             // All transactions within a section inherit these values.
             String currentAccountNumber = null;
             String currentBranchName = null;
             String currentLegacyId = null;
 
-            for (int rowIdx = HEADER_ROWS_TO_SKIP; rowIdx <= lastRow; rowIdx++) {
+            for (int rowIdx = dataStartRow; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
                 if (row == null) continue;
 
@@ -325,6 +329,125 @@ public class MoneyGramDailyActivityFileReader {
                 .feeAmount(feeAmount)
                 .commAmount(commAmount)
                 .build();
+    }
+
+    /**
+     * Scans the sheet from the top to find the "Settlement Id:" / "Business Date:" header block.
+     * Validates that the Business Date (MM/dd/yyyy) matches {@code reconDate}, then skips
+     * the 3 descriptor/column-header rows that follow and returns the 0-based row index
+     * where actual transaction data begins.
+     */
+    private int findDataStartRow(Sheet sheet, String reconDate, String fileName) {
+        LocalDate targetDate = parseReconDate(reconDate, fileName);
+        int lastRow = sheet.getLastRowNum();
+
+        // Only scan the top of the file — the block always appears within the first ~10 rows.
+        for (int rowIdx = 0; rowIdx <= Math.min(lastRow, 15); rowIdx++) {
+            Row row = sheet.getRow(rowIdx);
+            if (row == null) continue;
+
+            String rowText = rowText(row);
+            if (!rowText.toLowerCase().contains("settlement id:")) continue;
+
+            // ── Found "Settlement Id:" — next row must be "Business Date:" ────────
+            if (rowIdx + 1 > lastRow)
+                throw new FileReaderException(
+                        "'" + fileName + "': 'Settlement Id:' found at row " + (rowIdx + 1) +
+                        " but no following row for 'Business Date:'.");
+
+            Row nextRow = sheet.getRow(rowIdx + 1);
+            String nextText = nextRow != null ? rowText(nextRow) : "";
+            if (!nextText.toLowerCase().contains("business date:"))
+                throw new FileReaderException(
+                        "'" + fileName + "': expected 'Business Date:' immediately after 'Settlement Id:' row " +
+                        (rowIdx + 1) + " but got: \"" + nextText + "\".");
+
+            // ── Extract and validate the Business Date ───────────────────────────
+            // Read date from the specific cell containing "Business Date:" rather than
+            // the full concatenated row text — other cells on the same row (e.g.
+            // "Payment Due Date : ...") would otherwise corrupt the extracted value.
+            String rawDate = null;
+            if (nextRow != null) {
+                for (int col = 1; col <= 35; col++) {
+                    String cellVal = readCell(nextRow, col);
+                    if (cellVal != null && cellVal.toLowerCase().contains("business date:")) {
+                        rawDate = extractAfterLabel(cellVal, "business date:").trim();
+                        break;
+                    }
+                }
+            }
+            if (rawDate == null || rawDate.isBlank())
+                throw new FileReaderException(
+                        "'" + fileName + "': 'Business Date:' label found at row " + (rowIdx + 2) +
+                        " but its value is empty.");
+            LocalDate fileDate;
+            try {
+                fileDate = LocalDate.parse(rawDate, DateTimeFormatter.ofPattern("MM/dd/yyyy"));
+            } catch (DateTimeParseException e) {
+                throw new FileReaderException(
+                        "'" + fileName + "': cannot parse Business Date '" + rawDate +
+                        "' at row " + (rowIdx + 2) + ". Expected format MM/dd/yyyy.");
+            }
+
+            if (!fileDate.equals(targetDate)) {
+                throw new FileReaderException(String.format(
+                        "'%s': Business Date in file (%s) does not match recon date (%s).",
+                        fileName, rawDate.trim(), reconDate));
+            }
+
+            // ── Skip the 3 rows (currency line + 2 column-header lines) that follow ──
+            // Settlement Id  → rowIdx
+            // Business Date  → rowIdx + 1
+            // skip row 1     → rowIdx + 2
+            // skip row 2     → rowIdx + 3
+            // skip row 3     → rowIdx + 4
+            // data starts    → rowIdx + 5
+            int dataStart = rowIdx + 5;
+            log.info("'{}': header block at rows {}-{}; Business Date = {}. Data starts at row {}.",
+                    fileName, rowIdx + 1, rowIdx + 2, rawDate, dataStart + 1);
+            return dataStart;
+        }
+
+        throw new FileReaderException(
+                "'" + fileName + "': could not locate 'Settlement Id:' marker in the first 16 rows.");
+    }
+
+    /** Concatenates all non-blank cell values in columns B–AJ (0-based 1–35) of a row. */
+    private String rowText(Row row) {
+        StringBuilder sb = new StringBuilder();
+        for (int col = 1; col <= 35; col++) {
+            String val = readCell(row, col);
+            if (val != null && !val.isBlank()) {
+                if (sb.length() > 0) sb.append(" ");
+                sb.append(val.trim());
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Returns the substring in {@code text} that follows {@code label} (case-insensitive). */
+    private String extractAfterLabel(String text, String label) {
+        int idx = text.toLowerCase().indexOf(label);
+        return idx < 0 ? "" : text.substring(idx + label.length());
+    }
+
+    /** Parses the {@code reconDate} string to a {@link LocalDate} using common formats. */
+    private LocalDate parseReconDate(String reconDate, String fileName) {
+        List<DateTimeFormatter> formatters = List.of(
+                DateTimeFormatter.ofPattern("yyyy-MM-dd"),
+                DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+                DateTimeFormatter.ofPattern("MM/dd/yyyy"),
+                DateTimeFormatter.ofPattern("dd-MM-yyyy"),
+                DateTimeFormatter.ofPattern("yyyyMMdd")
+        );
+        for (DateTimeFormatter fmt : formatters) {
+            try {
+                return LocalDate.parse(reconDate.trim(), fmt);
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        throw new FileReaderException(
+                "'" + fileName + "': cannot parse recon date '" + reconDate + "' — unsupported format.");
     }
 
     private String readFirstNonBlank(Row row, int... cols) {
