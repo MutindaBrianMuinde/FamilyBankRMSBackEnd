@@ -233,11 +233,7 @@ public class MgMonthlyReportService {
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
     }
 
-    public MgDailySummaryData computeDailySummary(
-            List<MoneyGramTransactionRecord> activity,
-            List<MoneyGamDailySummaryRecord> summary,
-            LocalDate date,
-            Long moduleTypeId) {
+    public MgDailySummaryData computeDailySummary(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, LocalDate date, Long moduleTypeId) {
         BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
         return computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
