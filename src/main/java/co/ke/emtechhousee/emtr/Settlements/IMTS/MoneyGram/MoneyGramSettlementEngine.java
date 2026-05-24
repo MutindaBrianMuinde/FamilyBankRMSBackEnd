@@ -72,9 +72,19 @@ public class MoneyGramSettlementEngine {
         if (summary == null || summary.isEmpty())
             throw new IllegalArgumentException("Summary records must not be null or empty.");
 
-        // ── Step 1: sum baseAmounts for reconciliation ──────────────────────────────────
+        // ── Separate commission payout records (end-of-month block 1) from daily ─────
+        List<MoneyGramTransactionRecord> commissionPayouts = activity.stream()
+                .filter(MoneyGramTransactionRecord::isCommissionPayout)
+                .collect(Collectors.toList());
+        List<MoneyGramTransactionRecord> dailyActivity = activity.stream()
+                .filter(r -> !r.isCommissionPayout())
+                .collect(Collectors.toList());
+        log.info("Activity split — {} daily record(s), {} commission payout record(s)",
+                dailyActivity.size(), commissionPayouts.size());
+
+        // ── Step 1: sum baseAmounts for reconciliation (daily records only) ──────────
         // For REC: baseAmount = col X; for SEN: baseAmount = col AJ (total send).
-        BigDecimal activityTotal = activity.stream()
+        BigDecimal activityTotal = dailyActivity.stream()
                 .map(r -> r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -118,14 +128,19 @@ public class MoneyGramSettlementEngine {
         BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
-        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(activity, formattedDate, sendFeeRate, sendCommRate);
+        List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(dailyActivity, formattedDate, sendFeeRate, sendCommRate);
+        List<MoneyGramTransactionRecord> commPayoutRows  = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
 
-        long sendCount = activity.stream().filter(r -> "D".equals(r.getTranType())).count();
-        long receiveCount = activity.stream().filter(r -> "C".equals(r.getTranType())).count();
-        log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send = {} total rows",
-                receiveCount, sendCount, sendCount, sendCount, settlementRows.size());
+        List<MoneyGramTransactionRecord> allRows = new ArrayList<>();
+        allRows.addAll(settlementRows);
+        allRows.addAll(commPayoutRows);
 
-        saveToDatabase(settlementRows, glMaintenanceId, reconDate);
+        long sendCount    = dailyActivity.stream().filter(r -> "D".equals(r.getTranType())).count();
+        long receiveCount = dailyActivity.stream().filter(r -> "C".equals(r.getTranType())).count();
+        log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send | {} commission payout = {} total rows",
+                receiveCount, sendCount, sendCount, sendCount, commPayoutRows.size(), allRows.size());
+
+        saveToDatabase(allRows, glMaintenanceId, reconDate);
     }
 
     private List<MoneyGramTransactionRecord> buildSettlementRows(List<MoneyGramTransactionRecord> activity, String formattedDate,BigDecimal sendFeeRate, BigDecimal sendCommRate) {
@@ -190,6 +205,53 @@ public class MoneyGramSettlementEngine {
         ordered.addAll(commissionRows);
         ordered.addAll(sendRows);
         return ordered;
+    }
+
+    /**
+     * Builds settlement rows for end-of-month commission payout records.
+     * Each record receives a synthetic tranRef of the form {@code COMM_<legacyId>_<MONyyyy>}
+     * and is written directly to the save list without any rate-based derivation.
+     * The posting amount is set to the raw baseAmount from the file (the net USD figure
+     * from the Account Total row).  Remarks start with "COMMISSION PAYOUT" so that
+     * {@link #resolveGlAccount} maps them to the COMMISSION GL account.
+     */
+    private List<MoneyGramTransactionRecord> buildCommissionPayoutRows(
+            List<MoneyGramTransactionRecord> payouts, String formattedDate, String reconDate) {
+        if (payouts.isEmpty()) return List.of();
+
+        String monthStr;
+        try {
+            SimpleDateFormat inFmt  = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
+            SimpleDateFormat outFmt = new SimpleDateFormat("MMMyyyy",    Locale.ENGLISH);
+            monthStr = outFmt.format(inFmt.parse(reconDate)).toUpperCase(Locale.ENGLISH);
+        } catch (Exception e) {
+            log.warn("Could not derive month string from reconDate '{}' — using as-is", reconDate);
+            monthStr = reconDate;
+        }
+
+        final String month = monthStr;
+        List<MoneyGramTransactionRecord> rows = new ArrayList<>();
+        for (MoneyGramTransactionRecord r : payouts) {
+            String legacyId = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
+            String tranRef  = "COMM_" + legacyId + "_" + month;
+            String narration = "COMM PAYOUT " + legacyId + " " + month;
+            BigDecimal posting = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
+            rows.add(MoneyGramTransactionRecord.builder()
+                    .tranDate(r.getTranDate())
+                    .tranRef(tranRef)
+                    .legacyid(r.getLegacyid())
+                    .branchName(r.getBranchName())
+                    .branchCode(r.getBranchCode())
+                    .accountNumber(r.getAccountNumber())
+                    .tranType("C")
+                    .baseAmount(r.getBaseAmount())
+                    .postingAmount(posting)
+                    .remarks(narration)
+                    .commissionPayout(true)
+                    .build());
+        }
+        log.info("Built {} commission payout settlement row(s) for {}.", rows.size(), reconDate);
+        return rows;
     }
 
     public static String formatSettlementDate(String dateFrmt, String reconDate) {
@@ -287,7 +349,7 @@ public class MoneyGramSettlementEngine {
         ConfigType type;
         if (remarks != null && remarks.startsWith("EXCISE DUTY")) {
             type = ConfigType.EXCISE_DUTY;
-        } else if (remarks != null && remarks.startsWith("COMMISSION ")) {
+        } else if (remarks != null && (remarks.startsWith("COMMISSION ") || remarks.startsWith("COMM PAYOUT"))) {
             type = ConfigType.COMMISSION;
         } else {
             type = ConfigType.SETTLEMENT;

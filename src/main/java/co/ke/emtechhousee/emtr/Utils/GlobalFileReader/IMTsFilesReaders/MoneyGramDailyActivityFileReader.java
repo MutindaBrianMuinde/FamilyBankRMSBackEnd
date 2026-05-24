@@ -53,6 +53,10 @@ public class MoneyGramDailyActivityFileReader {
     private static final int[] COLS_CTX_LABEL = {4, 5, 6, 7};
     private static final int[] COLS_BRANCH_VAL = {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24};
     private static final int[] COLS_LEGACY_VAL = {8, 9, 10};
+    // ── Account Total summary row columns (commissions payout block) ─────────
+    private static final int COL_ACCT_TOTAL_LABEL = 12; // M — contains "Account Total:"
+    private static final int COL_ACCT_TOTAL_TYPE  = 17; // R — "Receive" or "Send"
+    private static final int COL_ACCT_NET         = 34; // AI — net USD amount on Account Total rows
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
     private static final List<String> DATE_FORMATS = List.of(
             "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy",
@@ -166,7 +170,6 @@ public class MoneyGramDailyActivityFileReader {
 
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
-        List<MoneyGramTransactionRecord> records = new ArrayList<>();
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
 
@@ -177,99 +180,46 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             int lastRow = sheet.getLastRowNum();
-            int dataStartRow = findDataStartRow(sheet, reconDate, file.getName());
-            log.info("Processing XLSX '{}': data starts at row {} ({} data row(s))",
-                    file.getName(), dataStartRow + 1, Math.max(0, lastRow - dataStartRow + 1));
-
-            // All transactions within a section inherit these values.
-            String currentAccountNumber = null;
-            String currentBranchName = null;
-            String currentLegacyId = null;
-
-            for (int rowIdx = dataStartRow; rowIdx <= lastRow; rowIdx++) {
-                Row row = sheet.getRow(rowIdx);
-                if (row == null) continue;
-
-                // ── Detect section-header rows and update context ─────────────────────
-                String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
-                if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
-                    currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
-                    currentBranchName = null; // reset until Agent Name row appears
-                    currentLegacyId = null; // reset until Legacy ID row appears
-                    log.debug("Row {}: account-number section → '{}'", rowIdx + 1, currentAccountNumber);
-                    continue;
-                }
-
-                String ctxLabel = readFirstNonBlank(row, COLS_CTX_LABEL);
-                if (ctxLabel != null) {
-                    String ctxLower = ctxLabel.toLowerCase();
-                    if (ctxLower.contains("agent name")) {
-                        currentBranchName = readFirstNonBlank(row, COLS_BRANCH_VAL);
-                        log.debug("Row {}: branch-name → '{}'", rowIdx + 1, currentBranchName);
-                        continue;
-                    }
-                    if (ctxLower.contains("legacy id")) {
-                        currentLegacyId = readFirstNonBlank(row, COLS_LEGACY_VAL);
-                        log.debug("Row {}: legacy-id → '{}'", rowIdx + 1, currentLegacyId);
-                        continue;
-                    }
-                }
-
-                // ── Guard: skip rows that are not real transactions i.e tranRef (H, I) must be present ───────────
-                String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
-                if (tranRef == null || tranRef.isBlank()) {
-                    log.debug("Row {}: skipped – tranRef blank", rowIdx + 1);
-                    continue;
-                }
-
-                // tranType (col K) distinguishes real transactions from metadata rows
-                String tranType = readCell(row, COL_TRAN_TYPE);
-                if (tranType == null || tranType.isBlank()) {
-                    log.debug("Row {}: skipped – tranType blank [tranRef={}]", rowIdx + 1, tranRef);
-                    continue;
-                }
-
-                try {
-                    records.add(extractIMTRecord(
-                            row, rowIdx, tranRef, tranType,
-                            currentAccountNumber, currentBranchName, currentLegacyId,
-                            accntBranchesMap));
-                } catch (FileCorruptedException e) {
-                    throw e;
-                } catch (FileReaderException e) {
-                    throw new FileReaderException("Row " + (rowIdx + 1) + ": " + e.getMessage());
-                }
+            List<BlockInfo> blocks = discoverBlocks(sheet, file.getName());
+            if (blocks.isEmpty()) {
+                throw new FileReaderException(
+                        "'" + file.getName() + "': no Settlement Id / Business Date block found.");
             }
 
-            // ── Deduplicate by tranRef: sum amounts across rows with the same ref ──────
-            // Typically occurs for SEN transactions where a second row carries excise duty amount only.
-            LinkedHashMap<String, MoneyGramTransactionRecord> mergedMap = new LinkedHashMap<>();
-            for (MoneyGramTransactionRecord r : records) {
-                MoneyGramTransactionRecord existing = mergedMap.get(r.getTranRef());
-                if (existing != null) {
-                    log.debug("Merging duplicate tranRef '{}' — accumulating commAmount only", r.getTranRef());
-                    mergedMap.put(r.getTranRef(), MoneyGramTransactionRecord.builder()
-                            .tranDate(existing.getTranDate())
-                            .tranId(existing.getTranId())
-                            .tranRef(existing.getTranRef())
-                            .legacyid(existing.getLegacyid())
-                            .branchName(existing.getBranchName())
-                            .branchCode(existing.getBranchCode())
-                            .accountNumber(existing.getAccountNumber())
-                            .tranType(existing.getTranType())
-                            .baseAmount(existing.getBaseAmount())
-                            .feeAmount(existing.getFeeAmount())
-                            .commAmount(safeAdd(existing.getCommAmount(), r.getCommAmount()))
-                            .build());
-                } else {
-                    mergedMap.put(r.getTranRef(), r);
+            List<MoneyGramTransactionRecord> allRecords = new ArrayList<>();
+
+            if (blocks.size() == 1) {
+                // ── Regular daily file — single block ───────────────────────
+                BlockInfo b = blocks.get(0);
+                validateDailyBlockDate(b.rawBusinessDate(), reconDate, file.getName());
+                log.info("'{}': single block (daily). Data starts at row {}.", file.getName(), b.dataStart() + 1);
+                allRecords.addAll(readDailyBlock(sheet, b.dataStart(), lastRow, accntBranchesMap, file.getName()));
+            } else {
+                // ── End-of-month file — block 0 = commissions, block 1 = daily ──
+                BlockInfo commBlock  = blocks.get(0);
+                BlockInfo dailyBlock = blocks.get(1);
+
+                if (!commBlock.isDateRange()) {
+                    log.warn("'{}': first block Business Date '{}' is not a date range — expected commissions block.",
+                            file.getName(), commBlock.rawBusinessDate());
                 }
+                validateDailyBlockDate(dailyBlock.rawBusinessDate(), reconDate, file.getName());
+
+                int commEndRow  = dailyBlock.settlementIdRow() - 1;
+                int dailyEndRow = lastRow;
+
+                log.info("'{}': two blocks — commissions rows {}-{}, daily rows {}-{}.",
+                        file.getName(),
+                        commBlock.dataStart() + 1, commEndRow + 1,
+                        dailyBlock.dataStart() + 1, dailyEndRow + 1);
+
+                allRecords.addAll(readCommissionsBlock(sheet, commBlock.dataStart(), commEndRow,
+                        accntBranchesMap, reconDate, file.getName()));
+                allRecords.addAll(readDailyBlock(sheet, dailyBlock.dataStart(), dailyEndRow,
+                        accntBranchesMap, file.getName()));
             }
 
-            List<MoneyGramTransactionRecord> deduped = new ArrayList<>(mergedMap.values());
-            log.info("Extracted {} raw row(s) from '{}' → {} record(s) after dedup by tranRef",
-                    records.size(), file.getName(), deduped.size());
-            return deduped;
+            return allRecords;
 
         } catch (FileNotFoundException | FileReaderException | FileCorruptedException e) {
             throw e;
@@ -332,40 +282,236 @@ public class MoneyGramDailyActivityFileReader {
     }
 
     /**
-     * Scans the sheet from the top to find the "Settlement Id:" / "Business Date:" header block.
-     * Validates that the Business Date (MM/dd/yyyy) matches {@code reconDate}, then skips
-     * the 3 descriptor/column-header rows that follow and returns the 0-based row index
-     * where actual transaction data begins.
+     * Reads individual daily transaction rows from [{@code startRow}, {@code endRow}].
+     * Applies the same section-header detection and tranRef/tranType guards as before,
+     * then deduplicates by tranRef (summing commAmount for duplicate SEN rows).
      */
-    private int findDataStartRow(Sheet sheet, String reconDate, String fileName) {
-        LocalDate targetDate = parseReconDate(reconDate, fileName);
+    private List<MoneyGramTransactionRecord> readDailyBlock(
+            Sheet sheet, int startRow, int endRow,
+            Map<String, String> accntBranchesMap, String fileName) {
+
+        List<MoneyGramTransactionRecord> records = new ArrayList<>();
+
+        String currentAccountNumber = null;
+        String currentBranchName    = null;
+        String currentLegacyId      = null;
+
+        for (int rowIdx = startRow; rowIdx <= endRow; rowIdx++) {
+            Row row = sheet.getRow(rowIdx);
+            if (row == null) continue;
+
+            // ── Section-header rows — update context ─────────────────────────────
+            String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
+            if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
+                currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
+                currentBranchName    = null;
+                currentLegacyId      = null;
+                log.debug("Row {}: account-number section → '{}'", rowIdx + 1, currentAccountNumber);
+                continue;
+            }
+
+            String ctxLabel = readFirstNonBlank(row, COLS_CTX_LABEL);
+            if (ctxLabel != null) {
+                String ctxLower = ctxLabel.toLowerCase();
+                if (ctxLower.contains("agent name")) {
+                    currentBranchName = readFirstNonBlank(row, COLS_BRANCH_VAL);
+                    log.debug("Row {}: branch-name → '{}'", rowIdx + 1, currentBranchName);
+                    continue;
+                }
+                if (ctxLower.contains("legacy id")) {
+                    currentLegacyId = readFirstNonBlank(row, COLS_LEGACY_VAL);
+                    log.debug("Row {}: legacy-id → '{}'", rowIdx + 1, currentLegacyId);
+                    continue;
+                }
+            }
+
+            // ── Guard: tranRef (H, I) must be present ────────────────────────────
+            String tranRef = readFirstNonBlank(row, COLS_TRAN_REF);
+            if (tranRef == null || tranRef.isBlank()) {
+                log.debug("Row {}: skipped – tranRef blank", rowIdx + 1);
+                continue;
+            }
+
+            // tranType (col K) distinguishes real transactions from metadata rows
+            String tranType = readCell(row, COL_TRAN_TYPE);
+            if (tranType == null || tranType.isBlank()) {
+                log.debug("Row {}: skipped – tranType blank [tranRef={}]", rowIdx + 1, tranRef);
+                continue;
+            }
+
+            try {
+                records.add(extractIMTRecord(row, rowIdx, tranRef, tranType,
+                        currentAccountNumber, currentBranchName, currentLegacyId, accntBranchesMap));
+            } catch (FileCorruptedException e) {
+                throw e;
+            } catch (FileReaderException e) {
+                throw new FileReaderException("Row " + (rowIdx + 1) + ": " + e.getMessage());
+            }
+        }
+
+        // ── Deduplicate by tranRef ────────────────────────────────────────────────
+        // Typically occurs for SEN transactions where a second row carries excise duty only.
+        LinkedHashMap<String, MoneyGramTransactionRecord> mergedMap = new LinkedHashMap<>();
+        for (MoneyGramTransactionRecord r : records) {
+            MoneyGramTransactionRecord existing = mergedMap.get(r.getTranRef());
+            if (existing != null) {
+                log.debug("Merging duplicate tranRef '{}' — accumulating commAmount only", r.getTranRef());
+                mergedMap.put(r.getTranRef(), MoneyGramTransactionRecord.builder()
+                        .tranDate(existing.getTranDate())
+                        .tranId(existing.getTranId())
+                        .tranRef(existing.getTranRef())
+                        .legacyid(existing.getLegacyid())
+                        .branchName(existing.getBranchName())
+                        .branchCode(existing.getBranchCode())
+                        .accountNumber(existing.getAccountNumber())
+                        .tranType(existing.getTranType())
+                        .baseAmount(existing.getBaseAmount())
+                        .feeAmount(existing.getFeeAmount())
+                        .commAmount(safeAdd(existing.getCommAmount(), r.getCommAmount()))
+                        .build());
+            } else {
+                mergedMap.put(r.getTranRef(), r);
+            }
+        }
+
+        List<MoneyGramTransactionRecord> deduped = new ArrayList<>(mergedMap.values());
+        log.info("'{}': daily block rows {}-{} → {} raw record(s), {} after dedup.",
+                fileName, startRow + 1, endRow + 1, records.size(), deduped.size());
+        return deduped;
+    }
+
+    /**
+     * Reads the end-of-month commissions payout block.  Instead of individual transactions
+     * it reads only the <em>Account Total</em> summary rows (col M contains "Account Total:",
+     * col R contains "Receive" or "Send") and extracts the net USD amount from col AI.
+     * Each resulting record has {@link MoneyGramTransactionRecord#isCommissionPayout()} = true.
+     */
+    private List<MoneyGramTransactionRecord> readCommissionsBlock(
+            Sheet sheet, int startRow, int endRow,
+            Map<String, String> accntBranchesMap,
+            String reconDate, String fileName) {
+
+        List<MoneyGramTransactionRecord> records = new ArrayList<>();
+        Date reconDateAsDate = java.sql.Date.valueOf(parseReconDate(reconDate, fileName));
+
+        String currentAccountNumber = null;
+        String currentBranchName    = null;
+        String currentLegacyId      = null;
+
+        for (int rowIdx = startRow; rowIdx <= endRow; rowIdx++) {
+            Row row = sheet.getRow(rowIdx);
+            if (row == null) continue;
+
+            // ── Section-header rows — same detection as daily block ───────────────
+            String acctLabel = readFirstNonBlank(row, COLS_ACCT_LABEL);
+            if (acctLabel != null && acctLabel.toLowerCase().contains("account number")) {
+                currentAccountNumber = readFirstNonBlank(row, COLS_ACCT_VALUE);
+                currentBranchName    = null;
+                currentLegacyId      = null;
+                log.debug("Row {}: [comm] account-number section → '{}'", rowIdx + 1, currentAccountNumber);
+                continue;
+            }
+
+            String ctxLabel = readFirstNonBlank(row, COLS_CTX_LABEL);
+            if (ctxLabel != null) {
+                String ctxLower = ctxLabel.toLowerCase();
+                if (ctxLower.contains("agent name")) {
+                    currentBranchName = readFirstNonBlank(row, COLS_BRANCH_VAL);
+                    log.debug("Row {}: [comm] branch-name → '{}'", rowIdx + 1, currentBranchName);
+                    continue;
+                }
+                if (ctxLower.contains("legacy id")) {
+                    currentLegacyId = readFirstNonBlank(row, COLS_LEGACY_VAL);
+                    log.debug("Row {}: [comm] legacy-id → '{}'", rowIdx + 1, currentLegacyId);
+                    continue;
+                }
+            }
+
+            // ── Detect Account Total summary rows ─────────────────────────────────
+            // These have "Account Total:" in col M (index 12) and "Receive"/"Send"
+            // in col R (index 17).  Individual transaction rows are ignored.
+            String acctTotalLabel = readCell(row, COL_ACCT_TOTAL_LABEL);
+            if (acctTotalLabel == null || !acctTotalLabel.toLowerCase().contains("account total")) continue;
+
+            String acctTotalType = readCell(row, COL_ACCT_TOTAL_TYPE);
+            if (acctTotalType == null || acctTotalType.isBlank()) continue;
+
+            // Col AI (index 34) on the row directly BELOW the Account Total row holds
+            // the KES amount for this branch / direction.
+            Row amountRow = sheet.getRow(rowIdx + 1);
+            BigDecimal netAmount = (amountRow != null)
+                    ? parseAmount(amountRow, rowIdx + 1, "commNetAmount", COL_ACCT_NET)
+                    : null;
+            if (netAmount == null) {
+                log.debug("Row {}: [comm] Account Total row — no KES amount on next row in col AI — skipped.", rowIdx + 1);
+                continue;
+            }
+
+            String branchCode = (currentLegacyId != null)
+                    ? accntBranchesMap.get(currentLegacyId.trim().toUpperCase())
+                    : null;
+            if (branchCode == null) {
+                log.warn("Row {}: [comm] legacyId '{}' not matched to any branch legacy code [branchName={}]",
+                        rowIdx + 1, currentLegacyId, currentBranchName);
+            }
+
+            records.add(MoneyGramTransactionRecord.builder()
+                    .tranDate(reconDateAsDate)
+                    .legacyid(currentLegacyId)
+                    .branchName(currentBranchName)
+                    .branchCode(branchCode)
+                    .accountNumber(currentAccountNumber)
+                    .tranType("C")  // all commission payouts are credits
+                    .baseAmount(netAmount)
+                    .commissionPayout(true)
+                    .build());
+
+            log.debug("Row {}: [comm] payout → branch='{}' net={}",
+                    rowIdx + 1, currentBranchName, netAmount);
+        }
+
+        log.info("'{}': extracted {} commission payout record(s) from commissions block.", fileName, records.size());
+        return records;
+    }
+
+    /** Holds the location and Business Date string for one Settlement Id / Business Date block. */
+    private record BlockInfo(int settlementIdRow, String rawBusinessDate, int dataStart) {
+        /** {@code true} when the Business Date is a month range (e.g. "04/01/2026 to 04/30/2026"). */
+        boolean isDateRange() { return rawBusinessDate.contains(" to "); }
+    }
+
+    /**
+     * Scans the entire sheet for all "Settlement Id:" / "Business Date:" header pairs
+     * and returns one {@link BlockInfo} per pair found.  A normal daily file has one block;
+     * an end-of-month file has two blocks (commissions first, daily second).
+     */
+    private List<BlockInfo> discoverBlocks(Sheet sheet, String fileName) {
+        List<BlockInfo> blocks = new ArrayList<>();
         int lastRow = sheet.getLastRowNum();
 
-        // Only scan the top of the file — the block always appears within the first ~10 rows.
-        for (int rowIdx = 0; rowIdx <= Math.min(lastRow, 15); rowIdx++) {
+        for (int rowIdx = 0; rowIdx <= lastRow; rowIdx++) {
             Row row = sheet.getRow(rowIdx);
             if (row == null) continue;
 
             String rowText = rowText(row);
             if (!rowText.toLowerCase().contains("settlement id:")) continue;
 
-            // ── Found "Settlement Id:" — next row must be "Business Date:" ────────
+            // ── Found "Settlement Id:" — next row must contain "Business Date:" ──
             if (rowIdx + 1 > lastRow)
                 throw new FileReaderException(
-                        "'" + fileName + "': 'Settlement Id:' found at row " + (rowIdx + 1) +
-                        " but no following row for 'Business Date:'.");
+                        "'" + fileName + "': 'Settlement Id:' at row " + (rowIdx + 1) +
+                        " but file has no following row.");
 
             Row nextRow = sheet.getRow(rowIdx + 1);
             String nextText = nextRow != null ? rowText(nextRow) : "";
             if (!nextText.toLowerCase().contains("business date:"))
                 throw new FileReaderException(
-                        "'" + fileName + "': expected 'Business Date:' immediately after 'Settlement Id:' row " +
-                        (rowIdx + 1) + " but got: \"" + nextText + "\".");
+                        "'" + fileName + "': expected 'Business Date:' immediately after 'Settlement Id:'" +
+                        " (row " + (rowIdx + 1) + ") but got: \"" + nextText + "\".");
 
-            // ── Extract and validate the Business Date ───────────────────────────
-            // Read date from the specific cell containing "Business Date:" rather than
-            // the full concatenated row text — other cells on the same row (e.g.
-            // "Payment Due Date : ...") would otherwise corrupt the extracted value.
+            // Extract Business Date from the specific cell that contains the label,
+            // not from the full concatenated row text (other cells on the same row such
+            // as "Payment Due Date : ..." would otherwise corrupt the value).
             String rawDate = null;
             if (nextRow != null) {
                 for (int col = 1; col <= 35; col++) {
@@ -378,24 +524,9 @@ public class MoneyGramDailyActivityFileReader {
             }
             if (rawDate == null || rawDate.isBlank())
                 throw new FileReaderException(
-                        "'" + fileName + "': 'Business Date:' label found at row " + (rowIdx + 2) +
-                        " but its value is empty.");
-            LocalDate fileDate;
-            try {
-                fileDate = LocalDate.parse(rawDate, DateTimeFormatter.ofPattern("MM/dd/yyyy"));
-            } catch (DateTimeParseException e) {
-                throw new FileReaderException(
-                        "'" + fileName + "': cannot parse Business Date '" + rawDate +
-                        "' at row " + (rowIdx + 2) + ". Expected format MM/dd/yyyy.");
-            }
+                        "'" + fileName + "': 'Business Date:' at row " + (rowIdx + 2) +
+                        " has an empty value.");
 
-            if (!fileDate.equals(targetDate)) {
-                throw new FileReaderException(String.format(
-                        "'%s': Business Date in file (%s) does not match recon date (%s).",
-                        fileName, rawDate.trim(), reconDate));
-            }
-
-            // ── Skip the 3 rows (currency line + 2 column-header lines) that follow ──
             // Settlement Id  → rowIdx
             // Business Date  → rowIdx + 1
             // skip row 1     → rowIdx + 2
@@ -403,13 +534,37 @@ public class MoneyGramDailyActivityFileReader {
             // skip row 3     → rowIdx + 4
             // data starts    → rowIdx + 5
             int dataStart = rowIdx + 5;
-            log.info("'{}': header block at rows {}-{}; Business Date = {}. Data starts at row {}.",
+            blocks.add(new BlockInfo(rowIdx, rawDate, dataStart));
+            log.debug("'{}': block at rows {}-{}; Business Date='{}'; data starts row {}.",
                     fileName, rowIdx + 1, rowIdx + 2, rawDate, dataStart + 1);
-            return dataStart;
+
+            // Skip ahead past the header rows so the next scan picks up the correct
+            // Settlement Id for any second block.
+            rowIdx = dataStart - 1;
         }
 
-        throw new FileReaderException(
-                "'" + fileName + "': could not locate 'Settlement Id:' marker in the first 16 rows.");
+        return blocks;
+    }
+
+    /**
+     * Validates that {@code rawBusinessDate} (format {@code MM/dd/yyyy}) equals the
+     * parsed {@code reconDate}.  Throws {@link FileReaderException} on mismatch.
+     */
+    private void validateDailyBlockDate(String rawBusinessDate, String reconDate, String fileName) {
+        LocalDate targetDate = parseReconDate(reconDate, fileName);
+        LocalDate fileDate;
+        try {
+            fileDate = LocalDate.parse(rawBusinessDate.trim(), DateTimeFormatter.ofPattern("MM/dd/yyyy"));
+        } catch (DateTimeParseException e) {
+            throw new FileReaderException(
+                    "'" + fileName + "': cannot parse Business Date '" + rawBusinessDate +
+                    "'. Expected format MM/dd/yyyy.");
+        }
+        if (!fileDate.equals(targetDate)) {
+            throw new FileReaderException(String.format(
+                    "'%s': Business Date in file (%s) does not match recon date (%s).",
+                    fileName, rawBusinessDate.trim(), reconDate));
+        }
     }
 
     /** Concatenates all non-blank cell values in columns B–AJ (0-based 1–35) of a row. */
