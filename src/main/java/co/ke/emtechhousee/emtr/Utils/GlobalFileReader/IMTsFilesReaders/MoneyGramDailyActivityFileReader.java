@@ -428,46 +428,64 @@ public class MoneyGramDailyActivityFileReader {
             }
 
             // ── Detect Account Total summary rows ─────────────────────────────────
-            // These have "Account Total:" in col M (index 12) and "Receive"/"Send"
-            // in col R (index 17).  Individual transaction rows are ignored.
+            // These have "Account Total:" in col M (index 12) and "Receive"/"Send"/"Refund"
+            // in col R (index 17).  The KES amount is on the NEXT row in col AI.
             String acctTotalLabel = readCell(row, COL_ACCT_TOTAL_LABEL);
-            if (acctTotalLabel == null || !acctTotalLabel.toLowerCase().contains("account total")) continue;
-
-            String acctTotalType = readCell(row, COL_ACCT_TOTAL_TYPE);
-            if (acctTotalType == null || acctTotalType.isBlank()) continue;
-
-            // Col AI (index 34) on the row directly BELOW the Account Total row holds
-            // the KES amount for this branch / direction.
-            Row amountRow = sheet.getRow(rowIdx + 1);
-            BigDecimal netAmount = (amountRow != null)
-                    ? parseAmount(amountRow, rowIdx + 1, "commNetAmount", COL_ACCT_NET)
-                    : null;
-            if (netAmount == null) {
-                log.debug("Row {}: [comm] Account Total row — no KES amount on next row in col AI — skipped.", rowIdx + 1);
+            if (acctTotalLabel != null && acctTotalLabel.toLowerCase().contains("account total")) {
+                String acctTotalType = readCell(row, COL_ACCT_TOTAL_TYPE);
+                if (acctTotalType != null && !acctTotalType.isBlank()) {
+                    Row amountRow = sheet.getRow(rowIdx + 1);
+                    BigDecimal netAmount = (amountRow != null)
+                            ? parseAmount(amountRow, rowIdx + 1, "commNetAmount", COL_ACCT_NET)
+                            : null;
+                    if (netAmount == null) {
+                        log.debug("Row {}: [comm] Account Total row — no KES amount on next row in col AI — skipped.", rowIdx + 1);
+                    } else {
+                        String branchCode = (currentLegacyId != null)
+                                ? accntBranchesMap.get(currentLegacyId.trim().toUpperCase())
+                                : null;
+                        if (branchCode == null) {
+                            log.warn("Row {}: [comm] legacyId '{}' not matched to any branch legacy code [branchName={}]",
+                                    rowIdx + 1, currentLegacyId, currentBranchName);
+                        }
+                        records.add(MoneyGramTransactionRecord.builder()
+                                .tranDate(reconDateAsDate)
+                                .legacyid(currentLegacyId)
+                                .branchName(currentBranchName)
+                                .branchCode(branchCode)
+                                .accountNumber(currentAccountNumber)
+                                .tranType("C")  // all commission payouts are credits
+                                .baseAmount(netAmount)
+                                .commissionPayout(true)
+                                .build());
+                        log.debug("Row {}: [comm] payout → branch='{}' net={}",
+                                rowIdx + 1, currentBranchName, netAmount);
+                    }
+                }
                 continue;
             }
 
-            String branchCode = (currentLegacyId != null)
-                    ? accntBranchesMap.get(currentLegacyId.trim().toUpperCase())
-                    : null;
-            if (branchCode == null) {
-                log.warn("Row {}: [comm] legacyId '{}' not matched to any branch legacy code [branchName={}]",
-                        rowIdx + 1, currentLegacyId, currentBranchName);
+            // ── Detect Summary Total row (col J = "Total :", col T = "trn") ─────────
+            // The Summary Information section near the end of the commissions block has a
+            // "Total : trn" row whose AI value is the KES grand total of all payouts.
+            // This is stored as a single offsetting debit entry (tranType="D").
+            String summaryLabel = readCell(row, 9); // col J
+            if (summaryLabel != null && summaryLabel.toLowerCase().contains("total")
+                    && !summaryLabel.toLowerCase().contains("grand")) {
+                String rowType = readCell(row, 19); // col T — "trn" or "stl"
+                if ("trn".equalsIgnoreCase(rowType != null ? rowType.trim() : "")) {
+                    BigDecimal totalAmount = parseAmount(row, rowIdx, "commSummaryTotal", COL_ACCT_NET);
+                    if (totalAmount != null) {
+                        records.add(MoneyGramTransactionRecord.builder()
+                                .tranDate(reconDateAsDate)
+                                .tranType("D")
+                                .baseAmount(totalAmount)
+                                .commissionPayout(true)
+                                .build());
+                        log.debug("Row {}: [comm] summary Total (trn) → {}", rowIdx + 1, totalAmount);
+                    }
+                }
             }
-
-            records.add(MoneyGramTransactionRecord.builder()
-                    .tranDate(reconDateAsDate)
-                    .legacyid(currentLegacyId)
-                    .branchName(currentBranchName)
-                    .branchCode(branchCode)
-                    .accountNumber(currentAccountNumber)
-                    .tranType("C")  // all commission payouts are credits
-                    .baseAmount(netAmount)
-                    .commissionPayout(true)
-                    .build());
-
-            log.debug("Row {}: [comm] payout → branch='{}' net={}",
-                    rowIdx + 1, currentBranchName, netAmount);
         }
 
         log.info("'{}': extracted {} commission payout record(s) from commissions block.", fileName, records.size());

@@ -232,23 +232,42 @@ public class MoneyGramSettlementEngine {
         final String month = monthStr;
         List<MoneyGramTransactionRecord> rows = new ArrayList<>();
         for (MoneyGramTransactionRecord r : payouts) {
-            String legacyId = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
-            String tranRef  = "COMM_" + legacyId + "_" + month;
-            String narration = "COMM PAYOUT " + legacyId + " " + month;
             BigDecimal posting = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-            rows.add(MoneyGramTransactionRecord.builder()
-                    .tranDate(r.getTranDate())
-                    .tranRef(tranRef)
-                    .legacyid(r.getLegacyid())
-                    .branchName(r.getBranchName())
-                    .branchCode(r.getBranchCode())
-                    .accountNumber(r.getAccountNumber())
-                    .tranType("C")
-                    .baseAmount(r.getBaseAmount())
-                    .postingAmount(posting)
-                    .remarks(narration)
-                    .commissionPayout(true)
-                    .build());
+
+            if ("D".equals(r.getTranType())) {
+                // ── Summary offsetting debit (one per month) ──────────────────────
+                // Comes from the "Total : trn" row in the block's Summary Information.
+                // Routes to SETTLEMENT GL, booked under branch "000".
+                String narration = "COMM PAYOUT SETT " + month;
+                rows.add(MoneyGramTransactionRecord.builder()
+                        .tranDate(r.getTranDate())
+                        .tranRef("COMM_SETT_" + month)
+                        .tranType("D")
+                        .branchCode("000")
+                        .baseAmount(r.getBaseAmount())
+                        .postingAmount(posting)
+                        .remarks(narration)
+                        .commissionPayout(true)
+                        .build());
+            } else {
+                // ── Individual branch credit (one per Account Total row) ───────────
+                String legacyId  = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
+                String tranRef   = "COMM_" + legacyId + "_" + month;
+                String narration = "COMM PAYOUT " + legacyId + " " + month;
+                rows.add(MoneyGramTransactionRecord.builder()
+                        .tranDate(r.getTranDate())
+                        .tranRef(tranRef)
+                        .legacyid(r.getLegacyid())
+                        .branchName(r.getBranchName())
+                        .branchCode(r.getBranchCode())
+                        .accountNumber(r.getAccountNumber())
+                        .tranType("C")
+                        .baseAmount(r.getBaseAmount())
+                        .postingAmount(posting)
+                        .remarks(narration)
+                        .commissionPayout(true)
+                        .build());
+            }
         }
         log.info("Built {} commission payout settlement row(s) for {}.", rows.size(), reconDate);
         return rows;
@@ -349,6 +368,8 @@ public class MoneyGramSettlementEngine {
         ConfigType type;
         if (remarks != null && remarks.startsWith("EXCISE DUTY")) {
             type = ConfigType.EXCISE_DUTY;
+        } else if (remarks != null && remarks.startsWith("COMM PAYOUT SETT")) {
+            type = ConfigType.SETTLEMENT;
         } else if (remarks != null && (remarks.startsWith("COMMISSION ") || remarks.startsWith("COMM PAYOUT"))) {
             type = ConfigType.COMMISSION;
         } else {
