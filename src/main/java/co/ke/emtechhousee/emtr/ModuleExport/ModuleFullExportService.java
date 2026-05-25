@@ -116,6 +116,8 @@ public class ModuleFullExportService {
 
         List<Map<String, Object>> reconStatusRows = selectByModuleType("recon_statuses", moduleTypeId);
         tables.put("recon_statuses", reconStatusRows);
+        List<Long> reconStatusIds = extractIds(reconStatusRows);
+        tables.put("status_conditions", selectByForeignKeyIn("status_conditions", "recon_status_id", reconStatusIds));
 
         sanitizeExportTables(tables);
 
@@ -174,7 +176,8 @@ public class ModuleFullExportService {
                 "duplicate_keys_source_columns",
                 "duplicate_keys_dest_columns",
                 "charge_identifier",
-                "recon_statuses"
+                "recon_statuses",
+                "status_conditions"
         );
 
         Map<String, Map<Long, Long>> idMappings = new HashMap<>();
@@ -211,6 +214,7 @@ public class ModuleFullExportService {
                 data.remove("__row_ref");
                 applyResolvedForeignKeysFromRefs(data, idMappings);
                 remapForeignKeys(data, idMappings);
+                normalizeLegacyPayload(logicalTable, data);
                 remapSummaryGlMaintenanceIds(logicalTable, data, idMappings);
                 applyImportDefaults(logicalTable, data, validColumns);
                 importedModuleTypeId = applyParentModuleBinding(logicalTable, data, validColumns, importedModuleTypeId);
@@ -256,6 +260,129 @@ public class ModuleFullExportService {
         response.put("inserted", insertedCounts);
         response.put("importedAt", LocalDateTime.now().toString());
         return response;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> hardDeleteModuleWithChildren(Long moduleTypeId) {
+        if (moduleTypeId == null) {
+            throw new IllegalArgumentException("moduleTypeId is required");
+        }
+
+        List<Map<String, Object>> moduleRows = selectByIdIn("module_type", List.of(moduleTypeId));
+        if (moduleRows.isEmpty()) {
+            throw new NoSuchElementException("Module type not found for id=" + moduleTypeId);
+        }
+        if (hasPolicyAssociation(moduleTypeId)) {
+            throw new IllegalArgumentException("This module is already associated to a policy and cannot be permanently deleted.");
+        }
+
+        List<Map<String, Object>> sessionRows = selectByModuleType("module_sessions", moduleTypeId);
+        List<Map<String, Object>> glRows = selectByModuleType("gl_maintenance", moduleTypeId);
+        List<Long> glIds = extractIds(glRows);
+
+        List<Map<String, Object>> fileConfigRows = selectByForeignKeyIn("file_config", "gl_maintenance_id", glIds);
+        List<Map<String, Object>> reconFileConfigRows = selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds);
+        List<Long> fileConfigIds = extractIds(fileConfigRows);
+        List<Long> reconFileConfigIds = extractIds(reconFileConfigRows);
+        List<Long> sourceLocationParentIds = new ArrayList<>(fileConfigIds);
+        sourceLocationParentIds.addAll(reconFileConfigIds);
+        sourceLocationParentIds = new ArrayList<>(new LinkedHashSet<>(sourceLocationParentIds));
+
+        List<Map<String, Object>> gfrProductsRows = selectByModuleType("gfr_products_config", moduleTypeId);
+        List<Long> gfrProductIds = extractIds(gfrProductsRows);
+        List<Map<String, Object>> gfrRecontypeRows = selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductIds);
+        List<Long> gfrRecontypeIds = extractIds(gfrRecontypeRows);
+        List<Map<String, Object>> gfrFiletypeRows = selectByForeignKeyIn("gfr_filetypes_config", "recontype_id", gfrRecontypeIds);
+        List<Long> gfrFiletypeIds = extractIds(gfrFiletypeRows);
+
+        List<Map<String, Object>> gfrTranTypeRows = selectByIdIn("gfr_trantype_filters", gfrFiletypeIds);
+        List<Long> gfrTranTypeIds = extractIds(gfrTranTypeRows);
+        List<Map<String, Object>> referencePipelineRows = selectByIdIn("reference_pipelines", gfrFiletypeIds);
+        List<Long> referencePipelineIds = extractIds(referencePipelineRows);
+        List<Map<String, Object>> referenceRuleRows = selectByForeignKeyIn("reference_rules", "pipeline_id", referencePipelineIds);
+        List<Long> referenceRuleIds = extractIds(referenceRuleRows);
+        List<Map<String, Object>> balanceConfigRows = selectByIdIn("balance_config", gfrFiletypeIds);
+        List<Long> balanceRuleIds = extractDistinctFkIds(balanceConfigRows, "opening_balance_rule_id");
+        balanceRuleIds.addAll(extractDistinctFkIds(balanceConfigRows, "closing_balance_rule_id"));
+        balanceRuleIds = new ArrayList<>(new LinkedHashSet<>(balanceRuleIds));
+
+        List<Map<String, Object>> matchingConfigRows = selectMatchingConfigRows(moduleTypeId);
+        List<Long> matchingConfigIds = extractIds(matchingConfigRows);
+        List<Map<String, Object>> matchingRuleRows = selectByForeignKeyIn("matching_rule_config", "matching_config_id", matchingConfigIds);
+        List<Long> matchingRuleIds = extractIds(matchingRuleRows);
+        List<Map<String, Object>> duplicateKeyRows = selectByIdIn("duplicate_keys_identifiers", matchingConfigIds);
+        List<Long> duplicateKeyIds = extractIds(duplicateKeyRows);
+
+        List<Map<String, Object>> reconStatusRows = selectByModuleType("recon_statuses", moduleTypeId);
+        List<Long> reconStatusIds = extractIds(reconStatusRows);
+
+        Map<String, Integer> deleted = new LinkedHashMap<>();
+        deleted.put("status_conditions", deleteByForeignKeyIn("status_conditions", "recon_status_id", reconStatusIds));
+        deleted.put("match_condition", deleteByForeignKeyIn("match_condition", "matching_rule_config_id", matchingRuleIds));
+        deleted.put("matching_rule_config", deleteByForeignKeyIn("matching_rule_config", "matching_config_id", matchingConfigIds));
+        deleted.put("transaction_pair_identifier", deleteByForeignKeyIn("transaction_pair_identifier", "matching_config_id", matchingConfigIds));
+        deleted.put("charge_identifier", deleteByForeignKeyIn("charge_identifier", "matching_config_id", matchingConfigIds));
+        deleted.put("duplicate_keys_source_columns", deleteByForeignKeyIn("duplicate_keys_source_columns", "duplicate_key_id", duplicateKeyIds));
+        deleted.put("duplicate_keys_dest_columns", deleteByForeignKeyIn("duplicate_keys_dest_columns", "duplicate_key_id", duplicateKeyIds));
+        deleted.put("duplicate_keys_identifiers", deleteByIdIn("duplicate_keys_identifiers", duplicateKeyIds));
+        deleted.put("matching_config", deleteByIdIn("matching_config", matchingConfigIds));
+
+        deleted.put("combine_rule_columns", deleteByForeignKeyIn("combine_rule_columns", "rule_id", referenceRuleIds));
+        deleted.put("combine_rule_xml_paths", deleteByForeignKeyIn("combine_rule_xml_paths", "rule_id", referenceRuleIds));
+        deleted.put("reference_rules", deleteByForeignKeyIn("reference_rules", "pipeline_id", referencePipelineIds));
+        deleted.put("reference_pipelines", deleteByIdIn("reference_pipelines", referencePipelineIds));
+
+        deleted.put("gfr_trantype_debit_identifiers", deleteByForeignKeyIn("gfr_trantype_debit_identifiers", "trantype_filter_id", gfrTranTypeIds));
+        deleted.put("gfr_trantype_credit_identifiers", deleteByForeignKeyIn("gfr_trantype_credit_identifiers", "trantype_filter_id", gfrTranTypeIds));
+        deleted.put("gfr_trantype_filters", deleteByIdIn("gfr_trantype_filters", gfrTranTypeIds));
+
+        deleted.put("balance_rule_calculation_columns", deleteByForeignKeyIn("balance_rule_calculation_columns", "balance_rule_id", balanceRuleIds));
+        deleted.put("balance_transaction_filter", deleteByForeignKeyIn("balance_transaction_filter", "balance_rule_id", balanceRuleIds));
+        deleted.put("balance_condition", deleteByForeignKeyIn("balance_condition", "balance_rule_id", balanceRuleIds));
+        deleted.put("balance_config", deleteByIdIn("balance_config", gfrFiletypeIds));
+        deleted.put("balance_rule", deleteByIdIn("balance_rule", balanceRuleIds));
+
+        deleted.put("gfr_columns_config", deleteByForeignKeyIn("gfr_columns_config", "filetype_config_id", gfrFiletypeIds));
+        deleted.put("gfr_line_filter_rules", deleteByForeignKeyIn("gfr_line_filter_rules", "filetype_config_id", gfrFiletypeIds));
+        deleted.put("gfr_filetypes_config", deleteByForeignKeyIn("gfr_filetypes_config", "recontype_id", gfrRecontypeIds));
+        deleted.put("gfr_recontypes_config", deleteByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductIds));
+        deleted.put("gfr_products_config", deleteByIdIn("gfr_products_config", gfrProductIds));
+
+        deleted.put("source_location", deleteByForeignKeyIn("source_location", "recon_file_config_id", sourceLocationParentIds));
+        deleted.put("recon_file_config", deleteByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
+        deleted.put("file_config", deleteByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
+        deleted.put("matches_variance_tracker", deleteByForeignKeyIn("matches_variance_tracker", "gl_maintenance_id", glIds));
+        deleted.put("outstanding_variance_tracker", deleteByForeignKeyIn("outstanding_variance_tracker", "gl_maintenance_id", glIds));
+        deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
+        deleted.put("summary_config", deleteByModuleType("summary_config", moduleTypeId));
+        deleted.put("recon_statuses", deleteByModuleType("recon_statuses", moduleTypeId));
+        deleted.put("module_sessions", deleteByModuleType("module_sessions", moduleTypeId));
+        deleted.put("gl_maintenance", deleteByModuleType("gl_maintenance", moduleTypeId));
+        deleted.put("policy_module", deleteByModuleType("policy_module", moduleTypeId));
+        deleted.put("module_type", deleteByIdIn("module_type", List.of(moduleTypeId)));
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("message", "Module hard delete completed");
+        response.put("deleted", deleted);
+        response.put("deletedAt", LocalDateTime.now().toString());
+        return response;
+    }
+
+    private boolean hasPolicyAssociation(Long moduleTypeId) {
+        try {
+            String policyModuleTable = resolveTableName("policy_module");
+            if (!hasColumn(policyModuleTable, "module_type_id")) {
+                return false;
+            }
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM " + policyModuleTable + " WHERE module_type_id = :moduleTypeId",
+                    new MapSqlParameterSource("moduleTypeId", moduleTypeId),
+                    Integer.class
+            );
+            return count != null && count > 0;
+        } catch (IllegalStateException ex) {
+            return false;
+        }
     }
 
     private void applyImportAuditOverrides(Map<String, Object> row, Set<String> validColumns) {
@@ -458,6 +585,36 @@ public class ModuleFullExportService {
         } else {
             row.put("gl_maintenance_ids", joinLongs(remapped, ","));
         }
+    }
+
+    private void normalizeLegacyPayload(String logicalTable, Map<String, Object> row) {
+        if (!"status_conditions".equals(logicalTable)) {
+            return;
+        }
+
+        // Backward compatibility: older exports may persist the comparison operator
+        // under operation_type while operator is null.
+        if (isNullish(row.get("operator"))) {
+            Object legacyOperator = row.get("operation_type");
+            if (!isNullish(legacyOperator)) {
+                row.put("operator", String.valueOf(legacyOperator).trim());
+            }
+        }
+
+        // Defensive default for order when source payload omits it.
+        if (isNullish(row.get("sequence_order"))) {
+            row.put("sequence_order", 0);
+        }
+    }
+
+    private boolean isNullish(Object value) {
+        if (value == null) {
+            return true;
+        }
+        if (value instanceof String text) {
+            return text.trim().isEmpty() || "null".equalsIgnoreCase(text.trim());
+        }
+        return false;
     }
 
     private List<Long> extractLongs(String text) {
@@ -802,6 +959,11 @@ public class ModuleFullExportService {
                 continue;
             }
             if (value instanceof String text) {
+                if (isDelimiterColumn(entry.getKey())) {
+                    String normalizedDelimiter = normalizeDelimiterValue(text);
+                    sanitized.put(entry.getKey(), normalizedDelimiter);
+                    continue;
+                }
                 String trimmed = text.trim();
                 if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) {
                     sanitized.put(entry.getKey(), null);
@@ -813,6 +975,28 @@ public class ModuleFullExportService {
             sanitized.put(entry.getKey(), value);
         }
         return sanitized;
+    }
+
+    private boolean isDelimiterColumn(String columnName) {
+        return "delimiter".equals(columnName) || "custom_delimiter".equals(columnName);
+    }
+
+    private String normalizeDelimiterValue(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        if ("null".equalsIgnoreCase(raw.trim())) {
+            return null;
+        }
+
+        // Preserve control delimiters (e.g. unit separator) that trim() would erase.
+        if ("\\u001f".equals(raw)) {
+            return String.valueOf('\u001f');
+        }
+        if ("\\u001e".equals(raw)) {
+            return String.valueOf('\u001e');
+        }
+        return raw;
     }
 
     private Object normalizeJsonColumnValue(Object value, String columnName) {
@@ -973,6 +1157,7 @@ public class ModuleFullExportService {
             case "pipeline_id" -> "reference_pipelines";
             case "rule_id" -> "reference_rules";
             case "opening_balance_rule_id", "closing_balance_rule_id", "balance_rule_id" -> "balance_rule";
+            case "recon_status_id" -> "recon_statuses";
             default -> null;
         };
     }
@@ -1118,6 +1303,63 @@ public class ModuleFullExportService {
         } catch (IllegalStateException ex) {
             log.warn("Skipping table {} - not found", table);
             return Collections.emptyList();
+        }
+    }
+
+    private int deleteByModuleType(String table, Long moduleTypeId, String... fallbacks) {
+        if (moduleTypeId == null) {
+            return 0;
+        }
+        try {
+            String resolved = resolveTableName(table, fallbacks);
+            if (!hasColumn(resolved, "module_type_id")) {
+                return 0;
+            }
+            return jdbcTemplate.update(
+                    "DELETE FROM " + resolved + " WHERE module_type_id = :moduleTypeId",
+                    new MapSqlParameterSource("moduleTypeId", moduleTypeId)
+            );
+        } catch (IllegalStateException ex) {
+            log.warn("Skipping table {} - not found", table);
+            return 0;
+        }
+    }
+
+    private int deleteByForeignKeyIn(String table, String fkColumn, List<Long> ids, String... fallbacks) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        try {
+            String resolved = resolveTableName(table, fallbacks);
+            if (!hasColumn(resolved, fkColumn)) {
+                return 0;
+            }
+            return jdbcTemplate.update(
+                    "DELETE FROM " + resolved + " WHERE " + fkColumn + " IN (:ids)",
+                    new MapSqlParameterSource("ids", ids)
+            );
+        } catch (IllegalStateException ex) {
+            log.warn("Skipping table {} - not found", table);
+            return 0;
+        }
+    }
+
+    private int deleteByIdIn(String table, List<Long> ids, String... fallbacks) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        try {
+            String resolved = resolveTableName(table, fallbacks);
+            if (!hasColumn(resolved, "id")) {
+                return 0;
+            }
+            return jdbcTemplate.update(
+                    "DELETE FROM " + resolved + " WHERE id IN (:ids)",
+                    new MapSqlParameterSource("ids", ids)
+            );
+        } catch (IllegalStateException ex) {
+            log.warn("Skipping table {} - not found", table);
+            return 0;
         }
     }
 

@@ -31,6 +31,7 @@ public class PermissionDefaults {
                 new Permissions(null,"DELETE_MODULE_TYPE","Delete module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
                 new Permissions(null,"APPROVE_MODULE_TYPE","Approve module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
                 new Permissions(null,"EXPORT_MODULE_TYPE","Export module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
+                new Permissions(null,"HARD_DELETE_MODULE_TYPE","Hard delete module type",PERMISSION_CATEGORY.CONFIG,"MODULE_TYPE"),
 
                 // GL MAINTENANCE
                 new Permissions(null,"CREATE_GL_MAINTENANCE","Create GL maintenance",PERMISSION_CATEGORY.CONFIG,"GL_MAINTENANCE"),
