@@ -59,8 +59,8 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/famrecon
 
-    username: recon_user
-    password: SQLpassword@123
+    username: dev
+    password: portmore
 
 
 
@@ -205,8 +205,7 @@ fin:
   port: 8583
 
 mail:
-  scopes: https://www.googleapis.com/auth/gmail.readonly
-  tokens-dir: tokens
+
   download-directory: /home/gathu/Documents/recon/mail
   filenames:
     - resume
