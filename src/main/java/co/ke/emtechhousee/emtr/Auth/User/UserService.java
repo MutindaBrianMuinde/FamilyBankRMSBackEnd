@@ -91,7 +91,8 @@ public class UserService extends BaseConfig {
     private Integer jwtExpiryInMinutes;
     @Value("${jwt.refreshTokenDays}")
     private Integer refreshTokenExpiryInDays;
-
+@Value("application_link")
+private String applicationLink;
 
     public RoleConfig validateUser(@NonNull String email) {
 
@@ -230,7 +231,7 @@ public class UserService extends BaseConfig {
 //                            CompletableFuture.runAsync(()->);
                             mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
                                     NotificationType.PASSWORD.buildContent(Map.of(
-                                            "password",password,"username",user.getEmail()
+                                            "password",password,"username",user.getEmail(),"appLink",applicationLink
                                     ))
                                     , true);
 

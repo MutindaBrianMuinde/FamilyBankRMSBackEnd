@@ -34,7 +34,7 @@ public enum NotificationType {
                     <p style="font-size:13px; color:#888;">
                         Do not share this code with anyone, including Family Bank staff.
                     </p>
-                    """.formatted(vars.get("expiry"),vars.get("otp"));
+                    """.formatted(vars.get("expiry"), vars.get("otp"));
         }
     },
 
@@ -61,6 +61,31 @@ public enum NotificationType {
                             %s
                         </span>
                     </div>
+                    
+                    
+                                    <div style="text-align:center; margin:30px 0;">
+                                        <a href="%s"
+                                           style="background-color:#2A5CAA;
+                                                  color:#FFFFFF;
+                                                  padding:14px 28px;
+                                                  text-decoration:none;
+                                                  border-radius:6px;
+                                                  font-size:15px;
+                                                  font-weight:600;
+                                                  display:inline-block;">
+                                            Login to Recon Master
+                                        </a>
+                                    </div>
+                    
+                                    <p style="font-size:13px; color:#666;">
+                                        Or copy and paste this link into your browser:
+                                    </p>
+                    
+                                    <p style="font-size:13px; word-break:break-all;">
+                                        <a href="%s" style="color:#2A5CAA;">
+                                            %s
+                                        </a>
+                                    </p>
                     <p style="font-size:13px; color:#888; margin-top:24px;">
                         You will be prompted to change this password on first login.
                         If you did not expect this email, contact us immediately at
@@ -68,7 +93,17 @@ public enum NotificationType {
                             servicedesk@familybank.com
                         </a>.
                     </p>
-                    """.formatted(vars.get("username"), vars.get("password"));
+                    """  .formatted(
+                    vars.get("username"),
+                    vars.get("password"),
+                    vars.get("appLink"),
+                    vars.get("appLink"),
+                    vars.get("appLink")
+
+
+
+
+            );
         }
     },
 
@@ -81,30 +116,30 @@ public enum NotificationType {
         @Override
         public String buildContent(java.util.Map<String, String> vars) {
             return """
-                    <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-                                    Password Reset Verification
-                                </p>
-                <h2 style="color:#2A5CAA; margin-top:0;">Your One-Time Password</h2>
-                <p style="font-size:15px; color:#444;">
-                Your Password has been reset by ADMIN.
-                    Use the password below to reset  your login.
-                </p>
-                <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
-                            text-align:center;">
-                    <span style="font-size:36px; font-weight:700; letter-spacing:12px; color:#2A5CAA;">
-                        %s
-                    </span>
-                </div>
-                <p style="font-size:13px; color:#888; margin-top:24px;">
-                    If you did not attempt to log in, contact us immediately at
-                    <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
-                        servicedesk@familybank.com
-                    </a>.
-                </p>
-                <p style="font-size:13px; color:#888;">
-                    Do not share this code with anyone, including Family Bank staff.
-                </p>
-                """.formatted( vars.get("password"));
+                        <p style="font-size:13px; color:#6B7280; margin:0 0 24px 0; text-transform:uppercase; letter-spacing:1px; font-weight:600;">
+                                        Password Reset Verification
+                                    </p>
+                    <h2 style="color:#2A5CAA; margin-top:0;">Your One-Time Password</h2>
+                    <p style="font-size:15px; color:#444;">
+                    Your Password has been reset by ADMIN.
+                        Use the password below to reset  your login.
+                    </p>
+                    <div style="margin:24px 0; padding:16px 40px; background-color:#F0F4FF;
+                                text-align:center;">
+                        <span style="font-size:36px; font-weight:700; letter-spacing:12px; color:#2A5CAA;">
+                            %s
+                        </span>
+                    </div>
+                    <p style="font-size:13px; color:#888; margin-top:24px;">
+                        If you did not attempt to log in, contact us immediately at
+                        <a href="mailto:servicedesk@familybank.com" style="color:#2A5CAA;">
+                            servicedesk@familybank.com
+                        </a>.
+                    </p>
+                    <p style="font-size:13px; color:#888;">
+                        Do not share this code with anyone, including Family Bank staff.
+                    </p>
+                    """.formatted(vars.get("password"));
         }
     },
 
@@ -145,5 +180,6 @@ public enum NotificationType {
     };
 
     public abstract String getSubject();
+
     public abstract String buildContent(java.util.Map<String, String> vars);
 }
