@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
@@ -142,6 +143,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
         var gr = globalRollbackRequestRepository.save(request);
         moduleType.setLastRollBackDate(request.getReconDate());
+        if(gr.getSessionId()!=null){
+            moduleType.setLastRollBackSessionId(gr.getSessionId().intValue());
+        }
         moduleTypeRepo.save(moduleType);
         return gr;
     }
@@ -199,6 +203,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                             throw new IllegalArgumentException(
                                     "Roll Back Already Exists and Is Pending Approval");
                         });
+
             } else {
                 globalRollbackRequestRepository
                         .findByModuleTypeAndReconDateAndProcessingStatus(
@@ -217,14 +222,16 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
 
-            // store last session Id to be able to check
+//             store last session Id to be able to check
 //           if (dto.getSessionId()!=null){
+//
 //
 //           }
 
 
            if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
                 throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
+
             } else {
 
                 if (requestDate
@@ -236,6 +243,22 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     logBuilder = "Roll back not allowed for date earlier than " + rmgtLastSuccessful.getReconDate();
                     throw new IllegalArgumentException(logBuilder);
 
+                }
+            }
+            if (dto.getSessionId() != null) {
+
+                var requestSession = moduleSessionRepository.findById(dto.getSessionId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+
+//                var lastSession = moduleSessionRepository.findById(moduleType.getLastRollBackSessionId())
+//                        .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+
+                Integer expectedSessionOrder =moduleType.getLastRollBackSessionId() - 1;
+
+
+                if (requestSession.getSessionOrder().compareTo(expectedSessionOrder)<0) {
+//                   Optional<ModuleSession expectedModulesession= moduleSessionRepository.findDistinctBySessionOrder(expectedSessionOrder);
+                    throw new IllegalArgumentException("RollBack for "+requestSession.getSessionName()+ " not allowed");
                 }
             }
             log.warn("starting roll back ");
