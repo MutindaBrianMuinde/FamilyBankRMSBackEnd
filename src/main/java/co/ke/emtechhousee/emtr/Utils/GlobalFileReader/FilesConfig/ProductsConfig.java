@@ -252,6 +252,9 @@ public class ProductsConfig {
         private String queryType; // For DATABASE_QUERY
         private String databaseQuery; // SQL query for DATABASE_QUERY
         private java.util.Map<String, String> queryParameters; // Dynamic query parameters
+
+        private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig calculationConfig;
+        private java.util.List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter> transactionFilters;
     }
 
     @Data

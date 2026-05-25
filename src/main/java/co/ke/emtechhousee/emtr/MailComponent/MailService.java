@@ -79,7 +79,7 @@ public class MailService extends BaseMailService{
 
     public void sendEmail(String to, NotificationType notificationType, String bodyContent,Boolean formatted
     ) throws MessagingException {
-            sendEmailFormated(to, notificationType.getSubject(), bodyContent,notificationType);
+            sendEmailFormatted(to, notificationType.getSubject(), bodyContent,notificationType);
 
     }
 

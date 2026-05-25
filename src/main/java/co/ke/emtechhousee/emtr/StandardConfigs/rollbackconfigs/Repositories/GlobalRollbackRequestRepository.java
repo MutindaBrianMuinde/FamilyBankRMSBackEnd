@@ -1,9 +1,9 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Repositories;
 
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.ProcessingStatus;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.ProcessingStatus;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.RequestStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,7 +14,6 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -52,4 +51,6 @@ public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRol
     Optional<Object> findByModuleTypeAndReconDateAndProcessingStatus(ModuleType moduleType, LocalDate reconDate, ProcessingStatus processingStatus);
 
     Optional<GlobalRollbackRequest> findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(ModuleType moduleType, LocalDate reconDate, ProcessingStatus processingStatus, Long sessionId);
+
+    Optional<GlobalRollbackRequest> findByModuleTypeAndProcessingStatus(ModuleType moduleType, ProcessingStatus processingStatus);
 }

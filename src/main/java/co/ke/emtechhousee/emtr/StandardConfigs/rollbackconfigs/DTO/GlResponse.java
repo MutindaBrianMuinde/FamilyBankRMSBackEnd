@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.DTO;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.DTO;
 
 public record GlResponse(
         String glMaintenanceId,
