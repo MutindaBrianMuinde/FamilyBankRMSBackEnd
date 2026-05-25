@@ -25,6 +25,7 @@ public class ManualBalanceResponseDTO {
     private Long sessionId;
     private String sessionName;
     private String customSource;
+    private String fileTag;
     private Boolean manuallyInserted;
     private Boolean status;
     private GLBalance.ApprovalStatus approvalStatus;
