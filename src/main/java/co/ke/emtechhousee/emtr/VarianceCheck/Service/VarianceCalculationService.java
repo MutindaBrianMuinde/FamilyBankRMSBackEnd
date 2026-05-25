@@ -347,6 +347,24 @@ public class VarianceCalculationService {
 
                 //Balances
                 Balances balances = fileProcessingResult.getBalances();
+
+                boolean noRecordsPresent = sourceRecords.isEmpty() && balances != null;
+                boolean openingBalIsEmpty = noRecordsPresent && (
+                        balances.getOpeningBalance() == null || balances.getOpeningBalance() == 0
+                );
+                boolean closingBalIsEmpty = noRecordsPresent && (
+                        balances.getClosingBalance() == null || balances.getClosingBalance() == 0
+                );
+
+                if (openingBalIsEmpty && closingBalIsEmpty) {
+                    glBalanceRepository.findLastBalanceBySourceType(glId, SourceType.SOURCE).ifPresent(glBalance -> {
+                        if (!Objects.isNull(glBalance.getClosingBalance())) {
+                            balances.setOpeningBalance(glBalance.getClosingBalance());
+                            balances.setClosingBalance(glBalance.getClosingBalance());
+                        }
+                    });
+                }
+
                 balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setSourceBalances(balances);
             }
 
@@ -410,6 +428,24 @@ public class VarianceCalculationService {
 
                     //Balances
                     Balances balances = fileProcessingResult.getBalances();
+
+                    boolean noRecordsPresent = destRecords.isEmpty() && balances != null;
+                    boolean openingBalIsEmpty = noRecordsPresent && (
+                            balances.getOpeningBalance() == null || balances.getOpeningBalance() == 0
+                    );
+                    boolean closingBalIsEmpty = noRecordsPresent && (
+                            balances.getClosingBalance() == null || balances.getClosingBalance() == 0
+                    );
+
+                    if (openingBalIsEmpty && closingBalIsEmpty) {
+                        glBalanceRepository.findLastBalanceBySourceType(glId, SourceType.DESTINATION).ifPresent(glBalance -> {
+                            if (!Objects.isNull(glBalance.getClosingBalance())) {
+                                balances.setOpeningBalance(glBalance.getClosingBalance());
+                                balances.setClosingBalance(glBalance.getClosingBalance());
+                            }
+                        });
+                    }
+
                     balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
                 }
 

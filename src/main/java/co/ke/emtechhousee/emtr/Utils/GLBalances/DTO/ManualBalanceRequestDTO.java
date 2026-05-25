@@ -20,4 +20,5 @@ public class ManualBalanceRequestDTO {
     private Double closingBalance;
     private Long sessionId;
     private String customSource;
+    private String fileTag;
 }

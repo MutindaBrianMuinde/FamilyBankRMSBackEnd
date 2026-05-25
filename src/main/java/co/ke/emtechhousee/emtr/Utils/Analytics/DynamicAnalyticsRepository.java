@@ -36,11 +36,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND ot.status = :status
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
     """)
     long countTrackerByStatusAndDateAndGlIds(
             @Param("date")      Date date,
@@ -56,10 +57,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
     """)
     long countTrackerByDateAndGlIds(
             @Param("date")      Date date,
@@ -74,10 +76,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
     """)
     List<String> findDistinctTrackerStatusesByDateAndGlIds(
             @Param("date")      Date date,
@@ -92,11 +95,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND ot.status = :status
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
     """)
     java.math.BigDecimal sumTrackerAmountByStatusAndDateAndGlIds(
             @Param("date")      Date date,
@@ -107,7 +111,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
 
     /**
      * Paginated – transactions by historical status on :date, scoped to GL IDs and optional session.
-     * Uses outstandingTracker to reflect the status a transaction held on that date.
      */
     @Query("""
         SELECT t FROM Transactions t
@@ -116,11 +119,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
         ORDER BY t.tranDate DESC
     """)
     Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSession(
@@ -141,12 +145,13 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
           AND (:source IS NULL OR t.source = :source)
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
         ORDER BY t.tranAmount DESC
     """)
     Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
@@ -168,10 +173,11 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
         ORDER BY t.refNum DESC
     """)
     List<Transactions> findByTrackerDateAndGlIdsAndSession(
@@ -190,11 +196,12 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND ot.status = :status
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
         ORDER BY t.refNum DESC
     """)
     List<Transactions> findByTrackerDateAndGlIdsAndStatusForExcel(
@@ -214,7 +221,8 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN t.outstandingTracker ot
         WHERE t.reconDate <= :date
           AND t.lastCheckedDate >= :date
-          AND (t.matchDate IS NULL OR t.matchDate > :date)
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
           AND t.glMaintenance.id IN :glIds
           AND ot.reconDate = :date
           AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
@@ -225,7 +233,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
                OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
               )
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
         ORDER BY t.tranDate DESC
     """)
     Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
@@ -239,8 +247,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     // ─── Match-date-based queries ─────────────────────────────────────────────
-    // Matched transactions are identified by match_date = :date.
-    // They never have outstanding tracker entries (tracker is skipped for Match).
 
     /** Count of matched transactions on :date for the given GL IDs. */
     @Query("""
@@ -248,7 +254,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         FROM Transactions t
         WHERE t.matchDate = :date
           AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
     """)
     long countMatchesByDateAndGlIds(
             @Param("date")      Date date,
@@ -262,7 +268,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         FROM Transactions t
         WHERE t.matchDate = :date
           AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
     """)
     java.math.BigDecimal sumMatchAmountByDateAndGlIds(
             @Param("date")      Date date,
@@ -277,7 +283,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH gm.moduleType mt
         WHERE t.matchDate = :date
           AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
         ORDER BY t.tranDate DESC
     """)
     Page<Transactions> findMatchesByDateAndGlIds(
@@ -295,7 +301,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         WHERE t.matchDate = :date
           AND t.glMaintenance.id IN :glIds
           AND (:source IS NULL OR t.source = :source)
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
         ORDER BY t.tranDate DESC
     """)
     Page<Transactions> findMatchesByDateAndGlIdsAndSource(
@@ -313,7 +319,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH gm.moduleType mt
         WHERE t.matchDate = :date
           AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
         ORDER BY t.refNum DESC
     """)
     List<Transactions> findMatchesByDateAndGlIdsForExcel(
@@ -336,7 +342,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
                OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
               )
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
         ORDER BY t.tranDate DESC
     """)
     Page<Transactions> searchMatchesByDateAndGlIds(
@@ -349,10 +355,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     // ─── Combined ALL queries (matches + tracker-based non-match records) ─────
-    // These mirror the "All Records" SQL:
-    //   match_date = :date
-    //   OR (recon_date <= :date AND last_checked_date >= :date
-    //       AND (match_date IS NULL OR match_date > :date))
 
     /** Paginated ALL records: matched on :date OR still-outstanding on :date. */
     @Query("""
@@ -360,14 +362,18 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
         WHERE t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
           AND (
-            t.matchDate = :date
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
             OR (
               t.reconDate <= :date
               AND t.lastCheckedDate >= :date
-              AND (t.matchDate IS NULL OR t.matchDate > :date)
-              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
             )
           )
         ORDER BY t.tranDate DESC
@@ -385,15 +391,19 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
         WHERE t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
           AND (:source IS NULL OR t.source = :source)
           AND (
-            t.matchDate = :date
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
             OR (
               t.reconDate <= :date
               AND t.lastCheckedDate >= :date
-              AND (t.matchDate IS NULL OR t.matchDate > :date)
-              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
             )
           )
         ORDER BY t.tranDate DESC
@@ -412,14 +422,18 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
         WHERE t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
           AND (
-            t.matchDate = :date
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
             OR (
               t.reconDate <= :date
               AND t.lastCheckedDate >= :date
-              AND (t.matchDate IS NULL OR t.matchDate > :date)
-              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
             )
           )
         ORDER BY t.refNum DESC
@@ -436,15 +450,19 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         JOIN FETCH t.glMaintenance gm
         JOIN FETCH gm.moduleType mt
         WHERE t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
           AND (:source IS NULL OR t.source = :source)
           AND (
-            t.matchDate = :date
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
             OR (
               t.reconDate <= :date
               AND t.lastCheckedDate >= :date
-              AND (t.matchDate IS NULL OR t.matchDate > :date)
-              AND EXISTS (SELECT 1 FROM t.outstandingTracker ot WHERE ot.reconDate = :date)
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
             )
           )
           AND (

@@ -68,6 +68,7 @@ public class ModuleType {
     private Boolean hasBridgeFile = false;
 
     private LocalDate lastRollBackDate;
+    private Integer lastRollBackSessionId;
 
     private LocalDate lastRollBackVerificationDate;
 

@@ -605,6 +605,10 @@ public class ConfigurationLoader {
         // Common fields
         balanceRule.setFallbackValue(entityRule.getFallbackValue());
 
+        // CALCULATED source: pass through embedded calculation config + transaction filters
+        balanceRule.setCalculationConfig(entityRule.getCalculationConfig());
+        balanceRule.setTransactionFilters(entityRule.getTransactionFilters());
+
         return balanceRule;
     }
 
