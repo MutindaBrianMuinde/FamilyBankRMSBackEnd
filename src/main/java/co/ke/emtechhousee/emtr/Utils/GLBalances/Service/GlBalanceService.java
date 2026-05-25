@@ -222,6 +222,7 @@ public class GlBalanceService {
         existing.setSourceType(incoming.getSourceType());
         existing.setSession(incoming.getSession());
         existing.setCustomSource(incoming.getCustomSource());
+        existing.setTag(incoming.getTag());
         existing.setOpeningBalance(incoming.getOpeningBalance());
         existing.setClosingBalance(incoming.getClosingBalance());
         existing.setApprovalStatus(GLBalance.ApprovalStatus.PENDING);
@@ -396,6 +397,7 @@ public class GlBalanceService {
         }
 
         String customSource = normalizeOptionalText(request.getCustomSource());
+        String fileTag = normalizeOptionalText(request.getFileTag());
         if (request.getSourceType() == SourceType.OTHER && customSource == null) {
             throw new IllegalArgumentException("customSource is required when sourceType is OTHER");
         }
@@ -414,6 +416,7 @@ public class GlBalanceService {
                 .reconDate(reconDate)
                 .session(session)
                 .customSource(customSource)
+                .tag(fileTag)
                 .openingBalance(request.getOpeningBalance())
                 .closingBalance(request.getClosingBalance())
                 .manuallyInserted(true)
@@ -439,6 +442,7 @@ public class GlBalanceService {
                 .sessionId(balance.getSession() != null ? balance.getSession().getId() : null)
                 .sessionName(balance.getSession() != null ? balance.getSession().getSessionName() : null)
                 .customSource(balance.getCustomSource())
+                .fileTag(balance.getTag())
                 .manuallyInserted(Boolean.TRUE.equals(balance.getManuallyInserted()))
                 .status(Boolean.TRUE.equals(balance.getStatus()))
                 .approvalStatus(balance.getApprovalStatus())
