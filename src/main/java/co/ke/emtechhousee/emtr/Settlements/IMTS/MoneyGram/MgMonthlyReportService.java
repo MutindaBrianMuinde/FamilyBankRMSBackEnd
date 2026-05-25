@@ -177,10 +177,10 @@ public class MgMonthlyReportService {
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE]);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO, accounts[ROW_RECEIVE]);
                 }
             }
 
@@ -194,7 +194,8 @@ public class MgMonthlyReportService {
     }
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
-                                     List<Settlements> rows, Styles s, BigDecimal locTotal) {
+                                     List<Settlements> rows, Styles s, BigDecimal locTotal,
+                                     String settlementAccount) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -226,7 +227,7 @@ public class MgMonthlyReportService {
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    null, locTotal, netTranType, "", "000",
+                    null, locTotal, netTranType, settlementAccount, "000",
                     "SETT: " + sheetName, s);
         }
 
@@ -365,7 +366,8 @@ public class MgMonthlyReportService {
             boolean empty,
             BigDecimal sendFeeRate,
             BigDecimal sendCommRate,
-            BigDecimal locTotal) {
+            BigDecimal locTotal,
+            String settlementAccount) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -441,7 +443,7 @@ public class MgMonthlyReportService {
         if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, "", "000",
+                    locTotal, locTotal, netTranType, settlementAccount, "000",
                     "REF: " + sheetName, s);
         }
 
