@@ -48,6 +48,14 @@ public class SourceLocationService {
                 .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(email);
     }
 
+    public String getCurrentUserEmail() {
+        try {
+            return SecurityContextHolder.getContext().getAuthentication().getName();
+        } catch (Exception e) {
+            return "SYSTEM";
+        }
+    }
+
     @Transactional
     public SourceLocationResponse createSourceLocation(SourceLocationRequest request, String createdBy) {
 
@@ -88,6 +96,7 @@ public class SourceLocationService {
                 .targetType(request.getTargetType())
                 .status(request.getStatus() != null ? request.getStatus() : true)
                 .createdBy(getFullNameOrEmail())
+                .createdByEmail(getCurrentUserEmail())
                 .createdAt(LocalDateTime.now())
                 .reconFileConfig(reconFileConfig)
                 .fileNames(request.getFileNames())
@@ -167,6 +176,7 @@ public class SourceLocationService {
         }
 
         sourceLocation.setUpdatedBy(getFullNameOrEmail());
+        sourceLocation.setUpdatedByEmail(getCurrentUserEmail());
         sourceLocation.setUpdatedAt(LocalDateTime.now());
         sourceLocation.setReconFileConfig(reconFileConfig);
 

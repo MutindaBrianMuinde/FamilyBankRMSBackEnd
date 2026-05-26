@@ -455,10 +455,7 @@ public class ReconHelperMethods {
     }
 
 
-    private void normalizeThirdPartyRrnWithBridge(
-            List<Transactions> thirdPartyRecords,
-            Map<String, Transactions> bridgeTranIdToRecordMap
-    ) {
+    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap) {
 
         for (Transactions tp : thirdPartyRecords) {
 
