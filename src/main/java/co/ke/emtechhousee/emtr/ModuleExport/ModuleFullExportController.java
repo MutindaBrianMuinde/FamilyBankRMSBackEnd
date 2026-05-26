@@ -65,4 +65,32 @@ public class ModuleFullExportController {
                     .build());
         }
     }
+
+    @DeleteMapping("/{moduleTypeId}/hard-delete")
+    public ResponseEntity<EntityResponse<?>> hardDeleteModule(@PathVariable Long moduleTypeId) {
+        try {
+            Map<String, Object> data = moduleFullExportService.hardDeleteModuleWithChildren(moduleTypeId);
+            return ResponseEntity.ok(EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("Module hard delete completed successfully")
+                    .entity(data)
+                    .build());
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.NOT_FOUND.value())
+                    .message(e.getMessage())
+                    .build());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .message(e.getMessage())
+                    .build());
+        } catch (Exception e) {
+            log.error("Error hard deleting module {}: {}", moduleTypeId, e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Error hard deleting module")
+                    .build());
+        }
+    }
 }
