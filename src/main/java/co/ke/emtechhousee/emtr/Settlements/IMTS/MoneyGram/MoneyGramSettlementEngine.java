@@ -207,14 +207,6 @@ public class MoneyGramSettlementEngine {
         return ordered;
     }
 
-    /**
-     * Builds settlement rows for end-of-month commission payout records.
-     * Each record receives a synthetic tranRef of the form {@code COMM_<legacyId>_<MONyyyy>}
-     * and is written directly to the save list without any rate-based derivation.
-     * The posting amount is set to the raw baseAmount from the file (the net USD figure
-     * from the Account Total row).  Remarks start with "COMMISSION PAYOUT" so that
-     * {@link #resolveGlAccount} maps them to the COMMISSION GL account.
-     */
     private List<MoneyGramTransactionRecord> buildCommissionPayoutRows(
             List<MoneyGramTransactionRecord> payouts, String formattedDate, String reconDate) {
         if (payouts.isEmpty()) return List.of();
