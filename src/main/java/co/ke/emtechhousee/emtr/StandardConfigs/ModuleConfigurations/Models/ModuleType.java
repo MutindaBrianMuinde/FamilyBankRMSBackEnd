@@ -72,6 +72,7 @@ public class ModuleType {
 
     private LocalDate lastRollBackVerificationDate;
 
+    @Column(columnDefinition = "boolean default false")
     private Boolean postVarianceCheck;
 
     @CreationTimestamp

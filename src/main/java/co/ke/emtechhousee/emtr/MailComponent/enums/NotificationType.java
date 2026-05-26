@@ -109,6 +109,25 @@ public enum NotificationType {
                     securityFooter(true)
             );
         }
+    },
+
+    SFTP_FAILURE {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - SFTP Pull Failure Alert";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "SFTP Pull Failure Alert",
+                    paragraph(
+                            "An error occurred during the scheduled SFTP pull for the following resource:"
+                    ),
+                    failureBlock(vars),
+                    securityFooter(false)
+            );
+        }
     };
 
     // =========================
@@ -182,6 +201,27 @@ public enum NotificationType {
 
     private static String passwordBlock(String password) {
         return codeBlock(password, "Temporary Password", false);
+    }
+
+    private static String failureBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#FEF2F2;" +
+                        "border-left:4px solid #EF4444;" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Resource Name</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("resourceName")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Failure Reason</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#B91C1C;\">" + safe(vars.get("reason")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Time of Failure</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("time")) + "</p>" +
+
+                        "</div>";
     }
 
     private static String codeBlock(
