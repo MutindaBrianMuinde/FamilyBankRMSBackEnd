@@ -150,12 +150,28 @@ public class MoneyGramDailySummaryFileReader {
 
             LocalDate targetDate = LocalDate.parse(reconDate); // yyyy-MM-dd
             int lastRow = sheet.getLastRowNum();
-            log.info("Processing daily-summary XLSX '{}': {} row(s) total, filtering for date '{}'",
-                    file.getName(), lastRow + 1, reconDate);
+
+            // ── Detect end-of-month: more than one "Product" block header means the file
+            // ── covers multiple periods (commission payout blocks + final settlement block).
+            int productBlockCount = 0;
+            for (int i = 0; i <= lastRow; i++) {
+                Row r = sheet.getRow(i);
+                if (r == null) continue;
+                String bv = readCell(r, 1), cv = readCell(r, 2);
+                if ("product".equalsIgnoreCase(bv) || "product".equalsIgnoreCase(cv)) productBlockCount++;
+            }
+            boolean endOfMonth = productBlockCount > 1;
+
+            log.info("Processing daily-summary XLSX '{}': {} row(s) total, {} Product block(s) — {} mode, reconDate='{}'",
+                    file.getName(), lastRow + 1, productBlockCount,
+                    endOfMonth ? "END-OF-MONTH (all Net Total rows aggregated)" : "normal", reconDate);
 
             // tranDate propagates forward within a matching block
             Date lastSeenDate   = null;
             boolean inMatchingBlock = false;
+            // End-of-month: accumulate all Net Total amounts into one synthetic record
+            BigDecimal eomNetTotal = BigDecimal.ZERO;
+            int eomNetRowCount = 0;
 
             for (int rowIdx = 0; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
@@ -184,12 +200,35 @@ public class MoneyGramDailySummaryFileReader {
                     lastSeenDate    = rowDate;
                 }
 
-                if (!inMatchingBlock) continue;
+                // Normal day: skip rows outside the matching date block.
+                // End-of-month: process all blocks to accumulate Net Total amounts.
+                if (!inMatchingBlock && !endOfMonth) continue;
 
                 String product  = readCell(row, COL_PRODUCT);
                 String totalRaw = readCell(row, COL_TOTAL_AMOUNT);
                 if (product == null || product.isBlank() || totalRaw == null || totalRaw.isBlank()) {
                     log.debug("Row {}: skipped – product='{}' totalAmount='{}'", rowIdx + 1, product, totalRaw);
+                    continue;
+                }
+
+                if (endOfMonth) {
+                    // End-of-month: accumulate Net Total rows from all blocks into a single
+                    // aggregated amount — do NOT add individual records.
+                    String dt = readCell(row, COL_TRAN_TYPE);
+                    String effectiveType = (dt != null && !dt.isBlank()) ? dt : product;
+                    if (effectiveType.toLowerCase(Locale.ENGLISH).contains("net")) {
+                        BigDecimal rowNetAmt = parseAmount(row, rowIdx, "totalAmount", COL_TOTAL_AMOUNT);
+                        if (rowNetAmt != null) {
+                            // Overwrite — last Net Total row wins (= final daily-settlement block).
+                            // Commission-period blocks appear first; their Net Totals are discarded
+                            // because they do not participate in the daily reconciliation check.
+                            eomNetTotal = rowNetAmt;
+                            eomNetRowCount++;
+                            log.debug("Row {}: end-of-month Net Total row '{}' amount={} (last seen, block {})",
+                                    rowIdx + 1, effectiveType, rowNetAmt, eomNetRowCount);
+                        }
+                    }
+                    // Skip all other rows in end-of-month mode
                     continue;
                 }
 
@@ -199,6 +238,20 @@ public class MoneyGramDailySummaryFileReader {
                     throw e;
                 } catch (FileReaderException e) {
                     throw new FileReaderException("Row " + (rowIdx + 1) + ": " + e.getMessage());
+                }
+            }
+
+            // End-of-month: emit ONE synthetic Net Total record with the aggregated amount
+            if (endOfMonth) {
+                if (eomNetRowCount == 0) {
+                    log.warn("End-of-month summary '{}': no Net Total rows found across {} block(s)", file.getName(), productBlockCount);
+                } else {
+                    records.add(MoneyGamDailySummaryRecord.builder()
+                            .tranType("Net Total")
+                            .totalAmount(eomNetTotal)
+                            .build());
+                    log.info("End-of-month summary '{}': aggregated {} Net Total row(s) from {} block(s) → single Net Total = {}",
+                            file.getName(), eomNetRowCount, productBlockCount, eomNetTotal);
                 }
             }
 

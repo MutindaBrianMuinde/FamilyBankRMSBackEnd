@@ -457,12 +457,14 @@ public class MoneyGramDailyActivityFileReader {
                                 .branchName(currentBranchName)
                                 .branchCode(branchCode)
                                 .accountNumber(currentAccountNumber)
-                                .tranType("C")  // all commission payouts are credits
+                                // Sign rule: negative file amount = Credit, positive = Debit
+                                .tranType(netAmount.compareTo(BigDecimal.ZERO) < 0 ? "C" : "D")
                                 .baseAmount(netAmount)
                                 .commissionPayout(true)
                                 .build());
-                        log.debug("Row {}: [comm] payout → branch='{}' net={}",
-                                rowIdx + 1, currentBranchName, netAmount);
+                        log.debug("Row {}: [comm] payout → branch='{}' type='{}' net={}",
+                                rowIdx + 1, currentBranchName,
+                                netAmount.compareTo(BigDecimal.ZERO) < 0 ? "C" : "D", netAmount);
                     }
                 }
                 continue;

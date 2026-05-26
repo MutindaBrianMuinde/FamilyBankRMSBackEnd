@@ -90,20 +90,19 @@ public class MoneyGramSettlementEngine {
         log.info("Activity split — {} daily record(s), {} commission payout record(s)",
                 dailyActivity.size(), commissionPayouts.size());
 
-        // ── Step 1: locate the Net Total (LOC) row in the summary ─────────────
-        MoneyGamDailySummaryRecord netTotalRow = summary.stream()
+        List<MoneyGamDailySummaryRecord> netRows = summary.stream()
                 .filter(r -> r.getTranType() != null
                              && r.getTranType().toLowerCase(Locale.ENGLISH).contains("net"))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Cannot find 'Net Total' row in MoneyGram daily summary for " + reconDate +
-                        ". Verify the summary file is correct."));
-
-        BigDecimal summaryLocTotal = netTotalRow.getTotalAmount();
-        if (summaryLocTotal == null)
+                .collect(Collectors.toList());
+        if (netRows.isEmpty())
             throw new IllegalStateException(
-                    "Net Total row has a null totalAmount in the summary for " + reconDate + ".");
-        log.info("MoneyGram summary Net Total (LOC) ({}): {}", reconDate, summaryLocTotal);
+                    "Cannot find 'Net Total' row in MoneyGram daily summary for " + reconDate +
+                    ". Verify the summary file is correct.");
+        BigDecimal summaryLocTotal = netRows.stream()
+                .map(r -> r.getTotalAmount() != null ? r.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        log.info("MoneyGram summary Net Total (LOC) ({}): {} ({} Net Total row(s) summed)",
+                reconDate, summaryLocTotal, netRows.size());
 
         // ── Step 2: build ordered settlement rows ─────────────────────────────
         String formattedDate = formatSettlementDate("yyyy-MM-dd", reconDate);
@@ -116,20 +115,18 @@ public class MoneyGramSettlementEngine {
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
         List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(dailyActivity, formattedDate, sendFeeRate, sendCommRate);
+        List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
 
-        // ── Step 3: reconciliation check and FX variance handling ─────────────
-        // NET (as computed by writeSummaryColumn) = postingTotal + summaryLocTotal.
-        // Variance = -NET — the amount to add to commission rows so NET becomes 0.
-        BigDecimal postingTotal = settlementRows.stream()
+        BigDecimal dailyPostingTotal = settlementRows.stream()
                 .map(r -> r.getPostingAmount() != null ? r.getPostingAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal postingTotal = dailyPostingTotal;
         BigDecimal variance = postingTotal.add(summaryLocTotal).negate();
         BigDecimal fxVariance = BigDecimal.ZERO;
         BigDecimal pendingVariance = BigDecimal.ZERO;
 
         if (variance.compareTo(BigDecimal.ZERO) != 0) {
             BigDecimal tolerance = gl.getTolerance();
-            // null tolerance = no upper limit; any non-zero variance is distributed
             boolean withinTolerance = (tolerance == null) || (variance.abs().compareTo(tolerance) <= 0);
             if (withinTolerance) {
                 log.info("MoneyGram {}: variance {} within tolerance {} — distributing to commission rows",
@@ -139,9 +136,7 @@ public class MoneyGramSettlementEngine {
             } else {
                 log.warn("MoneyGram {}: variance {} exceeds tolerance {} — registering as PENDING SETTLEMENT",
                         reconDate, variance, tolerance);
-                // Record as a pending settlement transaction mapped to the SETTLEMENT GL.
-                // The remarks prefix does not match EXCISE DUTY / COMMISSION, so resolveGlAccount
-                // falls through to ConfigType.SETTLEMENT automatically.
+
                 String pendingTranType = variance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
                 MoneyGramTransactionRecord pendingRow = MoneyGramTransactionRecord.builder()
                         .branchName("H/O")
@@ -156,10 +151,8 @@ public class MoneyGramSettlementEngine {
                 pendingVariance = variance;
             }
         }
-        log.info("MoneyGram reconciliation complete for {} — postingTotal={}, summaryLocTotal={}, fxVariance={}, pendingVariance={}",
-                reconDate, postingTotal, summaryLocTotal, fxVariance, pendingVariance);
-
-        List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
+        log.info("MoneyGram reconciliation complete for {} — dailyPostingTotal={}, postingTotal={}, summaryLocTotal={}, fxVariance={}, pendingVariance={}",
+                reconDate, dailyPostingTotal, postingTotal, summaryLocTotal, fxVariance, pendingVariance);
 
         List<MoneyGramTransactionRecord> allRows = new ArrayList<>();
         allRows.addAll(settlementRows);
@@ -174,14 +167,7 @@ public class MoneyGramSettlementEngine {
         return new EngineResult(fxVariance, pendingVariance);
     }
 
-    /**
-     * Distributes {@code variance} equally across the commission rows in {@code rows}
-     * (identified by remarks starting with "COMMISSION") using integer-cent arithmetic
-     * so every cent is accounted for.  The last commission row absorbs any remainder.
-     * Positive variance = FX gain (added); negative = FX loss (deducted).
-     */
-    private List<MoneyGramTransactionRecord> applyVarianceToCommissions(
-            List<MoneyGramTransactionRecord> rows, BigDecimal variance) {
+    private List<MoneyGramTransactionRecord> applyVarianceToCommissions(List<MoneyGramTransactionRecord> rows, BigDecimal variance) {
 
         List<Integer> commIdx = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
@@ -255,12 +241,10 @@ public class MoneyGramSettlementEngine {
                 BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
                 BigDecimal comm = r.getCommAmount() != null ? r.getCommAmount() : BigDecimal.ZERO;
 
-                // ── Excise Duty row ──────────────────────────────────────────
                 // Posting amount: |commAmount| — positive credit
                 exciseDutyRows.add(settlementRow(r, BigDecimal.ZERO, comm.abs(), "C",
                         "EXCISE DUTY " + ref(r) + " " + formattedDate));
 
-                // ── Commission row ───────────────────────────────────────────
                 // File amount  : ZERO (derived row)
                 // Posting amount: |20% × feeAmount| — positive credit
                 BigDecimal commPosting = fee.multiply(sendCommRate)
@@ -269,7 +253,6 @@ public class MoneyGramSettlementEngine {
                 commissionRows.add(settlementRow(r, BigDecimal.ZERO, commPosting, "C",
                         "COMMISSION " + ref(r) + " " + formattedDate));
 
-                // ── Modified Send row ────────────────────────────────────────
                 // File amount  : baseAmount (col AJ = the full send total from file)
                 // Posting amount: -(baseAmount + sendFeeRate × feeAmount) — negative debit
                 BigDecimal sendPosting = base
@@ -312,12 +295,10 @@ public class MoneyGramSettlementEngine {
         final String month = monthStr;
         List<MoneyGramTransactionRecord> rows = new ArrayList<>();
         for (MoneyGramTransactionRecord r : payouts) {
-            BigDecimal posting = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
+            BigDecimal fileAmt = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
 
-            if ("D".equals(r.getTranType())) {
-                // ── Summary offsetting debit (one per month) ──────────────────────
-                // Comes from the "Total : trn" row in the block's Summary Information.
-                // Routes to SETTLEMENT GL, booked under branch "000".
+            if (r.getLegacyid() == null) {
+                BigDecimal postingAmt = fileAmt.abs().negate();
                 String narration = "COMM PAYOUT SETT " + month;
                 rows.add(MoneyGramTransactionRecord.builder()
                         .tranDate(r.getTranDate())
@@ -325,12 +306,13 @@ public class MoneyGramSettlementEngine {
                         .tranType("D")
                         .branchCode("000")
                         .baseAmount(r.getBaseAmount())
-                        .postingAmount(posting)
+                        .postingAmount(postingAmt)
                         .remarks(narration)
                         .commissionPayout(true)
                         .build());
             } else {
-                // ── Individual branch credit (one per Account Total row) ───────────
+                String rowType = fileAmt.compareTo(BigDecimal.ZERO) < 0 ? "C" : "D";
+                BigDecimal postingAmt = fileAmt.negate();
                 String legacyId = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
                 String tranRef = "COMM_" + legacyId + "_" + month;
                 String narration = "COMM PAYOUT " + legacyId + " " + month;
@@ -341,9 +323,9 @@ public class MoneyGramSettlementEngine {
                         .branchName(r.getBranchName())
                         .branchCode(r.getBranchCode())
                         .accountNumber(r.getAccountNumber())
-                        .tranType("C")
+                        .tranType(rowType)
                         .baseAmount(r.getBaseAmount())
-                        .postingAmount(posting)
+                        .postingAmount(postingAmt)
                         .remarks(narration)
                         .commissionPayout(true)
                         .build());
@@ -396,10 +378,6 @@ public class MoneyGramSettlementEngine {
         }
     }
 
-    /**
-     * Loads all approved SettlementGlConfigs for the module into a ConfigType → glAccount map.
-     * MG requires at minimum: SETTLEMENT, EXCESS_DUTY, COMMISSION.
-     */
     private Map<ConfigType, String> loadAccountMap(ModuleType moduleType) {
         Map<ConfigType, String> map = new EnumMap<>(ConfigType.class);
         settlementGlConfigRepository.findByModuleType_Id(moduleType.getId()).stream()
@@ -424,13 +402,6 @@ public class MoneyGramSettlementEngine {
         return map;
     }
 
-    /**
-     * Derives ConfigType from the row's narration prefix and looks up the GL account.
-     * MG narration patterns:
-     * "EXCISE DUTY ..."  → EXCESS_DUTY
-     * "COMMISSION ..."   → COMMISSION
-     * "REF: ..."         → SETTLEMENT (receive / send rows)
-     */
     private String resolveGlAccount(String remarks, Map<ConfigType, String> accountMap, String moduleName) {
         ConfigType type;
         if (remarks != null && remarks.startsWith("EXCISE DUTY")) {

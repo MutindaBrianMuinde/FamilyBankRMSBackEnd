@@ -33,23 +33,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Builds and maintains the WU <em>monthly</em> XLSX workbook.
- *
- * <h3>Workbook structure</h3>
- * <ul>
- *   <li><b>Sheet "Summary"</b> — rolling month view.  Two layout blocks (days 1-15 / 16-31)
- *       each containing a header row (dates, bold) and seven data rows  per category.
- *       Unprocessed date columns show "-".</li>
- *   <li><b>Per-day sheets</b> named {@code dd.MM.yyyy} — full settlement transaction list.
- *       Top section: Pay + Excise Duty + Send.  Bottom section: commissions.
- *       Unprocessed sheets carry only headers with "-" amount cells.</li>
- * </ul>
- *
- * <h3>Monthly workbook file</h3>
- * {@code <reportDir>/wu_monthly_<yyyy>_<MM>.xlsx}  — one file per calendar month,
- * accumulates on every daily run.  A new month starts a fresh workbook.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -59,9 +42,6 @@ public class WuMonthlyReportService {
     private static final int BLOCK2_START_ROW = 11;  // rows 9-10 are empty gap
     private static final int MAX_DATES_PER_BLOCK = 15;
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Summary sheet layout constants
-    // ─────────────────────────────────────────────────────────────────────────
     private static final int FIXED_COLS = 2;   // col 0 = Account, col 1 = Description
     // Row offsets within a block (0 = date header row)
     private static final int ROW_HDR = 0;
@@ -89,11 +69,6 @@ public class WuMonthlyReportService {
     private static final String SUMMARY_SHEET = "Summary";
     private static final String DATE_PATTERN = "dd.MM.yyyy";
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(DATE_PATTERN);
-    // Rates loaded from DB (RatesConfigRepository) — COMMS_RATE, RATE_FX_GAIN, RATE_COMM_ACCT removed.
-    // RateType.EXCHANGE   → fxGainRate (divide DB % by ONE_HUNDRED)
-    // RateType.COMMISSION → commRate   (divide DB % by ONE_HUNDRED)
-    // commsRate = fxGainRate + commRate  (= EXCHANGE + COMMISSION combined, formerly 0.90)
-    // The remaining market-share is derived as totalAbs - fxGain - commAmt (exact remainder).
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
     private static final int SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
@@ -231,19 +206,8 @@ public class WuMonthlyReportService {
         }
     }
 
-    /**
-     * Builds the monthly workbook in-memory from already-saved DB rows.
-     *
-     * @param rows      all {@link Settlements} rows for the full year/month range, ordered by date
-     * @param summaries all {@link DailySettlementSummary} rows for the same range, ordered by date
-     * @param yearMonth {@code "yyyy-MM"} — determines sheet naming
-     * @return in-memory workbook bytes
-     */
-    public byte[] buildMonthlyReportFromDb(
-            List<Settlements> rows,
-            List<DailySettlementSummary> summaries,
-            String yearMonth,
-            Long moduleTypeId) {
+
+    public byte[] buildMonthlyReportFromDb(List<Settlements> rows, List<DailySettlementSummary> summaries, String yearMonth, Long moduleTypeId) {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadWuAccounts(moduleTypeId);
@@ -638,9 +602,6 @@ public class WuMonthlyReportService {
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
     }
 
-    /**
-     * Returns the raw DB percentage (e.g. 45) for the given module+rate combination. Divide by ONE_HUNDRED at call site.
-     */
     private BigDecimal loadRatePct(Long moduleTypeId, RateType rateType) {
         return ratesConfigRepository
                 .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
@@ -724,11 +685,6 @@ public class WuMonthlyReportService {
         return new Styles(bold, file, posting, note, pendingAmount);
     }
 
-    /**
-     * Loads and validates SettlementGlConfig entries for WU.
-     * WU requires: 1 SETTLEMENT (shared across all settlement rows), 1 COMMISSION, 1 MARKETING, 1 EXCESS_DUTY.
-     * Throws if any config is not APPROVED or a required type is missing.
-     */
     private String[] loadWuAccounts(Long moduleTypeId) {
         List<SettlementGlConfig> configs = settlementGlConfigRepository.findByModuleType_Id(moduleTypeId);
         if (configs.isEmpty()) {

@@ -26,57 +26,14 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * Settlement engine for Western Union IMT transactions.
- *
- * <p>Three input sources are required:
- * <ol>
- *   <li><b>Activity file</b>  — per-transaction Send ("S") / Pay ("P") records</li>
- *   <li><b>Commission file</b> — agent commission totals per account</li>
- *   <li><b>Summary file</b>   — one LOC settlement row used for reconciliation</li>
- * </ol>
- *
- * <h3>Reconciliation</h3>
- * <pre>
- *   locTotal            = principleAmountLoc + chargesAmountLoc + fxAmountLoc   (summary)
- *   activitySettlement  = Σ settlementAmount  (P→baseAmount, S→base+fee+tax)   (activity)
- *   commissionTotal     = Σ totalCommission                                      (commission)
- *
- *   locTotal + activitySettlement + commissionTotal  must equal  0
- * </pre>
- *
- * <h3>Settlement report row order</h3>
- * <ol>
- *   <li>Pay (P) rows</li>
- *   <li>Excise Duty rows (one per Send, taxAmount)</li>
- *   <li>Commission FX Gain rows (45% of each totalCommission)</li>
- *   <li>Commission rows (45% of each totalCommission)</li>
- *   <li>Market Share lump-sum (10% of each totalCommission, accumulated into one row)</li>
- *   <li>Send (S) rows</li>
- * </ol>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class WesternUnionSettlementEngine {
 
-    /**
-     * Portion of {@code totalCommission} booked as FX Gain per commission record.
-     * Loaded from DB: RateType.EXCHANGE for the WU module.
-     */
-    // COMM_FX_GAIN_RATE — loaded from RatesConfig at runtime
-    /**
-     * Portion of {@code totalCommission} booked as Comm Account per commission record.
-     * Loaded from DB: RateType.COMMISSION for the WU module.
-     */
-    // COMM_ACCOUNT_RATE — loaded from RatesConfig at runtime
-    // Note: Market Share (RateType.MARKET_SHARE) is also loaded from DB.
-    // EXCHANGE + COMMISSION + MARKET_SHARE must equal 100.
-
     private static final int AMOUNT_SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
-    // Note: market-share is derived as totalAbs - fxGain - commAmt (exact remainder, avoids rounding drift).
 
     private static final String ACCOUNTING_FORMAT = "#,##0.00_);(#,##0.00)";
     private static final String PLAIN_AMOUNT_FORMAT = "#,##0.00";
@@ -170,8 +127,6 @@ public class WesternUnionSettlementEngine {
 
         List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance);
 
-        // If variance exceeded tolerance, append a PENDING SETTLEMENT row mapped to the MARKETING GL.
-        // The remarks prefix "PENDING SETTLEMENT" is resolved to ConfigType.MARKETING in resolveGlAccount.
         if (pendingVariance.compareTo(BigDecimal.ZERO) != 0) {
             String pendingTranType = pendingVariance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rows.add(new WuSettlementRow(
@@ -251,15 +206,6 @@ public class WesternUnionSettlementEngine {
         return netDiff;
     }
 
-    /**
-     * Row order:
-     * 1. Pay (P) rows
-     * 2. Excise Duty rows (one per Send)
-     * 3. Commission FX Gain rows (one per commission record, 45%)
-     * 4. Commission rows (one per commission record, 45%)
-     * 5. Market Share lump sum (one row, 10% accumulated from all records)
-     * 6. Send (S) rows
-     */
     private List<WuSettlementRow> buildSettlementRows(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
                                                       String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance) {
 
@@ -342,8 +288,6 @@ public class WesternUnionSettlementEngine {
             mktShareAccumulator = mktShareAccumulator.add(mktShareThis);
         }
 
-        // Market Share lump sum: one row for the full accumulated amount [absolute, credit]
-        // fxVariance is added here: positive = extra gain absorbed, negative = loss offset
         if (!commission.isEmpty()) {
             mktShareAccumulator = mktShareAccumulator.add(fxVariance);
             commRows.add(new WuSettlementRow(
@@ -418,10 +362,6 @@ public class WesternUnionSettlementEngine {
         }
     }
 
-    /**
-     * Loads all approved SettlementGlConfigs for the module into a ConfigType → glAccount map.
-     * WU requires at minimum: SETTLEMENT, EXCHANGE, EXCESS_DUTY, COMMISSION, MARKETING.
-     */
     private Map<ConfigType, String> loadAccountMap(ModuleType moduleType) {
         Map<ConfigType, String> map = new EnumMap<>(ConfigType.class);
         settlementGlConfigRepository.findByModuleType_Id(moduleType.getId()).stream()
@@ -480,10 +420,6 @@ public class WesternUnionSettlementEngine {
         return account;
     }
 
-    /**
-     * Loads the stored percentage (e.g. 45) for {@code rateType} / {@code moduleTypeId} from DB.
-     * Returns the raw percentage value — divide by 100 at the call site to get a decimal rate.
-     */
     private BigDecimal loadRatePct(Long moduleTypeId, RateType rateType) {
         return ratesConfigRepository
                 .findFirstByModuleType_IdAndRateType(moduleTypeId, rateType)
