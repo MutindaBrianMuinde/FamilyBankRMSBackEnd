@@ -32,14 +32,37 @@ public enum NotificationType {
 
         @Override
         public String buildContent(Map<String, String> vars) {
+            String email    = safe(vars.get("username"));
+            String password = vars.get("password");
+            String appLink  = vars.get("appLink");
+            System.out.println("appLink = [" + vars.get("appLink") + "]");
+            System.out.println("full link = [" + appLink + "]");
+            String loginButton =
+                    "<div style=\"margin:24px 0; text-align:center;\">" +
+                            "<a href=\"" + appLink + "\" " +
+                            "style=\"background-color:#2A5CAA;" +
+                            "color:#FFFFFF;" +
+                            "padding:12px 28px;" +
+                            "text-decoration:none;" +
+                            "border-radius:6px;" +
+                            "font-size:14px;" +
+                            "font-weight:600;" +
+                            "display:inline-block;\">" +
+                            "Login to Recon Master" +
+                            "</a>" +
+                            "</div>" +
+                            "<div style=\"text-align:center; margin-top:8px; font-size:11px; color:#888888; word-break:break-all;\">" +
+                            "Or open this link: " +
+                            "<a href=\"" + appLink + "\" style=\"color:#2A5CAA;\">" + appLink + "</a>" +
+                            "</div>";
 
             return wrap(
                     "Your Temporary Password",
                     paragraph(
-                            "Hello <strong>" + safe(vars.get("username")) + "</strong>, your account has been created. " +
+                            "Hello <strong>" + email + "</strong>, your account has been created. " +
                                     "Use the password below to log in. You will be required to change it on first login."
                     ),
-                    passwordBlock(vars.get("password")),
+                    passwordBlock(password) + loginButton,
                     supportFooter(false)
             );
         }
