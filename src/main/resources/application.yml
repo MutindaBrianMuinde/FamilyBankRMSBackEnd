@@ -1,4 +1,4 @@
-project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
+project-dir: /data/Documents/projects/fam-recon-master-backend/
 production: false
 
 server:
@@ -57,9 +57,10 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+
     username: recon_user
-    password: SQLpassword@123
+    password: admin
 
 
 
