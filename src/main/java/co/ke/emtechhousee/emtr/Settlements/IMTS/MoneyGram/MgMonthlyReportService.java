@@ -534,7 +534,7 @@ public class MgMonthlyReportService {
         Font yellowFont = workbook.createFont();
         yellowFont.setColor(IndexedColors.YELLOW.getIndex());
         CellStyle pendingAmount = workbook.createCellStyle();
-        pendingAmount.setFont(yellowFont);
+//        pendingAmount.setFont(yellowFont);
         pendingAmount.setDataFormat(df.getFormat(ACCOUNTING_FMT));
 
         return new Styles(bold, file, posting, note, pendingAmount);
