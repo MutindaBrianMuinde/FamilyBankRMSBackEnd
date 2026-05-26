@@ -57,6 +57,10 @@ public class DailySettlementSummary {
     @Column(columnDefinition = "numeric(19,2)", name = "fx_variance")
     private BigDecimal fxVariance;
 
+    /** Variance recorded as a PENDING SETTLEMENT transaction (exceeds tolerance). */
+    @Column(columnDefinition = "numeric(19,2)", name = "pending_variance")
+    private BigDecimal pendingVariance;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id",
             foreignKey = @ForeignKey(name = "fk_imt_summary_gl_maintenance"),

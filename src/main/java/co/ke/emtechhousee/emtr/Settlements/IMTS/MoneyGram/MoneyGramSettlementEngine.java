@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
+import co.ke.emtechhousee.emtr.Settlements.IMTS.EngineResult;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
@@ -72,7 +73,7 @@ public class MoneyGramSettlementEngine {
         }
     }
 
-    public BigDecimal settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
+    public EngineResult settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("Activity records must not be null or empty.");
@@ -124,6 +125,7 @@ public class MoneyGramSettlementEngine {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal variance = postingTotal.add(summaryLocTotal).negate();
         BigDecimal fxVariance = BigDecimal.ZERO;
+        BigDecimal pendingVariance = BigDecimal.ZERO;
 
         if (variance.compareTo(BigDecimal.ZERO) != 0) {
             BigDecimal tolerance = gl.getTolerance();
@@ -135,13 +137,27 @@ public class MoneyGramSettlementEngine {
                 settlementRows = applyVarianceToCommissions(settlementRows, variance);
                 fxVariance = variance;
             } else {
-                log.error("MoneyGram settlement FAILED for {}: posting total = {}, summary Net Total (LOC) = {}, "
-                          + "difference = {} (exceeds tolerance {})",
-                        reconDate, postingTotal, summaryLocTotal, variance, tolerance);
+                log.warn("MoneyGram {}: variance {} exceeds tolerance {} — registering as PENDING SETTLEMENT",
+                        reconDate, variance, tolerance);
+                // Record as a pending settlement transaction mapped to the SETTLEMENT GL.
+                // The remarks prefix does not match EXCISE DUTY / COMMISSION, so resolveGlAccount
+                // falls through to ConfigType.SETTLEMENT automatically.
+                String pendingTranType = variance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+                MoneyGramTransactionRecord pendingRow = MoneyGramTransactionRecord.builder()
+                        .branchName("H/O")
+                        .branchCode("000")
+                        .tranType(pendingTranType)
+                        .postingAmount(variance)
+                        .remarks("PENDING SETTLEMENT " + formattedDate + " MG")
+                        .commissionPayout(false)
+                        .build();
+                settlementRows = new ArrayList<>(settlementRows);
+                settlementRows.add(pendingRow);
+                pendingVariance = variance;
             }
         }
-        log.info("MoneyGram reconciliation complete for {} — postingTotal={}, summaryLocTotal={}, fxVariance={}",
-                reconDate, postingTotal, summaryLocTotal, fxVariance);
+        log.info("MoneyGram reconciliation complete for {} — postingTotal={}, summaryLocTotal={}, fxVariance={}, pendingVariance={}",
+                reconDate, postingTotal, summaryLocTotal, fxVariance, pendingVariance);
 
         List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
 
@@ -155,7 +171,7 @@ public class MoneyGramSettlementEngine {
                 receiveCount, sendCount, sendCount, sendCount, commPayoutRows.size(), allRows.size());
 
         saveToDatabase(allRows, glMaintenanceId, reconDate);
-        return fxVariance;
+        return new EngineResult(fxVariance, pendingVariance);
     }
 
     /**

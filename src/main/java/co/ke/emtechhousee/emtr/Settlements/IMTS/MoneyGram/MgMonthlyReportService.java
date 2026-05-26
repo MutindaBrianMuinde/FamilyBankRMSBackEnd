@@ -35,7 +35,7 @@ import java.util.*;
 public class MgMonthlyReportService {
 
     private static final int BLOCK1_START_ROW = 0;   // header row of block-1
-    private static final int BLOCK2_START_ROW = 9;   // rows 7-8 are empty gap
+    private static final int BLOCK2_START_ROW = 10;  // rows 8-9 are empty gap
     private static final int MAX_DATES_PER_BLOCK = 15;
     private static final int FIXED_COLS = 2;   // col 0 = Account, col 1 = Description
     // Row offsets within a block (0 = date header row)
@@ -45,7 +45,8 @@ public class MgMonthlyReportService {
     private static final int ROW_COMMISSION = 3;
     private static final int ROW_SEND = 4;
     private static final int ROW_LOC = 5;
-    private static final int ROW_NET = 6;
+    private static final int ROW_PENDING = 6;
+    private static final int ROW_NET = 7;
     /**
      * Row description labels (col 1 of summary, offsets 1-6 within each block).
      */
@@ -55,6 +56,7 @@ public class MgMonthlyReportService {
             "COMMISSION",
             "SEND TXNs",
             "H/O SETT",
+            "",      // ROW_PENDING — GL account shown, description intentionally empty
             "NET"
     };
     private static final String SUMMARY_SHEET = "Summary";
@@ -169,6 +171,7 @@ public class MgMonthlyReportService {
                             .sendSett(ds.getSendSett() != null ? ds.getSendSett() : BigDecimal.ZERO)
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
                             .fxVariance(ds.getFxVariance())
+                            .pendingVariance(ds.getPendingVariance())
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
                     writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
@@ -334,10 +337,19 @@ public class MgMonthlyReportService {
         setAmountCell(getOrCreateRow(sheet, blockStart + ROW_SEND), col, data.getSendSett(), s.posting);
         setAmountCell(getOrCreateRow(sheet, blockStart + ROW_LOC), col, data.getLocTotal(), s.posting);
 
-        // NET — sum of all five categories; "-" if effectively zero
+        // Pending Settlement row — yellow text; "-" when no pending variance
+        BigDecimal pending = data.getPendingVariance();
+        Row pendingRow = getOrCreateRow(sheet, blockStart + ROW_PENDING);
+        if (pending != null && pending.compareTo(BigDecimal.ZERO) != 0) {
+            setAmountCell(pendingRow, col, pending, s.pendingAmount);
+        } else {
+            setString(pendingRow, col, "-");
+        }
+
+        // NET — sum of all six categories including any pending variance; "-" if effectively zero
         BigDecimal net = safeAdd(safeAdd(safeAdd(data.getReceiveSett(), data.getExciseDuty()),
                         safeAdd(data.getCommission(), data.getSendSett())),
-                data.getLocTotal())
+                safeAdd(data.getLocTotal(), data.getPendingVariance()))
                 .setScale(SCALE, ROUNDING);
 
         Row netRow = getOrCreateRow(sheet, blockStart + ROW_NET);
@@ -519,7 +531,13 @@ public class MgMonthlyReportService {
         note.setFont(italicFont);
         note.setDataFormat(df.getFormat(ACCOUNTING_FMT));
 
-        return new Styles(bold, file, posting, note);
+        Font yellowFont = workbook.createFont();
+        yellowFont.setColor(IndexedColors.YELLOW.getIndex());
+        CellStyle pendingAmount = workbook.createCellStyle();
+        pendingAmount.setFont(yellowFont);
+        pendingAmount.setDataFormat(df.getFormat(ACCOUNTING_FMT));
+
+        return new Styles(bold, file, posting, note, pendingAmount);
     }
 
     /**
@@ -570,16 +588,17 @@ public class MgMonthlyReportService {
         // Index 0 unused; indices map to row offsets ROW_RECEIVE=1 .. ROW_NET=6
         // The single settlement account is reused for all settlement rows (Receive, Send, Net Total)
         String settlementAccount = settlements.get(0);
-        String[] accounts = new String[7];
+        String[] accounts = new String[8];
         accounts[ROW_RECEIVE] = settlementAccount;
         accounts[ROW_EXCISE] = excessDuties.get(0);
         accounts[ROW_COMMISSION] = commissions.get(0);
         accounts[ROW_SEND] = settlementAccount;
         accounts[ROW_LOC] = settlementAccount;
+        accounts[ROW_PENDING] = settlementAccount; // PENDING SETTLEMENT maps to the same SETTLEMENT GL
         accounts[ROW_NET] = ""; // NET row is a calculated total — no GL account
         return accounts;
     }
 
-    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note) {
+    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note, CellStyle pendingAmount) {
     }
 }

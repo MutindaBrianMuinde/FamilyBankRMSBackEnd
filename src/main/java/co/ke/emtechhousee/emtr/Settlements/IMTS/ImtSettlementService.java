@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.IMTS;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.EngineResult;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
@@ -122,8 +123,8 @@ public class ImtSettlementService {
             List<MoneyGramTransactionRecord> activity = mgActivityReader.readMoneyGramActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
             List<MoneyGamDailySummaryRecord> summary = mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
-            BigDecimal mgFxVariance = mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
-            saveMgDailySummary(activity, summary, glId, reconDate, mgFxVariance);
+            EngineResult mgResult = mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
+            saveMgDailySummary(activity, summary, glId, reconDate, mgResult.fxVariance(), mgResult.pendingVariance());
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
@@ -195,8 +196,8 @@ public class ImtSettlementService {
             List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, moduleType.getId(), glId, reconDate);
             List<WesternUnionSummaryRecord> summary = wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
-            BigDecimal wuFxVariance = wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
-            saveWuDailySummary(activity, commission, summary, glId, reconDate, wuFxVariance);
+            EngineResult wuResult = wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
+            saveWuDailySummary(activity, commission, summary, glId, reconDate, wuResult.fxVariance(), wuResult.pendingVariance());
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
@@ -258,7 +259,7 @@ dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleTy
     }
     private void saveMgDailySummary(List<MoneyGramTransactionRecord> activity,
                                     List<MoneyGamDailySummaryRecord> summary,
-                                    Long glId, String reconDate, BigDecimal fxVariance) {
+                                    Long glId, String reconDate, BigDecimal fxVariance, BigDecimal pendingVariance) {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
@@ -282,6 +283,7 @@ dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleTy
             entity.setSendSett(data.getSendSett());
             entity.setLocTotal(data.getLocTotal());
             entity.setFxVariance(fxVariance);
+            entity.setPendingVariance(pendingVariance);
 
             dailySettlementSummaryRepository.save(entity);
         } catch (Exception e) {
@@ -291,7 +293,7 @@ dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleTy
     }
 
     private void saveWuDailySummary(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
-                                    List<WesternUnionSummaryRecord> summary, Long glId, String reconDate, BigDecimal fxVariance) {
+                                    List<WesternUnionSummaryRecord> summary, Long glId, String reconDate, BigDecimal fxVariance, BigDecimal pendingVariance) {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
@@ -317,6 +319,7 @@ dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleTy
             entity.setSendSett(data.getSendSett());
             entity.setLocTotal(data.getLocTotal());
             entity.setFxVariance(fxVariance);
+            entity.setPendingVariance(pendingVariance);
 
             dailySettlementSummaryRepository.save(entity);
         } catch (Exception e) {

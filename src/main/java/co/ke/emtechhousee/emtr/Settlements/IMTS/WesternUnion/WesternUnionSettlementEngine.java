@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.EngineResult;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionActivityRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionCommissionRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.WesternUnion.dto.WesternUnionSummaryRecord;
@@ -113,7 +114,7 @@ public class WesternUnionSettlementEngine {
     }
 
 
-    public BigDecimal settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
+    public EngineResult settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
                                          String reconDate, Long glMaintenanceId) throws ResourceNotFoundException {
 
         if (activity == null || activity.isEmpty())
@@ -135,6 +136,7 @@ public class WesternUnionSettlementEngine {
 
         BigDecimal netDiff = reconcile(enriched, commission, summary, reconDate);
         BigDecimal fxVariance = BigDecimal.ZERO;
+        BigDecimal pendingVariance = BigDecimal.ZERO;
         if (netDiff.compareTo(BigDecimal.ZERO) != 0) {
             BigDecimal tolerance = gl.getTolerance();
             // null tolerance = no upper limit; any non-zero netDiff is absorbed into market share
@@ -144,11 +146,9 @@ public class WesternUnionSettlementEngine {
                         reconDate, netDiff, tolerance);
                 fxVariance = netDiff.negate();
             } else {
-                String msg = String.format(
-                        "WU reconciliation FAILED for %s: netDiff=%s (exceeds tolerance=%s)",
+                log.warn("WU {}: netDiff {} exceeds tolerance {} — registering as PENDING SETTLEMENT",
                         reconDate, netDiff, tolerance);
-                log.error(msg);
-                throw new ReconciliationMismatchException(msg);
+                pendingVariance = netDiff.negate();
             }
         }
 
@@ -170,8 +170,21 @@ public class WesternUnionSettlementEngine {
 
         List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance);
 
+        // If variance exceeded tolerance, append a PENDING SETTLEMENT row mapped to the MARKETING GL.
+        // The remarks prefix "PENDING SETTLEMENT" is resolved to ConfigType.MARKETING in resolveGlAccount.
+        if (pendingVariance.compareTo(BigDecimal.ZERO) != 0) {
+            String pendingTranType = pendingVariance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
+            rows.add(new WuSettlementRow(
+                    "", "",
+                    BigDecimal.ZERO,
+                    pendingVariance,
+                    pendingTranType,
+                    "", "000",
+                    "PENDING WU SETTLEMENT " + formattedDate));
+        }
+
         saveToDatabase(rows, glMaintenanceId, reconDate);
-        return fxVariance;
+        return new EngineResult(fxVariance, pendingVariance);
     }
 
     private List<WesternUnionActivityRecord> deriveSettlementAmounts(
@@ -453,6 +466,8 @@ public class WesternUnionSettlementEngine {
             type = ConfigType.MARKETING;
         } else if (remarks != null && remarks.startsWith("COMM ")) {
             type = ConfigType.COMMISSION;
+        } else if (remarks != null && remarks.startsWith("PENDING SETTLEMENT")) {
+            type = ConfigType.MARKETING;
         } else {
             type = ConfigType.SETTLEMENT;
         }

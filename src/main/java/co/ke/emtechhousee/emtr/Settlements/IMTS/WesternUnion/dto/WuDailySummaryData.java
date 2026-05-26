@@ -37,4 +37,6 @@ public class WuDailySummaryData {
     private BigDecimal locTotal;
     /** FX variance applied to market share row. Positive = gain added, negative = loss deducted. */
     private BigDecimal fxVariance;
+    /** Variance recorded as a PENDING SETTLEMENT transaction (exceeds tolerance). */
+    private BigDecimal pendingVariance;
 }
