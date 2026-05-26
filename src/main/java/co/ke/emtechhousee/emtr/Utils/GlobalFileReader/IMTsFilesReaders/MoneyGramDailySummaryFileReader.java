@@ -25,7 +25,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -96,7 +98,7 @@ public class MoneyGramDailySummaryFileReader {
             }
 
             for (File reconFile : reconFiles) {
-                List<MoneyGamDailySummaryRecord> batch = processXLSXDailySummaryFile(reconFile);
+                List<MoneyGamDailySummaryRecord> batch = processXLSXDailySummaryFile(reconFile, reconDate);
                 allRecords.addAll(batch);
             }
         }
@@ -120,12 +122,12 @@ public class MoneyGramDailySummaryFileReader {
     private static final DataFormatter CELL_FORMATTER = new DataFormatter();
 
     private static final List<String> DATE_FORMATS = List.of(
-            "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy",
-            "d/M/yyyy",   "d-M-yyyy",   "yyyyMMdd",   "dd MMM yyyy",
-            "dd MMMM yyyy"
+            "MM/dd/yyyy", "MM-dd-yyyy", "dd/MM/yyyy", "dd-MM-yyyy",
+            "yyyy-MM-dd", "d/M/yyyy",   "d-M-yyyy",   "yyyyMMdd",
+            "dd MMM yyyy", "dd MMMM yyyy"
     );
 
-    List<MoneyGamDailySummaryRecord> processXLSXDailySummaryFile(File file) {
+    List<MoneyGamDailySummaryRecord> processXLSXDailySummaryFile(File file, String reconDate) {
 
         if (file == null || !file.exists()) {
             throw new FileNotFoundException(
@@ -146,23 +148,43 @@ public class MoneyGramDailySummaryFileReader {
                         "Excel workbook '" + file.getName() + "' is empty or contains no sheets.");
             }
 
+            LocalDate targetDate = LocalDate.parse(reconDate); // yyyy-MM-dd
             int lastRow = sheet.getLastRowNum();
-            log.info("Processing daily-summary XLSX '{}': {} data row(s) (skipping {} header row(s))",
-                    file.getName(),
-                    Math.max(0, lastRow - HEADER_ROWS_TO_SKIP + 1),
-                    HEADER_ROWS_TO_SKIP);
+            log.info("Processing daily-summary XLSX '{}': {} row(s) total, filtering for date '{}'",
+                    file.getName(), lastRow + 1, reconDate);
 
-            // tranDate is shared across all four rows; propagate forward if a later row omits it.
-            Date lastSeenDate = null;
+            // tranDate propagates forward within a matching block
+            Date lastSeenDate   = null;
+            boolean inMatchingBlock = false;
 
-            for (int rowIdx = HEADER_ROWS_TO_SKIP; rowIdx <= lastRow; rowIdx++) {
+            for (int rowIdx = 0; rowIdx <= lastRow; rowIdx++) {
                 Row row = sheet.getRow(rowIdx);
                 if (row == null) continue;
 
+                // Detect a "Product" block-header row in col B or C — resets block state
+                String bVal = readCell(row, 1);
+                String cVal = readCell(row, 2);
+                if ("product".equalsIgnoreCase(bVal) || "product".equalsIgnoreCase(cVal)) {
+                    inMatchingBlock = false;
+                    lastSeenDate    = null;
+                    continue;
+                }
+
+                // A date in col B-C determines whether this row (and subsequent rows)
+                // belong to the target date block
                 Date rowDate = readDateCell(row, rowIdx, COLS_TRAN_DATE);
                 if (rowDate != null) {
-                    lastSeenDate = rowDate;
+                    Calendar cal = Calendar.getInstance();
+                    cal.setTime(rowDate);
+                    LocalDate ld = LocalDate.of(
+                            cal.get(Calendar.YEAR),
+                            cal.get(Calendar.MONTH) + 1,
+                            cal.get(Calendar.DAY_OF_MONTH));
+                    inMatchingBlock = ld.equals(targetDate);
+                    lastSeenDate    = rowDate;
                 }
+
+                if (!inMatchingBlock) continue;
 
                 String product  = readCell(row, COL_PRODUCT);
                 String totalRaw = readCell(row, COL_TOTAL_AMOUNT);
