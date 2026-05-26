@@ -32,12 +32,6 @@ import java.util.Random;
 
 import static co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.MoneyGramSettlementEngine.formatSettlementDate;
 
-/**
- * Generates the bank-upload posting file (.xlsx) for IMT modules
- * (MoneyGram and Western Union).
- *
- * Format: 20 columns per row (cols 0-18 = data, col 19 = "~~END~~" with red bg)
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -126,8 +120,6 @@ public class ImtPostingFileService {
 
         return new PostingFileResult(fileBytes, filename, XLSX_CONTENT_TYPE);
     }
-
-    // ── Private helpers ──────────────────────────────────────────────────────
 
     private byte[] buildXlsx(List<Settlements> records, Long moduleTypeId,
                               String currency,
@@ -267,14 +259,6 @@ public class ImtPostingFileService {
         }
     }
 
-    /**
-     * Resolves the posting branch code for a settlement row.
-     * <ol>
-     *   <li>Primary: {@code legacyId} → {@code Branch.legacyCode} → {@code Branch.branchCode}</li>
-     *   <li>Fallback: {@code branchName} → {@code Branch.name} → {@code Branch.branchCode}</li>
-     *   <li>Last resort: {@code Settlements.branchCode} as stored</li>
-     * </ol>
-     */
     private String resolveBranchCode(Settlements s, Long moduleTypeId) {
         if (s.getLegacyId() != null && !s.getLegacyId().isBlank()) {
             Optional<Branch> byLegacy = branchRepository

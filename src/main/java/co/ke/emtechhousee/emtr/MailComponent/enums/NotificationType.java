@@ -32,14 +32,37 @@ public enum NotificationType {
 
         @Override
         public String buildContent(Map<String, String> vars) {
+            String email    = safe(vars.get("username"));
+            String password = vars.get("password");
+            String appLink  = vars.get("appLink");
+            System.out.println("appLink = [" + vars.get("appLink") + "]");
+            System.out.println("full link = [" + appLink + "]");
+            String loginButton =
+                    "<div style=\"margin:24px 0; text-align:center;\">" +
+                            "<a href=\"" + appLink + "\" " +
+                            "style=\"background-color:#2A5CAA;" +
+                            "color:#FFFFFF;" +
+                            "padding:12px 28px;" +
+                            "text-decoration:none;" +
+                            "border-radius:6px;" +
+                            "font-size:14px;" +
+                            "font-weight:600;" +
+                            "display:inline-block;\">" +
+                            "Login to Recon Master" +
+                            "</a>" +
+                            "</div>" +
+                            "<div style=\"text-align:center; margin-top:8px; font-size:11px; color:#888888; word-break:break-all;\">" +
+                            "Or open this link: " +
+                            "<a href=\"" + appLink + "\" style=\"color:#2A5CAA;\">" + appLink + "</a>" +
+                            "</div>";
 
             return wrap(
                     "Your Temporary Password",
                     paragraph(
-                            "Hello <strong>" + safe(vars.get("username")) + "</strong>, your account has been created. " +
+                            "Hello <strong>" + email + "</strong>, your account has been created. " +
                                     "Use the password below to log in. You will be required to change it on first login."
                     ),
-                    passwordBlock(vars.get("password")),
+                    passwordBlock(password) + loginButton,
                     supportFooter(false)
             );
         }
@@ -84,6 +107,25 @@ public enum NotificationType {
                     ),
                     otpBlock(vars.get("otp")),
                     securityFooter(true)
+            );
+        }
+    },
+
+    SFTP_FAILURE {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - SFTP Pull Failure Alert";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "SFTP Pull Failure Alert",
+                    paragraph(
+                            "An error occurred during the scheduled SFTP pull for the following resource:"
+                    ),
+                    failureBlock(vars),
+                    securityFooter(false)
             );
         }
     };
@@ -159,6 +201,27 @@ public enum NotificationType {
 
     private static String passwordBlock(String password) {
         return codeBlock(password, "Temporary Password", false);
+    }
+
+    private static String failureBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#FEF2F2;" +
+                        "border-left:4px solid #EF4444;" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Resource Name</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("resourceName")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Failure Reason</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#B91C1C;\">" + safe(vars.get("reason")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Time of Failure</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("time")) + "</p>" +
+
+                        "</div>";
     }
 
     private static String codeBlock(

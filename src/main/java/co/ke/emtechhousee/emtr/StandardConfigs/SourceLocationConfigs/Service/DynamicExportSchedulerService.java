@@ -107,9 +107,9 @@ public class DynamicExportSchedulerService {
                                     case SFTP -> {
                                         if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
                                             String jobId = UUID.randomUUID().toString();
-                                            sftpService.processSftpFolderAsync(freshSource, currentDate, jobId);
+                                            sftpService.processSftpFolderAsync(freshSource, currentDate, jobId, true);
                                         } else {
-                                            sftpService.processSftpFiles(freshSource, sftpDate);
+                                            sftpService.processSftpFiles(freshSource, sftpDate, true);
                                         }
                                     }
 

@@ -89,6 +89,12 @@ public class SourceLocation {
     @Column(name = "updated_by", length = 255)
     private String updatedBy;
 
+    @Column(name = "created_by_email", length = 255)
+    private String createdByEmail;
+
+    @Column(name = "updated_by_email", length = 255)
+    private String updatedByEmail;
+
     @Column(name = "deleted_by", length = 255)
     private String deletedBy;
 
