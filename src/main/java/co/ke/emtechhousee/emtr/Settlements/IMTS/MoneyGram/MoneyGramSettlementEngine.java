@@ -20,12 +20,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -63,6 +58,18 @@ public class MoneyGramSettlementEngine {
 
     private static String ref(MoneyGramTransactionRecord r) {
         return r.getTranRef() != null ? r.getTranRef() : "";
+    }
+
+    public static String formatSettlementDate(String dateFrmt, String reconDate) {
+        try {
+            SimpleDateFormat in = new SimpleDateFormat(dateFrmt, Locale.ENGLISH);
+            SimpleDateFormat out = new SimpleDateFormat(SETTLEMENT_DATE_PATTERN, Locale.ENGLISH);
+            in.setLenient(false);
+            return out.format(in.parse(reconDate));
+        } catch (Exception e) {
+            log.warn("Could not reformat reconDate '{}' — using as-is", reconDate);
+            return reconDate;
+        }
     }
 
     public BigDecimal settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
@@ -115,7 +122,7 @@ public class MoneyGramSettlementEngine {
         BigDecimal postingTotal = settlementRows.stream()
                 .map(r -> r.getPostingAmount() != null ? r.getPostingAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal variance   = postingTotal.add(summaryLocTotal).negate();
+        BigDecimal variance = postingTotal.add(summaryLocTotal).negate();
         BigDecimal fxVariance = BigDecimal.ZERO;
 
         if (variance.compareTo(BigDecimal.ZERO) != 0) {
@@ -129,7 +136,7 @@ public class MoneyGramSettlementEngine {
                 fxVariance = variance;
             } else {
                 log.error("MoneyGram settlement FAILED for {}: posting total = {}, summary Net Total (LOC) = {}, "
-                        + "difference = {} (exceeds tolerance {})",
+                          + "difference = {} (exceeds tolerance {})",
                         reconDate, postingTotal, summaryLocTotal, variance, tolerance);
             }
         }
@@ -142,7 +149,7 @@ public class MoneyGramSettlementEngine {
         allRows.addAll(settlementRows);
         allRows.addAll(commPayoutRows);
 
-        long sendCount    = dailyActivity.stream().filter(r -> "D".equals(r.getTranType())).count();
+        long sendCount = dailyActivity.stream().filter(r -> "D".equals(r.getTranType())).count();
         long receiveCount = dailyActivity.stream().filter(r -> "C".equals(r.getTranType())).count();
         log.info("Settlement row breakdown — {} receive | {} excise-duty | {} commission | {} send | {} commission payout = {} total rows",
                 receiveCount, sendCount, sendCount, sendCount, commPayoutRows.size(), allRows.size());
@@ -174,7 +181,7 @@ public class MoneyGramSettlementEngine {
         // Work in cents (2 dp) to avoid floating-point remainder issues
         long totalCents = variance.multiply(BigDecimal.valueOf(100))
                 .setScale(0, RoundingMode.HALF_UP).longValue();
-        long perRowCents  = totalCents / n;
+        long perRowCents = totalCents / n;
         long remainderCents = totalCents % n; // goes to the last commission row
 
         List<MoneyGramTransactionRecord> result = new ArrayList<>(rows);
@@ -182,8 +189,8 @@ public class MoneyGramSettlementEngine {
             int idx = commIdx.get(i);
             MoneyGramTransactionRecord orig = result.get(idx);
             long adjustCents = (i == n - 1) ? perRowCents + remainderCents : perRowCents;
-            BigDecimal adjustment  = BigDecimal.valueOf(adjustCents, 2); // divide by 100
-            BigDecimal newPosting  = (orig.getPostingAmount() != null ? orig.getPostingAmount() : BigDecimal.ZERO)
+            BigDecimal adjustment = BigDecimal.valueOf(adjustCents, 2); // divide by 100
+            BigDecimal newPosting = (orig.getPostingAmount() != null ? orig.getPostingAmount() : BigDecimal.ZERO)
                     .add(adjustment).setScale(AMOUNT_SCALE, ROUNDING);
             result.set(idx, MoneyGramTransactionRecord.builder()
                     .tranDate(orig.getTranDate())
@@ -208,7 +215,7 @@ public class MoneyGramSettlementEngine {
         return result;
     }
 
-    private List<MoneyGramTransactionRecord> buildSettlementRows(List<MoneyGramTransactionRecord> activity, String formattedDate,BigDecimal sendFeeRate, BigDecimal sendCommRate) {
+    private List<MoneyGramTransactionRecord> buildSettlementRows(List<MoneyGramTransactionRecord> activity, String formattedDate, BigDecimal sendFeeRate, BigDecimal sendCommRate) {
 
         List<MoneyGramTransactionRecord> receiveRows = new ArrayList<>();
         List<MoneyGramTransactionRecord> exciseDutyRows = new ArrayList<>();
@@ -278,8 +285,8 @@ public class MoneyGramSettlementEngine {
 
         String monthStr;
         try {
-            SimpleDateFormat inFmt  = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
-            SimpleDateFormat outFmt = new SimpleDateFormat("MMMyyyy",    Locale.ENGLISH);
+            SimpleDateFormat inFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH);
+            SimpleDateFormat outFmt = new SimpleDateFormat("MMMyyyy", Locale.ENGLISH);
             monthStr = outFmt.format(inFmt.parse(reconDate)).toUpperCase(Locale.ENGLISH);
         } catch (Exception e) {
             log.warn("Could not derive month string from reconDate '{}' — using as-is", reconDate);
@@ -308,8 +315,8 @@ public class MoneyGramSettlementEngine {
                         .build());
             } else {
                 // ── Individual branch credit (one per Account Total row) ───────────
-                String legacyId  = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
-                String tranRef   = "COMM_" + legacyId + "_" + month;
+                String legacyId = r.getLegacyid() != null ? r.getLegacyid().trim() : "";
+                String tranRef = "COMM_" + legacyId + "_" + month;
                 String narration = "COMM PAYOUT " + legacyId + " " + month;
                 rows.add(MoneyGramTransactionRecord.builder()
                         .tranDate(r.getTranDate())
@@ -329,19 +336,6 @@ public class MoneyGramSettlementEngine {
         log.info("Built {} commission payout settlement row(s) for {}.", rows.size(), reconDate);
         return rows;
     }
-
-    public static String formatSettlementDate(String dateFrmt, String reconDate) {
-        try {
-            SimpleDateFormat in = new SimpleDateFormat(dateFrmt, Locale.ENGLISH);
-            SimpleDateFormat out = new SimpleDateFormat(SETTLEMENT_DATE_PATTERN, Locale.ENGLISH);
-            in.setLenient(false);
-            return out.format(in.parse(reconDate));
-        } catch (Exception e) {
-            log.warn("Could not reformat reconDate '{}' — using as-is", reconDate);
-            return reconDate;
-        }
-    }
-
 
     private void saveToDatabase(List<MoneyGramTransactionRecord> rows, Long glMaintenanceId, String reconDate) {
         try {
@@ -417,9 +411,9 @@ public class MoneyGramSettlementEngine {
     /**
      * Derives ConfigType from the row's narration prefix and looks up the GL account.
      * MG narration patterns:
-     *   "EXCISE DUTY ..."  → EXCESS_DUTY
-     *   "COMMISSION ..."   → COMMISSION
-     *   "REF: ..."         → SETTLEMENT (receive / send rows)
+     * "EXCISE DUTY ..."  → EXCESS_DUTY
+     * "COMMISSION ..."   → COMMISSION
+     * "REF: ..."         → SETTLEMENT (receive / send rows)
      */
     private String resolveGlAccount(String remarks, Map<ConfigType, String> accountMap, String moduleName) {
         ConfigType type;

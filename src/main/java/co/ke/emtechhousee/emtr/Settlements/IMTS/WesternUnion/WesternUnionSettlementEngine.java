@@ -22,12 +22,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -119,7 +114,7 @@ public class WesternUnionSettlementEngine {
 
 
     public BigDecimal settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
-            String reconDate, Long glMaintenanceId) throws ResourceNotFoundException {
+                                         String reconDate, Long glMaintenanceId) throws ResourceNotFoundException {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("WU activity records must not be null or empty.");
@@ -157,9 +152,9 @@ public class WesternUnionSettlementEngine {
             }
         }
 
-        BigDecimal fxGainPct  = loadRatePct(moduleTypeId, RateType.EXCHANGE);
-        BigDecimal commPct    = loadRatePct(moduleTypeId, RateType.COMMISSION);
-        BigDecimal mktPct     = loadRatePct(moduleTypeId, RateType.MARKET_SHARE);
+        BigDecimal fxGainPct = loadRatePct(moduleTypeId, RateType.EXCHANGE);
+        BigDecimal commPct = loadRatePct(moduleTypeId, RateType.COMMISSION);
+        BigDecimal mktPct = loadRatePct(moduleTypeId, RateType.MARKET_SHARE);
 
         BigDecimal rateSum = fxGainPct.add(commPct).add(mktPct);
         if (rateSum.compareTo(ONE_HUNDRED) != 0) {
@@ -171,7 +166,7 @@ public class WesternUnionSettlementEngine {
         }
 
         BigDecimal fxGainRate = fxGainPct.divide(ONE_HUNDRED, 4, ROUNDING);
-        BigDecimal commRate   = commPct.divide(ONE_HUNDRED, 4, ROUNDING);
+        BigDecimal commRate = commPct.divide(ONE_HUNDRED, 4, ROUNDING);
 
         List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance);
 
@@ -253,7 +248,7 @@ public class WesternUnionSettlementEngine {
      * 6. Send (S) rows
      */
     private List<WuSettlementRow> buildSettlementRows(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
-            String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance) {
+                                                      String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance) {
 
         List<WuSettlementRow> payRows = new ArrayList<>();
         List<WuSettlementRow> exciseDutyRows = new ArrayList<>();
@@ -470,17 +465,6 @@ public class WesternUnionSettlementEngine {
         return account;
     }
 
-    record WuSettlementRow(
-            String ref,
-            String terminalId,
-            BigDecimal fileAmount,
-            BigDecimal postingAmount,
-            String tranType,
-            String account,
-            String branchCode,
-            String remarks) {
-    }
-
     /**
      * Loads the stored percentage (e.g. 45) for {@code rateType} / {@code moduleTypeId} from DB.
      * Returns the raw percentage value — divide by 100 at the call site to get a decimal rate.
@@ -493,6 +477,17 @@ public class WesternUnionSettlementEngine {
                         "No RatesConfig found for moduleTypeId=" + moduleTypeId
                         + ", rateType=" + rateType
                         + ". Please configure this rate before running settlement."));
+    }
+
+    record WuSettlementRow(
+            String ref,
+            String terminalId,
+            BigDecimal fileAmount,
+            BigDecimal postingAmount,
+            String tranType,
+            String account,
+            String branchCode,
+            String remarks) {
     }
 
     public static class ReconciliationMismatchException extends RuntimeException {

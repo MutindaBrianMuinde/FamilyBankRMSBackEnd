@@ -3,14 +3,14 @@ package co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MgDailySummaryData;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGamDailySummaryRecord;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.dto.MoneyGramTransactionRecord;
-import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
-import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
-import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
-import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.ConfigType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.SettlementGlConfig;
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
+import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
+import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -21,7 +21,8 @@ import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
-import java.io.*;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -33,14 +34,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class MgMonthlyReportService {
 
-    private final SettlementGlConfigRepository settlementGlConfigRepository;
-    private final ModuleTypeRepo moduleTypeRepo;
-
     private static final int BLOCK1_START_ROW = 0;   // header row of block-1
     private static final int BLOCK2_START_ROW = 9;   // rows 7-8 are empty gap
     private static final int MAX_DATES_PER_BLOCK = 15;
     private static final int FIXED_COLS = 2;   // col 0 = Account, col 1 = Description
-
     // Row offsets within a block (0 = date header row)
     private static final int ROW_HDR = 0;
     private static final int ROW_RECEIVE = 1;
@@ -49,7 +46,6 @@ public class MgMonthlyReportService {
     private static final int ROW_SEND = 4;
     private static final int ROW_LOC = 5;
     private static final int ROW_NET = 6;
-
     /**
      * Row description labels (col 1 of summary, offsets 1-6 within each block).
      */
@@ -61,27 +57,23 @@ public class MgMonthlyReportService {
             "H/O SETT",
             "NET"
     };
-
     private static final String SUMMARY_SHEET = "Summary";
     private static final String DATE_PATTERN = "dd.MM.yyyy";
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(DATE_PATTERN);
-
     // SEND_FEE_INCLUSION_RATE (RateType.SETTLEMENT) and SEND_COMMISSION_RATE (RateType.COMMISSION)
     // are loaded from RatesConfig at runtime — no longer hardcoded.
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
-
     private static final int SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
-
     private static final String ACCOUNTING_FMT = "#,##0.00_);(#,##0.00)";
     private static final String PLAIN_FMT = "#,##0.00";
-
-    private final RatesConfigRepository ratesConfigRepository;
-
     private static final String[] TXN_HEADERS = {
             "Ref", "Branch Name", "File Amount", "Posting Amount",
             "Tran Type", "Account", "Branch Code", "Remarks"
     };
+    private final SettlementGlConfigRepository settlementGlConfigRepository;
+    private final ModuleTypeRepo moduleTypeRepo;
+    private final RatesConfigRepository ratesConfigRepository;
 
     private static int blockStartRow(int dayOfMonth) {
         return dayOfMonth <= MAX_DATES_PER_BLOCK ? BLOCK1_START_ROW : BLOCK2_START_ROW;
@@ -138,7 +130,7 @@ public class MgMonthlyReportService {
         String[] accounts = loadMgAccounts(moduleTypeId);
         String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
 
-        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
         // Group settlement rows by day
@@ -237,13 +229,13 @@ public class MgMonthlyReportService {
     }
 
     public MgDailySummaryData computeDailySummary(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, LocalDate date, Long moduleTypeId) {
-        BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
+        BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
         return computeDailySummary(activity, summary, date, sendFeeRate, sendCommRate);
     }
 
     public MgDailySummaryData computeDailySummary(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, LocalDate date, BigDecimal sendFeeRate,
-            BigDecimal sendCommRate) {
+                                                  BigDecimal sendCommRate) {
 
         // Receive: Σ |baseAmount| for C records (col X — the credited receive amount)
         BigDecimal receiveSett = activity.stream()
@@ -272,7 +264,7 @@ public class MgMonthlyReportService {
                 .filter(r -> "D".equals(r.getTranType()))
                 .map(r -> {
                     BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-                    BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
+                    BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
                     return base.add(fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING)).abs().negate();
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -428,7 +420,7 @@ public class MgMonthlyReportService {
             for (MoneyGramTransactionRecord r : activity) {
                 if (!"D".equals(r.getTranType())) continue;
                 BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
-                BigDecimal fee  = r.getFeeAmount()  != null ? r.getFeeAmount()  : BigDecimal.ZERO;
+                BigDecimal fee = r.getFeeAmount() != null ? r.getFeeAmount() : BigDecimal.ZERO;
                 // File amount = baseAmount (col AJ); posting = -(base + sendFeeRate × fee)
                 BigDecimal posting = base
                         .add(fee.multiply(sendFeeRate).setScale(SCALE, ROUNDING))
@@ -530,16 +522,13 @@ public class MgMonthlyReportService {
         return new Styles(bold, file, posting, note);
     }
 
-    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note) {
-    }
-
     /**
      * Loads and validates SettlementGlConfig entries for MG.
      * MG requires exactly: 1 SETTLEMENT (shared across all settlement rows), 1 EXCESS_DUTY, 1 COMMISSION.
      * Throws if any config is not APPROVED or a required type is missing.
      */
     private String[] loadMgAccounts(Long moduleTypeId) {
-        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(()-> new ResourceNotFoundException("Unavailable module type with id " + moduleTypeId));
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Unavailable module type with id " + moduleTypeId));
         List<SettlementGlConfig> configs = settlementGlConfigRepository.findByModuleType_Id(moduleTypeId);
         if (configs.isEmpty()) {
             throw new IllegalStateException(
@@ -554,11 +543,11 @@ public class MgMonthlyReportService {
             }
         }
         Comparator<SettlementGlConfig> byId = Comparator.comparing(SettlementGlConfig::getId);
-        List<String> settlements  = configs.stream().filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
+        List<String> settlements = configs.stream().filter(c -> c.getConfigType() == ConfigType.SETTLEMENT)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
         List<String> excessDuties = configs.stream().filter(c -> c.getConfigType() == ConfigType.EXCISE_DUTY)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
-        List<String> commissions  = configs.stream().filter(c -> c.getConfigType() == ConfigType.COMMISSION)
+        List<String> commissions = configs.stream().filter(c -> c.getConfigType() == ConfigType.COMMISSION)
                 .sorted(byId).map(SettlementGlConfig::getGlAccount).collect(java.util.stream.Collectors.toList());
 
         // Each type needs at least one account — the single SETTLEMENT account is shared across all settlement rows
@@ -582,12 +571,15 @@ public class MgMonthlyReportService {
         // The single settlement account is reused for all settlement rows (Receive, Send, Net Total)
         String settlementAccount = settlements.get(0);
         String[] accounts = new String[7];
-        accounts[ROW_RECEIVE]    = settlementAccount;
-        accounts[ROW_EXCISE]     = excessDuties.get(0);
+        accounts[ROW_RECEIVE] = settlementAccount;
+        accounts[ROW_EXCISE] = excessDuties.get(0);
         accounts[ROW_COMMISSION] = commissions.get(0);
-        accounts[ROW_SEND]       = settlementAccount;
-        accounts[ROW_LOC]        = settlementAccount;
-        accounts[ROW_NET]        = ""; // NET row is a calculated total — no GL account
+        accounts[ROW_SEND] = settlementAccount;
+        accounts[ROW_LOC] = settlementAccount;
+        accounts[ROW_NET] = ""; // NET row is a calculated total — no GL account
         return accounts;
+    }
+
+    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note) {
     }
 }
