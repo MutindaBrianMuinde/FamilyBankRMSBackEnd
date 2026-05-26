@@ -198,7 +198,7 @@ mm:
 
 company_logo_path: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/src/main/resources/templates/fam.svg
 equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
-application_link: 127.0.0.1:4200/login
+application_link: http://127.0.0.1:4200/login
 
 fin:
   host: localhost

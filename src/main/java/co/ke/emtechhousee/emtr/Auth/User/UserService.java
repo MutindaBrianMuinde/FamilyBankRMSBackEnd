@@ -91,8 +91,8 @@ public class UserService extends BaseConfig {
     private Integer jwtExpiryInMinutes;
     @Value("${jwt.refreshTokenDays}")
     private Integer refreshTokenExpiryInDays;
-@Value("application_link")
-private String applicationLink;
+    @Value("${application_link}")
+    private String applicationLink;
 
     public RoleConfig validateUser(@NonNull String email) {
 
