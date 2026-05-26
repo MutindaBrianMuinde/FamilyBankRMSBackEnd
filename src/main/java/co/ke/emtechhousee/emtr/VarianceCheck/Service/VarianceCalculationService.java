@@ -91,17 +91,6 @@ public class VarianceCalculationService {
             );
         }
 
-
-        //
-
-        //Perform Nostro column mapping if not done yet
-        if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)
-                && nostroFileColumnConfigRepo.count() == 0
-        ) {
-            nostroFileReader.configureNostroFileColumns();
-        }
-
-
         try {
             log.info("\n");
             log.info("==================== Computing Variance for {} Module for Date {} ====================", moduleType.getModuleName(), date);

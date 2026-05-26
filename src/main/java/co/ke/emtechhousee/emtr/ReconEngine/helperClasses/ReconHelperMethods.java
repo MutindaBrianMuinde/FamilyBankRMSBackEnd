@@ -26,6 +26,7 @@ import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.repo.NostroFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.NostroFileReader.service.NostroFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
@@ -77,6 +78,7 @@ public class ReconHelperMethods {
     private final ModuleSessionRepository sessionRepository;
     private final VarianceCalculationRepo varianceCalculationRepo;
     private final GLBalanceRepository gLBalanceRepository;
+    private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -340,6 +342,12 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(balancesMapper(balByGl.get(glId), processingDate, SourceType.DESTINATION, moduleType, gl, session));
                 }
             }
+
+            //Perform Nostro column mapping if not done yet
+            if (nostroFileColumnConfigRepo.count() == 0) {
+                nostroFileReader.configureNostroFileColumns();
+            }
+
         }else if (isThirdPartyCombined && !isControlledGl) {
 
             Long firstGlId = validatedGls.getFirst().getId();
