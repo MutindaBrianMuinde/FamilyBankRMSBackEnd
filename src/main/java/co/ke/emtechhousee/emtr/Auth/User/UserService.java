@@ -93,7 +93,8 @@ public class UserService extends BaseConfig {
     private Integer refreshTokenExpiryInDays;
     @Value("${application_link}")
     private String applicationLink;
-
+    @Value("${jwt.jwtExpirationMinutes}")
+    private int jwtExpirationMs;
     public RoleConfig validateUser(@NonNull String email) {
 
         return this.userRepository.findByEmail(email.trim())
@@ -136,7 +137,6 @@ public class UserService extends BaseConfig {
         lastLogin.add(Calendar.MINUTE, 10);
         var userDeviceIdsList = user.getDeviceId().stream().map(DeviceIdList::deviceId).toList();
 
-        // LOGOUTS ANY OTHER LOGGED IN DEVICE
         logoutOtherDevices(email);
 
         if (user.getIsLoggedIn() == 1
@@ -149,7 +149,6 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
         }
 
-        // Check password exists
         List<UserPassword> storedPass = user.getPasswords();
         if (storedPass == null || storedPass.isEmpty()) {
             throw new ResourceNotFoundException("No password found. Please reset your password first.");
@@ -168,7 +167,9 @@ public class UserService extends BaseConfig {
         }
 
         UserData userData = getUserDetails(user.getEmail()).getUser();
-        String token = jwtUtils.generateJwtOTPAccessToken(userData, false);
+
+        var tokenRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
+        String token =tokenRes.token();
         String otp = otpService.generateOTP(userData.getEmail(), token);
         log.info("OTP generated for: {} OTP IS ::::   {}", email, otp);
         setCookies(httpServletResponse, "otp_acces", token, otpExpiryTime);
@@ -193,6 +194,8 @@ public class UserService extends BaseConfig {
                 .message("Login successful")
                 .token(token)
                 .hasAcceptedTerms(userData.getHasAcceptedTerms())
+                .iat(tokenRes.iat())
+                .expat(tokenRes.expat())
                 .build();
     }
 
@@ -623,7 +626,8 @@ public class UserService extends BaseConfig {
         }
 
         // Generate tokens
-        String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
+        var jwtResponse = jwtUtils.generateJwtAccessToken(userData, true);
+        String accessToken=jwtResponse.token();
         String refreshToken = jwtUtils.generateJwtRefreshToken(userData);
 //    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
@@ -682,23 +686,25 @@ public class UserService extends BaseConfig {
                 .status(HttpStatus.OK.value())
                 .message("Login successful")
                 .user(authResponse)
+                .iat(jwtResponse.iat())
+                .expat(jwtResponse.expat())
                 .build();
     }
 
-    public AuthResponse refreshToken(AuthRequest authRequest, HttpServletResponse httpServletResponse) throws MaximumRetriesException {
-        otpService.validateJwtToken(authRequest.getAccessToken(), "Access");
-        if (ObjectUtils.isEmpty(authRequest.getRefreshToken())) {
+    public AuthResponse refreshToken(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) throws MaximumRetriesException {
+//        otpService.validateJwtToken(authRequest.getAccessToken(), "Access");
+//        String accessToken = jwtUtils.getValueFromCookie(httpServletRequest,"accessToken");
+        String refreshToken=jwtUtils.getValueFromCookie(httpServletRequest,"refreshToken");
+
+
+        if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
             throw new TokenValidationException("Session expired, Please logout and login back in");
         }
 
-        // Add validation that token exists in DB BEFORE using it
-        if (!jwtUtils.validateJwtAccessToken(authRequest.getRefreshToken(), "Refresh")) {
-            throw new TokenValidationException("Session expired, Please logout and login back in");
-        }
-
-        String email = jwtUtils.getUserNameFromJwtToken(authRequest.getRefreshToken());
+        String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
         UserData userData = getUserDetails(email).getUser();
-        String accessToken = jwtUtils.generateJwtAccessToken(userData, true);
+        var jwtResponse = jwtUtils.generateJwtAccessToken(userData, true);
+        String accessToken=jwtResponse.token();
         String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
 //        otpService.saveToken(email, accessToken, newRefreshToken);
         setCookies(httpServletResponse, "accessToken", accessToken, jwtExpiryInMinutes * 60);
@@ -711,6 +717,8 @@ public class UserService extends BaseConfig {
         return AuthResponse.builder()
                 .accessToken(accessToken)
                 .refreshToken(newRefreshToken)
+                .iat(jwtResponse.iat())
+                .expAt(jwtResponse.expat())
                 .build();
     }
 
@@ -750,15 +758,19 @@ public class UserService extends BaseConfig {
 
     public String resendOtp(String email, HttpServletResponse httpServletResponse) throws MailServiceException {
         UserData userData = getUserDetails(email).getUser();
-
-        String jwt = jwtUtils.generateJwtOTPAccessToken(userData, false);
+        long now = (new Date()).getTime();
+        long exp = now + (long) otpExpiryTime *60*1000;
+        Date expDate=new Date(exp);
+        var jwtRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
+        String jwt =jwtRes.token();
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
         setCookies(httpServletResponse, "otp_acces", jwt, otpExpiryTime);
 
         log.info("Your OTP is: {}", otp);
 
 //        if (production)
-        try {
+       CompletableFuture.runAsync(()->{
+    try {
             this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.buildContent(Map.of("otp",otp,"expiry",String.valueOf(otpExpiryTime / 60))) + otp, true);
         } catch (MailServiceException e) {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
@@ -766,9 +778,10 @@ public class UserService extends BaseConfig {
         } catch (MessagingException e) {
             throw new RuntimeException(e);
         }
-
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
-        return jwt;
+               }
+       );
+    return jwt;
 
     }
 

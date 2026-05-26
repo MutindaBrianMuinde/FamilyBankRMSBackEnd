@@ -65,18 +65,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         log.warn("request {} ", request.toString());
         try {
-// please remove used for debugging
-//            Cookie[] cookies = request.getCookies();
-//            if (cookies == null) {
-//                log.warn("NO COOKIES present in request to {}", request.getRequestURI());
-//            } else {
-//                for (Cookie c : cookies) {
-//                    log.warn("COOKIE FOUND: name='{}' value='{}'", c.getName(), c.getValue().substring(0, 10) + "...");
-//                }
-//            }
-//     // To here
-
-
             log.info("-------------------------------Authentication Entry");
 //            String accessToken = request.getHeader("Authorization");
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
