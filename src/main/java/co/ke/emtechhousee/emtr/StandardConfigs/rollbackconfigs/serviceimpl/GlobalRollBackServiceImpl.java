@@ -190,7 +190,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
 
             var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId(),dto.getSessionId());
-            log.warn("Last successful reconcilition status was {}", rmgtLastSuccessful.getSession().getSessionOrder());
+//            log.warn("Last successful reconcilition status was {}", rmgtLastSuccessful.getSession().getSessionOrder());
             Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
             if(dto.getSessionId()!=null){
               var rmgt=  reconMgtService.findReconMgtByDateAndModuleTypeAndSessionId(requestDate,moduleType,dto.getSessionId());
