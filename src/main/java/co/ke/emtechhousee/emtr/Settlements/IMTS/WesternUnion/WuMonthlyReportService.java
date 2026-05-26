@@ -12,6 +12,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.Settl
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -50,6 +52,7 @@ public class WuMonthlyReportService {
 
     private final SettlementGlConfigRepository settlementGlConfigRepository;
     private final RatesConfigRepository         ratesConfigRepository;
+    private final ModuleTypeRepo                moduleTypeRepo;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Summary sheet layout constants
@@ -126,7 +129,9 @@ public class WuMonthlyReportService {
         BigDecimal fxGainRate = loadRatePct(moduleTypeId, RateType.EXCHANGE).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
         BigDecimal commRate   = loadRatePct(moduleTypeId, RateType.COMMISSION).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
         BigDecimal commsRate  = fxGainRate.add(commRate);
-        String settlementAccount = loadWuAccounts(moduleTypeId)[ROW_RECEIVE];
+        String[] accounts        = loadWuAccounts(moduleTypeId);
+        String settlementAccount = accounts[ROW_RECEIVE];
+        String moduleName        = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
 
         WuDailySummaryData todayData = computeDailySummary(activity, commission, summary, date, commsRate);
         log.info("WU Monthly [{}] receiveSett={} comms={} mkt={} excise={} send={} loc={}",
@@ -150,14 +155,14 @@ public class WuMonthlyReportService {
                     ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null,   styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                                  Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, settlementAccount);
+                                  Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, settlementAccount, moduleName);
                 }
             }
 
             // Write today
             ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, commission, styles, false, fxGainRate, commRate, todayData.getLocTotal(), settlementAccount);
+            writeDaySheet(workbook, formattedDay, activity, commission, styles, false, fxGainRate, commRate, todayData.getLocTotal(), settlementAccount, moduleName);
 
             // Save
             if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
@@ -188,7 +193,8 @@ public class WuMonthlyReportService {
             Long moduleTypeId) {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
-        String[] accounts = loadWuAccounts(moduleTypeId);
+        String[] accounts  = loadWuAccounts(moduleTypeId);
+        String moduleName  = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
 
         BigDecimal fxGainRate = loadRatePct(moduleTypeId, RateType.EXCHANGE).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
         BigDecimal commRate   = loadRatePct(moduleTypeId, RateType.COMMISSION).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
@@ -227,10 +233,10 @@ public class WuMonthlyReportService {
                             .locTotal(ds.getLocTotal()        != null ? ds.getLocTotal()    : BigDecimal.ZERO)
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE]);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, accounts[ROW_RECEIVE]);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
                 }
             }
 
@@ -245,7 +251,7 @@ public class WuMonthlyReportService {
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
                                      List<Settlements> rows, Styles s, BigDecimal locTotal,
-                                     String settlementAccount) {
+                                     String settlementAccount, String moduleName) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("WU Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -312,7 +318,7 @@ public class WuMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     null, locTotal, netTranType, settlementAccount, "000",
-                    "MTCN: " + sheetName, s);
+                    "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
@@ -459,7 +465,8 @@ public class WuMonthlyReportService {
             BigDecimal fxGainRate,
             BigDecimal commRate,
             BigDecimal locTotal,
-            String settlementAccount) {
+            String settlementAccount,
+            String moduleName) {
 
         // Avoid overwriting an already-populated sheet on subsequent runs
         if (workbook.getSheet(sheetName) != null) {
@@ -561,7 +568,7 @@ public class WuMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     locTotal, locTotal, netTranType, settlementAccount, "000",
-                    "SETT: " + sheetName, s);
+                    "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
         // Auto-size all transaction columns

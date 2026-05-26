@@ -136,6 +136,7 @@ public class MgMonthlyReportService {
 
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadMgAccounts(moduleTypeId);
+        String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
 
         BigDecimal sendFeeRate  = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
@@ -177,10 +178,10 @@ public class MgMonthlyReportService {
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE]);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO, accounts[ROW_RECEIVE]);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
                 }
             }
 
@@ -195,7 +196,7 @@ public class MgMonthlyReportService {
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
                                      List<Settlements> rows, Styles s, BigDecimal locTotal,
-                                     String settlementAccount) {
+                                     String settlementAccount, String moduleName) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -228,7 +229,7 @@ public class MgMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     null, locTotal, netTranType, settlementAccount, "000",
-                    "SETT: " + sheetName, s);
+                    "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
         for (int i = 0; i < TXN_HEADERS.length; i++) sheet.autoSizeColumn(i);
@@ -367,7 +368,8 @@ public class MgMonthlyReportService {
             BigDecimal sendFeeRate,
             BigDecimal sendCommRate,
             BigDecimal locTotal,
-            String settlementAccount) {
+            String settlementAccount,
+            String moduleName) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -444,7 +446,7 @@ public class MgMonthlyReportService {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
             rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
                     locTotal, locTotal, netTranType, settlementAccount, "000",
-                    "REF: " + sheetName, s);
+                    "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
         // Auto-size all columns
