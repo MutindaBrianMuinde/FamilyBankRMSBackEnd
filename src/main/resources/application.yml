@@ -58,7 +58,6 @@ spring:
   datasource:
 
     url: jdbc:postgresql://localhost:5432/famrecon
-
     username: recon_user
     password: SQLpassword@123
 
@@ -129,23 +128,7 @@ recon-files-management:
 
 sftp:
   ssh-key-path: /home/brian-muinde/.ssh/id_ed25519
-  host: 127.0.0.1
-  port: 22
-  username: shivachi
-  password: Fifaworldcup@2022
-  remote-file-path-atm: /app/CoronaTargetFiles/Journals_ATM/
-  remote-file-path-atm-uganda: /app/CoronaTargetFiles/Journals_ATM/UG/
-  remote-file-path-atm-tz: /app/CoronaTargetFiles/Journals_ATM/TZ/
-  remote-file-path-atm-ss: /app/CoronaTargetFiles/Journals_ATM/SS/
-  remote-file-path-atm-rw: /app/CoronaTargetFiles/Journals_ATM/RW/
-  remote-file-path-atm-drc: /app/CoronaTargetFiles/Journals_ATM/DRC/
-  remote-file-path-equitel: /app/CoronaTargetFiles/Equitel_Airtime/
 
-sftp1:
-  host: 127.0.0.1
-  port: 22
-  username: shivachi------
-  password: Fifaworldcup@2022
 
 app:
   cors:

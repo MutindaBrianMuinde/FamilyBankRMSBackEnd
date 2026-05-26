@@ -189,7 +189,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
             var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
 
-            var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId());
+            var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId(),dto.getSessionId());
+            log.warn("Last successful reconcilition status was {}", rmgtLastSuccessful.getSession().getSessionOrder());
             Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
             if(dto.getSessionId()!=null){
               var rmgt=  reconMgtService.findReconMgtByDateAndModuleTypeAndSessionId(requestDate,moduleType,dto.getSessionId());
@@ -250,14 +251,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 var requestSession = moduleSessionRepository.findById(dto.getSessionId())
                         .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
 
-//                var lastSession = moduleSessionRepository.findById(moduleType.getLastRollBackSessionId())
-//                        .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
 
-                Integer expectedSessionOrder =moduleType.getLastRollBackSessionId() - 1;
+                Integer expectedSessionOrder = rmgtLastSuccessful.getSession().getSessionOrder();
 
 
                 if (requestSession.getSessionOrder().compareTo(expectedSessionOrder)<0) {
-//                   Optional<ModuleSession expectedModulesession= moduleSessionRepository.findDistinctBySessionOrder(expectedSessionOrder);
                     throw new IllegalArgumentException("RollBack for "+requestSession.getSessionName()+ " not allowed");
                 }
             }
