@@ -64,6 +64,7 @@ public class ModuleFullExportService {
         tables.put("currency", selectByIdIn("currency", currencyIds));
 
         tables.put("module_type", moduleRows);
+        tables.put("preprocessing_configurations", selectByModuleType("preprocessing_configurations", moduleTypeId));
 
         // Children dependent on gl_maintenance
         List<Long> glIds = extractIds(glRows);
@@ -145,6 +146,7 @@ public class ModuleFullExportService {
                 "subsidiary",
                 "currency",
                 "module_type",
+                "preprocessing_configurations",
                 "module_sessions",
                 "gl_maintenance",
                 "summary_config",
@@ -355,6 +357,7 @@ public class ModuleFullExportService {
         deleted.put("outstanding_variance_tracker", deleteByForeignKeyIn("outstanding_variance_tracker", "gl_maintenance_id", glIds));
         deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
         deleted.put("summary_config", deleteByModuleType("summary_config", moduleTypeId));
+        deleted.put("preprocessing_configurations", deleteByModuleType("preprocessing_configurations", moduleTypeId));
         deleted.put("recon_statuses", deleteByModuleType("recon_statuses", moduleTypeId));
         deleted.put("module_sessions", deleteByModuleType("module_sessions", moduleTypeId));
         deleted.put("gl_maintenance", deleteByModuleType("gl_maintenance", moduleTypeId));
