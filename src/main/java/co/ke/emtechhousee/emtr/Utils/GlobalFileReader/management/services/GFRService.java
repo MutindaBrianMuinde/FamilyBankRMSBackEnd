@@ -983,6 +983,20 @@ public class GFRService {
     }
 
 
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteGFRConfiguration(Long id) {
+        GFRProductConfig config = productConfigRepo.findById(id)
+                .orElseThrow(() -> new ProductConfigNotFoundException(
+                        "GFR product config not found with id " + id));
+
+        log.info("Deleting GFR product config id={} (configName='{}') with {} recon-type children",
+                config.getId(), config.getConfigName(),
+                config.getReconTypes() == null ? 0 : config.getReconTypes().size());
+
+        productConfigRepo.delete(config);
+    }
+
+
     public PreviewPageDTO previewGFRConfig(GFRProductConfigRequest previewRequest, String reconDate,
                                            Integer page, Integer size, String sort, String direction, String searchValue, String previewId) throws FileNotFoundException, FilerException {
 

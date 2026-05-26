@@ -26,4 +26,6 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
             AND o.glMaintenance.id = :glId
             """)
     Optional<VarianceDetailsDTO> findByReconDateAndGlId(Date reconDate, Long glId);
+
+    void deleteAllByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
 }

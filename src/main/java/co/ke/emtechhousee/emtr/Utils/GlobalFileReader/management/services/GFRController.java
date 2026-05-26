@@ -56,6 +56,12 @@ public class GFRController {
         return ResponseEntity.ok(gfrService.getGFRConfigByProductConfig(id));
     }
 
+    @DeleteMapping("{id}")
+    public ResponseEntity<?> deleteGFRConfig(@PathVariable Long id) {
+        gfrService.deleteGFRConfiguration(id);
+        return ResponseEntity.ok().build();
+    }
+
     @PostMapping("/preview")
     public ResponseEntity<?> previewGFRConfig(
             @RequestBody GFRProductConfigRequest previewRequest,

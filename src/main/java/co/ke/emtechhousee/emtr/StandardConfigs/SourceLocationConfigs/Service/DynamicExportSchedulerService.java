@@ -46,7 +46,7 @@ public class DynamicExportSchedulerService {
     private final ReentrantLock refreshLock = new ReentrantLock();
     private volatile boolean initialRefreshDone = false;
 
-    @EventListener(ContextRefreshedEvent.class)
+//    @EventListener(ContextRefreshedEvent.class)
     public void initializeSchedules() {
         refreshAllSchedules();
         initialRefreshDone = true;

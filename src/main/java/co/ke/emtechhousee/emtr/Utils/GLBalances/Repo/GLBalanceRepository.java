@@ -28,6 +28,9 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);
 
     Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String fileType, String tag, Date reconDate);
+    @Query("SELECT DISTINCT b FROM GLBalance b WHERE b.glMaintenance.id = :glId AND b.sourceType = :sourceType AND (b.fileType IS NOT NULL OR b.tag IS NOT NULL)")
+    List<GLBalance> findDistinctFileIdentitiesByGlMaintenance_IdAndSourceType(@Param("glId") Long glId, @Param("sourceType") SourceType sourceType);
 
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);

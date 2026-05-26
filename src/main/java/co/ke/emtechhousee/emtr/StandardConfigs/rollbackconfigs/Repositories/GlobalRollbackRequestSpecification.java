@@ -1,6 +1,6 @@
-package co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Repositories;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.GlobalRollbackRequest;
-import co.ke.emtechhousee.emtr.StandardConfigs.RollbackConfigs.Models.RequestStatus;
+package co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Repositories;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.GlobalRollbackRequest;
+import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.RequestStatus;
 import org.springframework.data.jpa.domain.Specification;
 
 import jakarta.persistence.criteria.Predicate;
