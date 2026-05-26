@@ -246,12 +246,15 @@ public class MoneyGramDailyActivityFileReader {
         String mappedTranType = switch (tranType.trim().toUpperCase()) {
             case "SEN" -> "D";   // Debit  / Send
             case "REC" -> "C";   // Credit / Receive
+            case "REF" -> "C";   // Credit / Refund (treated same as Receive)
             default -> tranType;
         };
 
         // SEN transactions: base amount is taken from col AJ (the total send amount).
         // REC transactions: base amount is taken from col X.
-        BigDecimal baseAmount = "SEN".equalsIgnoreCase(tranType.trim())
+        // REF transactions: base amount is taken from col AJ (same as SEN).
+        String trimmedType = tranType.trim().toUpperCase();
+        BigDecimal baseAmount = ("SEN".equals(trimmedType) || "REF".equals(trimmedType))
                 ? parseAmount(row, rowIdx, "baseAmount", COL_TOTAL_AMOUNT)
                 : parseAmount(row, rowIdx, "baseAmount", COL_BASE_AMOUNT);
         BigDecimal feeAmount = parseAmount(row, rowIdx, "feeAmount", COLS_FEE_AMOUNT);
