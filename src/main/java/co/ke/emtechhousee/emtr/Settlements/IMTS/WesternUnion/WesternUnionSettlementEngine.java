@@ -118,7 +118,7 @@ public class WesternUnionSettlementEngine {
     }
 
 
-    public void settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
+    public BigDecimal settleWesternUnion(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission, List<WesternUnionSummaryRecord> summary,
             String reconDate, Long glMaintenanceId) throws ResourceNotFoundException {
 
         if (activity == null || activity.isEmpty())
@@ -132,13 +132,30 @@ public class WesternUnionSettlementEngine {
 
         List<WesternUnionActivityRecord> enriched = deriveSettlementAmounts(activity, formattedDate);
 
-        reconcile(enriched, commission, summary, reconDate);
-
-        // Load rates from DB
-        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
+        // Load GL first so we can access tolerance and module type
+        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "GL Maintenance not found: " + glMaintenanceId))
-                .getModuleType().getId();
+                        "GL Maintenance not found: " + glMaintenanceId));
+        Long moduleTypeId = gl.getModuleType().getId();
+
+        BigDecimal netDiff = reconcile(enriched, commission, summary, reconDate);
+        BigDecimal fxVariance = BigDecimal.ZERO;
+        if (netDiff.compareTo(BigDecimal.ZERO) != 0) {
+            BigDecimal tolerance = gl.getTolerance();
+            // null tolerance = no upper limit; any non-zero netDiff is absorbed into market share
+            boolean withinTolerance = (tolerance == null) || (netDiff.abs().compareTo(tolerance) <= 0);
+            if (withinTolerance) {
+                log.info("WU {}: netDiff {} within tolerance {} — applying to market share row",
+                        reconDate, netDiff, tolerance);
+                fxVariance = netDiff.negate();
+            } else {
+                String msg = String.format(
+                        "WU reconciliation FAILED for %s: netDiff=%s (exceeds tolerance=%s)",
+                        reconDate, netDiff, tolerance);
+                log.error(msg);
+                throw new ReconciliationMismatchException(msg);
+            }
+        }
 
         BigDecimal fxGainPct  = loadRatePct(moduleTypeId, RateType.EXCHANGE);
         BigDecimal commPct    = loadRatePct(moduleTypeId, RateType.COMMISSION);
@@ -156,9 +173,10 @@ public class WesternUnionSettlementEngine {
         BigDecimal fxGainRate = fxGainPct.divide(ONE_HUNDRED, 4, ROUNDING);
         BigDecimal commRate   = commPct.divide(ONE_HUNDRED, 4, ROUNDING);
 
-        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate);
+        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance);
 
         saveToDatabase(rows, glMaintenanceId, reconDate);
+        return fxVariance;
     }
 
     private List<WesternUnionActivityRecord> deriveSettlementAmounts(
@@ -185,7 +203,7 @@ public class WesternUnionSettlementEngine {
         return result;
     }
 
-    private void reconcile(
+    private BigDecimal reconcile(
             List<WesternUnionActivityRecord> activity,
             List<WesternUnionCommissionRecord> commission,
             List<WesternUnionSummaryRecord> summary,
@@ -221,21 +239,8 @@ public class WesternUnionSettlementEngine {
                 .setScale(AMOUNT_SCALE, ROUNDING);
         log.info("WU reconciliation net diff ({}): {} (should be 0)", reconDate, netDiff);
 
-        if (netDiff.compareTo(BigDecimal.ZERO) != 0) {
-            String msg = String.format(
-                    "WU reconciliation FAILED for %s: " +
-                    "locTotal=%s + activitySettlement=%s + exciseDuty=%s + commissions=%s = %s (expected 0)",
-                    reconDate,
-                    locTotal.toPlainString(),
-                    activityTotal.toPlainString(),
-                    exciseDutyTotal.toPlainString(),
-                    commissionTotal.toPlainString(),
-                    netDiff.toPlainString());
-            log.error(msg);
-            throw new ReconciliationMismatchException(msg);
-        }
-        log.info("WU reconciliation PASSED for {} — locTotal={} + activitySettlement={} + exciseDuty={} + commissions={} = 0",
-                reconDate, locTotal, activityTotal, exciseDutyTotal, commissionTotal);
+        log.info("WU reconciliation net diff ({}): {} (expected 0)", reconDate, netDiff);
+        return netDiff;
     }
 
     /**
@@ -248,7 +253,7 @@ public class WesternUnionSettlementEngine {
      * 6. Send (S) rows
      */
     private List<WuSettlementRow> buildSettlementRows(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
-            String formattedDate, BigDecimal fxGainRate, BigDecimal commRate) {
+            String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance) {
 
         List<WuSettlementRow> payRows = new ArrayList<>();
         List<WuSettlementRow> exciseDutyRows = new ArrayList<>();
@@ -330,7 +335,9 @@ public class WesternUnionSettlementEngine {
         }
 
         // Market Share lump sum: one row for the full accumulated amount [absolute, credit]
+        // fxVariance is added here: positive = extra gain absorbed, negative = loss offset
         if (!commission.isEmpty()) {
+            mktShareAccumulator = mktShareAccumulator.add(fxVariance);
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,

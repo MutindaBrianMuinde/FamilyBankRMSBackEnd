@@ -65,7 +65,7 @@ public class MoneyGramSettlementEngine {
         return r.getTranRef() != null ? r.getTranRef() : "";
     }
 
-    public void settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
+    public BigDecimal settleMoneygram(List<MoneyGramTransactionRecord> activity, List<MoneyGamDailySummaryRecord> summary, String reconDate, Long glMaintenanceId) {
 
         if (activity == null || activity.isEmpty())
             throw new IllegalArgumentException("Activity records must not be null or empty.");
@@ -82,13 +82,7 @@ public class MoneyGramSettlementEngine {
         log.info("Activity split — {} daily record(s), {} commission payout record(s)",
                 dailyActivity.size(), commissionPayouts.size());
 
-        // ── Step 1: sum baseAmounts for reconciliation (daily records only) ──────────
-        // For REC: baseAmount = col X; for SEN: baseAmount = col AJ (total send).
-        BigDecimal activityTotal = dailyActivity.stream()
-                .map(r -> r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        // ── Step 2: locate the Net Total (LOC) row in the summary ─────────────
+        // ── Step 1: locate the Net Total (LOC) row in the summary ─────────────
         MoneyGamDailySummaryRecord netTotalRow = summary.stream()
                 .filter(r -> r.getTranType() != null
                              && r.getTranType().toLowerCase(Locale.ENGLISH).contains("net"))
@@ -103,33 +97,46 @@ public class MoneyGramSettlementEngine {
                     "Net Total row has a null totalAmount in the summary for " + reconDate + ".");
         log.info("MoneyGram summary Net Total (LOC) ({}): {}", reconDate, summaryLocTotal);
 
-        // ── Step 3: reconciliation check ──────────────────────────────────────
-        if (activityTotal.compareTo(summaryLocTotal) != 0) {
-            String msg = String.format(
-                    "MoneyGram settlement FAILED for %s: " +
-                    "activity total = %s, summary Net Total (LOC) = %s, difference = %s",
-                    reconDate,
-                    activityTotal.toPlainString(),
-                    summaryLocTotal.toPlainString(),
-                    activityTotal.subtract(summaryLocTotal).toPlainString());
-            log.error(msg);
-            //TODO confirm if proceed
-//            throw new ReconciliationMismatchException(msg);
-        }
-        log.info("MoneyGram reconciliation PASSED for {} — totals match: {}", reconDate, activityTotal);
-
-        // ── Step 4: build ordered settlement rows and write report ────────────
+        // ── Step 2: build ordered settlement rows ─────────────────────────────
         String formattedDate = formatSettlementDate("yyyy-MM-dd", reconDate);
 
-        Long moduleTypeId = glMaintenanceRepository.findById(glMaintenanceId)
-                .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glMaintenanceId))
-                .getModuleType().getId();
+        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId)
+                .orElseThrow(() -> new IllegalArgumentException("GL Maintenance not found: " + glMaintenanceId));
+        Long moduleTypeId = gl.getModuleType().getId();
 
         BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
         List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(dailyActivity, formattedDate, sendFeeRate, sendCommRate);
-        List<MoneyGramTransactionRecord> commPayoutRows  = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
+
+        // ── Step 3: reconciliation check and FX variance handling ─────────────
+        // NET (as computed by writeSummaryColumn) = postingTotal + summaryLocTotal.
+        // Variance = -NET — the amount to add to commission rows so NET becomes 0.
+        BigDecimal postingTotal = settlementRows.stream()
+                .map(r -> r.getPostingAmount() != null ? r.getPostingAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal variance   = postingTotal.add(summaryLocTotal).negate();
+        BigDecimal fxVariance = BigDecimal.ZERO;
+
+        if (variance.compareTo(BigDecimal.ZERO) != 0) {
+            BigDecimal tolerance = gl.getTolerance();
+            // null tolerance = no upper limit; any non-zero variance is distributed
+            boolean withinTolerance = (tolerance == null) || (variance.abs().compareTo(tolerance) <= 0);
+            if (withinTolerance) {
+                log.info("MoneyGram {}: variance {} within tolerance {} — distributing to commission rows",
+                        reconDate, variance, tolerance);
+                settlementRows = applyVarianceToCommissions(settlementRows, variance);
+                fxVariance = variance;
+            } else {
+                log.error("MoneyGram settlement FAILED for {}: posting total = {}, summary Net Total (LOC) = {}, "
+                        + "difference = {} (exceeds tolerance {})",
+                        reconDate, postingTotal, summaryLocTotal, variance, tolerance);
+            }
+        }
+        log.info("MoneyGram reconciliation complete for {} — postingTotal={}, summaryLocTotal={}, fxVariance={}",
+                reconDate, postingTotal, summaryLocTotal, fxVariance);
+
+        List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
 
         List<MoneyGramTransactionRecord> allRows = new ArrayList<>();
         allRows.addAll(settlementRows);
@@ -141,6 +148,64 @@ public class MoneyGramSettlementEngine {
                 receiveCount, sendCount, sendCount, sendCount, commPayoutRows.size(), allRows.size());
 
         saveToDatabase(allRows, glMaintenanceId, reconDate);
+        return fxVariance;
+    }
+
+    /**
+     * Distributes {@code variance} equally across the commission rows in {@code rows}
+     * (identified by remarks starting with "COMMISSION") using integer-cent arithmetic
+     * so every cent is accounted for.  The last commission row absorbs any remainder.
+     * Positive variance = FX gain (added); negative = FX loss (deducted).
+     */
+    private List<MoneyGramTransactionRecord> applyVarianceToCommissions(
+            List<MoneyGramTransactionRecord> rows, BigDecimal variance) {
+
+        List<Integer> commIdx = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            String rem = rows.get(i).getRemarks();
+            if (rem != null && rem.startsWith("COMMISSION")) commIdx.add(i);
+        }
+        if (commIdx.isEmpty()) {
+            log.warn("No commission rows found to absorb FX variance of {}", variance);
+            return rows;
+        }
+
+        int n = commIdx.size();
+        // Work in cents (2 dp) to avoid floating-point remainder issues
+        long totalCents = variance.multiply(BigDecimal.valueOf(100))
+                .setScale(0, RoundingMode.HALF_UP).longValue();
+        long perRowCents  = totalCents / n;
+        long remainderCents = totalCents % n; // goes to the last commission row
+
+        List<MoneyGramTransactionRecord> result = new ArrayList<>(rows);
+        for (int i = 0; i < n; i++) {
+            int idx = commIdx.get(i);
+            MoneyGramTransactionRecord orig = result.get(idx);
+            long adjustCents = (i == n - 1) ? perRowCents + remainderCents : perRowCents;
+            BigDecimal adjustment  = BigDecimal.valueOf(adjustCents, 2); // divide by 100
+            BigDecimal newPosting  = (orig.getPostingAmount() != null ? orig.getPostingAmount() : BigDecimal.ZERO)
+                    .add(adjustment).setScale(AMOUNT_SCALE, ROUNDING);
+            result.set(idx, MoneyGramTransactionRecord.builder()
+                    .tranDate(orig.getTranDate())
+                    .tranId(orig.getTranId())
+                    .tranRef(orig.getTranRef())
+                    .legacyid(orig.getLegacyid())
+                    .branchName(orig.getBranchName())
+                    .branchCode(orig.getBranchCode())
+                    .accountNumber(orig.getAccountNumber())
+                    .tranType(orig.getTranType())
+                    .baseAmount(orig.getBaseAmount())
+                    .feeAmount(orig.getFeeAmount())
+                    .commAmount(orig.getCommAmount())
+                    .totalAmount(orig.getTotalAmount())
+                    .postingAmount(newPosting)
+                    .remarks(orig.getRemarks())
+                    .commissionPayout(orig.isCommissionPayout())
+                    .build());
+        }
+        log.info("Applied FX variance {} across {} commission row(s) — per-row approx {}",
+                variance, n, BigDecimal.valueOf(perRowCents, 2));
+        return result;
     }
 
     private List<MoneyGramTransactionRecord> buildSettlementRows(List<MoneyGramTransactionRecord> activity, String formattedDate,BigDecimal sendFeeRate, BigDecimal sendCommRate) {

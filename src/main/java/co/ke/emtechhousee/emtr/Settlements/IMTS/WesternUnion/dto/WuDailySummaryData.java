@@ -35,4 +35,6 @@ public class WuDailySummaryData {
     private BigDecimal exciseDuty;
     private BigDecimal sendSett;
     private BigDecimal locTotal;
+    /** FX variance applied to market share row. Positive = gain added, negative = loss deducted. */
+    private BigDecimal fxVariance;
 }

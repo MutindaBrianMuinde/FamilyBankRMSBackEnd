@@ -53,6 +53,10 @@ public class DailySettlementSummary {
     @Column(columnDefinition = "numeric(19,2)", name = "loc_total")
     private BigDecimal locTotal;
 
+    /** FX variance absorbed during settlement (within tolerance). Positive = gain, negative = loss. */
+    @Column(columnDefinition = "numeric(19,2)", name = "fx_variance")
+    private BigDecimal fxVariance;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id",
             foreignKey = @ForeignKey(name = "fk_imt_summary_gl_maintenance"),

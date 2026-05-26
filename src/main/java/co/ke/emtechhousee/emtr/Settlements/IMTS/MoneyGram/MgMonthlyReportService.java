@@ -49,6 +49,7 @@ public class MgMonthlyReportService {
     private static final int ROW_SEND = 4;
     private static final int ROW_LOC = 5;
     private static final int ROW_NET = 6;
+    private static final int ROW_FX_NOTE = ROW_NET + 1; // = 7 — informational FX variance note
 
     /**
      * Row description labels (col 1 of summary, offsets 1-6 within each block).
@@ -176,6 +177,7 @@ public class MgMonthlyReportService {
                             .commission(ds.getCommission() != null ? ds.getCommission() : BigDecimal.ZERO)
                             .sendSett(ds.getSendSett() != null ? ds.getSendSett() : BigDecimal.ZERO)
                             .locTotal(ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO)
+                            .fxVariance(ds.getFxVariance())
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
                     writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
@@ -312,6 +314,8 @@ public class MgMonthlyReportService {
             setString(row, 0, acct);
             setString(row, 1, ROW_LABELS[i]);
         }
+        // FX variance note label (static; value written per-day in writeSummaryColumn)
+        setString(getOrCreateRow(sheet, blockStart + ROW_FX_NOTE), 1, "FX Variance");
 
         sheet.autoSizeColumn(0);
         sheet.autoSizeColumn(1);
@@ -333,6 +337,7 @@ public class MgMonthlyReportService {
             for (int offset = ROW_RECEIVE; offset <= ROW_NET; offset++) {
                 setString(getOrCreateRow(sheet, blockStart + offset), col, "-");
             }
+            setString(getOrCreateRow(sheet, blockStart + ROW_FX_NOTE), col, "-");
             return;
         }
 
@@ -353,6 +358,15 @@ public class MgMonthlyReportService {
             setString(netRow, col, "-");
         } else {
             setAmountCell(netRow, col, net, s.posting);
+        }
+
+        // FX variance note — informational only (italic, shown only when non-zero)
+        BigDecimal fxVar = data.getFxVariance();
+        Row fxRow = getOrCreateRow(sheet, blockStart + ROW_FX_NOTE);
+        if (fxVar != null && fxVar.compareTo(BigDecimal.ZERO) != 0) {
+            setAmountCell(fxRow, col, fxVar, s.note);
+        } else {
+            setString(fxRow, col, "-");
         }
 
         sheet.autoSizeColumn(col);
@@ -521,10 +535,16 @@ public class MgMonthlyReportService {
         CellStyle posting = workbook.createCellStyle();
         posting.setDataFormat(df.getFormat(ACCOUNTING_FMT));
 
-        return new Styles(bold, file, posting);
+        Font italicFont = workbook.createFont();
+        italicFont.setItalic(true);
+        CellStyle note = workbook.createCellStyle();
+        note.setFont(italicFont);
+        note.setDataFormat(df.getFormat(ACCOUNTING_FMT));
+
+        return new Styles(bold, file, posting, note);
     }
 
-    private record Styles(CellStyle bold, CellStyle file, CellStyle posting) {
+    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note) {
     }
 
     /**

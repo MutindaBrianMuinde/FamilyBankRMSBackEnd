@@ -72,6 +72,7 @@ public class WuMonthlyReportService {
     private static final int ROW_SEND      = 5;
     private static final int ROW_LOC       = 6;
     private static final int ROW_NET       = 7;
+    private static final int ROW_FX_NOTE   = ROW_NET + 1; // = 8 — informational FX variance note
 
     /** Row description labels (col 1 of summary, offset 1-7 within each block). */
     private static final String[] ROW_LABELS = {
@@ -231,6 +232,7 @@ public class WuMonthlyReportService {
                             .exciseDuty(ds.getExciseDuty()    != null ? ds.getExciseDuty() : BigDecimal.ZERO)
                             .sendSett(ds.getSendSett()        != null ? ds.getSendSett()    : BigDecimal.ZERO)
                             .locTotal(ds.getLocTotal()        != null ? ds.getLocTotal()    : BigDecimal.ZERO)
+                            .fxVariance(ds.getFxVariance())
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
                     writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
@@ -405,6 +407,8 @@ public class WuMonthlyReportService {
             setString(row, 0, acct);
             setString(row, 1, ROW_LABELS[i]);
         }
+        // FX variance note label (static; value written per-day in writeSummaryColumn)
+        setString(getOrCreateRow(sheet, blockStart + ROW_FX_NOTE), 1, "FX Variance");
 
         sheet.autoSizeColumn(0);
         sheet.autoSizeColumn(1);
@@ -427,6 +431,7 @@ public class WuMonthlyReportService {
             for (int offset = ROW_RECEIVE; offset <= ROW_NET; offset++) {
                 setString(getOrCreateRow(sheet, blockStart + offset), col, "-");
             }
+            setString(getOrCreateRow(sheet, blockStart + ROW_FX_NOTE), col, "-");
             return;
         }
 
@@ -450,6 +455,15 @@ public class WuMonthlyReportService {
         } else {
             // Non-zero net — show the value (should not happen after reconciliation passes)
             setAmountCell(netRow, col, net, s.posting);
+        }
+
+        // FX variance note — informational only (italic, shown only when non-zero)
+        BigDecimal fxVar = data.getFxVariance();
+        Row fxRow = getOrCreateRow(sheet, blockStart + ROW_FX_NOTE);
+        if (fxVar != null && fxVar.compareTo(BigDecimal.ZERO) != 0) {
+            setAmountCell(fxRow, col, fxVar, s.note);
+        } else {
+            setString(fxRow, col, "-");
         }
 
         sheet.autoSizeColumn(col);
@@ -644,10 +658,16 @@ public class WuMonthlyReportService {
         CellStyle posting = workbook.createCellStyle();
         posting.setDataFormat(df.getFormat(ACCOUNTING_FMT));
 
-        return new Styles(bold, file, posting);
+        Font italicFont = workbook.createFont();
+        italicFont.setItalic(true);
+        CellStyle note = workbook.createCellStyle();
+        note.setFont(italicFont);
+        note.setDataFormat(df.getFormat(ACCOUNTING_FMT));
+
+        return new Styles(bold, file, posting, note);
     }
 
-    private record Styles(CellStyle bold, CellStyle file, CellStyle posting) {}
+    private record Styles(CellStyle bold, CellStyle file, CellStyle posting, CellStyle note) {}
 
     private static int blockStartRow(int dayOfMonth) {
         return dayOfMonth <= MAX_DATES_PER_BLOCK ? BLOCK1_START_ROW : BLOCK2_START_ROW;
