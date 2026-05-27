@@ -609,8 +609,13 @@ public class UserService extends BaseConfig {
     }
 
     public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
-        var token = httpServletRequest.getHeader("Authorization");
-        if (!jwtUtils.validateJwtAccessToken(token.substring(7), "OTP_access")) {
+        String token=jwtUtils.getValueFromCookie(httpServletRequest,"otp_acces");
+
+//        var token = httpServletRequest.getHeader("Authorization");
+//        if (!jwtUtils.validateJwtAccessToken(token.substring(7), "OTP_access")) {
+//            throw new IllegalArgumentException("Invalid session");
+//        }
+        if (!jwtUtils.validateJwtAccessToken(token, "OTP_access")) {
             throw new IllegalArgumentException("Invalid session");
         }
 
