@@ -8,6 +8,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.Config
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -37,6 +39,7 @@ public class MoneyGramSettlementEngine {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final RatesConfigRepository ratesConfigRepository;
     private final SettlementGlConfigRepository settlementGlConfigRepository;
+    private final BranchRepository branchRepository;
 
     private static MoneyGramTransactionRecord settlementRow(MoneyGramTransactionRecord r, BigDecimal fileAmount, BigDecimal postingAmount, String tranType, String remarks) {
         return MoneyGramTransactionRecord.builder()
@@ -114,8 +117,15 @@ public class MoneyGramSettlementEngine {
         BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
+        Branch headOfficeBranch = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleTypeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No head office branch configured for moduleTypeId=" + moduleTypeId
+                        + ". Please designate a head office branch before running settlement."));
+        String headOfficeName = headOfficeBranch.getName();
+        String headOfficeCode = headOfficeBranch.getBranchCode();
+
         List<MoneyGramTransactionRecord> settlementRows = buildSettlementRows(dailyActivity, formattedDate, sendFeeRate, sendCommRate);
-        List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate);
+        List<MoneyGramTransactionRecord> commPayoutRows = buildCommissionPayoutRows(commissionPayouts, formattedDate, reconDate, headOfficeName, headOfficeCode);
 
         BigDecimal dailyPostingTotal = settlementRows.stream()
                 .map(r -> r.getPostingAmount() != null ? r.getPostingAmount() : BigDecimal.ZERO)
@@ -139,8 +149,8 @@ public class MoneyGramSettlementEngine {
 
                 String pendingTranType = variance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
                 MoneyGramTransactionRecord pendingRow = MoneyGramTransactionRecord.builder()
-                        .branchName("H/O")
-                        .branchCode("000")
+                        .branchName(headOfficeName)
+                        .branchCode(headOfficeCode)
                         .tranType(pendingTranType)
                         .postingAmount(variance)
                         .remarks("PENDING SETTLEMENT " + formattedDate + " MG")
@@ -279,7 +289,8 @@ public class MoneyGramSettlementEngine {
     }
 
     private List<MoneyGramTransactionRecord> buildCommissionPayoutRows(
-            List<MoneyGramTransactionRecord> payouts, String formattedDate, String reconDate) {
+            List<MoneyGramTransactionRecord> payouts, String formattedDate, String reconDate,
+            String headOfficeName, String headOfficeCode) {
         if (payouts.isEmpty()) return List.of();
 
         String monthStr;
@@ -304,7 +315,8 @@ public class MoneyGramSettlementEngine {
                         .tranDate(r.getTranDate())
                         .tranRef("COMM_SETT_" + month)
                         .tranType("D")
-                        .branchCode("000")
+                        .branchName(headOfficeName)
+                        .branchCode(headOfficeCode)
                         .baseAmount(r.getBaseAmount())
                         .postingAmount(postingAmt)
                         .remarks(narration)
