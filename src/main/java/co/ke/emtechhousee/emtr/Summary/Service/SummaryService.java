@@ -613,7 +613,7 @@ public class SummaryService {
                 Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
                 double value;
 
-                if ("formula".equalsIgnoreCase(item.kind)) {
+                if (isCalculatedWorksheetKind(item.kind)) {
                     value = evaluateWorksheetCalculationValue(item, calculationMap, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections);
                 } else {
                     value = resolveValue(item.source, gl, reconDate, customBalances, sessionId, configuredStatusSections);
@@ -625,7 +625,7 @@ public class SummaryService {
                 }
 
                 Cell cell = row.createCell(SUMMARY_DATA_START_COLUMN + glIndex);
-                if ("formula".equalsIgnoreCase(item.kind)) {
+                if (isCalculatedWorksheetKind(item.kind)) {
                     String excelFormula = buildWorksheetExcelFormula(item, calculationMap, SUMMARY_DATA_START_COLUMN + glIndex, outputRowByName);
                     if (excelFormula != null && !excelFormula.isBlank()) {
                         cell.setCellFormula(excelFormula);
@@ -881,7 +881,7 @@ public class SummaryService {
         if (item.outputName != null && !item.outputName.isBlank()) {
             return item.outputName;
         }
-        if ("formula".equalsIgnoreCase(item.kind)) {
+        if (isCalculatedWorksheetKind(item.kind)) {
             return "";
         }
         GlMaintenance gl = gls.isEmpty() ? null : gls.get(0);
@@ -903,6 +903,11 @@ public class SummaryService {
         }
         Map<String, Object> calculation = lookupByOutputName(calculationMap, item.outputName);
         if (calculation == null) {
+            if ("derived".equalsIgnoreCase(item.kind) && item.source != null && !item.source.isBlank()) {
+                double derivedValue = evaluateDerivedSourceValue(item.source, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections);
+                registerOutputValue(computedValues, item.outputName, derivedValue);
+                return derivedValue;
+            }
             double fallbackValue = getOutputValue(computedValues, item.outputName);
             log.info("Worksheet calc fallback value used: outputName='{}', gl='{}', value={}",
                     item.outputName,
@@ -946,6 +951,9 @@ public class SummaryService {
         }
         Map<String, Object> calculation = lookupByOutputName(calculationMap, item.outputName);
         if (calculation == null) {
+            if ("derived".equalsIgnoreCase(item.kind)) {
+                return buildDerivedExcelFormula(item.source, columnIndex, outputRowByName);
+            }
             return null;
         }
         Object expressionObj = calculation.get("expression");
@@ -1111,6 +1119,142 @@ public class SummaryService {
         }
     }
 
+    private boolean isCalculatedWorksheetKind(String kind) {
+        return "formula".equalsIgnoreCase(kind) || "derived".equalsIgnoreCase(kind);
+    }
+
+    private double evaluateDerivedSourceValue(
+            String rawDerivedSource,
+            GlMaintenance gl,
+            Date reconDate,
+            String customBalances,
+            Long sessionId,
+            Map<String, Double> computedValues,
+            List<ConfiguredStatusSection> configuredStatusSections
+    ) {
+        List<DerivedSourceSegment> segments = decodeDerivedSourceSegments(rawDerivedSource);
+        if (segments.isEmpty()) {
+            return 0.0;
+        }
+
+        double total = resolveDerivedTokenValue(segments.get(0).source(), gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections);
+        for (int index = 1; index < segments.size(); index++) {
+            DerivedSourceSegment segment = segments.get(index);
+            double rightValue = resolveDerivedTokenValue(segment.source(), gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections);
+            total = applyOperator(total, rightValue, toExcelOperator(segment.operator()));
+        }
+        return total;
+    }
+
+    private String buildDerivedExcelFormula(String rawDerivedSource, int columnIndex, Map<String, Integer> outputRowByName) {
+        List<DerivedSourceSegment> segments = decodeDerivedSourceSegments(rawDerivedSource);
+        if (segments.isEmpty()) {
+            return null;
+        }
+
+        StringBuilder expression = new StringBuilder();
+        for (int index = 0; index < segments.size(); index++) {
+            DerivedSourceSegment segment = segments.get(index);
+            String operand = resolveDerivedOperandFormula(segment.source(), columnIndex, outputRowByName);
+            if (operand == null || operand.isBlank()) {
+                return null;
+            }
+
+            if (index == 0) {
+                expression.append(operand);
+            } else {
+                expression.append(toExcelOperator(segment.operator())).append(operand);
+            }
+        }
+
+        return expression.length() == 0 ? null : expression.toString();
+    }
+
+    private double resolveDerivedTokenValue(
+            String tokenSource,
+            GlMaintenance gl,
+            Date reconDate,
+            String customBalances,
+            Long sessionId,
+            Map<String, Double> computedValues,
+            List<ConfiguredStatusSection> configuredStatusSections
+    ) {
+        Double cachedValue = findOutputValue(computedValues, tokenSource);
+        if (cachedValue != null) {
+            return cachedValue;
+        }
+        return resolveValue(tokenSource, gl, reconDate, customBalances, sessionId, configuredStatusSections);
+    }
+
+    private String resolveDerivedOperandFormula(String tokenSource, int columnIndex, Map<String, Integer> outputRowByName) {
+        Integer rowNumber = getOutputRow(outputRowByName, tokenSource);
+        if (rowNumber != null) {
+            return CellReference.convertNumToColString(columnIndex) + rowNumber;
+        }
+        Double literal = parseNumericLiteral(tokenSource);
+        if (literal != null) {
+            return toPlainNumberString(literal);
+        }
+        return null;
+    }
+
+    private List<DerivedSourceSegment> decodeDerivedSourceSegments(String rawDerivedSource) {
+        if (rawDerivedSource == null) {
+            return Collections.emptyList();
+        }
+        String raw = rawDerivedSource.trim();
+        if (raw.isBlank() || !raw.startsWith("derived::")) {
+            return Collections.emptyList();
+        }
+
+        String payload = raw.substring("derived::".length());
+        if (payload.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        List<DerivedSourceSegment> segments = new ArrayList<>();
+        String pendingOperator = "plus";
+        String[] tokens = payload.split("\\|\\|");
+        for (String token : tokens) {
+            if (token == null || token.isBlank()) {
+                continue;
+            }
+
+            String trimmed = token.trim();
+            if (trimmed.startsWith("op=")) {
+                String decodedOp = decodeDerivedToken(trimmed.substring("op=".length()));
+                if (!isSupportedDerivedOperator(decodedOp)) {
+                    return Collections.emptyList();
+                }
+                pendingOperator = decodedOp;
+                continue;
+            }
+
+            if (trimmed.startsWith("value=")) {
+                String decodedSource = decodeDerivedToken(trimmed.substring("value=".length()));
+                if (decodedSource == null || decodedSource.isBlank()) {
+                    return Collections.emptyList();
+                }
+                segments.add(new DerivedSourceSegment(decodedSource, segments.isEmpty() ? "plus" : pendingOperator));
+                pendingOperator = "plus";
+            }
+        }
+
+        return segments;
+    }
+
+    private String decodeDerivedToken(String encoded) {
+        try {
+            return java.net.URLDecoder.decode(encoded, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private boolean isSupportedDerivedOperator(String operator) {
+        return "plus".equals(operator) || "minus".equals(operator) || "multiple".equals(operator) || "divide".equals(operator);
+    }
+
     private List<WorksheetOrderedItem> extractWorksheetOrderedItems(Map<String, Object> tree) {
         if (tree == null) {
             return Collections.emptyList();
@@ -1149,6 +1293,12 @@ public class SummaryService {
             if ("formula".equalsIgnoreCase(kind)) {
                 if (!outputName.isBlank()) {
                     items.add(new WorksheetOrderedItem(address, kind, null, Objects.toString(cell.get("formula"), ""), outputName));
+                }
+                continue;
+            }
+            if ("derived".equalsIgnoreCase(kind)) {
+                if (!source.isBlank() && !outputName.isBlank()) {
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName));
                 }
             }
         }
@@ -1359,7 +1509,7 @@ public class SummaryService {
             Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
             for (WorksheetOrderedItem item : prefaceItems) {
                 double value;
-                if ("formula".equalsIgnoreCase(item.kind)) {
+                if (isCalculatedWorksheetKind(item.kind)) {
                     value = evaluateWorksheetCalculationValue(item, calculationMap, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections);
                 } else {
                     value = resolveValue(item.source, gl, reconDate, customBalances, sessionId, configuredStatusSections);
@@ -1372,7 +1522,7 @@ public class SummaryService {
 
                 Cell cell = row.createCell(colIdx++);
                 cell.setCellValue(normalizeSummaryValue(value));
-                cell.setCellStyle("formula".equalsIgnoreCase(item.kind) ? styles.variance : styles.amount);
+                cell.setCellStyle(isCalculatedWorksheetKind(item.kind) ? styles.variance : styles.amount);
             }
         }
 
@@ -3754,6 +3904,8 @@ public class SummaryService {
     private record SummaryColumnData(String glNumber, String glName, List<SummaryMetricCell> metrics) {}
 
     private record StatusDisplayColumn(String field, String label, String type, String template) {}
+
+    private record DerivedSourceSegment(String source, String operator) {}
 
     private record ChargeSummaryRow(Date reconDate, String narration, double amount, String source) {}
 

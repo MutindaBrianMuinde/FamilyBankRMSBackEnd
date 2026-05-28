@@ -267,44 +267,48 @@ public class WesternUnionSettlementEngine {
         }
 
         // ── Commission rows ───────────────────────────────────────────────────
+        // Sign rule (WU commission file): negative file amount = Debit (D),
+        //                                 positive (or zero)   = Credit (C).
+        // Posting amount preserves the file sign as-is.
         BigDecimal mktShareAccumulator = BigDecimal.ZERO;
 
         for (WesternUnionCommissionRecord c : commission) {
             BigDecimal total = c.getTotalCommission() != null ? c.getTotalCommission() : BigDecimal.ZERO;
             String account = c.getAccount() != null ? c.getAccount() : "";
 
-            BigDecimal totalAbs = total.abs();
-
-            // FX Gain: fxGainRate % of totalCommission [absolute, credit]
-            BigDecimal fxGain = totalAbs.multiply(fxGainRate).setScale(AMOUNT_SCALE, ROUNDING);
+            // FX Gain: fxGainRate % of totalCommission (signed)
+            BigDecimal fxGain = total.multiply(fxGainRate).setScale(AMOUNT_SCALE, ROUNDING);
+            String fxGainType = fxGain.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             fxGainRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
                     fxGain,
-                    "C", account, c.getBranchCode(),
+                    fxGainType, account, c.getBranchCode(),
                     "COMM FXGAIN " + formattedDate));
 
-            // Comm Account: commRate % of totalCommission [absolute, credit]
-            BigDecimal commAmt = totalAbs.multiply(commRate).setScale(AMOUNT_SCALE, ROUNDING);
+            // Comm Account: commRate % of totalCommission (signed)
+            BigDecimal commAmt = total.multiply(commRate).setScale(AMOUNT_SCALE, ROUNDING);
+            String commAmtType = commAmt.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
                     commAmt,
-                    "C", account, c.getBranchCode(),
+                    commAmtType, account, c.getBranchCode(),
                     "COMM " + formattedDate));
 
-            // Market Share: remainder = totalAbs - fxGain - commAmt (avoids rounding drift)
-            BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
+            // Market Share: remainder = total - fxGain - commAmt (signed, avoids rounding drift)
+            BigDecimal mktShareThis = total.subtract(fxGain).subtract(commAmt);
             mktShareAccumulator = mktShareAccumulator.add(mktShareThis);
         }
 
         if (!commission.isEmpty()) {
             mktShareAccumulator = mktShareAccumulator.add(fxVariance);
+            String mktShareType = mktShareAccumulator.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
-                    mktShareAccumulator.abs(),
-                    "C", "", headOfficeCode,
+                    mktShareAccumulator,
+                    mktShareType, "", headOfficeCode,
                     "COMM MktShare " + formattedDate));
         }
 

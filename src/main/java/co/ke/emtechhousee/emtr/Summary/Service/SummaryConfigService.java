@@ -37,6 +37,7 @@ public class SummaryConfigService {
             ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
             validateNoDuplicateOutputNames(request.getSummaryComputationTree());
+            validateDerivedWorksheetCells(request.getSummaryComputationTree());
 
             String summaryScope = normalizeSummaryScope(request.getSummaryScope());
             Long glMaintenanceId = "PER_GL".equalsIgnoreCase(summaryScope) ? request.getGlMaintenanceId() : null;
@@ -171,6 +172,7 @@ public class SummaryConfigService {
 
             if (request.getSummaryComputationTree() != null) {
                 validateNoDuplicateOutputNames(request.getSummaryComputationTree());
+                validateDerivedWorksheetCells(request.getSummaryComputationTree());
                 config.setSummaryComputationTree(toJson(request.getSummaryComputationTree()));
             }
             if (request.getCustomBalances() != null){
@@ -366,6 +368,91 @@ public class SummaryConfigService {
 
     private String normalizeOutputName(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void validateDerivedWorksheetCells(Map<String, Object> summaryComputationTree) {
+        if (summaryComputationTree == null || summaryComputationTree.isEmpty()) {
+            return;
+        }
+
+        Object sheetObj = summaryComputationTree.get("sheet");
+        if (!(sheetObj instanceof Map<?, ?> rawSheet)) {
+            return;
+        }
+        Object cellsObj = rawSheet.get("cells");
+        if (!(cellsObj instanceof Map<?, ?> rawCells)) {
+            return;
+        }
+
+        for (Map.Entry<?, ?> entry : rawCells.entrySet()) {
+            String address = Objects.toString(entry.getKey(), "");
+            if (!(entry.getValue() instanceof Map<?, ?> rawCell)) {
+                continue;
+            }
+
+            String kind = Objects.toString(rawCell.get("kind"), "").trim();
+            if (!"derived".equalsIgnoreCase(kind)) {
+                continue;
+            }
+
+            String source = Objects.toString(rawCell.get("source"), "").trim();
+            if (!isValidDerivedSourcePayload(source)) {
+                throw new IllegalArgumentException("Invalid derived value payload at worksheet cell " + address);
+            }
+        }
+    }
+
+    private boolean isValidDerivedSourcePayload(String rawSource) {
+        if (rawSource == null) {
+            return false;
+        }
+        String raw = rawSource.trim();
+        if (!raw.startsWith("derived::")) {
+            return false;
+        }
+
+        String payload = raw.substring("derived::".length());
+        if (payload.isBlank()) {
+            return false;
+        }
+
+        boolean hasValue = false;
+        String[] tokens = payload.split("\\|\\|");
+        for (String token : tokens) {
+            if (token == null || token.isBlank()) {
+                continue;
+            }
+            String trimmed = token.trim();
+            if (trimmed.startsWith("op=")) {
+                String operator = decodeDerivedToken(trimmed.substring("op=".length()));
+                if (!isSupportedDerivedOperator(operator)) {
+                    return false;
+                }
+                continue;
+            }
+            if (trimmed.startsWith("value=")) {
+                String value = decodeDerivedToken(trimmed.substring("value=".length()));
+                if (value == null || value.isBlank()) {
+                    return false;
+                }
+                hasValue = true;
+            }
+        }
+
+        return hasValue;
+    }
+
+    private String decodeDerivedToken(String encoded) {
+        try {
+            return java.net.URLDecoder.decode(encoded, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private boolean isSupportedDerivedOperator(String operator) {
+        return "plus".equals(operator) || "minus".equals(operator) || "multiple".equals(operator) || "divide".equals(operator);
     }
 
     @SuppressWarnings("unchecked")
