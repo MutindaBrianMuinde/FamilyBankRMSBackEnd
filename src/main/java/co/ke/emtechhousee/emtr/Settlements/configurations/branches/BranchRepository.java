@@ -21,6 +21,14 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 	boolean existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(String branchCode, ModuleType moduleType, Long id);
 
+	boolean existsByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+
+	boolean existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(Long moduleTypeId, Long excludeId);
+
+	Optional<Branch> findFirstByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+
+	Optional<Branch> findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType type, Long moduleTypeId);
+
 	@Query("""
 			SELECT b FROM Branch b
 			WHERE LOWER(b.name) LIKE LOWER(CONCAT('%', :keyword, '%'))

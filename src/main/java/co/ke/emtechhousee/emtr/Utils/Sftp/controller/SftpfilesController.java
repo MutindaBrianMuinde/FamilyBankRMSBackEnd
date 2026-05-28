@@ -41,7 +41,7 @@ public class SftpfilesController {
         sdf.setLenient(false);
         Date date = sdf.parse(dateStr);
 
-        sftpService.processSftpFiles(location, date);
+        sftpService.processSftpFiles(location, date, false);
 
         ApiResponse<Void> response = ApiResponse.<Void>builder()
                 .success(true)
@@ -64,7 +64,7 @@ public class SftpfilesController {
 
         String jobId = UUID.randomUUID().toString();
 
-        sftpService.processSftpFolderAsync(location, dateStr, jobId);
+        sftpService.processSftpFolderAsync(location, dateStr, jobId, false);
 
         ApiResponse<Map<String, Object>> response = ApiResponse
                 .<Map<String, Object>>builder()

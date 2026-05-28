@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security;
 
 import co.ke.emtechhousee.emtr.Auth.Data.User.UserData;
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
+import co.ke.emtechhousee.emtr.Auth.User.Request.JwtResponse;
 import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
@@ -31,42 +32,49 @@ public class JwtUtils {
     private long refreshTokenValidity;
     @Value("${jwt.jwtExpirationMinutes}")
     private int jwtExpirationMs;
+    @Value("${jwt.jwtExpirationMinutes}")
+    private int otpExpiryInMinutes;
     private final OtpService otpService;
 
-    public String generateJwtAccessToken(UserData userData, boolean otpAuthenticated) {
+    public JwtResponse generateJwtAccessToken(UserData userData, boolean otpAuthenticated) {
         Map<String, Object> headers = new HashMap<>();
         headers.put("otpAuthenticated", otpAuthenticated);
 
         long now = (new Date()).getTime();
-        long exp = now + (long) jwtExpirationMs *60*1000;
-
-        return Jwts.builder()
+        long exp = now + (long) jwtExpirationMs * 60 * 1000;
+        Date iat = new Date();
+        Date expAt = new Date(exp);
+        var token = Jwts.builder()
                 .setSubject((userData.getEmail()))
                 .setHeader(headers)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(exp))
+                .setIssuedAt(iat)
+                .setExpiration(expAt)
                 .claim("type", "access_token")
-                .claim("ROLE",userData.getRoles().getName())
+                .claim("ROLE", userData.getRoles().getName())
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
+        return new JwtResponse(token, iat.toString(), expAt.toString());
     }
 
-    public String generateJwtOTPAccessToken(UserData userData, boolean otpAuthenticated) {
+    public JwtResponse generateJwtOTPAccessToken(UserData userData, boolean otpAuthenticated) {
         Map<String, Object> headers = new HashMap<>();
         headers.put("otpAuthenticated", otpAuthenticated);
 
         long now = (new Date()).getTime();
-        long exp = now + (long) jwtExpirationMs *60*1000;
-
-        return Jwts.builder()
+        long exp = now + (long) jwtExpirationMs * 60 * 1000;
+        Date iat = new Date();
+        Date expAt = new Date(exp);
+        var token= Jwts.builder()
                 .setSubject((userData.getEmail()))
                 .setHeader(headers)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(exp))
+                .setIssuedAt(iat)
+                .setExpiration(expAt)
                 .claim("type", "OTP_access_token")
-                .claim("ROLE",userData.getRoles().getName())
+                .claim("ROLE", userData.getRoles().getName())
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
+        return new JwtResponse(token, iat.toString(), expAt.toString());
+
     }
 
 
@@ -74,7 +82,7 @@ public class JwtUtils {
         Map<String, Object> headers = Map.of("otpAuthenticated", true);
 
         long now = (new Date()).getTime();
-        long exp = now + refreshTokenValidity*24*60*60*1000;
+        long exp = now + refreshTokenValidity * 24 * 60 * 60 * 1000;
 
         return Jwts.builder()
                 .setSubject((userData.getEmail()))
@@ -98,7 +106,7 @@ public class JwtUtils {
         }
     }
 
-    public Map<String, Object> getHeadersFromJwtToken(String token){
+    public Map<String, Object> getHeadersFromJwtToken(String token) {
         return Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(token).getHeader();
     }
 
@@ -108,23 +116,23 @@ public class JwtUtils {
             if ("Access".equals(type)) {
                 Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
                 return otpService.validateJwtToken(authToken, "Access");
-            }
-            else if ("Refresh".equals(type)) {
+            } else if ("Refresh".equals(type)) {
                 Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
                 return otpService.validateJwtToken(authToken, "Refresh");
-            }  else if ("OTP_access".equals(type)) {
+            } else if ("OTP_access".equals(type)) {
                 Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(authToken);
                 return otpService.validateJwtToken(authToken, "OTP_access");
             }
 
-        }catch (Exception e){
-            if (e instanceof ExpiredJwtException){
-                throw new TokenValidationException("Expired "+type+" token!!");
+        } catch (Exception e) {
+            if (e instanceof ExpiredJwtException) {
+                throw new TokenValidationException("Expired " + type + " token!!");
             }
-            log.info("Token Validation Error {}",e.getMessage());
+            log.info("Token Validation Error {}", e.getMessage());
         }
         return false;
     }
+
     public String getValueFromCookie(HttpServletRequest request, String cookieName) {
         if (request.getCookies() == null)
             return null;
@@ -138,6 +146,7 @@ public class JwtUtils {
         }
         return null;
     }
+
     public long getIssuedAtFromToken(String token) {
         try {
             Date issuedAt = Jwts.parser()

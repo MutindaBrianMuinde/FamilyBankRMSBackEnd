@@ -68,6 +68,14 @@ public class BranchService {
             request.setLegacyCode(request.getBranchCode());
         }
 
+        if (Boolean.TRUE.equals(request.getIsHeadOffice())) {
+            branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(request.getModuleTypeId())
+                    .ifPresent(existingHead -> {
+                        throw new ResourceValidationException(
+                                "'" + existingHead.getName() + " (" + existingHead.getBranchCode() + ")' is already the head office for this module type. Remove it before setting a new head office.");
+                    });
+        }
+
         if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(
                 request.getLegacyCode(), request.getSubsidiaryId(), request.getModuleTypeId(), request.getCurrency())) {
             throw new DuplicateKeyException("Branch with legacy code " + request.getLegacyCode() + " already exists for this subsidiary, module type and currency");
@@ -92,6 +100,7 @@ public class BranchService {
         createMeta.put("module", moduleType.getModuleName());
         createMeta.put("isSpecialRate", String.valueOf(branch.getIsSpecialRate()));
         createMeta.put("specialRateCode", String.valueOf(branch.getSpecialRateCode()));
+        createMeta.put("isHeadOffice", String.valueOf(branch.getIsHeadOffice()));
         audit.log("Branch Configuration", AuditEventType.CREATE, AuditEventStatus.SUCCESS,
                 createMeta, "Branch '" + branch.getName() + "' (code: " + branch.getBranchCode() + ") created by " + getCurrentUser());
         return ResponseBuilder.success(response, "Branch created successfully");
@@ -114,6 +123,17 @@ public class BranchService {
             request.setLegacyCode(request.getBranchCode());
         }
 
+        if (Boolean.TRUE.equals(request.getIsHeadOffice()) &&
+                branchRepository.existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(request.getModuleTypeId(), id)) {
+            Branch existingHead = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(request.getModuleTypeId())
+                    .orElse(null);
+            String headLabel = existingHead != null
+                    ? "'" + existingHead.getName() + " (" + existingHead.getBranchCode() + ")'"
+                    : "another branch";
+            throw new ResourceValidationException(
+                    headLabel + " is already the head office for this module type. Remove it before setting a new head office.");
+        }
+
         if (branchRepository.existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(request.getBranchCode(), moduleType, id)) {
             throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
         }
@@ -131,6 +151,7 @@ public class BranchService {
         before.put("currency", String.valueOf(existing.getCurrency()));
         before.put("isSpecialRate", String.valueOf(existing.getIsSpecialRate()));
         before.put("specialRateCode", String.valueOf(existing.getSpecialRateCode()));
+        before.put("isHeadOffice", String.valueOf(existing.getIsHeadOffice()));
 
         branchMapper.updateEntity(existing, request, subsidiary, moduleType);
         existing.setStatus("PENDING");
@@ -154,6 +175,7 @@ public class BranchService {
         after.put("currency", String.valueOf(existing.getCurrency()));
         after.put("isSpecialRate", String.valueOf(existing.getIsSpecialRate()));
         after.put("specialRateCode", String.valueOf(existing.getSpecialRateCode()));
+        after.put("isHeadOffice", String.valueOf(existing.getIsHeadOffice()));
 
         Map<String, Map<String, String>> changes = new HashMap<>();
         for (String field : before.keySet()) {
@@ -185,10 +207,11 @@ public class BranchService {
     public ApiResponse<PagedResponse<BranchResponse>> fetchBranches(int page, int size, String sortBy, String direction, String status, String searchValue, Long moduleTypeId, Long subsidiaryId, BranchType branchType) {
         String validatedSortBy = (sortBy == null || sortBy.isBlank()) ? "id" : sortBy;
         String validatedDirection = (direction == null || direction.isBlank()) ? "desc" : direction;
-        
-        Sort sort = validatedDirection.equalsIgnoreCase("desc") 
-            ? Sort.by(validatedSortBy).descending() 
+
+        Sort userSort = validatedDirection.equalsIgnoreCase("desc")
+            ? Sort.by(validatedSortBy).descending()
             : Sort.by(validatedSortBy).ascending();
+        Sort sort = Sort.by(Sort.Order.desc("isHeadOffice")).and(userSort);
         Pageable pageable = PageRequest.of(page, size, sort);
 
         String sanitizedSearchValue = (searchValue == null || searchValue.isBlank()) ? null : searchValue.trim();

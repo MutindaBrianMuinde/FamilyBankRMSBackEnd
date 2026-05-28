@@ -243,9 +243,13 @@ public class ReconMgtService {
             throw new RuntimeException("Error fetching recon management records.", e);
         }
     }
-public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId) {
-    return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
-            moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find latest success recon management record"));
+public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
+   if (sessionId==null){
+       return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDesc(
+               moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find latest success recon management record"));
+   }else {
+       return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(()->new ResourceNotFoundException("Unable to find latest success recon management record"));
+   }
 }
 
     public ReconMgt fetcharliestSuccessRmgtByModule(Long moduleTypeId) {

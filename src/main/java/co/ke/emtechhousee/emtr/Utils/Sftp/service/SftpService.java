@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
@@ -38,6 +41,8 @@ public class SftpService {
     private final SourceHandlerFactory handlerFactory;
     private final SftpAsyncExecutor asyncExecutor;
     private final PathResolver pathResolver;
+    private final SftpAlertService alertService;
+    private final UserRepository userRepository;
 
     @Value("${secret.key}")
     private String secretHashKey;
@@ -47,6 +52,11 @@ public class SftpService {
 
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date) throws Exception {
+        processSftpFiles(location, date, false);
+    }
+
+    @Transactional
+    public void processSftpFiles(SourceLocation location, Date date, boolean isCron) throws Exception {
         validateSourceType(location);
         validateSftpConfig(location);
 
@@ -57,9 +67,14 @@ public class SftpService {
 
         try {
             handler.process(location, fileConfig, date);
-        } catch (SftpException e) {
-            throw new ResourceNotFoundException(
-                    "Remote file not found. Check configured path and file name. Detail: " + e.getMessage());
+        } catch (Exception e) {
+            String reason = e instanceof SftpException ?
+                    "Remote file not found. Check configured path and file name. Detail: " + e.getMessage() :
+                    e.getMessage();
+            if (isCron) {
+                alertService.sendFailureAlert(location, reason);
+            }
+            throw new ResourceNotFoundException(reason);
         }
 
         log.info("Single-file download complete for location id={}", location.getId());
@@ -78,6 +93,11 @@ public class SftpService {
         String fileDateFormat;
         FileConfig fileConfig;
         Date date;
+        String createdBy;
+        String updatedBy;
+        String createdByEmail;
+        String updatedByEmail;
+        boolean isCron;
     }
 
 
@@ -98,15 +118,50 @@ public class SftpService {
                     .fileDateFormat(fileConfig.getFileDateFormat())
                     .fileConfig(fileConfig)
                     .date(date)
+                    .createdBy(location.getCreatedBy())
+                    .updatedBy(location.getUpdatedBy())
+                    .createdByEmail(location.getCreatedByEmail())
+                    .updatedByEmail(location.getUpdatedByEmail())
                     .build();
+    }
+
+    @Transactional(readOnly = true)
+    public SftpJobSpec buildJobSpec(SourceLocation location, Date date, boolean isCron) {
+        validateSourceType(location);
+        validateSftpConfig(location);
+        FileConfig fileConfig = location.getReconFileConfig();
+        validateFileConfig(fileConfig);
+
+        return SftpJobSpec.builder()
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(safeDecrypt(location.getPassword()))
+                .remotePathTemplate(location.getRemotePath())
+                .localPathTemplate(location.getLocalPath())
+                .fileDateFormat(fileConfig.getFileDateFormat())
+                .fileConfig(fileConfig)
+                .date(date)
+                .createdBy(location.getCreatedBy())
+                .updatedBy(location.getUpdatedBy())
+                .createdByEmail(location.getCreatedByEmail())
+                .updatedByEmail(location.getUpdatedByEmail())
+                .isCron(isCron)
+                .build();
     }
 
 
     @SneakyThrows
     @Transactional
     public void processSftpFolderAsync(SourceLocation location, String dateStr, String jobId) {
+        processSftpFolderAsync(location, dateStr, jobId, false);
+    }
+
+    @SneakyThrows
+    @Transactional
+    public void processSftpFolderAsync(SourceLocation location, String dateStr, String jobId, boolean isCron) {
             Date date = parseDate(dateStr);
-            SftpJobSpec spec = buildJobSpec(location, date);
+            SftpJobSpec spec = buildJobSpec(location, date, isCron);
 
             String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
 
@@ -127,13 +182,19 @@ public class SftpService {
                         pathResolver.resolve(remoteTemplate, date, spec.getFileConfig()));
 
                 if (!handler.remotePathExists(probeLocation, resolvedRemote)) {
-                    throw new ResourceNotFoundException(
-                            "Remote directory does not exist: " + resolvedRemote);
+                    String reason = "Remote directory does not exist: " + resolvedRemote;
+                    if (isCron) {
+                        alertService.sendFailureAlert(location, reason);
+                    }
+                    throw new ResourceNotFoundException(reason);
                 }
             } else {
                 if (!handler.remotePathExists(probeLocation, remoteTemplate)) {
-                    throw new ResourceNotFoundException(
-                            "Remote base path does not exist or is not accessible: " + remoteTemplate);
+                    String reason = "Remote base path does not exist or is not accessible: " + remoteTemplate;
+                    if (isCron) {
+                        alertService.sendFailureAlert(location, reason);
+                    }
+                    throw new ResourceNotFoundException(reason);
                 }
             }
 
@@ -141,12 +202,21 @@ public class SftpService {
                     .whenComplete((result, throwable) -> {
                         if (throwable != null) {
                             log.error("SFTP folder download failed. JobId={}", jobId, throwable);
+                            if (isCron) {
+                                alertService.sendFailureAlert(location, throwable.getMessage());
+                            }
                             return;
                         }
                         log.info("SFTP folder download completed successfully. JobId={}, Result={}",
                                 jobId, result);
                     });
 
+    }
+
+    private Optional<String> resolveEmail(String nameOrEmail) {
+        if (nameOrEmail == null) return Optional.empty();
+        if (nameOrEmail.contains("@")) return Optional.of(nameOrEmail);
+        return userRepository.findByEmail(nameOrEmail).map(u -> u.getEmail());
     }
 
 

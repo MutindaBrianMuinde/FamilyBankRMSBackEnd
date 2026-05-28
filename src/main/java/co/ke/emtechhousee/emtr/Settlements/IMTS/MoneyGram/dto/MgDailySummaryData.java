@@ -18,4 +18,8 @@ public class MgDailySummaryData {
     private BigDecimal commission;
     private BigDecimal sendSett;
     private BigDecimal locTotal;
+    /** FX variance distributed to commission rows. Positive = gain added, negative = loss deducted. */
+    private BigDecimal fxVariance;
+    /** Variance recorded as a PENDING SETTLEMENT transaction (exceeds tolerance). */
+    private BigDecimal pendingVariance;
 }
