@@ -9,6 +9,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.Settl
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -76,6 +78,7 @@ public class MgMonthlyReportService {
     private final SettlementGlConfigRepository settlementGlConfigRepository;
     private final ModuleTypeRepo moduleTypeRepo;
     private final RatesConfigRepository ratesConfigRepository;
+    private final BranchRepository branchRepository;
 
     private static int blockStartRow(int dayOfMonth) {
         return dayOfMonth <= MAX_DATES_PER_BLOCK ? BLOCK1_START_ROW : BLOCK2_START_ROW;
@@ -135,6 +138,13 @@ public class MgMonthlyReportService {
         BigDecimal sendFeeRate = loadRate(moduleTypeId, RateType.SETTLEMENT);
         BigDecimal sendCommRate = loadRate(moduleTypeId, RateType.COMMISSION);
 
+        Branch headOfficeBranch = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleTypeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No head office branch configured for moduleTypeId=" + moduleTypeId
+                        + ". Please designate a head office branch before generating the report."));
+        String headOfficeName = headOfficeBranch.getName();
+        String headOfficeCode = headOfficeBranch.getBranchCode();
+
         // Group settlement rows by day
         Map<LocalDate, List<Settlements>> byDay = new java.util.LinkedHashMap<>();
         for (Settlements s : rows) {
@@ -174,10 +184,10 @@ public class MgMonthlyReportService {
                             .pendingVariance(ds.getPendingVariance())
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName, headOfficeName, headOfficeCode);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, sendFeeRate, sendCommRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName, headOfficeName, headOfficeCode);
                 }
             }
 
@@ -192,7 +202,8 @@ public class MgMonthlyReportService {
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
                                      List<Settlements> rows, Styles s, BigDecimal locTotal,
-                                     String settlementAccount, String moduleName) {
+                                     String settlementAccount, String moduleName,
+                                     String headOfficeName, String headOfficeCode) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -223,8 +234,8 @@ public class MgMonthlyReportService {
         // H/O net settlement row
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
-            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    null, locTotal, netTranType, settlementAccount, "000",
+            rowIdx = writeTxnRow(sheet, rowIdx, "", headOfficeName,
+                    null, locTotal, netTranType, settlementAccount, headOfficeCode,
                     "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
@@ -373,7 +384,9 @@ public class MgMonthlyReportService {
             BigDecimal sendCommRate,
             BigDecimal locTotal,
             String settlementAccount,
-            String moduleName) {
+            String moduleName,
+            String headOfficeName,
+            String headOfficeCode) {
 
         if (workbook.getSheet(sheetName) != null) {
             log.debug("MG Monthly: sheet '{}' already exists — skipping.", sheetName);
@@ -448,8 +461,8 @@ public class MgMonthlyReportService {
         // H/O net settlement row
         if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
-            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, settlementAccount, "000",
+            rowIdx = writeTxnRow(sheet, rowIdx, "", headOfficeName,
+                    locTotal, locTotal, netTranType, settlementAccount, headOfficeCode,
                     "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
