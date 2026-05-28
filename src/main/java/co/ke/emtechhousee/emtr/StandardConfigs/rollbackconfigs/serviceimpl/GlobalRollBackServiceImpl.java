@@ -222,18 +222,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
-
-//             store last session Id to be able to check
-//           if (dto.getSessionId()!=null){
 //
+//           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
+//                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
 //
-//           }
-
-
-           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
-                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
-
-            } else {
+//            } else {
 
                 if (requestDate
                         .compareTo(rmgtLastSuccessful.getReconDate()) > 0) {
@@ -245,7 +238,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     throw new IllegalArgumentException(logBuilder);
 
                 }
-            }
+//            }
             if (dto.getSessionId() != null) {
 
                 var requestSession = moduleSessionRepository.findById(dto.getSessionId())

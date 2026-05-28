@@ -10,4 +10,6 @@ import lombok.*;
 public class AuthResponse {
     String accessToken;
     String refreshToken;
+    String iat;
+    String expAt;
 }

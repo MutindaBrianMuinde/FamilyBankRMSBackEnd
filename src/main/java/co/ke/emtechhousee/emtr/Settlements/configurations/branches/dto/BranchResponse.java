@@ -30,6 +30,7 @@ public class BranchResponse {
 	private BranchType type;
 	private String isSpecialRate;
 	private String specialRateCode;
+	private Boolean isHeadOffice;
 	private String createdBy;
 	private LocalDateTime createdDate;
 	private String updatedBy;

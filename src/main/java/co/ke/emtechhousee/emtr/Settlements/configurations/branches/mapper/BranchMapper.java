@@ -28,6 +28,7 @@ public class BranchMapper {
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
+        entity.setIsHeadOffice(Boolean.TRUE.equals(request.getIsHeadOffice()));
         return entity;
     }
 
@@ -46,6 +47,7 @@ public class BranchMapper {
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
+        entity.setIsHeadOffice(Boolean.TRUE.equals(request.getIsHeadOffice()));
     }
 
     public BranchResponse toObject(Branch entity) {
@@ -68,6 +70,7 @@ public class BranchMapper {
         response.setType(entity.getType());
         response.setIsSpecialRate(entity.getIsSpecialRate());
         response.setSpecialRateCode(entity.getSpecialRateCode());
+        response.setIsHeadOffice(entity.getIsHeadOffice());
         response.setCreatedBy(entity.getCreatedBy());
         response.setCreatedDate(entity.getCreatedDate());
         response.setUpdatedBy(entity.getUpdatedBy());

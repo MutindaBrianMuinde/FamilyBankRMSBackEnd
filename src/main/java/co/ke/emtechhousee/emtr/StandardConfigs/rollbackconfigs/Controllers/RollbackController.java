@@ -27,10 +27,7 @@ public class RollbackController {
 
     private final GlobalRollbackRequestService globalRollbackRequestService;
 
-//    public RollbackController(GlobalRollbackRequestService globalRollbackRequestService) {
-//
-//        this.globalRollbackRequestService = globalRollbackRequestService;
-//    }
+
 
     @Operation(summary = "Endpoint to carry oit settlement rollback")
     @PostMapping("/request-settlement-rollback")

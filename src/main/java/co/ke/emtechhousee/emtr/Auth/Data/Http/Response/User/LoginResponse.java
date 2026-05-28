@@ -20,4 +20,8 @@ public class LoginResponse implements Serializable {
 
     @Builder.Default
     private LoginData user = null;
+
+    private String iat;
+
+    private String expat;
 }
