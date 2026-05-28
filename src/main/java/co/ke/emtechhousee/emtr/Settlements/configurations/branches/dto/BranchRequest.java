@@ -59,4 +59,6 @@ public class BranchRequest {
 
     @Size(max = 50, message = "Special rate code must be at most 50 characters")
     private String specialRateCode;
+
+    private Boolean isHeadOffice = false;
 }
