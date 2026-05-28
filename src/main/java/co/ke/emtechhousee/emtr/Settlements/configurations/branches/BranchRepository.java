@@ -27,6 +27,8 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 	Optional<Branch> findFirstByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
 
+	Optional<Branch> findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType type, Long moduleTypeId);
+
 	@Query("""
 			SELECT b FROM Branch b
 			WHERE LOWER(b.name) LIKE LOWER(CONCAT('%', :keyword, '%'))

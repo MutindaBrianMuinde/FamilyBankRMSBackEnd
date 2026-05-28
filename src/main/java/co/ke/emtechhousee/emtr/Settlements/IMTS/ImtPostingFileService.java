@@ -203,13 +203,13 @@ public class ImtPostingFileService {
             }
 
             // Trailing H/O settlement totals row
-            // Uses the Branch with type=BRANCH and branchCode="000" for the H/O GL account.
+            // Uses the designated head office branch (isHeadOffice=true) for this module type.
             // Amount comes from DailySettlementSummary.locTotal for the processing date.
             Branch hosBranch = branchRepository
-                    .findFirstByTypeAndBranchCodeAndModuleType_Id(BranchType.BRANCH, "000", moduleTypeId)
+                    .findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType.BRANCH, moduleTypeId)
                     .orElseThrow(() -> new ResourceValidationException(
-                            "No H/O branch (type=BRANCH, branchCode='000') configured for module '"
-                            + moduleName + "'. Please maintain the H/O branch before generating the posting file."));
+                            "No head office branch (type=BRANCH) configured for module '"
+                            + moduleName + "'. Please designate a head office branch before generating the posting file."));
             if (hoTotal != null) {
                 // Amount is always positive; DR_CR is derived from the sign of locTotal
                 String netStr  = formatAmount(hoTotal.abs());
@@ -228,7 +228,7 @@ public class ImtPostingFileService {
                 setCell(hoRow, 10, netStr);
                 setCell(hoRow, 11, "1");
                 setCell(hoRow, 12, hosBranch.getSettlementAccount());
-                setCell(hoRow, 13, "000");
+                setCell(hoRow, 13, hosBranch.getBranchCode());
                 setCell(hoRow, 14, "ATA");
                 setCell(hoRow, 15, hoDrCr);
                 setCell(hoRow, 16, dateStr);
