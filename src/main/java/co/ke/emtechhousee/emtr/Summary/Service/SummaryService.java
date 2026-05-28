@@ -48,6 +48,7 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 @Slf4j
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
+    private static final double SUMMARY_EPSILON = 1e-9;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -629,10 +630,10 @@ public class SummaryService {
                     if (excelFormula != null && !excelFormula.isBlank()) {
                         cell.setCellFormula(excelFormula);
                     }
-                    cell.setCellValue(value);
+                    cell.setCellValue(normalizeSummaryValue(value));
                     cell.setCellStyle(styles.variance);
                 } else {
-                    cell.setCellValue(value);
+                    cell.setCellValue(normalizeSummaryValue(value));
                     cell.setCellStyle(styles.amount);
                 }
             }
@@ -1092,7 +1093,7 @@ public class SummaryService {
     }
 
     private String toPlainNumberString(double value) {
-        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(normalizeSummaryValue(value)).stripTrailingZeros().toPlainString();
     }
 
     private Double parseNumericLiteral(String value) {
@@ -1370,7 +1371,7 @@ public class SummaryService {
                 }
 
                 Cell cell = row.createCell(colIdx++);
-                cell.setCellValue(value);
+                cell.setCellValue(normalizeSummaryValue(value));
                 cell.setCellStyle("formula".equalsIgnoreCase(item.kind) ? styles.variance : styles.amount);
             }
         }
@@ -2152,7 +2153,7 @@ public class SummaryService {
 
             Expression exp = new ExpressionBuilder(expression).build();
 
-            return exp.evaluate();
+            return normalizeSummaryValue(exp.evaluate());
 
         } catch (Exception e) {
 
@@ -2442,7 +2443,7 @@ public class SummaryService {
 
         Cell cell = row.createCell(SUMMARY_AMOUNT_COLUMN);
         cell.setCellFormula(formula);
-        cell.setCellValue(cachedValue);
+        cell.setCellValue(normalizeSummaryValue(cachedValue));
         if (style != null) {
             cell.setCellStyle(style);
         }
@@ -2472,13 +2473,14 @@ public class SummaryService {
     }
 
     private double applyOperator(double left, double right, String operator) {
-        return switch (operator) {
+        double result = switch (operator) {
             case "+" -> left + right;
             case "-" -> left - right;
             case "*" -> left * right;
             case "/" -> right == 0.0 ? 0.0 : left / right;
             default -> right;
         };
+        return normalizeSummaryValue(result);
     }
 
 
@@ -3705,8 +3707,18 @@ public class SummaryService {
 
     private void createAmount(Row row, int col, double value, CellStyle style) {
         Cell cell = row.createCell(col);
-        cell.setCellValue(value);
+        cell.setCellValue(normalizeSummaryValue(value));
         if (style != null) cell.setCellStyle(style);
+    }
+
+    private double normalizeSummaryValue(double value) {
+        if (!Double.isFinite(value)) {
+            return value;
+        }
+        if (Math.abs(value) < SUMMARY_EPSILON) {
+            return 0.0;
+        }
+        return value;
     }
 
     private String safeFormatDate(Date date) {

@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.enums.RollBackTyp
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import io.swagger.v3.oas.annotations.Operation;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -21,25 +22,24 @@ import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/rollbacks")
+@RequiredArgsConstructor
 public class RollbackController {
 
-    private final GlobalRollbackRequestService service;
+    private final GlobalRollbackRequestService globalRollbackRequestService;
 
-    public RollbackController(GlobalRollbackRequestService service) {
-        this.service = service;
-    }
+
 
     @Operation(summary = "Endpoint to carry oit settlement rollback")
     @PostMapping("/request-settlement-rollback")
     public ResponseEntity<ApiResponse> createSettlementRollBackRequest(@RequestBody CreateRollbackRequestDto createRollbackRequestDto){
-        var rollBack= service.createRequest(createRollbackRequestDto, RollBackType.SETTLEMENT);
+        var rollBack= globalRollbackRequestService.createRequest(createRollbackRequestDto, RollBackType.SETTLEMENT);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse(true,rollBack,201,"Rollback request initiated successfully", LocalDateTime.now().toString()));
     }
 
 
     @PostMapping("/request")
     public ResponseEntity<?> createRequest(@RequestBody CreateRollbackRequestDto dto) {
-       var rollback= service.createRequest(dto,RollBackType.RECONCILIATION);
+       var rollback= globalRollbackRequestService.createRequest(dto,RollBackType.RECONCILIATION);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ResponseBuilder.success(rollback, "Rollback request initiated successfully."));
@@ -65,7 +65,7 @@ public class RollbackController {
                 : Sort.Direction.DESC;
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy[0]));
-      var data = service.getAllRequests(searchTerm,requestStatus,dateFrom,dateTo,reconDate,requestedBy,
+      var data = globalRollbackRequestService.getAllRequests(searchTerm,requestStatus,dateFrom,dateTo,reconDate,requestedBy,
               verifiedBy,verifiedFrom,verifiedTo,pageable);
 
         String message = data.getContent().isEmpty() ? "No rollback records found." : "Rollback history retrieved successfully.";
@@ -81,7 +81,7 @@ public class RollbackController {
 
     @GetMapping("/get-roll-backs-by-id")
     public ResponseEntity<?> getRequestById(@RequestParam Long id) {
-        var request = service.getRequestById(id);
+        var request = globalRollbackRequestService.getRequestById(id);
 
         if (request != null) {
             return ResponseEntity.ok(ResponseBuilder.success(request, "Rollback details retrieved successfully."));
@@ -93,7 +93,7 @@ public class RollbackController {
 
     @PostMapping("/verify-rollbacks")
     public ResponseEntity<?> verifyRequest( @RequestBody VerifyRollbackRequestDto verifyRollbackRequestDto) {
-        GlobalRollbackRequest verifiedRequest = service.verifyRequest(verifyRollbackRequestDto,RollBackType.RECONCILIATION);
+        GlobalRollbackRequest verifiedRequest = globalRollbackRequestService.verifyRequest(verifyRollbackRequestDto,RollBackType.RECONCILIATION);
 
         if (verifiedRequest != null) {
             return ResponseEntity.ok(ResponseBuilder.success(null, "Rollback request verified and status updated."));
@@ -105,7 +105,7 @@ public class RollbackController {
 
     @PostMapping("/verify-rollbacks-settlement")
     public ResponseEntity<?> verifySettlementRollBackRequest( @RequestBody VerifyRollbackRequestDto verifyRollbackRequestDto) {
-        GlobalRollbackRequest verifiedRequest = service.verifyRequest(verifyRollbackRequestDto,RollBackType.SETTLEMENT);
+        GlobalRollbackRequest verifiedRequest = globalRollbackRequestService.verifyRequest(verifyRollbackRequestDto,RollBackType.SETTLEMENT);
 
 
             return ResponseEntity.ok(ResponseBuilder.success(verifiedRequest, "Rollback request verified and status updated."));
@@ -115,7 +115,7 @@ public class RollbackController {
 
 //    @PostMapping("/process-rollback")
 //    public ResponseEntity<?> processRequest(@RequestParam Long id,@RequestParam LocalDate reconDate) {
-//        GlobalRollbackRequest processedRequest = service.processRequest(id,reconDate);
+//        GlobalRollbackRequest processedRequest = globalRollbackRequestService.processRequest(id,reconDate);
 //
 //        if (processedRequest != null) {
 //            return ResponseEntity.ok(ResponseBuilder.success(processedRequest, "Rollback transaction executed successfully."));
@@ -127,7 +127,7 @@ public class RollbackController {
 
     @PutMapping("/update-rollback")
     public ResponseEntity<?> updateRequest(@RequestParam Long id, @RequestBody CreateRollbackRequestDto dto) {
-        var updatedRequest = service.updateRequest(id, dto);
+        var updatedRequest = globalRollbackRequestService.updateRequest(id, dto);
 
         if (updatedRequest != null) {
             return ResponseEntity.ok(ResponseBuilder.success(updatedRequest, "Rollback request updated successfully."));

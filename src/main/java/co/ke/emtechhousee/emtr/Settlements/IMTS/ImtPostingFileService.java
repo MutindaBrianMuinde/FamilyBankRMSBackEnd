@@ -32,12 +32,6 @@ import java.util.Random;
 
 import static co.ke.emtechhousee.emtr.Settlements.IMTS.MoneyGram.MoneyGramSettlementEngine.formatSettlementDate;
 
-/**
- * Generates the bank-upload posting file (.xlsx) for IMT modules
- * (MoneyGram and Western Union).
- *
- * Format: 20 columns per row (cols 0-18 = data, col 19 = "~~END~~" with red bg)
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -127,8 +121,6 @@ public class ImtPostingFileService {
         return new PostingFileResult(fileBytes, filename, XLSX_CONTENT_TYPE);
     }
 
-    // ── Private helpers ──────────────────────────────────────────────────────
-
     private byte[] buildXlsx(List<Settlements> records, Long moduleTypeId,
                               String currency,
                               String dateStr, String finCycle, String periodCode,
@@ -211,13 +203,13 @@ public class ImtPostingFileService {
             }
 
             // Trailing H/O settlement totals row
-            // Uses the Branch with type=BRANCH and branchCode="000" for the H/O GL account.
+            // Uses the designated head office branch (isHeadOffice=true) for this module type.
             // Amount comes from DailySettlementSummary.locTotal for the processing date.
             Branch hosBranch = branchRepository
-                    .findFirstByTypeAndBranchCodeAndModuleType_Id(BranchType.BRANCH, "000", moduleTypeId)
+                    .findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType.BRANCH, moduleTypeId)
                     .orElseThrow(() -> new ResourceValidationException(
-                            "No H/O branch (type=BRANCH, branchCode='000') configured for module '"
-                            + moduleName + "'. Please maintain the H/O branch before generating the posting file."));
+                            "No head office branch (type=BRANCH) configured for module '"
+                            + moduleName + "'. Please designate a head office branch before generating the posting file."));
             if (hoTotal != null) {
                 // Amount is always positive; DR_CR is derived from the sign of locTotal
                 String netStr  = formatAmount(hoTotal.abs());
@@ -236,7 +228,7 @@ public class ImtPostingFileService {
                 setCell(hoRow, 10, netStr);
                 setCell(hoRow, 11, "1");
                 setCell(hoRow, 12, hosBranch.getSettlementAccount());
-                setCell(hoRow, 13, "000");
+                setCell(hoRow, 13, hosBranch.getBranchCode());
                 setCell(hoRow, 14, "ATA");
                 setCell(hoRow, 15, hoDrCr);
                 setCell(hoRow, 16, dateStr);
@@ -267,14 +259,6 @@ public class ImtPostingFileService {
         }
     }
 
-    /**
-     * Resolves the posting branch code for a settlement row.
-     * <ol>
-     *   <li>Primary: {@code legacyId} → {@code Branch.legacyCode} → {@code Branch.branchCode}</li>
-     *   <li>Fallback: {@code branchName} → {@code Branch.name} → {@code Branch.branchCode}</li>
-     *   <li>Last resort: {@code Settlements.branchCode} as stored</li>
-     * </ol>
-     */
     private String resolveBranchCode(Settlements s, Long moduleTypeId) {
         if (s.getLegacyId() != null && !s.getLegacyId().isBlank()) {
             Optional<Branch> byLegacy = branchRepository
