@@ -34,6 +34,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileConfig_IdAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Long fileConfigId, Date reconDate);
 
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagLikeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String fileType, String tag, Date reconDate);
+
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
     void deleteByGlMaintenance_IdAndReconDateAndSession_Id(Long glId,Date reconDate,Long sessionId);
