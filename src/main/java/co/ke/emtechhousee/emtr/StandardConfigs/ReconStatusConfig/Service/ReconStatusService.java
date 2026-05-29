@@ -1260,7 +1260,14 @@ public class ReconStatusService {
     }
 
     private BigDecimal toBigDecimal(Object value) {
-        return new BigDecimal(value.toString().replaceAll("[^0-9.-]", ""));
+        String str = value.toString().trim();
+
+        try {
+            return new BigDecimal(str);
+        } catch (NumberFormatException e) {
+            String cleaned = str.replaceAll("[^0-9.E+e-]", "");
+            return new BigDecimal(cleaned);
+        }
     }
 
     private void populateMap(
