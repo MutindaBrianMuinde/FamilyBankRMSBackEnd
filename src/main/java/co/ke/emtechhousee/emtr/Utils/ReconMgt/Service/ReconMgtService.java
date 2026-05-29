@@ -144,6 +144,16 @@ public class ReconMgtService {
     public ReconMgtRecords getReconMgtRecordsPageable(Long moduleTypeId, Long sessionId, Date reconDate, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
         Page<ReconMgt> reconPage = reconMgtRepo.findByModuleTypeIdAndReconDateNullable(moduleTypeId, sessionId, reconDate, pageable);
+        return buildReconMgtRecordsResponse(reconPage);
+    }
+
+    public ReconMgtRecords searchReconMgtRecordsPageable(String query, Long moduleTypeId, Long sessionId, Date reconDate, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("reconDate").descending());
+        Page<ReconMgt> reconPage = reconMgtRepo.searchByFilters(query, moduleTypeId, sessionId, reconDate, pageable);
+        return buildReconMgtRecordsResponse(reconPage);
+    }
+
+    private ReconMgtRecords buildReconMgtRecordsResponse(Page<ReconMgt> reconPage) {
         Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconPage.getContent());
 
         List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
@@ -241,6 +251,41 @@ public class ReconMgtService {
         } catch (Exception e) {
             log.error("Error fetching recon management records: {}", e.getMessage());
             throw new RuntimeException("Error fetching recon management records.", e);
+        }
+    }
+
+    public ResponseEntity<Map<String, Object>> searchReconMgtRecords(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Date reconDate,
+            @RequestParam int page,
+            @RequestParam int size) {
+
+        String moduleName = "Unknown Module";
+        if (moduleTypeId != null) {
+            moduleName = moduleTypeRepo.findById(moduleTypeId)
+                    .map(ModuleType::getModuleName)
+                    .orElse("Unknown Module");
+        }
+
+        try {
+            ReconMgtRecords reconMgtRecords = searchReconMgtRecordsPageable(query, moduleTypeId, sessionId, reconDate, page, size);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("payload", reconMgtRecords.getData());
+            responseMap.put("currentPage", reconMgtRecords.getCurrentPage());
+            responseMap.put("totalItems", reconMgtRecords.getTotalItems());
+            responseMap.put("totalPages", reconMgtRecords.getTotalPages());
+
+            audit.log(SYSTEM_MODULES.RECON_MGT, AuditEventType.READ, AuditEventStatus.SUCCESS,
+                    Map.of("Searching recon mgt records for Module", moduleName, "query", query == null ? "" : query),
+                    "Initiated by: " + userService.getFullNameOrEmail());
+
+            return ResponseEntity.ok(responseMap);
+
+        } catch (Exception e) {
+            log.error("Error searching recon management records: {}", e.getMessage());
+            throw new RuntimeException("Error searching recon management records.", e);
         }
     }
 public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
