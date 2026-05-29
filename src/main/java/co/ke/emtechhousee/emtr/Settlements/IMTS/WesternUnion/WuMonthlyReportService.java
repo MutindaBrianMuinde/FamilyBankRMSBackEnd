@@ -400,13 +400,15 @@ public class WuMonthlyReportService {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Sum all commission totals first, then split once with remainder approach.
-        // Splitting per-record and rounding independently causes small cumulative variances.
-        BigDecimal totalCommAbs = commission.stream()
-                .map(r -> r.getTotalCommission() != null ? r.getTotalCommission().abs() : BigDecimal.ZERO)
+        // Sum all commission totals first (signed), then split once with remainder approach.
+        // Sign mirrors the engine: negative file → debit, positive → credit. The summary
+        // must preserve the sign so the NET column reconciles to zero against the
+        // actual posting amounts written to the day sheet.
+        BigDecimal totalCommSigned = commission.stream()
+                .map(r -> r.getTotalCommission() != null ? r.getTotalCommission() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal commsTotal = totalCommAbs.multiply(commsRate).setScale(SCALE, ROUNDING);
-        BigDecimal mktShare = totalCommAbs.subtract(commsTotal); // remainder — exact, zero rounding loss
+        BigDecimal commsTotal = totalCommSigned.multiply(commsRate).setScale(SCALE, ROUNDING);
+        BigDecimal mktShare = totalCommSigned.subtract(commsTotal); // remainder — exact, zero rounding loss
 
         BigDecimal locTotal = summary.stream()
                 .map(r -> safeAdd(safeAdd(r.getPrincipleAmountLoc(), r.getChargesAmountLoc()),

@@ -553,11 +553,7 @@ public class MgMonthlyReportService {
         return new Styles(bold, file, posting, note, pendingAmount);
     }
 
-    /**
-     * Loads and validates SettlementGlConfig entries for MG.
-     * MG requires exactly: 1 SETTLEMENT (shared across all settlement rows), 1 EXCESS_DUTY, 1 COMMISSION.
-     * Throws if any config is not APPROVED or a required type is missing.
-     */
+ 
     private String[] loadMgAccounts(Long moduleTypeId) {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Unavailable module type with id " + moduleTypeId));
         List<SettlementGlConfig> configs = settlementGlConfigRepository.findByModuleType_Id(moduleTypeId);
@@ -598,8 +594,7 @@ public class MgMonthlyReportService {
                     ". Please configure and approve a Commission account before generating the report.");
         }
 
-        // Index 0 unused; indices map to row offsets ROW_RECEIVE=1 .. ROW_NET=6
-        // The single settlement account is reused for all settlement rows (Receive, Send, Net Total)
+    
         String settlementAccount = settlements.get(0);
         String[] accounts = new String[8];
         accounts[ROW_RECEIVE] = settlementAccount;
