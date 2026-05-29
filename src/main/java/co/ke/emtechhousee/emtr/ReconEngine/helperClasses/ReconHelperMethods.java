@@ -987,60 +987,53 @@ public class ReconHelperMethods {
 
     private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances) {
         List<GLBalance> resolvedBalances = new ArrayList<>();
+
         List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
-        Map<String, String> fileNameToDateFormatMap = fileConfigs.stream()
-                .filter(fc -> fc.getFileDateFormat() != null && fc.getFileHasDate())
-                .collect(Collectors.toMap(
-                        FileConfig::getFileName,
-                        FileConfig::getFileDateFormat,
-                        (a, b) -> a
-                ));
 
-        List<GLBalance> previousBalances = gLBalanceRepository.findDistinctFileIdentitiesByGlMaintenance_IdAndSourceType(gl.getId(), sourceType);
+        for (FileConfig fc : fileConfigs) {
 
-        for (GLBalance prev : previousBalances) {
-            String fileType = prev.getFileType();
-            String tag = prev.getTag();
+            String basePattern;
+            boolean hasDate = Boolean.TRUE.equals(fc.getFileHasDate());
+            if (hasDate) {
+                basePattern = fc.getFileName() + "%" + "." + fc.getFileExtension();
+            } else {
+                basePattern = fc.getFileName() + "." + fc.getFileExtension();
+            }
+            if (FileConfig.FileType.CORE.equals(fc.getFileType())) continue;
 
-            gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagAndReconDateLessThanOrderByReconDateDesc(
-                            gl.getId(), sourceType, fileType, tag, reconDate)
+            gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagLikeAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, fc.getFileType().name(), basePattern, reconDate)
                     .ifPresent(previous -> {
-                        String dateFormat = fileNameToDateFormatMap.entrySet().stream()
-                                .filter(entry -> previous.getTag() != null && previous.getTag().contains(entry.getKey()))
-                                .map(Map.Entry::getValue)
-                                .findFirst()
-                                .orElse(null);
+                        String todayTag = hasDate
+                                ? rebuildTagWithDate(previous.getTag(), previous.getReconDate(), reconDate, fc.getFileDateFormat())
+                                : previous.getTag();
 
-                        String todayTag = rebuildTagWithDate(previous.getTag(), previous.getReconDate(), reconDate, dateFormat);
                         boolean alreadySavedToday = existingBalances.stream()
                                 .anyMatch(b ->
                                         Objects.equals(b.getGlMaintenance() != null ? b.getGlMaintenance().getId() : null, gl.getId()) &&
-                                                Objects.equals(b.getFileType(), fileType) &&
                                                 Objects.equals(b.getTag(), todayTag)
                                 );
 
                         if (alreadySavedToday) {
-                            log.info("Balance already saved today for GL={} tag={}, skipping carry-forward.", gl.getGlName(), todayTag);
+                            log.info("Balance already saved today for GL={} tag={}, skipping.", gl.getGlName(), todayTag);
                             return;
                         }
 
                         Double prevClosing = previous.getClosingBalance();
-                        log.info("File miss detected for GL={} fileType={} oldTag={} newTag={} — using previous closing={} as today's opening and closing",
-                                gl.getGlName(), fileType, previous.getTag(), todayTag, prevClosing);
+                        log.info("File miss for GL={} file={} — carrying forward closing={} from {} as {}",
+                                gl.getGlName(), todayTag, prevClosing, previous.getReconDate(), reconDate);
 
-                        GLBalance carried = GLBalance.builder()
+                        resolvedBalances.add(GLBalance.builder()
                                 .glAccount(gl.getGlNumber())
                                 .glMaintenance(gl)
                                 .moduleType(moduleType)
                                 .reconDate(reconDate)
                                 .sourceType(sourceType)
                                 .session(session)
-                                .fileType(fileType)
+                                .fileType(fc.getFileType().name())
                                 .tag(todayTag)
                                 .openingBalance(prevClosing)
                                 .closingBalance(prevClosing)
-                                .build();
-                        resolvedBalances.add(carried);
+                                .build());
                     });
         }
         return resolvedBalances;
@@ -1049,22 +1042,26 @@ public class ReconHelperMethods {
     private String rebuildTagWithDate(String previousTag, Date previousReconDate, Date newReconDate, String configuredDateFormat) {
         if (previousTag == null) return null;
         try {
+            List<String> formatsToTry = new ArrayList<>();
             if (configuredDateFormat != null && !configuredDateFormat.isBlank()) {
-                SimpleDateFormat sdf = new SimpleDateFormat(configuredDateFormat);
-                String oldDateStr = sdf.format(previousReconDate);
-                String newDateStr = sdf.format(newReconDate);
-                if (previousTag.contains(oldDateStr)) {
-                    return previousTag.replace(oldDateStr, newDateStr);
-                }
+                formatsToTry.add(configuredDateFormat);
             }
-            for (String fmt : new String[]{"yyyyMMdd", "yyyy-MM-dd", "ddMMyyyy", "dd-MM-yyyy"}) {
+            formatsToTry.addAll(Arrays.asList(
+                    "yyyyMMddHHmmss", "yyyyMMdd", "yyyy-MM-dd",
+                    "ddMMyyyy", "dd-MM-yyyy", "dd/MM/yyyy"
+            ));
+
+            for (String fmt : formatsToTry) {
                 SimpleDateFormat sdf = new SimpleDateFormat(fmt);
+                sdf.setLenient(false);
                 String oldDateStr = sdf.format(previousReconDate);
                 String newDateStr = sdf.format(newReconDate);
                 if (previousTag.contains(oldDateStr)) {
                     return previousTag.replace(oldDateStr, newDateStr);
                 }
             }
+            String replaced = tryReplaceBySubstringScan(previousTag, previousReconDate, newReconDate, formatsToTry);
+            if (replaced != null) return replaced;
 
             log.warn("Could not find any date pattern in tag={} to replace. Returning original tag.", previousTag);
             return previousTag;
@@ -1073,6 +1070,29 @@ public class ReconHelperMethods {
             log.error("Error rebuilding tag with new date for tag={}: {}", previousTag, e.getMessage());
             return previousTag;
         }
+    }
+
+    private String tryReplaceBySubstringScan(String tag, Date previousReconDate, Date newReconDate, List<String> formats) {
+        for (String fmt : formats) {
+            SimpleDateFormat sdf = new SimpleDateFormat(fmt);
+            sdf.setLenient(false);
+            int fmtLen = sdf.format(previousReconDate).length();
+            for (int i = 0; i <= tag.length() - fmtLen; i++) {
+                String sub = tag.substring(i, i + fmtLen);
+                try {
+                    Date parsed = sdf.parse(sub);
+                    if (parsed != null) {
+                        String prevFormatted = new SimpleDateFormat("yyyyMMdd").format(previousReconDate);
+                        String subFormatted = new SimpleDateFormat("yyyyMMdd").format(parsed);
+                        if (prevFormatted.equals(subFormatted)) {
+                            String newDateStr = sdf.format(newReconDate);
+                            return tag.substring(0, i) + newDateStr + tag.substring(i + fmtLen);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
     }
 
 
