@@ -572,8 +572,6 @@ public class SummaryService {
                 activeGls,
                 reconDate,
                 styles,
-                headerConfigJson,
-                headerOrientation,
                 sessionId,
                 chargeTotalsByReconDate,
                 combinedDisplayColumns,
@@ -687,8 +685,6 @@ public class SummaryService {
             List<GlMaintenance> activeGls,
             Date reconDate,
             SummaryExcelStyles styles,
-            String headerConfigJson,
-            String headerOrientation,
             Long sessionId,
             Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
@@ -704,6 +700,8 @@ public class SummaryService {
             usedNames.add(workbook.getSheetName(index));
         }
 
+        List<StatusDisplayColumn> externalSheetColumns = stripDefaultHeaderColumns(combinedDisplayColumns);
+
         for (Map.Entry<String, List<WorksheetOrderedItem>> entry : groupedSections.entrySet()) {
             String baseName = sanitizeWorksheetName(entry.getKey());
             if (baseName == null || baseName.isBlank()) {
@@ -712,7 +710,7 @@ public class SummaryService {
             String sheetName = buildUniqueSheetName(baseName, usedNames);
             usedNames.add(sheetName);
             Sheet targetSheet = workbook.createSheet(sheetName);
-            int rowIdx = renderHeaderSection(targetSheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+            int rowIdx = 0;
             for (WorksheetOrderedItem item : entry.getValue()) {
                 rowIdx = renderWorksheetSectionItem(
                         targetSheet,
@@ -722,7 +720,7 @@ public class SummaryService {
                         reconDate,
                         styles,
                         chargeTotalsByReconDate,
-                        combinedDisplayColumns,
+                        externalSheetColumns,
                         sessionId,
                         totalRenderedRecords,
                         configuredStatusSections
@@ -730,6 +728,23 @@ public class SummaryService {
             }
             autoSizeContentColumns(targetSheet);
         }
+    }
+
+    private List<StatusDisplayColumn> stripDefaultHeaderColumns(List<StatusDisplayColumn> columns) {
+        if (columns == null || columns.isEmpty()) {
+            return columns;
+        }
+        List<StatusDisplayColumn> filtered = columns.stream()
+                .filter(column -> {
+                    String field = Objects.toString(column.field(), "").trim().toLowerCase(Locale.ROOT);
+                    String label = Objects.toString(column.label(), "").trim().toLowerCase(Locale.ROOT);
+                    if ("glnumber".equals(field) || "glname".equals(field) || "recondate".equals(field)) {
+                        return false;
+                    }
+                    return !("gl no".equals(label) || "gl name".equals(label) || "statement date".equals(label));
+                })
+                .toList();
+        return filtered.isEmpty() ? columns : filtered;
     }
 
     private String sanitizeWorksheetName(String rawName) {
