@@ -700,8 +700,14 @@ public class ModuleFullExportService {
         if ("balance_config".equals(logicalTable)) {
             Long openingRuleId = asLong(row.get("opening_balance_rule_id"));
             Long closingRuleId = asLong(row.get("closing_balance_rule_id"));
-            if (openingRuleId == null || closingRuleId == null) {
+            if (openingRuleId == null && closingRuleId == null) {
                 throw new IllegalArgumentException("balance_config opening/closing balance rule ids could not be resolved during import.");
+            }
+            if (openingRuleId == null && closingRuleId != null) {
+                row.put("opening_balance_rule_id", closingRuleId);
+            }
+            if (closingRuleId == null && openingRuleId != null) {
+                row.put("closing_balance_rule_id", openingRuleId);
             }
         }
 

@@ -790,18 +790,24 @@ public class UserService extends BaseConfig {
 
     }
 
-    public void logOut(  String accessTokenParam, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
+    public void logOut(  String emailUser, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
         String cookieToken=jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
-      var accTokenNormalized =  accessTokenParam
-                .replace("\"", "")
-                .replace("Bearer ", "")
-                .replace("}", "").substring(13)
-                .trim();
-        var accessToken =cookieToken==null? accTokenNormalized:cookieToken;
-        log.warn(accessToken);
-        String email = jwtUtils.getUserNameFromJwtToken(accessToken);
-
-        Optional<User> userOpt = userRepository.findByEmail(email);
+//      var accTokenNormalized =  accessTokenParam
+//                .replace("\"", "")
+//                .replace("Bearer ", "")
+//                .replace("}", "").substring(13)
+//                .trim();
+//        var accessToken =cookieToken;
+//        log.warn(accessToken);
+//        String email=null;
+//        if(accessToken!=null) {
+//
+//
+//             email = jwtUtils.getUserNameFromJwtToken(accessToken);
+//        }else {
+//           email=emailUser;
+//        }
+        Optional<User> userOpt = userRepository.findByEmail(emailUser);
         String userEmail = "";
 
         if (userOpt.isPresent()) {
@@ -818,7 +824,7 @@ public class UserService extends BaseConfig {
         }
 
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
-        this.otpService.deletePreviousTokens(email);
+        this.otpService.deletePreviousTokens(emailUser);
         clearAllCookies(httpServletRequest, httpServletResponse);
 
     }

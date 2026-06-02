@@ -728,11 +728,11 @@ public class VarianceCalculationService {
         log.info("Adjusted source balance (closing balance + credits - debits): {}", formatAmount(adjustedSourceClosingBal));
         log.info("Adjusted destination balance (closing balance + debits - credits): {}", formatAmount(adjustedDestClosingBal));
 
-        BigDecimal netVariance = adjustedSourceClosingBal
-                .subtract(adjustedDestClosingBal)
+        BigDecimal netVariance = adjustedDestClosingBal
+                .subtract(adjustedSourceClosingBal)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        log.info("Net variance (adjusted source balance - adjusted destination balance): {}", formatAmount(netVariance));
+        log.info("Net variance (adjusted destination balance - adjusted source balance): {}", formatAmount(netVariance));
 
         return netVariance;
     }
