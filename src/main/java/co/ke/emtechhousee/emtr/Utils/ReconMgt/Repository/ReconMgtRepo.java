@@ -39,6 +39,29 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
                 Pageable pageable
         );
 
+    @Query("""
+    SELECT r
+    FROM ReconMgt r
+    LEFT JOIN r.session s
+    WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
+      AND (:sessionId IS NULL OR r.session.id = :sessionId)
+      AND (:reconDate IS NULL OR r.reconDate = :reconDate)
+      AND (
+        :query IS NULL OR :query = '' OR
+        LOWER(COALESCE(r.initiatedBy, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
+        LOWER(COALESCE(r.moduleType.moduleName, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
+        LOWER(COALESCE(CONCAT('', r.status), '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
+        LOWER(COALESCE(s.sessionName, '')) LIKE LOWER(CONCAT('%', :query, '%'))
+      )
+    """)
+    Page<ReconMgt> searchByFilters(
+            @Param("query") String query,
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("sessionId") Long sessionId,
+            @Param("reconDate") Date reconDate,
+            Pageable pageable
+    );
+
 
     Optional<ReconMgt> findByModuleTypeAndReconDateAndStatus(ModuleType moduleType, Date reconDate, ReconMgtStatus status);
     Optional<ReconMgt> findByModuleTypeAndReconDate(ModuleType moduleType, Date reconDate);

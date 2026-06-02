@@ -11,11 +11,14 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import jakarta.persistence.*;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import java.io.Serializable;
 import java.sql.Timestamp;
 
 @ToString
-@Getter @Setter
+@Getter
+@Setter
 @EqualsAndHashCode(of = {"id"})
 @DynamicUpdate
 @Entity
@@ -49,13 +52,20 @@ public class RoleConfig implements Serializable {
     @Column(name = "update_date", nullable = false)
     private Timestamp updateDate;
 
+    private String maker;
+
     @PostLoad
     void fillTransient() {
 //        log.info("Access rights are: {}", accessRights);
     }
+
     @PrePersist
     private void prePersist() {
 //        status=0;
 //        approvalStatus=ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
+        maker=getCurrentUser();
+    }
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }

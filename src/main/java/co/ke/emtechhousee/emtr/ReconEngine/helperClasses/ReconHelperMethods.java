@@ -643,26 +643,33 @@ public class ReconHelperMethods {
     }
 
 
-    private List<GLBalance> balancesMapperFromResult(FileProcessingResult result, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
+    private List<GLBalance> balancesMapperFromResult(FileProcessingResult result, Date reconDate,
+                                                     SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance,
+                                                     ModuleSession session) {
 
         if (result == null) return Collections.emptyList();
 
         boolean isCoreFile = hasCoreFileConfiguration(glMaintenance.getId(), sourceType);
         List<TransactionRecord> rawTransactions = result.getTransactions();
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), sourceType);
 
         List<Balances> balancesList = result.getBalancesList();
         if (balancesList != null && !balancesList.isEmpty()) {
             return balancesList.stream()
                     .filter(Objects::nonNull)
-                    .flatMap(balance -> balancesMapper(balance, reconDate, sourceType, moduleType, glMaintenance, session, isCoreFile, rawTransactions).stream())
+                    .flatMap(balance -> {
+                        FileConfig matched = matchFileConfig(configs, balance);
+                        return balancesMapper(balance, reconDate, sourceType, moduleType,
+                                glMaintenance, session, isCoreFile, rawTransactions, matched).stream();
+                    })
                     .collect(Collectors.toList());
         }
 
-        return balancesMapper(result.getBalances(), reconDate, sourceType, moduleType, glMaintenance, session, isCoreFile, rawTransactions);
+        FileConfig matched = matchFileConfig(configs, result.getBalances());
+        return balancesMapper(result.getBalances(), reconDate, sourceType, moduleType, glMaintenance, session, isCoreFile, rawTransactions, matched);
     }
 
-
-    private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session, boolean isCoreFile, List<TransactionRecord> tr) {
+    private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session, boolean isCoreFile, List<TransactionRecord> tr, FileConfig fileConfig) {
 
         if (balances == null) {
             log.warn("No balances found for GL={}, source={}, date={}", glMaintenance.getGlName(), sourceType, reconDate);
@@ -707,9 +714,27 @@ public class ReconHelperMethods {
                 .moduleType(moduleType)
                 .session(session)
                 .glMaintenance(glMaintenance)
+                .fileConfig(fileConfig)
                 .build();
 
         return List.of(glBalance);
+    }
+
+    private FileConfig matchFileConfig(List<FileConfig> configs, Balances balances) {
+        if (balances == null || balances.getTag() == null || configs == null || configs.isEmpty()) {
+            return null;
+        }
+        String tag = balances.getTag().trim();
+        return configs.stream()
+                .filter(fc -> fc.getFileName() != null && tag.contains(fc.getFileName().trim()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private FileConfig resolveFileConfig(Long glId, SourceType sourceType, Balances balances) {
+        if (balances == null) return null;
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glId, sourceType);
+        return matchFileConfig(configs, balances);
     }
 
 
@@ -976,92 +1001,96 @@ public class ReconHelperMethods {
         }
     }
 
-    private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
-        return balancesMapper(balances, reconDate, sourceType, moduleType, glMaintenance, session, false, null);
-    }
+    private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType,
+                                           ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
 
+        FileConfig matched = resolveFileConfig(glMaintenance.getId(), sourceType, balances);
+        return balancesMapper(balances, reconDate, sourceType, moduleType, glMaintenance,
+                session, false, null, matched);
+    }
 
     private boolean hasCoreFileConfiguration(Long glId, SourceType sourceType) {
         return fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glId, sourceType).stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
     }
 
     private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances) {
+
         List<GLBalance> resolvedBalances = new ArrayList<>();
 
-        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
+        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType)
+                .stream()
+                .filter(fc -> fc.getFileHasDate() != null && fc.getFileHasDate())
+                .toList();
 
         for (FileConfig fc : fileConfigs) {
+            boolean alreadySavedToday = existingBalances.stream().anyMatch(b ->
+                    b.getFileConfig() != null &&
+                            Objects.equals(b.getFileConfig().getId(), fc.getId()) &&
+                            Objects.equals(
+                                    b.getGlMaintenance() != null ? b.getGlMaintenance().getId() : null,
+                                    gl.getId()
+                            )
+            );
 
-            String basePattern;
-            boolean hasDate = Boolean.TRUE.equals(fc.getFileHasDate());
-            if (hasDate) {
-                basePattern = fc.getFileName() + "%" + "." + fc.getFileExtension();
-            } else {
-                basePattern = fc.getFileName() + "." + fc.getFileExtension();
+            if (alreadySavedToday) {
+                continue;
             }
-            if (FileConfig.FileType.CORE.equals(fc.getFileType())) continue;
 
-            gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagLikeAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, fc.getFileType().name(), basePattern, reconDate)
-                    .ifPresent(previous -> {
-                        String todayTag = hasDate
-                                ? rebuildTagWithDate(previous.getTag(), previous.getReconDate(), reconDate, fc.getFileDateFormat())
-                                : previous.getTag();
+            Optional<GLBalance> previous = gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndFileConfig_IdAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, fc.getId(), reconDate);
 
-                        boolean alreadySavedToday = existingBalances.stream()
-                                .anyMatch(b ->
-                                        Objects.equals(b.getGlMaintenance() != null ? b.getGlMaintenance().getId() : null, gl.getId()) &&
-                                                Objects.equals(b.getTag(), todayTag)
-                                );
+            if (previous.isEmpty()) {
+                log.warn("No previous balance found for GL={} fileConfig={}, cannot carry forward.",
+                        gl.getGlName(), fc.getFileName());
+                continue;
+            }
 
-                        if (alreadySavedToday) {
-                            log.info("Balance already saved today for GL={} tag={}, skipping.", gl.getGlName(), todayTag);
-                            return;
-                        }
+            GLBalance prev = previous.get();
+            Double prevClosing = prev.getClosingBalance();
 
-                        Double prevClosing = previous.getClosingBalance();
-                        log.info("File miss for GL={} file={} — carrying forward closing={} from {} as {}",
-                                gl.getGlName(), todayTag, prevClosing, previous.getReconDate(), reconDate);
+            String todayTag = rebuildTagWithDate(prev.getTag(), prev.getReconDate(), reconDate, fc.getFileDateFormat());
 
-                        resolvedBalances.add(GLBalance.builder()
-                                .glAccount(gl.getGlNumber())
-                                .glMaintenance(gl)
-                                .moduleType(moduleType)
-                                .reconDate(reconDate)
-                                .sourceType(sourceType)
-                                .session(session)
-                                .fileType(fc.getFileType().name())
-                                .tag(todayTag)
-                                .openingBalance(prevClosing)
-                                .closingBalance(prevClosing)
-                                .build());
-                    });
+            log.info("File miss for GL={} fileConfig={} oldTag={} newTag={} → carrying forward closing={}",
+                    gl.getGlName(), fc.getFileName(), prev.getTag(), todayTag, prevClosing);
+
+            GLBalance carried = GLBalance.builder()
+                    .glAccount(gl.getGlNumber())
+                    .glMaintenance(gl)
+                    .moduleType(moduleType)
+                    .reconDate(reconDate)
+                    .sourceType(sourceType)
+                    .session(session)
+                    .fileType(prev.getFileType())
+                    .tag(todayTag)
+                    .fileConfig(fc)
+                    .openingBalance(prevClosing)
+                    .closingBalance(prevClosing)
+                    .build();
+
+            resolvedBalances.add(carried);
         }
+
         return resolvedBalances;
     }
 
     private String rebuildTagWithDate(String previousTag, Date previousReconDate, Date newReconDate, String configuredDateFormat) {
         if (previousTag == null) return null;
         try {
-            List<String> formatsToTry = new ArrayList<>();
             if (configuredDateFormat != null && !configuredDateFormat.isBlank()) {
-                formatsToTry.add(configuredDateFormat);
-            }
-            formatsToTry.addAll(Arrays.asList(
-                    "yyyyMMddHHmmss", "yyyyMMdd", "yyyy-MM-dd",
-                    "ddMMyyyy", "dd-MM-yyyy", "dd/MM/yyyy"
-            ));
-
-            for (String fmt : formatsToTry) {
-                SimpleDateFormat sdf = new SimpleDateFormat(fmt);
-                sdf.setLenient(false);
+                SimpleDateFormat sdf = new SimpleDateFormat(configuredDateFormat);
                 String oldDateStr = sdf.format(previousReconDate);
                 String newDateStr = sdf.format(newReconDate);
                 if (previousTag.contains(oldDateStr)) {
                     return previousTag.replace(oldDateStr, newDateStr);
                 }
             }
-            String replaced = tryReplaceBySubstringScan(previousTag, previousReconDate, newReconDate, formatsToTry);
-            if (replaced != null) return replaced;
+            for (String fmt : new String[]{"yyyyMMdd", "yyyy-MM-dd", "ddMMyyyy", "dd-MM-yyyy"}) {
+                SimpleDateFormat sdf = new SimpleDateFormat(fmt);
+                String oldDateStr = sdf.format(previousReconDate);
+                String newDateStr = sdf.format(newReconDate);
+                if (previousTag.contains(oldDateStr)) {
+                    return previousTag.replace(oldDateStr, newDateStr);
+                }
+            }
 
             log.warn("Could not find any date pattern in tag={} to replace. Returning original tag.", previousTag);
             return previousTag;
@@ -1070,29 +1099,6 @@ public class ReconHelperMethods {
             log.error("Error rebuilding tag with new date for tag={}: {}", previousTag, e.getMessage());
             return previousTag;
         }
-    }
-
-    private String tryReplaceBySubstringScan(String tag, Date previousReconDate, Date newReconDate, List<String> formats) {
-        for (String fmt : formats) {
-            SimpleDateFormat sdf = new SimpleDateFormat(fmt);
-            sdf.setLenient(false);
-            int fmtLen = sdf.format(previousReconDate).length();
-            for (int i = 0; i <= tag.length() - fmtLen; i++) {
-                String sub = tag.substring(i, i + fmtLen);
-                try {
-                    Date parsed = sdf.parse(sub);
-                    if (parsed != null) {
-                        String prevFormatted = new SimpleDateFormat("yyyyMMdd").format(previousReconDate);
-                        String subFormatted = new SimpleDateFormat("yyyyMMdd").format(parsed);
-                        if (prevFormatted.equals(subFormatted)) {
-                            String newDateStr = sdf.format(newReconDate);
-                            return tag.substring(0, i) + newDateStr + tag.substring(i + fmtLen);
-                        }
-                    }
-                } catch (Exception ignored) {}
-            }
-        }
-        return null;
     }
 
 

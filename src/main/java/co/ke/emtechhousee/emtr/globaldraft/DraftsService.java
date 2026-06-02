@@ -3,11 +3,15 @@ package co.ke.emtechhousee.emtr.globaldraft;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
+import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
+import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
@@ -23,17 +27,23 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PermissionsRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
+import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
+import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.mail.MessagingException;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -53,6 +63,13 @@ public class DraftsService {
     private final AuditTrailProvider audit;
     private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
+    private final MailService mailService;
+    private final PasswordGenerator passwordGenerator = new PasswordGenerator();
+    private final PasswordUtil passwordUtil;
+    @Value("${application_link}")
+    private String applicationLink;
+
+//    private final MailService mailService;
 
     // =========================================================================
     // PUBLIC API
@@ -79,6 +96,7 @@ public class DraftsService {
                         .updateRecordsType(updateRecordsType)
                         .updatedData(serializedData)
                         .build());
+        draft.setMaker(getCurrentUser());
 
         return draftsRepository.save(draft);
     }
@@ -86,6 +104,9 @@ public class DraftsService {
     public <T> T getDraft(Long entityId, Class<T> clazz) {
         DraftTable draftTable = draftsRepository.findByEntityId(entityId)
                 .orElseThrow(() -> new ResourceNotFoundException("Draft does not exist"));
+        if(draftTable.getMaker().equals(getCurrentUser())) {
+            throw new IllegalStateException("You cannot review your own request");
+        }
         try {
             return objectMapper.readValue(draftTable.getUpdatedData(), clazz);
         } catch (JsonProcessingException e) {
@@ -144,12 +165,43 @@ public class DraftsService {
 
     private void approveUserOnboarding(ApprovalConfigRequest approvalConfigRequest) {
         User user = findUserById(approvalConfigRequest.entityId());
+        if(user.getMaker().equals(getCurrentUser())) {
+            throw new IllegalStateException("You cannot review your own request");
+        }
         var approvalStatus = approvalConfigRequest.approvalStatus();
 
         if (approvalStatus == ApprovalStatus.APPROVED) {
             user.setStatus("Active");
+            String password = passwordGenerator.generatePassword();
+            UserPassword userPassword = new UserPassword();
+            userPassword.setPassword(passwordUtil.encode(password));
+            List<UserPassword> userPasswords = new ArrayList<>();
+            userPasswords.add(userPassword);
+
+            user.setPasswords(userPasswords);
+
+            try {
+//                    if (production)
+//                            CompletableFuture.runAsync(()->);
+                mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+                        NotificationType.PASSWORD.buildContent(Map.of(
+                                "password",password,"username",user.getEmail(),"appLink",applicationLink
+                        ))
+                        , true);
+
+                user = userRepository.save(user);
+
+//                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+//                res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
+            } catch (MailServiceException e) {
+                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + user.getEmail());
+                throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
+            } catch (MessagingException e) {
+                throw new RuntimeException(e);
+            }
         }
         user.setApprovalStatus(approvalStatus);
+
         userRepository.save(user);
         log.info("User onboarding approval is {}for userId={}", approvalStatus, user.getId());
     }
@@ -197,6 +249,9 @@ public class DraftsService {
     private void approveRoleOnboarding(RoleConfig role, ApprovalStatus approvalStatus) {
         if (approvalStatus == ApprovalStatus.APPROVED) {
             role.setStatus(1);
+        }
+        if(role.getMaker().equals(getCurrentUser())) {
+            throw new IllegalStateException("You cannot review your own request");
         }
         role.setApprovalStatus(approvalStatus);
         roleConfigRepository.save(role);
@@ -258,6 +313,7 @@ public class DraftsService {
     }
 
     private void approvePolicyOnboarding(PoliciesConfig policy, ApprovalConfigRequest approvalConfigRequest) {
+
         if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED) {
             policy.setApprovalStatus(ApprovalStatus.APPROVED);
             policy.setPoliciesStatus(PoliciesStatus.ACTIVE);
@@ -465,5 +521,8 @@ public class DraftsService {
             case POLICY -> PolicyModulePermissions.class;
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
+    }
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }

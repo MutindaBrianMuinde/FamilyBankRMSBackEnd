@@ -26,9 +26,11 @@ public class DraftTable implements Serializable {
     private Long entityId;
 
     private UpdateRecordsType updateRecordsType;
-    @Column(columnDefinition = "TEXT")
 
+    @Column(columnDefinition = "TEXT")
     private String updatedData;
+
+    private String  maker;
 
 
 }

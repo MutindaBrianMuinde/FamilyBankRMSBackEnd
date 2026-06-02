@@ -192,13 +192,7 @@ mail:
 
   download-directory: /home/gathu/Documents/recon/mail
   filenames:
-    - resume
-    - invoices
-    - "Gathu CV Document.pdf"
-    - KIDS.pdf
-    - "FAMILY BANK LIMITED RFP FOR THE ACQUISITION OF A RECONCILIATION SYSTEM-1.pdf"
-    - "FAMILY"
-    - pset2.docx
+    -
   intervals: 86400
   download-intervals: "0 0 * * * *"
 

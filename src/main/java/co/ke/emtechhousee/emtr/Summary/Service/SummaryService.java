@@ -558,9 +558,26 @@ public class SummaryService {
             List<ConfiguredStatusSection> configuredStatusSections
     ) {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
+        Map<String, List<WorksheetOrderedItem>> externalSheetSections = extractExternalSheetSections(orderedItems);
+        orderedItems = orderedItems.stream()
+                .filter(item -> item.sheetName == null || item.sheetName.isBlank() || !"section".equalsIgnoreCase(item.kind))
+                .toList();
         Map<String, Map<String, Object>> calculationMap = extractCalculationMap(tree);
         Map<Long, Map<String, Double>> computedValuesByGl = new HashMap<>();
         Map<String, Integer> outputRowByName = new HashMap<>();
+
+        renderExternalWorksheetSectionSheets(
+                workbook,
+                externalSheetSections,
+                activeGls,
+                reconDate,
+                styles,
+                sessionId,
+                chargeTotalsByReconDate,
+                combinedDisplayColumns,
+                totalRenderedRecords,
+                configuredStatusSections
+        );
 
         int rowIdx;
         if (isVerticalHeader(headerOrientation)) {
@@ -645,6 +662,118 @@ public class SummaryService {
         }
 
         return rowIdx;
+    }
+
+    private Map<String, List<WorksheetOrderedItem>> extractExternalSheetSections(List<WorksheetOrderedItem> orderedItems) {
+        Map<String, List<WorksheetOrderedItem>> grouped = new LinkedHashMap<>();
+        for (WorksheetOrderedItem item : orderedItems) {
+            if (!"section".equalsIgnoreCase(item.kind)) {
+                continue;
+            }
+            String sheetName = sanitizeWorksheetName(item.sheetName);
+            if (sheetName == null || sheetName.isBlank()) {
+                continue;
+            }
+            grouped.computeIfAbsent(sheetName, key -> new ArrayList<>()).add(item);
+        }
+        return grouped;
+    }
+
+    private void renderExternalWorksheetSectionSheets(
+            Workbook workbook,
+            Map<String, List<WorksheetOrderedItem>> groupedSections,
+            List<GlMaintenance> activeGls,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            Long sessionId,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> combinedDisplayColumns,
+            long[] totalRenderedRecords,
+            List<ConfiguredStatusSection> configuredStatusSections
+    ) {
+        if (groupedSections == null || groupedSections.isEmpty()) {
+            return;
+        }
+
+        Set<String> usedNames = new HashSet<>();
+        for (int index = 0; index < workbook.getNumberOfSheets(); index++) {
+            usedNames.add(workbook.getSheetName(index));
+        }
+
+        List<StatusDisplayColumn> externalSheetColumns = stripDefaultHeaderColumns(combinedDisplayColumns);
+
+        for (Map.Entry<String, List<WorksheetOrderedItem>> entry : groupedSections.entrySet()) {
+            String baseName = sanitizeWorksheetName(entry.getKey());
+            if (baseName == null || baseName.isBlank()) {
+                continue;
+            }
+            String sheetName = buildUniqueSheetName(baseName, usedNames);
+            usedNames.add(sheetName);
+            Sheet targetSheet = workbook.createSheet(sheetName);
+            int rowIdx = 0;
+            for (WorksheetOrderedItem item : entry.getValue()) {
+                rowIdx = renderWorksheetSectionItem(
+                        targetSheet,
+                        rowIdx,
+                        item,
+                        activeGls,
+                        reconDate,
+                        styles,
+                        chargeTotalsByReconDate,
+                        externalSheetColumns,
+                        sessionId,
+                        totalRenderedRecords,
+                        configuredStatusSections
+                );
+            }
+            autoSizeContentColumns(targetSheet);
+        }
+    }
+
+    private List<StatusDisplayColumn> stripDefaultHeaderColumns(List<StatusDisplayColumn> columns) {
+        if (columns == null || columns.isEmpty()) {
+            return columns;
+        }
+        List<StatusDisplayColumn> filtered = columns.stream()
+                .filter(column -> {
+                    String field = Objects.toString(column.field(), "").trim().toLowerCase(Locale.ROOT);
+                    String label = Objects.toString(column.label(), "").trim().toLowerCase(Locale.ROOT);
+                    if ("glnumber".equals(field) || "glname".equals(field) || "recondate".equals(field)) {
+                        return false;
+                    }
+                    return !("gl no".equals(label) || "gl name".equals(label) || "statement date".equals(label));
+                })
+                .toList();
+        return filtered.isEmpty() ? columns : filtered;
+    }
+
+    private String sanitizeWorksheetName(String rawName) {
+        if (rawName == null) {
+            return null;
+        }
+        String sanitized = rawName.trim().replaceAll("[\\\\/*\\[\\]:?]", "_");
+        if (sanitized.isBlank()) {
+            return null;
+        }
+        return sanitized.length() > 31 ? sanitized.substring(0, 31) : sanitized;
+    }
+
+    private String buildUniqueSheetName(String baseName, Set<String> usedNames) {
+        if (!usedNames.contains(baseName)) {
+            return baseName;
+        }
+        int suffix = 2;
+        while (suffix < 1000) {
+            String candidateSuffix = " (" + suffix + ")";
+            int maxBaseLength = Math.max(1, 31 - candidateSuffix.length());
+            String candidateBase = baseName.length() > maxBaseLength ? baseName.substring(0, maxBaseLength) : baseName;
+            String candidate = candidateBase + candidateSuffix;
+            if (!usedNames.contains(candidate)) {
+                return candidate;
+            }
+            suffix++;
+        }
+        return UUID.randomUUID().toString().substring(0, 8);
     }
 
     private int renderWorksheetSectionItem(
@@ -1263,12 +1392,41 @@ public class SummaryService {
         if (!(sheetObj instanceof Map<?, ?> sheet)) {
             return Collections.emptyList();
         }
-        Object cellsObj = sheet.get("cells");
-        if (!(cellsObj instanceof Map<?, ?> rawCells)) {
-            return Collections.emptyList();
+        List<WorksheetOrderedItem> items = new ArrayList<>();
+        Object sheetsObj = sheet.get("sheets");
+        if (sheetsObj instanceof List<?> rawSheets && !rawSheets.isEmpty()) {
+            int sheetIndex = 0;
+            for (Object rawSheetObj : rawSheets) {
+                if (!(rawSheetObj instanceof Map<?, ?> rawSheet)) {
+                    sheetIndex++;
+                    continue;
+                }
+                String tabName = Objects.toString(rawSheet.get("name"), "").trim();
+                Object rawCellsObj = rawSheet.get("cells");
+                if (rawCellsObj instanceof Map<?, ?> rawCells) {
+                    parseWorksheetCellsIntoItems(rawCells, items, sheetIndex, tabName);
+                }
+                sheetIndex++;
+            }
+        } else {
+            Object cellsObj = sheet.get("cells");
+            if (cellsObj instanceof Map<?, ?> rawCells) {
+                parseWorksheetCellsIntoItems(rawCells, items, 0, "");
+            }
         }
 
-        List<WorksheetOrderedItem> items = new ArrayList<>();
+        items.sort(Comparator
+                .comparingInt((WorksheetOrderedItem item) -> item.row)
+                .thenComparingInt(item -> item.col));
+        return items;
+    }
+
+    private void parseWorksheetCellsIntoItems(
+            Map<?, ?> rawCells,
+            List<WorksheetOrderedItem> items,
+            int sheetIndex,
+            String tabName
+    ) {
         for (Map.Entry<?, ?> entry : rawCells.entrySet()) {
             String address = Objects.toString(entry.getKey(), "");
             if (!(entry.getValue() instanceof Map<?, ?> cell)) {
@@ -1277,36 +1435,34 @@ public class SummaryService {
             String kind = Objects.toString(cell.get("kind"), "");
             String source = Objects.toString(cell.get("source"), "").trim();
             String outputName = Objects.toString(cell.get("outputName"), "").trim();
+            String explicitSheetName = Objects.toString(cell.get("sheetName"), "").trim();
+            String derivedSheetName = sheetIndex > 0 && "section".equalsIgnoreCase(kind) ? tabName : "";
+            String sheetName = !explicitSheetName.isBlank() ? explicitSheetName : derivedSheetName;
 
             if ("section".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName));
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName));
                 }
                 continue;
             }
             if ("source".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName));
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, null));
                 }
                 continue;
             }
             if ("formula".equalsIgnoreCase(kind)) {
                 if (!outputName.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, null, Objects.toString(cell.get("formula"), ""), outputName));
+                    items.add(new WorksheetOrderedItem(address, kind, null, Objects.toString(cell.get("formula"), ""), outputName, null));
                 }
                 continue;
             }
             if ("derived".equalsIgnoreCase(kind)) {
                 if (!source.isBlank() && !outputName.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName));
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, null));
                 }
             }
         }
-
-        items.sort(Comparator
-                .comparingInt((WorksheetOrderedItem item) -> item.row)
-                .thenComparingInt(item -> item.col));
-        return items;
     }
 
     @SuppressWarnings("unchecked")
@@ -3184,15 +3340,17 @@ public class SummaryService {
         final String source;
         final String formula;
         final String outputName;
+        final String sheetName;
         final int row;
         final int col;
 
-        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName) {
+        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName) {
             this.address = address;
             this.kind = kind;
             this.source = source;
             this.formula = formula;
             this.outputName = outputName;
+            this.sheetName = sheetName;
             this.row = parseWorksheetRow(address);
             this.col = parseWorksheetColumn(address);
         }

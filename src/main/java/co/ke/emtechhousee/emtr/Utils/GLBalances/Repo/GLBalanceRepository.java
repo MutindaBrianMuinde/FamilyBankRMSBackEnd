@@ -32,6 +32,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     @Query("SELECT DISTINCT b FROM GLBalance b WHERE b.glMaintenance.id = :glId AND b.sourceType = :sourceType AND (b.fileType IS NOT NULL OR b.tag IS NOT NULL)")
     List<GLBalance> findDistinctFileIdentitiesByGlMaintenance_IdAndSourceType(@Param("glId") Long glId, @Param("sourceType") SourceType sourceType);
 
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileConfig_IdAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Long fileConfigId, Date reconDate);
+
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagLikeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String fileType, String tag, Date reconDate);
 
 
