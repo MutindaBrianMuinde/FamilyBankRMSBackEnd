@@ -240,7 +240,7 @@ public class DynamicAnalyticsService {
 
         //For GLs with Variance Tracking
         moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
-            if (moduleType.getPostVarianceCheck()) {
+            if (Boolean.TRUE.equals(moduleType.getPostVarianceCheck())) {
                 outstandingVarianceTrackerRepository
                         .findByReconDateAndGlId(date, glMaintenanceId)
                         .ifPresent(varianceDetailsDTO -> {

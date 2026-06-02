@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -70,10 +71,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
     private final SettlementRepository settlementRepository;
-    private final VarianceCalculationService varianceCalculationService;
     private final ImtSettlementService imtSettlementService;
     private final AuditTrailProvider auditTrailProvider;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final VarianceCalculationService varianceCalculationService;
+    private final VarianceTracking outstandingVarianceTracking;
 
 
     @Transactional
@@ -160,6 +162,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 requestRollBack.getReconDate()
                         .atStartOfDay(ZoneId.of("Africa/Nairobi"))
                         .toInstant());
+        StringBuilder logBuilder = new StringBuilder();
+
         var moduleType = requestRollBack.getModuleType();
 
         if (verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE) {
@@ -171,6 +175,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             if(moduleType.getReconType()==ReconType.IMTS){
              imtSettlementService.deleteDSSByModuleTypeAndSmntDate(moduleType,date);
             }
+            performReconMgtDeletion(moduleType, date, logBuilder);
+
         }
         requestRollBack.setVerifiedAt(LocalDateTime.now());
         requestRollBack.setVerifiedBy(getCurrentEmail());
@@ -222,18 +228,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
-
-//             store last session Id to be able to check
-//           if (dto.getSessionId()!=null){
 //
+//           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
+//                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
 //
-//           }
-
-
-           if (moduleType.getLastRollBackDate() != null && dto.getReconDate().isBefore(moduleType.getLastRollBackDate().minusDays(1))) {
-                throw new IllegalArgumentException("Roll back not allowed for date earlier than " + moduleType.getLastRollBackDate().minusDays(1));
-
-            } else {
+//            } else {
 
                 if (requestDate
                         .compareTo(rmgtLastSuccessful.getReconDate()) > 0) {
@@ -245,7 +244,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     throw new IllegalArgumentException(logBuilder);
 
                 }
-            }
+//            }
             if (dto.getSessionId() != null) {
 
                 var requestSession = moduleSessionRepository.findById(dto.getSessionId())
@@ -396,13 +395,20 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder);
                     performReconMgtDeletion(glInfo.getModuleType(), targetDate, request.getSessionId(), logBuilder);
                     performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
+//                    if(request.getModuleType().getHasVarianceCheck()) {
 //                    performVarianceCalcutionDeletion(glInfo,request.getReconDate(),request.getSessionId());
+//                    }
+                    outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo,targetDate);
 
                 } else {
                     performTransactionDeletion(glInfo, targetDate, logBuilder);
                     performReconMgtDeletion(glInfo.getModuleType(), targetDate, logBuilder);
                     performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
-                    performVarianceCalcutionDeletion(glInfo, request.getReconDate());
+                    if(request.getModuleType().getHasVarianceCheck()) {
+                        performVarianceCalcutionDeletion(glInfo, request.getReconDate());
+                    }
+                    outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo,targetDate);
+
                 }
 
                 if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
@@ -410,6 +416,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
                 }
             }
+
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
 //            request.setProcessingLog(logBuilder.toString());
@@ -675,8 +682,8 @@ log.warn("previouse outstaanding tracker:: {}",prevOutstandingTracker.toString()
     private void handleNoSessionTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate) {
         Optional<OutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
 
-        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
-                transaction.getId(), transaction.getOutstandingTracker(), previousTracker);
+//        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
+//                transaction.getId(), transaction.getOutstandingTracker(), previousTracker);
 
         previousTracker.map(OutstandingTracker::status).ifPresent(transaction::setStatus);
 
@@ -691,15 +698,15 @@ log.warn("previouse outstaanding tracker:: {}",prevOutstandingTracker.toString()
 
 
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
+//    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
         boolean removed = transaction.getOutstandingTracker().removeIf(ot -> {
             boolean dateMatches = trackerLocalDate(ot).equals(targetLocalDate);
             boolean sessionMatches = sessionId == null || ot.sessionId().equals(sessionId);
             return dateMatches && sessionMatches;
         });
 
-        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
-                transaction.getId(), targetLocalDate, sessionId, removed);
+//        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
+//                transaction.getId(), targetLocalDate, sessionId, removed);
     }
 
     /// ////////

@@ -71,6 +71,9 @@ public class Branch {
     @Column(name = "special_rate_code", length = 50)
     private String specialRateCode;
 
+    @Column(name = "is_head_office", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean isHeadOffice = false;
+
     @Column(name = "created_by", nullable = false, length = 255)
     private String createdBy;
 

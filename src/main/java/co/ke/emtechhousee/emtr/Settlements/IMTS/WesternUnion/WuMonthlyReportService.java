@@ -10,6 +10,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.models.Settl
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.DailySettlementSummary;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -84,6 +86,7 @@ public class WuMonthlyReportService {
     private final SettlementGlConfigRepository settlementGlConfigRepository;
     private final RatesConfigRepository ratesConfigRepository;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final BranchRepository branchRepository;
 
     private static int blockStartRow(int dayOfMonth) {
         return dayOfMonth <= MAX_DATES_PER_BLOCK ? BLOCK1_START_ROW : BLOCK2_START_ROW;
@@ -160,6 +163,13 @@ public class WuMonthlyReportService {
         String settlementAccount = accounts[ROW_RECEIVE];
         String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
 
+        Branch headOfficeBranch = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleTypeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No head office branch configured for moduleTypeId=" + moduleTypeId
+                        + ". Please designate a head office branch before generating the report."));
+        String headOfficeName = headOfficeBranch.getName();
+        String headOfficeCode = headOfficeBranch.getBranchCode();
+
         WuDailySummaryData todayData = computeDailySummary(activity, commission, summary, date, commsRate);
         log.info("WU Monthly [{}] receiveSett={} comms={} mkt={} excise={} send={} loc={}",
                 formattedDay,
@@ -182,14 +192,14 @@ public class WuMonthlyReportService {
                     ensureSummaryBlockLabels(workbook, prior, styles, null);
                     writeSummaryColumn(workbook, prior, null, styles);  // null → all "-"
                     writeDaySheet(workbook, priorFormatted, Collections.emptyList(),
-                            Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, settlementAccount, moduleName);
+                            Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, settlementAccount, moduleName, headOfficeName, headOfficeCode);
                 }
             }
 
             // Write today
             ensureSummaryBlockLabels(workbook, date, styles, null);
             writeSummaryColumn(workbook, date, todayData, styles);
-            writeDaySheet(workbook, formattedDay, activity, commission, styles, false, fxGainRate, commRate, todayData.getLocTotal(), settlementAccount, moduleName);
+            writeDaySheet(workbook, formattedDay, activity, commission, styles, false, fxGainRate, commRate, todayData.getLocTotal(), settlementAccount, moduleName, headOfficeName, headOfficeCode);
 
             // Save
             if (workbookFile.getParentFile() != null) workbookFile.getParentFile().mkdirs();
@@ -212,6 +222,13 @@ public class WuMonthlyReportService {
         IOUtils.setByteArrayMaxOverride(1_073_741_824);
         String[] accounts = loadWuAccounts(moduleTypeId);
         String moduleName = moduleTypeRepo.findById(moduleTypeId).map(ModuleType::getModuleName).orElse("");
+
+        Branch headOfficeBranch = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleTypeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No head office branch configured for moduleTypeId=" + moduleTypeId
+                        + ". Please designate a head office branch before generating the report."));
+        String headOfficeName = headOfficeBranch.getName();
+        String headOfficeCode = headOfficeBranch.getBranchCode();
 
         BigDecimal fxGainRate = loadRatePct(moduleTypeId, RateType.EXCHANGE).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
         BigDecimal commRate = loadRatePct(moduleTypeId, RateType.COMMISSION).divide(ONE_HUNDRED, 10, RoundingMode.HALF_UP);
@@ -252,10 +269,10 @@ public class WuMonthlyReportService {
                             .pendingVariance(ds.getPendingVariance())
                             .build();
                     writeSummaryColumn(workbook, date, data, styles);
-                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
+                    writeDaySheetFromDb(workbook, formattedDay, byDay.getOrDefault(date, Collections.emptyList()), styles, ds.getLocTotal() != null ? ds.getLocTotal() : BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName, headOfficeName, headOfficeCode);
                 } else {
                     writeSummaryColumn(workbook, date, null, styles);
-                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName);
+                    writeDaySheet(workbook, formattedDay, Collections.emptyList(), Collections.emptyList(), styles, true, fxGainRate, commRate, BigDecimal.ZERO, accounts[ROW_RECEIVE], moduleName, headOfficeName, headOfficeCode);
                 }
             }
 
@@ -270,7 +287,8 @@ public class WuMonthlyReportService {
 
     private void writeDaySheetFromDb(Workbook workbook, String sheetName,
                                      List<Settlements> rows, Styles s, BigDecimal locTotal,
-                                     String settlementAccount, String moduleName) {
+                                     String settlementAccount, String moduleName,
+                                     String headOfficeName, String headOfficeCode) {
         if (workbook.getSheet(sheetName) != null) {
             log.debug("WU Monthly (DB): sheet '{}' already exists — skipping.", sheetName);
             return;
@@ -335,8 +353,8 @@ public class WuMonthlyReportService {
         // H/O net settlement row
         if (locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
-            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    null, locTotal, netTranType, settlementAccount, "000",
+            rowIdx = writeTxnRow(sheet, rowIdx, "", headOfficeName,
+                    null, locTotal, netTranType, settlementAccount, headOfficeCode,
                     "H/O SETT " + moduleName + " " + sheetName, s);
         }
 
@@ -382,13 +400,15 @@ public class WuMonthlyReportService {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Sum all commission totals first, then split once with remainder approach.
-        // Splitting per-record and rounding independently causes small cumulative variances.
-        BigDecimal totalCommAbs = commission.stream()
-                .map(r -> r.getTotalCommission() != null ? r.getTotalCommission().abs() : BigDecimal.ZERO)
+        // Sum all commission totals first (signed), then split once with remainder approach.
+        // Sign mirrors the engine: negative file → debit, positive → credit. The summary
+        // must preserve the sign so the NET column reconciles to zero against the
+        // actual posting amounts written to the day sheet.
+        BigDecimal totalCommSigned = commission.stream()
+                .map(r -> r.getTotalCommission() != null ? r.getTotalCommission() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal commsTotal = totalCommAbs.multiply(commsRate).setScale(SCALE, ROUNDING);
-        BigDecimal mktShare = totalCommAbs.subtract(commsTotal); // remainder — exact, zero rounding loss
+        BigDecimal commsTotal = totalCommSigned.multiply(commsRate).setScale(SCALE, ROUNDING);
+        BigDecimal mktShare = totalCommSigned.subtract(commsTotal); // remainder — exact, zero rounding loss
 
         BigDecimal locTotal = summary.stream()
                 .map(r -> safeAdd(safeAdd(r.getPrincipleAmountLoc(), r.getChargesAmountLoc()),
@@ -493,7 +513,9 @@ public class WuMonthlyReportService {
             BigDecimal commRate,
             BigDecimal locTotal,
             String settlementAccount,
-            String moduleName) {
+            String moduleName,
+            String headOfficeName,
+            String headOfficeCode) {
 
         // Avoid overwriting an already-populated sheet on subsequent runs
         if (workbook.getSheet(sheetName) != null) {
@@ -586,15 +608,15 @@ public class WuMonthlyReportService {
             // Market Share lump sum
             if (!commission.isEmpty()) {
                 rowIdx = writeTxnRow(sheet, rowIdx, "", "", BigDecimal.ZERO,
-                        mktAccumulator.abs(), "C", "", "000", "COMM MktShare " + sheetName, s);
+                        mktAccumulator.abs(), "C", "", headOfficeCode, "COMM MktShare " + sheetName, s);
             }
         }
 
         // H/O net settlement row
         if (!empty && locTotal != null && locTotal.compareTo(BigDecimal.ZERO) != 0) {
             String netTranType = locTotal.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
-            rowIdx = writeTxnRow(sheet, rowIdx, "", "H/O",
-                    locTotal, locTotal, netTranType, settlementAccount, "000",
+            rowIdx = writeTxnRow(sheet, rowIdx, "", headOfficeName,
+                    locTotal, locTotal, netTranType, settlementAccount, headOfficeCode,
                     "H/O SETT " + moduleName + " " + sheetName, s);
         }
 

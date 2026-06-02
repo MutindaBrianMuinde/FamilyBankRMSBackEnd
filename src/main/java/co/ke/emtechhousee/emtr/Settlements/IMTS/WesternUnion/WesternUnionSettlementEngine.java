@@ -9,6 +9,8 @@ import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.enums.Config
 import co.ke.emtechhousee.emtr.Settlements.configurations.GlConfigs.repository.SettlementGlConfigRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -42,6 +44,7 @@ public class WesternUnionSettlementEngine {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final RatesConfigRepository ratesConfigRepository;
     private final SettlementGlConfigRepository settlementGlConfigRepository;
+    private final BranchRepository branchRepository;
 
     private static BigDecimal computeSettlementAmount(WesternUnionActivityRecord r) {
         BigDecimal base = r.getBaseAmount() != null ? r.getBaseAmount() : BigDecimal.ZERO;
@@ -113,6 +116,12 @@ public class WesternUnionSettlementEngine {
         BigDecimal commPct = loadRatePct(moduleTypeId, RateType.COMMISSION);
         BigDecimal mktPct = loadRatePct(moduleTypeId, RateType.MARKET_SHARE);
 
+        Branch headOfficeBranch = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleTypeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No head office branch configured for moduleTypeId=" + moduleTypeId
+                        + ". Please designate a head office branch before running settlement."));
+        String headOfficeCode = headOfficeBranch.getBranchCode();
+
         BigDecimal rateSum = fxGainPct.add(commPct).add(mktPct);
         if (rateSum.compareTo(ONE_HUNDRED) != 0) {
             throw new IllegalStateException(String.format(
@@ -125,7 +134,7 @@ public class WesternUnionSettlementEngine {
         BigDecimal fxGainRate = fxGainPct.divide(ONE_HUNDRED, 4, ROUNDING);
         BigDecimal commRate = commPct.divide(ONE_HUNDRED, 4, ROUNDING);
 
-        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance);
+        List<WuSettlementRow> rows = buildSettlementRows(enriched, commission, formattedDate, fxGainRate, commRate, fxVariance, headOfficeCode);
 
         if (pendingVariance.compareTo(BigDecimal.ZERO) != 0) {
             String pendingTranType = pendingVariance.compareTo(BigDecimal.ZERO) >= 0 ? "C" : "D";
@@ -134,7 +143,7 @@ public class WesternUnionSettlementEngine {
                     BigDecimal.ZERO,
                     pendingVariance,
                     pendingTranType,
-                    "", "000",
+                    "", headOfficeCode,
                     "PENDING WU SETTLEMENT " + formattedDate));
         }
 
@@ -207,7 +216,8 @@ public class WesternUnionSettlementEngine {
     }
 
     private List<WuSettlementRow> buildSettlementRows(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
-                                                      String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance) {
+                                                      String formattedDate, BigDecimal fxGainRate, BigDecimal commRate, BigDecimal fxVariance,
+                                                      String headOfficeCode) {
 
         List<WuSettlementRow> payRows = new ArrayList<>();
         List<WuSettlementRow> exciseDutyRows = new ArrayList<>();
@@ -257,44 +267,48 @@ public class WesternUnionSettlementEngine {
         }
 
         // ── Commission rows ───────────────────────────────────────────────────
+        // Sign rule (WU commission file): negative file amount = Debit (D),
+        //                                 positive (or zero)   = Credit (C).
+        // Posting amount preserves the file sign as-is.
         BigDecimal mktShareAccumulator = BigDecimal.ZERO;
 
         for (WesternUnionCommissionRecord c : commission) {
             BigDecimal total = c.getTotalCommission() != null ? c.getTotalCommission() : BigDecimal.ZERO;
             String account = c.getAccount() != null ? c.getAccount() : "";
 
-            BigDecimal totalAbs = total.abs();
-
-            // FX Gain: fxGainRate % of totalCommission [absolute, credit]
-            BigDecimal fxGain = totalAbs.multiply(fxGainRate).setScale(AMOUNT_SCALE, ROUNDING);
+            // FX Gain: fxGainRate % of totalCommission (signed)
+            BigDecimal fxGain = total.multiply(fxGainRate).setScale(AMOUNT_SCALE, ROUNDING);
+            String fxGainType = fxGain.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             fxGainRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
                     fxGain,
-                    "C", account, c.getBranchCode(),
+                    fxGainType, account, c.getBranchCode(),
                     "COMM FXGAIN " + formattedDate));
 
-            // Comm Account: commRate % of totalCommission [absolute, credit]
-            BigDecimal commAmt = totalAbs.multiply(commRate).setScale(AMOUNT_SCALE, ROUNDING);
+            // Comm Account: commRate % of totalCommission (signed)
+            BigDecimal commAmt = total.multiply(commRate).setScale(AMOUNT_SCALE, ROUNDING);
+            String commAmtType = commAmt.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
                     commAmt,
-                    "C", account, c.getBranchCode(),
+                    commAmtType, account, c.getBranchCode(),
                     "COMM " + formattedDate));
 
-            // Market Share: remainder = totalAbs - fxGain - commAmt (avoids rounding drift)
-            BigDecimal mktShareThis = totalAbs.subtract(fxGain).subtract(commAmt);
+            // Market Share: remainder = total - fxGain - commAmt (signed, avoids rounding drift)
+            BigDecimal mktShareThis = total.subtract(fxGain).subtract(commAmt);
             mktShareAccumulator = mktShareAccumulator.add(mktShareThis);
         }
 
         if (!commission.isEmpty()) {
             mktShareAccumulator = mktShareAccumulator.add(fxVariance);
+            String mktShareType = mktShareAccumulator.compareTo(BigDecimal.ZERO) < 0 ? "D" : "C";
             commRows.add(new WuSettlementRow(
                     "", "",
                     BigDecimal.ZERO,
-                    mktShareAccumulator.abs(),
-                    "C", "", "000",
+                    mktShareAccumulator,
+                    mktShareType, "", headOfficeCode,
                     "COMM MktShare " + formattedDate));
         }
 
