@@ -1,4 +1,4 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
-public class NotificationServiceImp {
+public class NotificationServiceImp implements NotificationService {
 }

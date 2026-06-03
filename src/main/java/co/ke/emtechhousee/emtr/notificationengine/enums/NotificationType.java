@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.MailComponent.enums;
+package co.ke.emtechhousee.emtr.notificationengine.enums;
 
 import java.util.Map;
 
@@ -128,7 +128,53 @@ public enum NotificationType {
                     securityFooter(false)
             );
         }
-    };
+    },
+    CHECKER {
+        @Override
+        public String getSubject() {
+            return "";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return "";
+        }
+    },
+    MAKER {
+        @Override
+        public String getSubject() {
+            return "";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return "";
+        }
+    },
+    RECONCILIATION {
+        @Override
+        public String getSubject() {
+            return "";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return "";
+        }
+    },
+    DATARETRIEVAL {
+        @Override
+        public String getSubject() {
+            return "";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return "";
+        }
+    },;
+
+
 
     // =========================
     // STYLES
