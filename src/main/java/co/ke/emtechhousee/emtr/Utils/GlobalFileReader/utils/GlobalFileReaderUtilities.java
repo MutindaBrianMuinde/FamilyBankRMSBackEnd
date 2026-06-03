@@ -164,21 +164,14 @@ public class GlobalFileReaderUtilities {
         }
         return extractedValue;
     }
-    
-    /**
-     * Extract BigDecimal value using ColumnConfig (supports both index and position-based)
-     * 
-     * @param line The full line string (for position-based extraction)
-     * @param values The split values array (for index-based extraction)
-     * @param columnConfig The column configuration
-     * @return Extracted BigDecimal value
-     */
+
     public BigDecimal extractBigDecimalValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
         }
         
         String strValue = extractStringValue(line, values, columnConfig);
+        strValue = sanitizeAmountString(strValue);
         
         // Convert to BigDecimal
         if (strValue == null || strValue.isBlank()) {
@@ -191,6 +184,25 @@ public class GlobalFileReaderUtilities {
             log.error("Invalid decimal format for field {}: '{}'", columnConfig.getColName(), strValue);
             throw new FileReaderException("Invalid amount format for field " + columnConfig.getColName() + ": '" + strValue + "'");
         }
+    }
+
+    private String sanitizeAmountString(String strValue) {
+        if (strValue == null) return null;
+
+        strValue = strValue.trim();
+        if (strValue.isEmpty()) return strValue;
+
+        if (strValue.startsWith("(") && strValue.endsWith(")")) {
+            strValue = "-" + strValue.substring(1, strValue.length() - 1).trim();
+        }
+
+        if (strValue.endsWith("-") && !strValue.startsWith("-")) {
+            strValue = "-" + strValue.substring(0, strValue.length() - 1);
+        }
+
+        strValue = strValue.replaceAll("[^\\d.+\\-]", "");
+
+        return strValue;
     }
     
     /**
