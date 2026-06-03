@@ -322,6 +322,10 @@ public class ConfigurationLoader {
             column.setMandatory(col.getMandatory());
             column.setStartPosition(col.getStartPosition());
             column.setEndPosition(col.getEndPosition());
+            //column extraction params
+            column.setAdvancedType(col.getAdvancedType());
+            column.setRegexPattern(col.getRegexPattern());
+            column.setRegexGroup(col.getRegexGroup());
             // XML fields
             column.setXmlPath(col.getXmlPath());
             column.setExtractionType(col.getExtractionType());

@@ -7,10 +7,12 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileTypeReaderUtils;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
 import org.springframework.stereotype.Service;
@@ -18,8 +20,11 @@ import org.springframework.util.ObjectUtils;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -35,6 +40,7 @@ public class GlobalFileTypeReaders {
     private final XMLFileReader xmlFileReader;
     private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
     private final GFRLineFiltersHelper gfrLineFiltersHelper;
+    private final FileTypeReaderUtils fileTypeReaderUtils;
 
     // DataFormatter to handle cell formatting without exponential notation
     private static final DataFormatter dataFormatter = new DataFormatter();
@@ -187,31 +193,48 @@ public class GlobalFileTypeReaders {
     }
 
     public FileReadResult processedCSVFinacleFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
+        List<Charset> charsetPriority = Arrays.asList(
+                StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1, Charset.forName("windows-1252"), StandardCharsets.US_ASCII
+        );
+
+        Charset bestCharset = null;
+        List<String[]> bestAllLines = null;
+        int bestScore = -1;
+
+        for (Charset charset : charsetPriority) {
+            try {
+                List<String[]> linesArray = fileTypeReaderUtils.readCsvWithCharset(file, charset);
+                List<String> linesAsString = fileTypeReaderUtils.convertToStringLines(linesArray, fileInfo.getDelimiter());
+
+                int score = fileTypeReaderUtils.evaluateDataQuality(linesAsString);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestCharset = charset;
+                    bestAllLines = linesArray;
+                }
+
+            } catch (Exception e) {
+                System.err.println("Failed trying charset " + charset + ": " + e.getMessage());
+            }
+        }
+
+        if (bestCharset == null || bestAllLines == null) {
+            throw new FileReaderException("Could not successfully read the file with any charset");
+        }
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
+        List<String> allLinesAsStrings = fileTypeReaderUtils.convertToStringLines(bestAllLines, fileInfo.getDelimiter());
+        List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
 
-        try (CSVReader csvReader = new CSVReader(new FileReader(file))) {
-            List<String[]> allLines = csvReader.readAll();
-
-            List<String> allLinesAsStrings = allLines.stream()
-                    .map(row -> convertRowToString(row, fileInfo.getDelimiter()))
-                    .collect(Collectors.toList());
-
-            List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
-
-            for (String line : filteredLines) {
-                transactionRecordList.add(extractFileData(fileInfo, line));
-            }
+        for (String line : filteredLines) {
+            transactionRecordList.add(extractFileData(fileInfo, line));
+        }
 
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
                     .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
                     .build();
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new FileReaderException(e.getLocalizedMessage());
-        }
     }
 
     private TransactionRecord extractXLSXFileData(ReconTypeFileInfo fileInfo, Row record) {
@@ -303,11 +326,9 @@ public class GlobalFileTypeReaders {
     }
 
     private String convertRowToString(String[] row, String delimiter) {
-        StringBuilder record = new StringBuilder();
-        for (String value : row) {
-            record.append(value).append(delimiter);
-        }
-        return record.toString();
+        String result = String.join(delimiter, row);
+        log.info(result);
+        return result;
     }
 
     private String convertExcelRowToString(Row row, String delimiter) {
@@ -1306,7 +1327,7 @@ public class GlobalFileTypeReaders {
 
         switch (cellType) {
             case STRING:
-                return cell.getStringCellValue().trim();
+                return cleanString(cell.getStringCellValue().trim());
             case NUMERIC:
                 // Check if it's a date first
                 if (DateUtil.isCellDateFormatted(cell)) {
@@ -1341,6 +1362,14 @@ public class GlobalFileTypeReaders {
                 // Fallback to DataFormatter for any other type
                 return dataFormatter.formatCellValue(cell).trim();
         }
+    }
+
+    private String cleanString(String value) {
+        return value
+                .replace('\u00A0', ' ')
+                .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
+                .replaceAll("\\p{Cntrl}", "")
+                .trim();
     }
 
     private BigDecimal toBigDecimal(String value) {

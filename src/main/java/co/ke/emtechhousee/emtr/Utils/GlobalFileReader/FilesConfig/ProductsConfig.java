@@ -60,6 +60,10 @@ public class ProductsConfig {
         private String format;
         private boolean mandatory = true;
         private String type;
+        //column extraction params
+        private String advancedType;
+        private String regexPattern;
+        private Integer regexGroup;
         // XML fields
         private String xmlPath;
         private String extractionType;
