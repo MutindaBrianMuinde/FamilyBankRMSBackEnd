@@ -17,6 +17,11 @@ public class GFRColumnConfigRequest {
     private String format;
     private Boolean mandatory;
     private String type;
+
+    //column extraction params
+    private String advancedType;
+    private String regexPattern;
+    private Integer regexGroup;
     
     // XML parsing fields
     private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"

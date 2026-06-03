@@ -7,11 +7,14 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderExcep
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -93,15 +96,7 @@ public class GlobalFileReaderUtilities {
             return null;
         }
     }
-    
-    /**
-     * Extract String value using ColumnConfig (supports both index and position-based)
-     * 
-     * @param line The full line string (for position-based extraction)
-     * @param values The split values array (for index-based extraction)
-     * @param columnConfig The column configuration
-     * @return Extracted string value
-     */
+
     public String extractStringValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
@@ -113,7 +108,6 @@ public class GlobalFileReaderUtilities {
         if (columnConfig.isIndexBased()) {
             extractedValue = getStringValueByIndex(values, columnConfig.getIndex());
         } else if (columnConfig.isPositionBased()) {
-            // Legacy strict position fallback from entire line
             extractedValue = extractByPosition(line, columnConfig.getStartPosition(), columnConfig.getEndPosition());
         }
 
@@ -126,34 +120,48 @@ public class GlobalFileReaderUtilities {
 
         if (extractedValue == null) return null;
 
-        // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
-        if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
-            String paddingInst = columnConfig.getDefaultValue().trim();
-            log.info("Field {}: Applying padding instruction '{}' to value '{}'", 
-                     columnConfig.getColName(), paddingInst, extractedValue);
-            
-            if (paddingInst.startsWith("PREPEND:")) {
-                String prefix = paddingInst.substring(8);
-                extractedValue = prefix + extractedValue;
-                log.debug("After PREPEND: '{}'", extractedValue);
-            } else if (paddingInst.startsWith("PADLEFT:")) {
-                 // Format e.g., PADLEFT:10:0
-                 String[] parts = paddingInst.split(":");
-                 if (parts.length == 3) {
-                     try {
-                         int targetLength = Integer.parseInt(parts[1]);
-                         String padChar = parts[2];
-                         if (padChar != null && !padChar.isEmpty()) {
-                             while (extractedValue.length() < targetLength) {
-                                 extractedValue = padChar + extractedValue;
-                             }
-                         }
-                         log.debug("After PADLEFT: '{}'", extractedValue);
-                     } catch (NumberFormatException ignored) {}
-                 }
+        if (columnConfig.getAdvancedType() == null) return extractedValue;
+        if (columnConfig.getAdvancedType().equalsIgnoreCase("start-end")){
+            // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
+            if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
+                String paddingInst = columnConfig.getDefaultValue().trim();
+                log.info("Field {}: Applying padding instruction '{}' to value '{}'",
+                        columnConfig.getColName(), paddingInst, extractedValue);
+
+                if (paddingInst.startsWith("PREPEND:")) {
+                    String prefix = paddingInst.substring(8);
+                    extractedValue = prefix + extractedValue;
+                    log.debug("After PREPEND: '{}'", extractedValue);
+                } else if (paddingInst.startsWith("PADLEFT:")) {
+                    // Format e.g., PADLEFT:10:0
+                    String[] parts = paddingInst.split(":");
+                    if (parts.length == 3) {
+                        try {
+                            int targetLength = Integer.parseInt(parts[1]);
+                            String padChar = parts[2];
+                            if (padChar != null && !padChar.isEmpty()) {
+                                while (extractedValue.length() < targetLength) {
+                                    extractedValue = padChar + extractedValue;
+                                }
+                            }
+                            log.debug("After PADLEFT: '{}'", extractedValue);
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+            }
+        }else if (columnConfig.getAdvancedType().equalsIgnoreCase("regex")){
+
+            String regexPattern = columnConfig.getRegexPattern();
+            Integer regexGroup = !ObjectUtils.isEmpty(columnConfig.getRegexGroup()) ? columnConfig.getRegexGroup() : 0;
+
+            Pattern pattern = Pattern.compile(regexPattern, Pattern.CASE_INSENSITIVE);
+            Matcher matcher = pattern.matcher(extractedValue);
+            if (matcher.find()) {
+                extractedValue = matcher.group(regexGroup);
+            }else {
+                extractedValue = "";
             }
         }
-
         return extractedValue;
     }
     
