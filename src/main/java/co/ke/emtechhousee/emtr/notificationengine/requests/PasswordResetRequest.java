@@ -1,0 +1,12 @@
+package co.ke.emtechhousee.emtr.notificationengine.requests;
+
+import lombok.*;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+public class PasswordResetRequest extends AuthNotificationRequest {
+    private String password;
+}
