@@ -7,10 +7,12 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileTypeReaderUtils;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
 import org.springframework.stereotype.Service;
@@ -18,8 +20,11 @@ import org.springframework.util.ObjectUtils;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -35,6 +40,7 @@ public class GlobalFileTypeReaders {
     private final XMLFileReader xmlFileReader;
     private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
     private final GFRLineFiltersHelper gfrLineFiltersHelper;
+    private final FileTypeReaderUtils fileTypeReaderUtils;
 
     // DataFormatter to handle cell formatting without exponential notation
     private static final DataFormatter dataFormatter = new DataFormatter();
@@ -187,91 +193,49 @@ public class GlobalFileTypeReaders {
     }
 
     public FileReadResult processedCSVFinacleFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
+        List<Charset> charsetPriority = Arrays.asList(
+                StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1, Charset.forName("windows-1252"), StandardCharsets.US_ASCII
+        );
+
+        Charset bestCharset = null;
+        List<String[]> bestAllLines = null;
+        int bestScore = -1;
+
+        for (Charset charset : charsetPriority) {
+            try {
+                List<String[]> linesArray = fileTypeReaderUtils.readCsvWithCharset(file, charset);
+                List<String> linesAsString = fileTypeReaderUtils.convertToStringLines(linesArray, fileInfo.getDelimiter());
+
+                int score = fileTypeReaderUtils.evaluateDataQuality(linesAsString);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestCharset = charset;
+                    bestAllLines = linesArray;
+                }
+
+            } catch (Exception e) {
+                System.err.println("Failed trying charset " + charset + ": " + e.getMessage());
+            }
+        }
+
+        if (bestCharset == null || bestAllLines == null) {
+            throw new FileReaderException("Could not successfully read the file with any charset");
+        }
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
+        List<String> allLinesAsStrings = fileTypeReaderUtils.convertToStringLines(bestAllLines, fileInfo.getDelimiter());
+        List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
 
-        try (CSVReader csvReader = new CSVReader(new FileReader(file))) {
-            List<String[]> allLines = csvReader.readAll();
-
-            List<String> allLinesAsStrings = allLines.stream()
-                    .map(row -> convertRowToString(row, fileInfo.getDelimiter()))
-                    .collect(Collectors.toList());
-
-            List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
-
-            for (String line : filteredLines) {
-                transactionRecordList.add(extractFileData(fileInfo, line));
-            }
+        for (String line : filteredLines) {
+            transactionRecordList.add(extractFileData(fileInfo, line));
+        }
 
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
                     .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
                     .build();
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new FileReaderException(e.getLocalizedMessage());
-        }
     }
-
-    private TransactionRecord extractXLSXFileData(ReconTypeFileInfo fileInfo, Row record) {
-        try {
-            String customerAccount = getCellValue(record, fileInfo.getAccountNumberIdx());
-            String tranId = getCellValue(record, fileInfo.getTranIdIdx());
-            String tranDate = extractDateValueLegacy(getCellValue(record, fileInfo.getTranDateIdx()), fileInfo.getTranDateFormat());
-            String valueDate = extractDateValueLegacy(getCellValue(record, fileInfo.getValueDateIdx()), fileInfo.getValueDateFormat());
-            String tranStatus = getCellValue(record, fileInfo.getTranStatusIdx());
-            String branchCode = getCellValue(record, fileInfo.getBranchIdx());
-            String accountCurrency = getCellValue(record, fileInfo.getAccountCurrencyIdx());
-            String refCurrency = getCellValue(record, fileInfo.getRefCurrencyIdx());
-            String amount = getCellValue(record, fileInfo.getTranAmountIdx());
-            String tranRemarks = getCellValue(record, fileInfo.getTranRemarksIdx());
-            String exchangeRate = getCellValue(record, fileInfo.getRateIdx());
-
-            String solid = getCellValue(record, fileInfo.getSolIdIdx());
-            String tranParticular = getCellValue(record, fileInfo.getTranParticularIdx());
-            String transactionCurrency = getCellValue(record, fileInfo.getTransactionCurrencyIdx());
-            String refNum = getCellValue(record, fileInfo.getRefNumIdx());
-            String tranType = getCellValue(record, fileInfo.getTranTypeIdx());
-            String invoiceId = getCellValue(record, fileInfo.getInvoiceIdIdx());
-            String consumerId = getCellValue(record, fileInfo.getConsumerIdIdx());
-            String tranEventCode = getCellValue(record, fileInfo.getTranEventCodeIdx());
-            String paymentTrackingId = getCellValue(record, fileInfo.getPaymentTrackingIdIdx());
-            String channel = getCellValue(record, fileInfo.getChannelIdx());
-
-            return TransactionRecord.builder()
-                    .tranAmount(toBigDecimal(amount))
-                    .branch(branchCode)
-                    .customerAccount(customerAccount)
-                    .accountCurrency(accountCurrency)
-                    .refCurrency(refCurrency)
-                    .tranRemarks(tranRemarks)
-                    .tranId(tranId)
-                    .rate(toBigDecimal(exchangeRate))
-                    .tranStatus(tranStatus)
-                    .tranDate(tranDate)
-                    .valueDate(valueDate)
-                    .solId(solid)
-                    .tranParticular(tranParticular)
-                    .tranEventCode(tranEventCode)
-                    .paymentTrackingId(paymentTrackingId)
-                    .channel(channel)
-                    .transactionCurrency(transactionCurrency)
-                    .refNum(refNum)
-                    .tranType(tranType)
-                    .invoiceId(invoiceId)
-                    .consumerId(consumerId)
-                    .build();
-
-        } catch (Exception e) {
-            log.error("Error extracting XLSX file data", e);
-            throw new FileReaderException(
-                    "Something went wrong while reading transaction files. Please try again. " +
-                    "If issue persists contact system admin for assistance"
-            );
-        }
-    }
-
     /**
      * Process XML transaction file
      */
@@ -303,11 +267,9 @@ public class GlobalFileTypeReaders {
     }
 
     private String convertRowToString(String[] row, String delimiter) {
-        StringBuilder record = new StringBuilder();
-        for (String value : row) {
-            record.append(value).append(delimiter);
-        }
-        return record.toString();
+        String result = String.join(delimiter, row);
+        log.info(result);
+        return result;
     }
 
     private String convertExcelRowToString(Row row, String delimiter) {
@@ -387,101 +349,6 @@ public class GlobalFileTypeReaders {
     }
 
     /**
-     * LEGACY: Extraction method that supports ColumnConfig-based extraction
-     * @deprecated Use extractFileDataDynamic for new implementations
-     */
-    @Deprecated
-    private TransactionRecord extractFileDataWithColumnConfig(ReconTypeFileInfo fileInfo, String line) {
-        Map<String, ColumnConfig> columnConfigs = fileInfo.getColumnConfigs();
-
-        // For column-based parsing, split the line
-        String[] values = null;
-        if (fileInfo.isColumnBasedParsing()) {
-            String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
-            values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
-        }
-
-        // Extract raw amount and base tranType, then apply negative handling
-        BigDecimal rawAmount = extractRawAmountWithColumnConfig(line, values, fileInfo, columnConfigs);
-        String baseTranType = extractBaseTranType(line, values, fileInfo, columnConfigs);
-        String tranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
-        BigDecimal amount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
-
-        // Extract RRN using the configured reference pipeline
-        String rrn = extractRRN(fileInfo, values, line);
-
-        return TransactionRecord.builder()
-                .rrn(rrn)
-                .solId(extractValue(line, values, columnConfigs.get("solId")))
-                .customerAccount(extractValue(line, values, columnConfigs.get("customerAccount")))
-                .accountNumber(extractValue(line, values, columnConfigs.get("accountNumber")))
-                .glAccount(extractValue(line, values, columnConfigs.get("glAccount")))
-                .statementAccount(extractValue(line, values, columnConfigs.get("statementAccount")))
-                .tranId(extractValue(line, values, columnConfigs.get("tranId")))
-                .tranDate(extractDateValue(line, values, columnConfigs.get("tranDate")))
-                .valueDate(extractDateValue(line, values, columnConfigs.get("valueDate")))
-                .processedDate(extractDateValue(line, values, columnConfigs.get("processedDate")))
-                .tranParticular(extractValue(line, values, columnConfigs.get("tranParticular")))
-                .tranParticular2(extractValue(line, values, columnConfigs.get("tranParticular2")))
-                .transactionCurrency(extractValue(line, values, columnConfigs.get("transactionCurrency")))
-                .accountCurrency(extractValue(line, values, columnConfigs.get("accountCurrency")))
-                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency")))
-                .refNum(extractValue(line, values, columnConfigs.get("refNum")))
-                .tranRemarks(extractValue(line, values, columnConfigs.get("tranRemarks")))
-                .serialNumber(extractValue(line, values, columnConfigs.get("serialNumber")))
-                .tranAmount(amount) 
-                .totalAmount(extractBigDecimalValue(line, values, columnConfigs.get("totalAmount")))
-                .feeAmount(extractBigDecimalValue(line, values, columnConfigs.get("feeAmount")))
-                .commissionAmount(extractBigDecimalValue(line, values, columnConfigs.get("commissionAmount")))
-                .fxAmount(extractBigDecimalValue(line, values, columnConfigs.get("fxAmount")))
-                .runningBal(extractBigDecimalValue(line, values, columnConfigs.get("runningBal")))
-                .tranType(tranType)
-                .tranStatus(extractValue(line, values, columnConfigs.get("tranStatus")))
-                .invoiceId(extractValue(line, values, columnConfigs.get("invoiceId")))
-                .consumerId(extractValue(line, values, columnConfigs.get("consumerId")))
-                .tranEventCode(extractValue(line, values, columnConfigs.get("tranEventCode")))
-                .paymentTrackingId(extractValue(line, values, columnConfigs.get("paymentTrackingId")))
-                .channel(extractValue(line, values, columnConfigs.get("channel")))
-                .rate(extractBigDecimalValue(line, values, columnConfigs.get("rate")))
-                .refCurrency(extractValue(line, values, columnConfigs.get("refCurrency") ))
-                .phoneNumber(extractValue(line, values, columnConfigs.get("phoneNumber")))
-                .cardNumber(extractValue(line, values, columnConfigs.get("cardNumber")))
-                .agentCode(extractValue(line, values, columnConfigs.get("agentCode")))
-                .branch(extractValue(line, values, columnConfigs.get("branchCode")))  // legacy field
-                .branchCode(extractValue(line, values, columnConfigs.get("branchCode")))
-                .finResponseCode(extractValue(line, values, columnConfigs.get("finResponseCode")))
-                // Generic columns A-E (numeric)
-                .columnA(extractBigDecimalValue(line, values, columnConfigs.get("columnA")))
-                .columnB(extractBigDecimalValue(line, values, columnConfigs.get("columnB")))
-                .columnC(extractBigDecimalValue(line, values, columnConfigs.get("columnC")))
-                .columnD(extractBigDecimalValue(line, values, columnConfigs.get("columnD")))
-                .columnE(extractBigDecimalValue(line, values, columnConfigs.get("columnE")))
-                // Generic columns F-Z (string)
-                .columnF(extractValue(line, values, columnConfigs.get("columnF")))
-                .columnG(extractValue(line, values, columnConfigs.get("columnG")))
-                .columnH(extractValue(line, values, columnConfigs.get("columnH")))
-                .columnI(extractValue(line, values, columnConfigs.get("columnI")))
-                .columnJ(extractValue(line, values, columnConfigs.get("columnJ")))
-                .columnK(extractValue(line, values, columnConfigs.get("columnK")))
-                .columnL(extractValue(line, values, columnConfigs.get("columnL")))
-                .columnM(extractValue(line, values, columnConfigs.get("columnM")))
-                .columnN(extractValue(line, values, columnConfigs.get("columnN")))
-                .columnO(extractLocalDateTimeValue(line, values, columnConfigs.get("columnO")))
-                .columnP(extractLocalDateTimeValue(line, values, columnConfigs.get("columnP")))
-                .columnQ(extractLocalDateTimeValue(line, values, columnConfigs.get("columnQ")))
-                .columnR(extractLocalDateTimeValue(line, values, columnConfigs.get("columnR")))
-                .columnS(extractBooleanValue(line, values, columnConfigs.get("columnS")))
-                .columnT(extractBooleanValue(line, values, columnConfigs.get("columnT")))
-                .columnU(extractLongValue(line, values, columnConfigs.get("columnU")))
-                .columnV(extractIntegerValue(line, values, columnConfigs.get("columnV")))
-                .columnW(extractValue(line, values, columnConfigs.get("columnW")))
-                .columnX(extractValue(line, values, columnConfigs.get("columnX")))
-                .columnY(extractValue(line, values, columnConfigs.get("columnY")))
-                .columnZ(extractValue(line, values, columnConfigs.get("columnZ")))
-                .build();
-    }
-
-    /**
      * LEGACY: Extraction method for index-based configs
      *
      * @deprecated Use extractFileDataDynamic for new implementations
@@ -546,62 +413,6 @@ public class GlobalFileTypeReaders {
         return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
     }
 
-    private java.time.LocalDateTime extractLocalDateTimeValue(String line, String[] values, ColumnConfig columnConfig) {
-        if (columnConfig == null) return null;
-        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        if (raw == null || raw.isBlank()) return null;
-        String format = columnConfig.getFormat();
-        try {
-            if (format != null && !format.isBlank()) {
-                return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(format));
-            }
-            for (String p : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "yyyy-MM-dd"}) {
-                try { return java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern(p)); } catch (Exception ignored) {}
-            }
-        } catch (Exception e) {
-            log.warn("Cannot parse LocalDateTime from '{}': {}", raw, e.getMessage());
-        }
-        return null;
-    }
-
-    private Boolean extractBooleanValue(String line, String[] values, ColumnConfig columnConfig) {
-        if (columnConfig == null) return null;
-        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        if (raw == null || raw.isBlank()) return null;
-        return Boolean.parseBoolean(raw.trim());
-    }
-
-    private Long extractLongValue(String line, String[] values, ColumnConfig columnConfig) {
-        if (columnConfig == null) return null;
-        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        if (raw == null || raw.isBlank()) return null;
-        try { return Long.parseLong(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
-    }
-
-    private Integer extractIntegerValue(String line, String[] values, ColumnConfig columnConfig) {
-        if (columnConfig == null) return null;
-        String raw = fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        if (raw == null || raw.isBlank()) return null;
-        try { return Integer.parseInt(raw.trim().replace(",", "")); } catch (Exception e) { return null; }
-    }
-
-    /**
-     * Extract and standardize date value to yyyy-MM-dd format
-     * Uses the date format from ColumnConfig to parse, then converts to standard format
-     */
-    private String extractDateValue(String line, String[] values, ColumnConfig columnConfig) {
-        if (columnConfig == null) {
-            return null;
-        }
-
-        String rawValue = fileReaderUtilities.extractStringValue(line, values, columnConfig);
-        if (rawValue == null || rawValue.trim().isEmpty()) {
-            return null;
-        }
-
-        return standardizeDateFormat(rawValue.trim(), columnConfig.getFormat());
-    }
-
     /**
      * Extract and standardize date from legacy index-based extraction
      * Tries to parse with common formats and convert to yyyy-MM-dd
@@ -633,8 +444,6 @@ public class GlobalFileTypeReaders {
             return outputSdf.format(inputSdf.parse(value));
 
         } catch (Exception e) {
-//            log.error("Failed to parse date '{}' with configured format '{}': {}. Returning original value.",
-
             return value.trim();
         }
     }
@@ -1306,7 +1115,7 @@ public class GlobalFileTypeReaders {
 
         switch (cellType) {
             case STRING:
-                return cell.getStringCellValue().trim();
+                return cleanString(cell.getStringCellValue().trim());
             case NUMERIC:
                 // Check if it's a date first
                 if (DateUtil.isCellDateFormatted(cell)) {
@@ -1341,6 +1150,14 @@ public class GlobalFileTypeReaders {
                 // Fallback to DataFormatter for any other type
                 return dataFormatter.formatCellValue(cell).trim();
         }
+    }
+
+    private String cleanString(String value) {
+        return value
+                .replace('\u00A0', ' ')
+                .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
+                .replaceAll("\\p{Cntrl}", "")
+                .trim();
     }
 
     private BigDecimal toBigDecimal(String value) {
