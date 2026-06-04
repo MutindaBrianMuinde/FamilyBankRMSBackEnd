@@ -132,45 +132,105 @@ public enum NotificationType {
     CHECKER {
         @Override
         public String getSubject() {
-            return "";
+            return "Family Bank Recon Master - Action Pending Your Approval";
         }
 
         @Override
         public String buildContent(Map<String, String> vars) {
-            return "";
+            String appLink = vars.get("appLink");
+            String actionButton =
+                    "<div style=\"margin:24px 0; text-align:center;\">" +
+                            "<a href=\"" + appLink + "\" " +
+                            "style=\"background-color:#2A5CAA;" +
+                            "color:#FFFFFF;" +
+                            "padding:12px 28px;" +
+                            "text-decoration:none;" +
+                            "border-radius:6px;" +
+                            "font-size:14px;" +
+                            "font-weight:600;" +
+                            "display:inline-block;\">" +
+                            "Review &amp; Approve" +
+                            "</a>" +
+                            "</div>" +
+                            "<div style=\"text-align:center; margin-top:8px; font-size:11px; color:#888888; word-break:break-all;\">" +
+                            "Or open this link: " +
+                            "<a href=\"" + appLink + "\" style=\"color:#2A5CAA;\">" + appLink + "</a>" +
+                            "</div>";
+
+            return wrap(
+                    "Action Pending Your Approval",
+                    paragraph(
+                            "Hello <strong>" + safe(vars.get("checkerName")) + "</strong>, " +
+                                    "<strong>" + safe(vars.get("makerName")) + "</strong> has submitted an action that requires your approval."
+                    ),
+                    checkerActionBlock(vars) + actionButton,
+                    supportFooter(false)
+            );
         }
     },
+
     MAKER {
         @Override
         public String getSubject() {
-            return "";
+            return "Family Bank Recon Master - Your Submission Has Been Reviewed";
         }
 
         @Override
         public String buildContent(Map<String, String> vars) {
-            return "";
+            String status = vars.get("status"); // "APPROVED" or "REJECTED"
+            boolean approved = "APPROVED".equalsIgnoreCase(status);
+
+            return wrap(
+                    approved ? "Your Submission Was Approved" : "Your Submission Was Rejected",
+                    paragraph(
+                            "Hello <strong>" + safe(vars.get("makerName")) + "</strong>, " +
+                                    "<strong>" + safe(vars.get("checkerName")) + "</strong> has " +
+                                    (approved ? "approved" : "rejected") +
+                                    " your recent submission."
+                    ),
+                    makerResultBlock(vars, approved),
+                    supportFooter(false)
+            );
         }
     },
+
     RECONCILIATION {
         @Override
         public String getSubject() {
-            return "";
+            return "Family Bank Recon Master - Reconciliation Result";
         }
 
         @Override
         public String buildContent(Map<String, String> vars) {
-            return "";
+            return wrap(
+                    "Reconciliation Result",
+                    paragraph(
+                            "The reconciliation job for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed. Below is the summary."
+                    ),
+                    reconciliationBlock(vars),
+                    supportFooter(false)
+            );
         }
     },
+
     DATARETRIEVAL {
         @Override
         public String getSubject() {
-            return "";
+            return "Family Bank Recon Master - Data Retrieval Complete";
         }
 
         @Override
         public String buildContent(Map<String, String> vars) {
-            return "";
+            return wrap(
+                    "Data Retrieval Complete",
+                    paragraph(
+                            "The scheduled data retrieval for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed successfully."
+                    ),
+                    dataRetrievalBlock(vars),
+                    supportFooter(false)
+            );
         }
     },;
 
@@ -331,7 +391,122 @@ public enum NotificationType {
                                 : "Never share your password with anyone, including Family Bank staff.") +
                         "</p>";
     }
+    private static String checkerActionBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#EFF6FF;" +
+                        "border-left:4px solid #2A5CAA;" +
+                        "border-radius:4px;\">" +
 
+                        "<p style=\"" + LABEL + "\">Action Type</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("actionType")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Entity / Resource</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("entityName")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Description</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("description")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Submitted At</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("submittedAt")) + "</p>" +
+
+                        "</div>";
+    }
+
+    private static String makerResultBlock(Map<String, String> vars, boolean approved) {
+        String bgColor    = approved ? "#F0FDF4" : "#FEF2F2";
+        String borderColor = approved ? "#22C55E" : "#EF4444";
+        String statusColor = approved ? "#15803D" : "#B91C1C";
+
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:" + bgColor + ";" +
+                        "border-left:4px solid " + borderColor + ";" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Status</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold; color:" + statusColor + ";\">" +
+                        safe(vars.get("status")) +
+                        "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Action Type</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("actionType")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Entity / Resource</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("entityName")) + "</p>" +
+
+                        (vars.get("remarks") != null && !vars.get("remarks").isEmpty()
+                                ?
+                                "<p style=\"" + LABEL + "\">Checker Remarks</p>" +
+                                "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("remarks")) + "</p>"
+                                : "") +
+
+                        "<p style=\"" + LABEL + "\">Reviewed At</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("reviewedAt")) + "</p>" +
+
+                        "</div>";
+    }
+
+    private static String reconciliationBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#F9FAFB;" +
+                        "border-left:4px solid #2A5CAA;" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Resource</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("resourceName")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Total Records</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("totalRecords")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Matched</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#15803D; font-weight:bold;\">" + safe(vars.get("matched")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Unmatched</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#B91C1C; font-weight:bold;\">" + safe(vars.get("unmatched")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Exceptions</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#D97706; font-weight:bold;\">" + safe(vars.get("exceptions")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Completed At</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("completedAt")) + "</p>" +
+
+                        "</div>";
+    }
+
+    private static String dataRetrievalBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#F9FAFB;" +
+                        "border-left:4px solid #2A5CAA;" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Resource</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("resourceName")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Source</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("source")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Records Retrieved</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("recordsRetrieved")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">File / Reference</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("fileReference")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Retrieved At</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("retrievedAt")) + "</p>" +
+
+                        "</div>";
+    }
     private static String safe(String value) {
         return value == null ? "" : value
                 .replace("&", "&amp;")
