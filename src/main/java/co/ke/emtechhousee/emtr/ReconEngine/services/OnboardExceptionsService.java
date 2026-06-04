@@ -159,6 +159,7 @@ public class OnboardExceptionsService {
                 tx.setStatus(CONSTANTS.EXCEPTION);
                 tx.setProcessedDate(processedDate);
                 tx.setCardNumber(cardNo);
+                tx.setTranDate(reconDate);
 
                 // DR / CR logic
                 if ("D".equalsIgnoreCase(drCr) || rawAmount.signum() < 0) {
