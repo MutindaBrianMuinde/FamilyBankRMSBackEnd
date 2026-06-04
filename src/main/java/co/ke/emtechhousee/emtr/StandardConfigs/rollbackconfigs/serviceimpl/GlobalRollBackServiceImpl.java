@@ -529,6 +529,7 @@ public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleTyp
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
         Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
+        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
 
         int batchSize = 100_000;
         int deletedCount;
@@ -568,7 +569,6 @@ public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleTyp
                 glMaintance.getGlNumber(), sessionId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
-        var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
         if (rmgtEarliestSucceful.getReconDate().equals(targetDate)) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
