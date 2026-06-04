@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
-import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -10,8 +10,6 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
-import javax.activation.DataSource;
-import javax.activation.FileDataSource;
 import java.io.File;
 import java.nio.file.Paths;
 

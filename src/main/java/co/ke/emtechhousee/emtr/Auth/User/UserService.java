@@ -21,7 +21,7 @@ import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsRepository;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
-import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
@@ -52,8 +52,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
-import org.springframework.util.ObjectUtils;
-import org.springframework.web.bind.annotation.RequestBody;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -220,34 +218,34 @@ public class UserService extends BaseConfig {
                         user.setRoleConfig(roleConfig);
 
 
-                        String password = passwordGenerator.generatePassword();
-//                System.out.println(password);
-                        UserPassword userPassword = new UserPassword();
-                        userPassword.setPassword(passwordUtil.encode(password));
-                        List<UserPassword> userPasswords = new ArrayList<>();
-                        userPasswords.add(userPassword);
-
-                        user.setPasswords(userPasswords);
-
-                        try {
-//                    if (production)
-//                            CompletableFuture.runAsync(()->);
-                            mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
-                                    NotificationType.PASSWORD.buildContent(Map.of(
-                                            "password",password,"username",user.getEmail(),"appLink",applicationLink
-                                    ))
-                                    , true);
-
-                            user = userRepository.save(user);
-
-                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
-                            res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
-                        } catch (MailServiceException e) {
-                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
-                            throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
-                        } catch (MessagingException e) {
-                            throw new RuntimeException(e);
-                        }
+//                        String password = passwordGenerator.generatePassword();
+////                System.out.println(password);
+//                        UserPassword userPassword = new UserPassword();
+//                        userPassword.setPassword(passwordUtil.encode(password));
+//                        List<UserPassword> userPasswords = new ArrayList<>();
+//                        userPasswords.add(userPassword);
+//
+//                        user.setPasswords(userPasswords);
+//
+//                        try {
+////                    if (production)
+////                            CompletableFuture.runAsync(()->);
+//                            mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+//                                    NotificationType.PASSWORD.buildContent(Map.of(
+//                                            "password",password,"username",user.getEmail(),"appLink",applicationLink
+//                                    ))
+//                                    , true);
+//
+//                            user = userRepository.save(user);
+//
+//                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+//                            res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
+//                        } catch (MailServiceException e) {
+//                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
+//                            throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
+//                        } catch (MessagingException e) {
+//                            throw new RuntimeException(e);
+//                        }
                     } else {
                         res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
                                 "role is not active").build());
