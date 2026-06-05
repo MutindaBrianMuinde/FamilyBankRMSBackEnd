@@ -228,7 +228,7 @@ public class ReconciliationEngine {
                     })
                     .collect(Collectors.toList());
 
-            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId) || ReconType.BRANCH.equals(moduleType.getReconType());
             if (isControlledGl) {
                 List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
                 allRecords.addAll(allCoreRecords);
