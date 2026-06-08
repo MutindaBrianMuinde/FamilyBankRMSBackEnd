@@ -774,12 +774,6 @@ public class GlobalFileTypeReaders {
         return identifiers.stream().anyMatch(id -> id != null && id.equalsIgnoreCase(value));
     }
 
-    /**
-     * Resolve the fallback transaction type for unmatched lines.
-     * Converts the unmatchedTranType config value to the canonical return value.
-     *
-     * @return "D" for debit fallback, "C" for credit fallback, "N/A" for unknown (default)
-     */
     private String resolveUnmatchedTranType(ReconTypeFileInfo fileInfo) {
         String unmatched = fileInfo.getUnmatchedTranType();
         if (unmatched == null || unmatched.isEmpty()) {
@@ -796,10 +790,6 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract transaction type based on amount columns (debit/credit)
-     * Determines type by which column has a non-zero absolute value.
-     */
     private String extractTranTypeFromAmountColumns(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         BigDecimal debitAmount = null;
         BigDecimal creditAmount = null;
@@ -871,10 +861,6 @@ public class GlobalFileTypeReaders {
         return searchValue;
     }
 
-    /**
-     * Extract transaction type using contains pattern matching.
-     * Now checks the column value against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingContains(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -902,10 +888,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using starts_with pattern matching.
-     * Now checks against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingStartsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -933,10 +915,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using ends_with pattern matching.
-     * Now checks against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingEndsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -962,10 +940,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using regex pattern matching.
-     * Now supports array-based identifiers used as regex patterns.
-     */
     private String extractTranTypeUsingRegex(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -999,10 +973,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Helper method to get column value by name with fallback options
-     * Supports both column-based and position-based (fixed-width) extraction
-     */
     private String getColumnValue(String line, String[] values, String colName, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         if (colName == null || colName.trim().isEmpty()) {
             // Fallback: check common transaction-related columns
@@ -1074,7 +1044,24 @@ public class GlobalFileTypeReaders {
                                           " is missing or invalid. Please check that your file has all required columns mapped correctly and try again.");
         }
         String value = values[index];
-        return (value != null) ? value.trim() : null;
+        if (value == null) return null;
+        value = value.trim();
+        // Normalize scientific notation for string fields (e.g. "2.60518E+14" → "260518000000000")
+        if ((value.contains("E") || value.contains("e")) && !value.isEmpty()) {
+            try {
+                BigDecimal bd = new BigDecimal(value);
+                String plain = bd.toPlainString();
+                if (plain.endsWith(".0")) {
+                    plain = plain.substring(0, plain.length() - 2);
+                } else if (plain.contains(".")) {
+                    plain = bd.stripTrailingZeros().toPlainString();
+                }
+                return plain;
+            } catch (NumberFormatException e) {
+                // Not scientific notation (e.g. alphanumeric reference) — return as-is
+            }
+        }
+        return value;
     }
 
     private BigDecimal getBigDecimalValue(String[] values, Integer index) {
