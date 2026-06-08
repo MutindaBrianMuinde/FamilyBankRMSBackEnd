@@ -23,6 +23,15 @@ public class GFRFileColumnConfig {
     //fixed width
     private Integer startPosition;
     private Integer endPosition;
+
+    @Column(columnDefinition = "VARCHAR(255) DEFAULT NULL")
+    private String advancedType;
+
+    @Column(columnDefinition = "TEXT DEFAULT NULL")
+    private String regexPattern;
+
+    @Column(columnDefinition = "INTEGER DEFAULT NULL")
+    private Integer regexGroup;
     
     // XML parsing fields
     private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"
