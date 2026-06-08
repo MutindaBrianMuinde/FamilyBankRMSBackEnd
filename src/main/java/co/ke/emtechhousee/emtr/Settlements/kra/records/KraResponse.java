@@ -1,8 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.kra;
-
-import co.ke.emtechhousee.emtr.Settlements.kra.records.CbkAccount;
-import co.ke.emtechhousee.emtr.Settlements.kra.records.RevenueCollection;
-import co.ke.emtechhousee.emtr.Settlements.kra.records.SweepingSummary;
+package co.ke.emtechhousee.emtr.Settlements.kra.records;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -11,6 +7,7 @@ public record KraResponse(
 
         List<RevenueCollection> revenueCollectionList,
         List<SweepingSummary> sweepingSummaryList,
+        List<SweepingSummary> customsTransactionsSummaryList,
         List<CbkAccount> cbkAccounts,
         BigDecimal totalCustoms,
         BigDecimal totalItax,

@@ -1,4 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.kra.records;
 
-public class KraRequest {
+import java.util.Date;
+
+public record KraRequest(Long glMaintenanceId, Date reconDate) {
 }
+

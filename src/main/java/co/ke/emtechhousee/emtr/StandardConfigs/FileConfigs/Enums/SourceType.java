@@ -7,6 +7,10 @@ public enum SourceType {
     OTHER,
     SETTLEMENT,
     COMMISSION,
-    SUMMARY
+    SUMMARY,
+
+    SWEEPING_SUMMARY,
+    REVENUE_COLLECTION,
+    TAX_CODES
 }
 

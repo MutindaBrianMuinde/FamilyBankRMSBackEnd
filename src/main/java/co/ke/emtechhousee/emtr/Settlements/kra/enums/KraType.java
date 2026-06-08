@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.kra;
+package co.ke.emtechhousee.emtr.Settlements.kra.enums;
 
 public enum KraType {
     INCOME,

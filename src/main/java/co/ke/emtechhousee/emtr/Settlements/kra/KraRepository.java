@@ -1,4 +1,12 @@
 package co.ke.emtechhousee.emtr.Settlements.kra;
 
-public class KraRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+
+@Repository
+public interface KraRepository extends JpaRepository<Kra, Long> {
+    List<Kra> findAllByTranDate(Date tranDate);
 }

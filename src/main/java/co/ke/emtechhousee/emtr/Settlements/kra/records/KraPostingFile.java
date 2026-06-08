@@ -1,4 +1,14 @@
 package co.ke.emtechhousee.emtr.Settlements.kra.records;
 
-public class KraPostingFile {
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.Settlements.kra.KraBalances;
+import lombok.Builder;
+
+import java.util.List;
+@Builder
+public record KraPostingFile(
+        List<Transactions> exceptionSource,
+        List<Transactions> exceptionDestination,
+        KraBalances kraBalances
+) {
 }

@@ -64,6 +64,8 @@ public class ConditionEvaluator {
             case SETTLEMENT -> null;
             case COMMISSION -> null;
             case SUMMARY -> null;
+            case TAX_CODES -> null;
+            default -> null;
         };
     }
 
