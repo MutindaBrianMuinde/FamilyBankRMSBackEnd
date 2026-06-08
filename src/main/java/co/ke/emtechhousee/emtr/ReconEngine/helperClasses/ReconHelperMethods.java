@@ -53,6 +53,7 @@ import com.github.sisyphsu.dateparser.DateParserUtils;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
@@ -252,8 +253,8 @@ public class ReconHelperMethods {
                             balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE).values()
                     );
                     allGlBalances.addAll(branchBalances);
-                }
-                if (cachedFirst.getBalanceData() != null && cachedFirst.getBalanceData().getSourceBalances() != null) {
+                    allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
+                } else if (cachedFirst.getBalanceData() != null && cachedFirst.getBalanceData().getSourceBalances() != null) {
                     allGlBalances.addAll(balancesMapper(cachedFirst.getBalanceData().getSourceBalances(), processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 }
 
@@ -265,16 +266,16 @@ public class ReconHelperMethods {
                             balanceExtractor.extractBalancesPerBranch(moduleType, combinedCoreRecords, SourceType.SOURCE).values()
                     );
                     allGlBalances.addAll(branchBalances);
+                    allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
+                } else {
+                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 }
-                allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 if (proceedOnFileMiss) {
                     allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
                 }
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
 
-                List<ChargeIdentifier> allCoreChargeIdentifiers = validatedGls.stream().flatMap(gl -> chargeIdentifierRepo
-                                .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE).stream())
-                        .toList();
+                List<ChargeIdentifier> allCoreChargeIdentifiers = validatedGls.stream().flatMap(gl -> chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE).stream()).toList();
                 if (!allCoreChargeIdentifiers.isEmpty()) {
                     chargeIdentificationService.identifyCharges(combinedCoreRecords, allCoreChargeIdentifiers);
                 }
@@ -290,9 +291,10 @@ public class ReconHelperMethods {
                                 balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE).values()
                         );
                         allGlBalances.addAll(branchBalances);
+                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                     }
                     allCoreRecords.addAll(cachedCoreTxns);
-                    if (cachedGl.getBalanceData() != null && cachedGl.getBalanceData().getSourceBalances() != null) {
+                    if (!ReconType.BRANCH.equals(moduleType.getReconType()) && cachedGl.getBalanceData() != null && cachedGl.getBalanceData().getSourceBalances() != null) {
                         allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getSourceBalances(),
                                 processingDate, SourceType.SOURCE, moduleType, gl, session));
                     }
@@ -305,13 +307,14 @@ public class ReconHelperMethods {
                                 balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
                         );
                         allGlBalances.addAll(branchBalances);
+                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                     }
                     if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
                         coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
                     }
-
-
-                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    }
                     if (proceedOnFileMiss) {
                         allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
                     }
@@ -872,68 +875,89 @@ public class ReconHelperMethods {
     }
 
     public void checkPreviousReconExists(Date reconDate, ModuleType moduleType, ModuleSession session) {
+
         if (session != null) {
-            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSessionAndStatus(moduleType, session, ReconMgtStatus.COMPLETED);
-            if (!isFirstRecon) {
-                boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
-                        reconDate, moduleType, session.getSessionOrder() - 1, ReconMgtStatus.COMPLETED);
-
-                if (!previousSessionSameDayExists) {
-                    LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-                    Date previousDate = Date.from(current.minusDays(1)
-                            .atStartOfDay(ZoneId.systemDefault()).toInstant());
-
-                    if (session.getSessionOrder() == 1) {
-                        List<ModuleSession> allSessions = sessionRepository.findByModuleType_IdOrderBySessionOrderAsc(moduleType.getId());
-
-                        ModuleSession lastSession = allSessions.getLast();
-
-
-                        boolean previousDayFullyComplete = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(
-                                        previousDate, moduleType,
-                                        lastSession.getSessionOrder(),
-                                        ReconMgtStatus.COMPLETED);
-
-                        if (!previousDayFullyComplete) {
-                            String lastReconDate = getLastReconDate(moduleType, session);
-                            throw new RuntimeException(
-                                    "Cannot start reconciliation for " + reconDate +
-                                            " — the previous day (" + previousDate + ") is not fully complete. " +
-                                            "Session '" + lastSession.getSessionName() + "' (the last session) " +
-                                            "must be completed before starting a new day. " +
-                                            "The last completed reconciliation date is " + lastReconDate);
-                        }
-                    } else {
-                        boolean previousDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(
-                                previousDate, moduleType, ReconMgtStatus.COMPLETED);
-
-                        if (!previousDayExists) {
-                            String lastReconDate = getLastReconDate(moduleType, session);
-                            throw new ResourceValidationException(
-                                    "The reconciliation for the previous session/day is not available" +
-                                            " for session '" + session.getSessionName() + "'." +
-                                            " Reconciliations must be performed sequentially." +
-                                            " The last initiated reconciliation date is " + lastReconDate);
-                        }
-                    }
-                }
+            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSessionAndStatus(
+                    moduleType, session, ReconMgtStatus.COMPLETED);
+            if (isFirstRecon) {
+                return;
             }
-        } else {
+
+            boolean previousSessionSameDayExists = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(reconDate, moduleType, session.getSessionOrder() - 1, ReconMgtStatus.COMPLETED);
+            if (previousSessionSameDayExists) {
+                return;
+            }
+
+            boolean dayAlreadyStarted = reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
+            if (session.getSessionOrder() > 1 && dayAlreadyStarted) {
+                String lastReconDate = getLastReconDate(moduleType, session);
+                throw new ResourceValidationException(
+                        "Session '" + session.getSessionName() + "' cannot run yet. " +
+                                "This day has already been started — sessions must be completed in order. " +
+                                "Session (order " + (session.getSessionOrder() - 1) + ") is not yet completed. " +
+                                "Last completed recon date: " + lastReconDate);
+            }
+
+            if (session.getSessionOrder() != 1) {
+                String lastReconDate = getLastReconDate(moduleType, session);
+                throw new ResourceValidationException(
+                        "Session '" + session.getSessionName() + "' cannot be the first session " +
+                                "run on " + reconDate + ". Each day must begin with session order 1. " +
+                                "Last completed recon date: " + lastReconDate);
+            }
+
+            List<ModuleSession> allSessions = sessionRepository.findByModuleType_IdOrderBySessionOrderAsc(moduleType.getId());
+            ModuleSession lastSession = allSessions.getLast();
+
             LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            LocalDate previous = current.minusDays(1);
-            Date previousDate = Date.from(previous.atStartOfDay(ZoneId.systemDefault()).toInstant());
-            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndStatus(moduleType, ReconMgtStatus.COMPLETED);
+            LocalDate expectedPrevBusinessDay = current.minusDays(1);
+            while (isWeekend(expectedPrevBusinessDay)) {
+                expectedPrevBusinessDay = expectedPrevBusinessDay.minusDays(1);
+            }
+            Date expectedPrevDate = Date.from(expectedPrevBusinessDay.atStartOfDay(ZoneId.systemDefault()).toInstant());
+
+            boolean prevBusinessDayFullyComplete = reconMgtRepo.existsByReconDateAndModuleTypeAndSession_SessionOrderAndStatus(expectedPrevDate, moduleType, lastSession.getSessionOrder(), ReconMgtStatus.COMPLETED);
+            if (prevBusinessDayFullyComplete) {
+                return;
+            }
+
+            Optional<Date> mostRecentFullyCompletedDay = reconMgtRepo.findMostRecentFullyCompletedDay(moduleType, lastSession.getSessionOrder(), ReconMgtStatus.COMPLETED, reconDate);
+            if (mostRecentFullyCompletedDay.isPresent()) {
+                return;
+            }
+
+            String lastReconDate = getLastReconDate(moduleType, session);
+            throw new ResourceValidationException(
+                    "Cannot start reconciliation for " + reconDate +
+                            " — no previously fully completed day was found for this module. " +
+                            "Ensure all sessions are completed for at least one prior date. " +
+                            "Last completed recon date: " + lastReconDate);
+
+        } else {
+
+            LocalDate current = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            Date previousDate = Date.from(
+                    current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
+
+            boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndStatus(
+                    moduleType, ReconMgtStatus.COMPLETED);
             if (!isFirstRecon) {
-                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousDate, moduleType, ReconMgtStatus.COMPLETED);
+                boolean previousExists = reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(
+                        previousDate, moduleType, ReconMgtStatus.COMPLETED);
                 if (!previousExists) {
                     String lastReconDate = getLastReconDate(moduleType, null);
                     throw new RuntimeException(
-                            "The reconciliation for the previous day is not available." +
-                                    " Reconciliations must be performed sequentially." +
-                                    " The last initiated reconciliation date is " + lastReconDate);
+                            "The reconciliation for the previous day is not available. " +
+                                    "Reconciliations must be performed sequentially. " +
+                                    "The last initiated reconciliation date is " + lastReconDate);
                 }
             }
         }
+    }
+
+    private boolean isWeekend(LocalDate date) {
+        DayOfWeek day = date.getDayOfWeek();
+        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
     }
 
     public String getLastReconDate(ModuleType moduleType, ModuleSession session) {
@@ -1125,6 +1149,55 @@ public class ReconHelperMethods {
             log.error("Error rebuilding tag with new date for tag={}: {}", previousTag, e.getMessage());
             return previousTag;
         }
+    }
+
+    private List<GLBalance> resolveMissingBranchBalances(List<GLBalance> extractedBranchBalances, GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session) {
+
+        List<GLBalance> carried = new ArrayList<>();
+
+        Set<String> branchCodesWithBalanceToday = extractedBranchBalances.stream()
+                .map(GLBalance::getBranchCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        List<String> allKnownBranchCodes = gLBalanceRepository.findDistinctBranchCodesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(gl.getId(), sourceType, reconDate);
+
+        for (String branchCode : allKnownBranchCodes) {
+            if (branchCodesWithBalanceToday.contains(branchCode)) {
+                continue;
+            }
+
+            Optional<GLBalance> previous = gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, branchCode, reconDate);
+
+            if (previous.isEmpty()) {
+                log.warn("BRANCH recon: No previous balance found for branchCode={} GL={}, cannot carry forward.",
+                        branchCode, gl.getGlName());
+                continue;
+            }
+
+            GLBalance prev = previous.get();
+            Double prevClosing = prev.getClosingBalance();
+
+            log.info("BRANCH recon: branchCode={} had no transactions on {}. " +
+                            "Carrying forward previous closing={} from {}",
+                    branchCode, reconDate, prevClosing, prev.getReconDate());
+
+            GLBalance carriedBalance = GLBalance.builder()
+                    .glAccount(prev.getGlAccount())
+                    .glMaintenance(gl)
+                    .moduleType(moduleType)
+                    .session(session)
+                    .reconDate(reconDate)
+                    .sourceType(sourceType)
+                    .branchCode(branchCode)
+                    .openingBalance(prevClosing)
+                    .closingBalance(prevClosing)
+                    .build();
+
+            carried.add(carriedBalance);
+        }
+
+        return carried;
     }
 
 
