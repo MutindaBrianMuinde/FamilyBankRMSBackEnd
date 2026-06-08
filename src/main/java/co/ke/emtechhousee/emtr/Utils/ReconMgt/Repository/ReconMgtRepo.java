@@ -25,6 +25,17 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
 
+    @Query("SELECT MAX(r.reconDate) FROM ReconMgt r " +
+            "WHERE r.moduleType = :moduleType " +
+            "AND r.session.sessionOrder = :lastSessionOrder " +
+            "AND r.status = :status " +
+            "AND r.reconDate < :reconDate")
+    Optional<Date> findMostRecentFullyCompletedDay(
+            @Param("moduleType") ModuleType moduleType,
+            @Param("lastSessionOrder") int lastSessionOrder,
+            @Param("status") ReconMgtStatus status,
+            @Param("reconDate") Date reconDate);
+
     @Query("""
     SELECT r
     FROM ReconMgt r
