@@ -1,5 +1,5 @@
 project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
-production: false
+production: true
 
 server:
   port: 3324
