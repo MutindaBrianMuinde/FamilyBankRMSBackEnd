@@ -71,70 +71,43 @@ public class GlBalanceService {
     }
 
     private Optional<GLBalance> findExisting(GLBalance incoming) {
+
+        if (incoming.getBranchCode() != null && !incoming.getBranchCode().isBlank()) {
+            if (incoming.getSession() != null) {
+                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getSession().getId());
+            }
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode());
+        }
+
         if (incoming.getSourceType() == SourceType.OTHER) {
             String customSource = normalizeCustomSourceValue(incoming.getCustomSource());
             if (incoming.getSession() != null) {
-                return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(
-                        incoming.getGlAccount(),
-                        incoming.getReconDate(),
-                        incoming.getSourceType(),
-                        customSource,
-                        incoming.getSession()
-                );
+                return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(incoming.getGlAccount(), incoming.getReconDate(), incoming.getSourceType(), customSource, incoming.getSession());
             }
-            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(
-                    incoming.getGlAccount(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    customSource
-            );
+            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(incoming.getGlAccount(), incoming.getReconDate(), incoming.getSourceType(), customSource);
         }
 
         if ((incoming.getFileType() != null && !incoming.getFileType().isBlank())
                 || (incoming.getTag() != null && !incoming.getTag().isBlank())) {
-            List<GLBalance> candidates = incoming.getSession() != null
-                    ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    incoming.getSession().getId()
-            )
-                    : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType()
-            );
+            List<GLBalance> candidates = incoming.getSession() != null ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getSession().getId())
+                    : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType());
 
             String incomingType = incoming.getFileType() == null ? "" : incoming.getFileType().trim().toLowerCase();
             String incomingTag = incoming.getTag() == null ? "" : incoming.getTag().trim().toLowerCase();
 
-            Optional<GLBalance> exactMatch = candidates.stream()
+            return candidates.stream()
                     .filter(existing -> {
                         String existingType = existing.getFileType() == null ? "" : existing.getFileType().trim().toLowerCase();
                         String existingTag = existing.getTag() == null ? "" : existing.getTag().trim().toLowerCase();
                         return existingType.equals(incomingType) && existingTag.equals(incomingTag);
                     })
                     .findFirst();
-
-            if (exactMatch.isPresent()) {
-                return exactMatch;
-            }
-            return Optional.empty();
         }
 
         if (incoming.getSession() != null) {
-            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    incoming.getSession().getId()
-            );
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getSession().getId());
         }
-        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
-                incoming.getGlMaintenance().getId(),
-                incoming.getReconDate(),
-                incoming.getSourceType()
-        );
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType());
     }
 
     @Transactional
