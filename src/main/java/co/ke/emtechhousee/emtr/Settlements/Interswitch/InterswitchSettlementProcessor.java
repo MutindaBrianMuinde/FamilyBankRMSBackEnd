@@ -525,8 +525,14 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 endCell.setCellStyle(endCellStyle);
             }
 
-            
+            Row endRow = sheet.createRow(rowNum++);
+            for (int i = 0; i <= lastColIndex; i++) {
+                Cell terminalEndCell = endRow.createCell(i);
+                terminalEndCell.setCellValue(endCellValue);
+                terminalEndCell.setCellStyle(endCellStyle); // already red ✓
+            }
 
+            
             for (int i = 0; i <= lastColIndex; i++) sheet.autoSizeColumn(i);
 
             workbook.setForceFormulaRecalculation(true);
