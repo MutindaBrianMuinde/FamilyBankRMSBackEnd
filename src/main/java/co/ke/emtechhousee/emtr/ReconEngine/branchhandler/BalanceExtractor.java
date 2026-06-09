@@ -58,8 +58,8 @@ public class BalanceExtractor {
     private GLBalance buildGLBalance(List<Transactions> transactions, SourceType sourceType, Branch branch) {
 
         List<Transactions> sorted = transactions.stream()
-                .filter(tx -> tx.getTranDate() != null)
-                .sorted(Comparator.comparing(Transactions::getTranDate))
+                .filter(tx -> tx.getTranId() != null)
+                .sorted(Comparator.comparing(Transactions::getTranId))
                 .toList();
 
         if (sorted.isEmpty()) {
