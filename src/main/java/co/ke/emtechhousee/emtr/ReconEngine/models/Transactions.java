@@ -44,9 +44,11 @@ public class Transactions {
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "transactions_seq")
     @SequenceGenerator(name = "transactions_seq", sequenceName = "transactions_seq", allocationSize = 50)
     private Long id;
+    @Column(length = 500)
     private String rrn;
     private String solId;
     private String customerAccount;
+    @Column(length = 500)
     private String tranId;
     private String branch;
     @Temporal(TemporalType.DATE)
@@ -56,9 +58,13 @@ public class Transactions {
     private BigDecimal commissionAmount;
     private BigDecimal fxAmount;
     private String agentCode;
+    @Column(length = 500)
     private String refNum;
+    @Column(length = 1000)
     private String tranRemarks;
+    @Column(length = 1000)
     private String tranParticular;
+    @Column(length = 1000)
     private String tranParticular2;
     private String tranType;
     private BigDecimal tranAmount;
@@ -72,6 +78,7 @@ public class Transactions {
     private String invoiceId;
     private String consumerId;
     private String tranEventCode;
+    @Column(length = 500)
     private String paymentTrackingId;
     private String tranStatus;
     private String statementAccount;
@@ -111,8 +118,9 @@ public class Transactions {
     private String status;
     private Boolean isVerified;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT", length = 1000)
     private String description;
+    @Column(length = 1000)
     private String exceptionReason;
     private BigDecimal columnA;
     private BigDecimal columnB;
@@ -178,12 +186,14 @@ public class Transactions {
     private  String postedFlag = "N";
     @Builder.Default
     private  String verifiedForPosting ="N";
+    @Column(length = 500)
     private  String postedComent;
     private  String VerifiedBy;
     private  String markedBy;
 
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;
+    @Column(length = 1000, columnDefinition = "TEXT")
     private String manualMatchReason;
     @Enumerated(EnumType.STRING)
     private ManualMatchAction manualMatchAction;
@@ -194,7 +204,9 @@ public class Transactions {
     private LocalDateTime manualMatchRequestedAt;
     private LocalDateTime manualMatchReconDate;
     private LocalDateTime manualMatchReviewedAt;
+    @Column(length = 500)
     private String uniqueRef;
+    @Column(length = 500)
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
     @Builder.Default
