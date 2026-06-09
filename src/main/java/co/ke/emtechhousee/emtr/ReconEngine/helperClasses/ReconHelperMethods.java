@@ -994,25 +994,30 @@ public class ReconHelperMethods {
     }
 
     public void keepOutstandingStatusesOnce(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
-        Optional<NewOutstandingTracker> existing = outstandingTrackerRepository.findByTransactionAndStatus(txn, newStatus);
 
-        NewOutstandingTracker tracker;
-        if (existing.isPresent()) {
-            tracker = existing.get();
+        if (txn.getOutstandingTrackers() == null) {
+            txn.setOutstandingTrackers(new ArrayList<>());
+        }
+        NewOutstandingTracker tracker = txn.getOutstandingTrackers().stream()
+                .filter(t -> newStatus.equals(t.getStatus()))
+                .findFirst()
+                .orElse(null);
+        if (tracker != null) {
             tracker.setCounter(tracker.getCounter() + 1);
             tracker.setLastSeenDate(reconDate);
             tracker.setSessionId(sessionId);
         } else {
-            tracker = NewOutstandingTracker.builder()
-                    .transaction(txn)
-                    .status(newStatus)
-                    .firstSeenDate(reconDate)
-                    .lastSeenDate(reconDate)
-                    .sessionId(sessionId)
-                    .counter(1)
-                    .build();
+            txn.getOutstandingTrackers().add(
+                    NewOutstandingTracker.builder()
+                            .transaction(txn)
+                            .status(newStatus)
+                            .firstSeenDate(reconDate)
+                            .lastSeenDate(reconDate)
+                            .sessionId(sessionId)
+                            .counter(1)
+                            .build()
+            );
         }
-        outstandingTrackerRepository.save(tracker);
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {

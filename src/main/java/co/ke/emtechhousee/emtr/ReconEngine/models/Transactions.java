@@ -118,7 +118,7 @@ public class Transactions {
     private String status;
     private Boolean isVerified;
 
-    @Column(columnDefinition = "TEXT", length = 1000)
+    @Column(columnDefinition = "TEXT")
     private String description;
     @Column(length = 1000)
     private String exceptionReason;
@@ -193,7 +193,7 @@ public class Transactions {
 
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;
-    @Column(length = 1000, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String manualMatchReason;
     @Enumerated(EnumType.STRING)
     private ManualMatchAction manualMatchAction;

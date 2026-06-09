@@ -37,7 +37,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
 
     @Query("""
-            SELECT t FROM Transactions t
+            SELECT DISTINCT t FROM Transactions t
+            LEFT JOIN FETCH t.outstandingTrackers
             WHERE t.moduleTypeId = :moduleTypeId
             AND t.status IN :statuses
             AND t.matchDate IS NULL
@@ -62,7 +63,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     @Query("""
-            SELECT t FROM Transactions t
+            SELECT DISTINCT t FROM Transactions t
+            LEFT JOIN FETCH t.outstandingTrackers
             WHERE t.moduleTypeId = :moduleTypeId
             AND t.reconDate < :processingDate
             AND t.status IN :statuses
