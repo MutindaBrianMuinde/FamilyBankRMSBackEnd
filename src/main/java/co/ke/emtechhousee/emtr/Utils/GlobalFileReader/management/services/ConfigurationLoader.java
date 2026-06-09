@@ -152,12 +152,18 @@ public class ConfigurationLoader {
         Map<String, ProductsConfig.Column> columnsMap = new HashMap<>();
         for (GFRFileColumnConfig columnEntity : fileType.getColumns()) {
             ProductsConfig.Column column = new ProductsConfig.Column();
+            column.setColName(columnEntity.getColName());
             column.setIndex(columnEntity.getColIndex());
             column.setHeader(columnEntity.getHeader());
             column.setFormat(columnEntity.getFormat());
+            column.setType(columnEntity.getType());
             column.setMandatory(columnEntity.getMandatory() != null ? columnEntity.getMandatory() : true);
             column.setStartPosition(columnEntity.getStartPosition());
             column.setEndPosition(columnEntity.getEndPosition());
+            // Column extraction params
+            column.setAdvancedType(columnEntity.getAdvancedType());
+            column.setRegexPattern(columnEntity.getRegexPattern());
+            column.setRegexGroup(columnEntity.getRegexGroup());
             // XML fields
             column.setXmlPath(columnEntity.getXmlPath());
             column.setExtractionType(columnEntity.getExtractionType());
