@@ -455,6 +455,13 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 endCell.setCellStyle(endCellStyle);
             }
 
+            Row endRow = sheet.createRow(rowNum++);
+            for (int i = 0; i <= lastColIndex; i++) {
+                Cell terminalEndCell = endRow.createCell(i);
+                terminalEndCell.setCellValue(endCellValue);
+                terminalEndCell.setCellStyle(endCellStyle); // already red ✓
+            }
+
             //  AUTO SIZE (OPTIONAL)
             for (int i = 0; i < 19; i++) {
                 sheet.autoSizeColumn(i);

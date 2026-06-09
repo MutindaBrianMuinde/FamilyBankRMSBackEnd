@@ -132,6 +132,7 @@ public class OnboardExceptionsService {
                                                               "trans particulars", "description", "particulars");
             final Integer cardNoIdx         = columnMap.get("card no");
             final Integer extraDetailsIdx   = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
+            final Integer tranIdx           = getColumnIndex(columnMap, "tran id", "trn ref no");
 
             List<Transactions> batch    = new ArrayList<>(BATCH_SIZE);
             Date processedDate          = new Date(); // same timestamp for the whole import
@@ -150,6 +151,7 @@ public class OnboardExceptionsService {
                 String  sourceVal  = sourceIdx    != null ? getString(row.getCell(sourceIdx))   : null;
                 String  cardNo     = cardNoIdx    != null ? getString(row.getCell(cardNoIdx))   : null;
                 String  extraDetails = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))  : null;
+                String  tranId = tranIdx != null ? getString(row.getCell(tranIdx))  : null;
 
 
                 Transactions tx = new Transactions();
@@ -164,6 +166,7 @@ public class OnboardExceptionsService {
                 tx.setCardNumber(cardNo);
                 tx.setTranDate(reconDate);
                 tx.setTranParticular2(extraDetails);
+                tx.setTranId(tranId);
 
                 // DR / CR logic
                 if ("D".equalsIgnoreCase(drCr) || rawAmount.signum() < 0) {
