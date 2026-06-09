@@ -99,7 +99,7 @@ public class ReconciliationEngine {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         var pendingrollback=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.PENDING);
         if(pendingrollback.isPresent()){
-            log.warn("pending roll back {}",pendingrollback.toString());
+            log.warn("pending roll back {}",pendingrollback);
             throw new InvalidConfigException("There is a pending Roll Back Request Awaiting Approval");
         }
 
@@ -228,7 +228,7 @@ public class ReconciliationEngine {
                     })
                     .collect(Collectors.toList());
 
-            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId) || ReconType.BRANCH.equals(moduleType.getReconType());
             if (isControlledGl) {
                 List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
                 allRecords.addAll(allCoreRecords);
@@ -1060,7 +1060,7 @@ public class ReconciliationEngine {
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 
-            if (!(coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal)) {
+            if (!(coreValue instanceof BigDecimal amount1 && thirdPartyValue instanceof BigDecimal amount2)) {
                 continue;
             }
 
@@ -1070,9 +1070,6 @@ public class ReconciliationEngine {
             } else {
                 tolerance = rule.getTolerance() != null ? rule.getTolerance() : BigDecimal.ZERO;
             }
-
-            BigDecimal amount1 = (BigDecimal) coreValue;
-            BigDecimal amount2 = (BigDecimal) thirdPartyValue;
 
             BigDecimal difference = amount1.subtract(amount2).abs();
             if (difference.compareTo(tolerance) > 0) {
@@ -1621,7 +1618,7 @@ public class ReconciliationEngine {
         allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
-        saveInBatches(allTransactions, BATCH_SIZE);
+        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE);
         long persistenceEndTime = System.currentTimeMillis();
         long duration = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms (~{} records/sec)",

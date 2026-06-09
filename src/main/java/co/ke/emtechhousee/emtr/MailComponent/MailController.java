@@ -1,6 +1,6 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
-import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import jakarta.mail.MessagingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;

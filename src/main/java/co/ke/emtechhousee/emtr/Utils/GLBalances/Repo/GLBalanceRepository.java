@@ -121,5 +121,18 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId);
 
+    @Query("SELECT DISTINCT g.branchCode FROM GLBalance g " +
+            "WHERE g.glMaintenance.id = :glMaintenanceId " +
+            "AND g.sourceType = :sourceType " +
+            "AND g.reconDate < :reconDate " +
+            "AND g.branchCode IS NOT NULL")
+    List<String> findDistinctBranchCodesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(@Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType, @Param("reconDate") Date reconDate);
+
+    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String branchCode, Date reconDate);
+
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, String branchCode, Long sessionId);
+
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(Long glMaintenanceId, Date reconDate, SourceType sourceType, String branchCode);
+
 
 }

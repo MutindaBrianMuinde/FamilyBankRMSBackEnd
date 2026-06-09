@@ -1,8 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.MailComponent.MailService;
-import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
@@ -31,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 
 @Service
 @RequiredArgsConstructor
@@ -226,7 +223,7 @@ public class SftpService {
             validateSourceType(location);
             validateSftpConfig(location);
 
-            log.info("Testing SFTP connection to {}:{}", location.getHostname(), location.getPort());
+            log.info("Testing SFTP connection to {}:{} :{}", location.getHostname(), location.getPort(),location.getPassword());
 
             JSch jsch = new JSch();
             String host       = location.getHostname();
@@ -234,7 +231,11 @@ public class SftpService {
             String username   = location.getUsername();
             String password   = location.getPassword();
             String remotePath = location.getRemotePath();
-
+            log.info("Host={}, Port={}, Username={}, Password={}",
+                    host,
+                    port,
+                    username,
+                    password);
             if (password == null || password.isBlank()) {
                 // If no password specified, try finding a valid SSH key
                 String validKeyPath = findValidSshKeyPath();

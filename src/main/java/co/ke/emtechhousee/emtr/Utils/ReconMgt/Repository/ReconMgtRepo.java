@@ -25,6 +25,17 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
 
+    @Query("SELECT MAX(r.reconDate) FROM ReconMgt r " +
+            "WHERE r.moduleType = :moduleType " +
+            "AND r.session.sessionOrder = :lastSessionOrder " +
+            "AND r.status = :status " +
+            "AND r.reconDate < :reconDate")
+    Optional<Date> findMostRecentFullyCompletedDay(
+            @Param("moduleType") ModuleType moduleType,
+            @Param("lastSessionOrder") int lastSessionOrder,
+            @Param("status") ReconMgtStatus status,
+            @Param("reconDate") Date reconDate);
+
     @Query("""
     SELECT r
     FROM ReconMgt r
@@ -40,20 +51,19 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         );
 
     @Query("""
-    SELECT r
-    FROM ReconMgt r
-    LEFT JOIN r.session s
-    WHERE (:moduleTypeId IS NULL OR r.moduleType.id = :moduleTypeId)
-      AND (:sessionId IS NULL OR r.session.id = :sessionId)
-      AND (:reconDate IS NULL OR r.reconDate = :reconDate)
+    SELECT rm FROM ReconMgt rm
+    LEFT JOIN rm.session s
+    JOIN rm.moduleType mt
+    WHERE (:moduleTypeId IS NULL OR mt.id = :moduleTypeId)
+      AND (:sessionId IS NULL OR s.id = :sessionId)
+      AND (CAST(:reconDate AS date) IS NULL OR rm.reconDate = :reconDate)
       AND (
         :query IS NULL OR :query = '' OR
-        LOWER(COALESCE(r.initiatedBy, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
-        LOWER(COALESCE(r.moduleType.moduleName, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
-        LOWER(COALESCE(CONCAT('', r.status), '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
+        LOWER(COALESCE(rm.initiatedBy, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
+        LOWER(COALESCE(mt.moduleName, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR
         LOWER(COALESCE(s.sessionName, '')) LIKE LOWER(CONCAT('%', :query, '%'))
       )
-    """)
+""")
     Page<ReconMgt> searchByFilters(
             @Param("query") String query,
             @Param("moduleTypeId") Long moduleTypeId,

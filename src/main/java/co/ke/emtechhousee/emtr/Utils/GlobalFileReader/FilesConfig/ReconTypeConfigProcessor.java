@@ -231,6 +231,11 @@ public class ReconTypeConfigProcessor {
                     .index(column.getIndex())
                     .startPosition(column.getStartPosition())
                     .endPosition(column.getEndPosition())
+                    //column extraction params
+                    .advancedType(column.getAdvancedType())
+                    .regexPattern(column.getRegexPattern())
+                    .regexGroup(column.getRegexGroup())
+
                     .format(column.getFormat())
                     .type(column.getType())
                     .mandatory(column.isMandatory())
