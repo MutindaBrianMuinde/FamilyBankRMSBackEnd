@@ -138,6 +138,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/review").access(p.modulePolicy("REVIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/id/*").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
