@@ -96,4 +96,12 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     """)
     List<ReconStatus> findManualMatchingStatusesByModuleTypeId(Long moduleTypeId);
 
+    @Query("""
+                SELECT r FROM ReconStatus r
+                JOIN FETCH r.moduleType
+                LEFT JOIN FETCH r.conditions
+                WHERE r.id = :id
+            """)
+    Optional<ReconStatus> findByIdWithDetails(Long id);
+
 }
