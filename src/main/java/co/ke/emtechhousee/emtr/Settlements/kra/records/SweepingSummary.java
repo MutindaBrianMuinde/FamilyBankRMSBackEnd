@@ -16,6 +16,8 @@ public class SweepingSummary {
 
     private String taxMapping;
 
+    private String cbkAccount;
+
     private String tranDate;
 
     private BigDecimal amount;

@@ -21,6 +21,7 @@ public class KraMapper {
                 .taxMapping(transactionRecord.getColumnG())
                 .tranDate(transactionRecord.getTranDate())
                 .amount(transactionRecord.getColumnA())
+                .cbkAccount(transactionRecord.getColumnH())
                 .build();
     }
 
