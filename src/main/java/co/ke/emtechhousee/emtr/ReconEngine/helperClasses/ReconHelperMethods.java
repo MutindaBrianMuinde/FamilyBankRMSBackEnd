@@ -7,12 +7,13 @@ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.BalanceExtractor;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
+import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
-import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -83,6 +84,7 @@ public class ReconHelperMethods {
     private final GLBalanceRepository gLBalanceRepository;
     private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
     private final BalanceExtractor balanceExtractor;
+    private final OutstandingTrackerRepository outstandingTrackerRepository;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -989,6 +991,28 @@ public class ReconHelperMethods {
 
         OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
         txn.getOutstandingTracker().add(tracker);
+    }
+
+    public void keepOutstandingStatusesOnce(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
+        Optional<NewOutstandingTracker> existing = outstandingTrackerRepository.findByTransactionAndStatus(txn, newStatus);
+
+        NewOutstandingTracker tracker;
+        if (existing.isPresent()) {
+            tracker = existing.get();
+            tracker.setCounter(tracker.getCounter() + 1);
+            tracker.setLastSeenDate(reconDate);
+            tracker.setSessionId(sessionId);
+        } else {
+            tracker = NewOutstandingTracker.builder()
+                    .transaction(txn)
+                    .status(newStatus)
+                    .firstSeenDate(reconDate)
+                    .lastSeenDate(reconDate)
+                    .sessionId(sessionId)
+                    .counter(1)
+                    .build();
+        }
+        outstandingTrackerRepository.save(tracker);
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {

@@ -12,5 +12,6 @@ public record OutstandingTracker(
         @Temporal(TemporalType.DATE)
         Date reconDate,
         Long sessionId
+//        Integer counter
 ) {
 }

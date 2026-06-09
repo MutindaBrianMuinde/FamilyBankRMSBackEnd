@@ -646,7 +646,8 @@ public class ReconStatusService {
 
     private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
+//            reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 
