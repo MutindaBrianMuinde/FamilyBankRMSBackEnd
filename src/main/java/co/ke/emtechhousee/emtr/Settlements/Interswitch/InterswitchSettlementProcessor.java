@@ -442,7 +442,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             Calendar cal = Calendar.getInstance();
             cal.setTime(settlementDate);
             String finCycle   = "FY" + cal.get(Calendar.YEAR);
-            String periodCode = new SimpleDateFormat("MMM").format(settlementDate);
+            String periodCode = new SimpleDateFormat("MMM").format(new Date());
 
             BigDecimal totalDebits           = BigDecimal.ZERO;
             BigDecimal totalCredits          = BigDecimal.ZERO;
@@ -517,7 +517,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
                 row.createCell(13).setCellValue("000");
                 row.createCell(14).setCellValue("ATA");
                 row.createCell(15).setCellValue(balancingType);
-                row.createCell(16).setCellValue(displayDateFmt.format(settlementDate));
+                row.createCell(16).setCellValue(displayDateFmt.format(new Date()));
                 row.createCell(17).setCellValue(label);
                 row.createCell(lastColIndex - 1).setCellValue(new SimpleDateFormat("ddMMyyyy").format(settlementDate));
                 Cell endCell = row.createCell(lastColIndex);
@@ -556,7 +556,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         row.createCell(13).setCellValue("000");
         row.createCell(14).setCellValue("ATA");
         row.createCell(15).setCellValue(s.getPartTranType());
-        row.createCell(16).setCellValue(dateFmt.format(s.getSettlementDate()));
+        row.createCell(16).setCellValue(dateFmt.format(new Date()));
         row.createCell(17).setCellValue(s.getTransParticular());
         row.createCell(lastColIndex - 1).setCellValue(s.getReferenceNumber());
         Cell endCell = row.createCell(lastColIndex);
@@ -587,7 +587,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         row.createCell(13).setCellValue("000");
         row.createCell(14).setCellValue("ATA");
         row.createCell(15).setCellValue(partTranType);
-        row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+        row.createCell(16).setCellValue(dateFmt.format(new Date()));
         // Prefix "Commission " to the parent's transParticular
         row.createCell(17).setCellValue("Commission " + parent.getTransParticular());
         // Same reference number as the originating withdrawal
@@ -611,7 +611,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
         row.createCell(5).setCellValue(finCycle);
         row.createCell(6).setCellValue(periodCode);
         row.createCell(7).setCellValue("KES");
-        row.createCell(8).setCellValue(dateFmt.format(settlementDate));
+        row.createCell(8).setCellValue(dateFmt.format(new Date()));
     }
 
     /**
@@ -674,7 +674,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             row.createCell(13).setCellValue("000");
             row.createCell(14).setCellValue("ATA");
             row.createCell(15).setCellValue("D");
-            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(16).setCellValue(dateFmt.format(new Date()));
             row.createCell(17).setCellValue("Merchant TXNs Acquired By Family Bank");
             row.createCell(lastColIndex - 1).setCellValue(mf.getReferenceNumber());
             Cell end1 = row.createCell(lastColIndex);
@@ -697,7 +697,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             row.createCell(13).setCellValue("000");
             row.createCell(14).setCellValue("ATA");
             row.createCell(15).setCellValue(tc.getPartTranType());
-            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(16).setCellValue(dateFmt.format(new Date()));
             row.createCell(17).setCellValue(commission_label);
             row.createCell(lastColIndex - 1).setCellValue(tc.getReferenceNumber());
             Cell end2 = row.createCell(lastColIndex);
@@ -724,7 +724,7 @@ public class InterswitchSettlementProcessor implements SettlementProcessor, Post
             row.createCell(13).setCellValue("000");
             row.createCell(14).setCellValue("ATA");
             row.createCell(15).setCellValue(partTranType);
-            row.createCell(16).setCellValue(dateFmt.format(settlementDate));
+            row.createCell(16).setCellValue(dateFmt.format(new Date()));
             row.createCell(17).setCellValue(
                     "Merchant TXNs Acquired By Others + Cash Merchant - Manual Reversals");
             row.createCell(lastColIndex - 1).setCellValue(new SimpleDateFormat("ddMMyyyy").format(settlementDate));

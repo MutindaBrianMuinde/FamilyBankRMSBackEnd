@@ -357,7 +357,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             cal.setTime(settlementDate);
 
             String finCycle = "FY" + cal.get(Calendar.YEAR);
-            String periodCode = new SimpleDateFormat("MMM").format(settlementDate);
+            String periodCode = new SimpleDateFormat("MMM").format(new Date());
 
             BigDecimal totalDebits = BigDecimal.ZERO;
             BigDecimal totalCredits = BigDecimal.ZERO;
@@ -375,7 +375,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(5).setCellValue(finCycle);
                 row.createCell(6).setCellValue(periodCode);
                 row.createCell(7).setCellValue("KES");
-                row.createCell(8).setCellValue(initDateFormat.format(settlementDate));
+                row.createCell(8).setCellValue(initDateFormat.format(new Date()));
 
                 row.createCell(9).setCellValue(s.getSettlementAmount().doubleValue());
                 row.createCell(10).setCellValue(s.getSettlementAmount().doubleValue());
@@ -389,7 +389,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(14).setCellValue("ATA");
                 row.createCell(15).setCellValue(s.getPartTranType());
 
-                row.createCell(16).setCellValue(valueDateFormat.format(s.getSettlementDate()));
+                row.createCell(16).setCellValue(valueDateFormat.format(new Date()));
                 row.createCell(17).setCellValue(s.getTransParticular());
 
                 // Reference number goes just before END column
@@ -430,7 +430,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(5).setCellValue(finCycle);
                 row.createCell(6).setCellValue(periodCode);
                 row.createCell(7).setCellValue("KES");
-                row.createCell(8).setCellValue(initDateFormat.format(settlementDate));
+                row.createCell(8).setCellValue(initDateFormat.format(new Date()));
 
                 row.createCell(9).setCellValue(balancingAmount.doubleValue());
                 row.createCell(10).setCellValue(balancingAmount.doubleValue());
@@ -441,7 +441,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 row.createCell(14).setCellValue("ATA");
                 row.createCell(15).setCellValue(balancingType);
 
-                row.createCell(16).setCellValue(valueDateFormat.format(settlementDate));
+                row.createCell(16).setCellValue(valueDateFormat.format(new Date()));
 
                 row.createCell(17).setCellValue(
                         "KENSWITCH Net Settlement " + formattedDateForText
