@@ -51,7 +51,7 @@ public class KraMapper {
                 .taxObligation(revenueCollection.getTaxObligation())
                 .amount(revenueCollection.getAmount())
                 .kraType(KraType.INCOME)
-                .tranDate(convertToDate(revenueCollection.getTranDate()).date())
+//                .tranDate(convertToDate(revenueCollection.getTranDate()).date())
                 .build();
 
     }
@@ -62,7 +62,7 @@ public class KraMapper {
                 .taxObligation(sweepingSummary.getTaxMapping())
                 .amount(sweepingSummary.getAmount())
                 .kraType(KraType.CUSTOMS)
-                .tranDate(convertToDate(sweepingSummary.getTranDate()).date())
+//                .tranDate(convertToDate(sweepingSummary.getTranDate()).date())
                 .build();
     }
 
@@ -82,8 +82,9 @@ public class KraMapper {
 
     private DateRecord convertToDate(String date) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        LocalDate localDate = LocalDate.parse(date, formatter);
+        LocalDate localDate =date==null?null: LocalDate.parse(date, formatter);
 
+        assert localDate != null;
         return new DateRecord(localDate,Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant()));
     }
 
