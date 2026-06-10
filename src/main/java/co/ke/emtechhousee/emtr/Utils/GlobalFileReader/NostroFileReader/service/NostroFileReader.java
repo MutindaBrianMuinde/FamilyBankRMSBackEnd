@@ -538,18 +538,19 @@ public class NostroFileReader {
         if (mt.getField25() != null && mt.getField25().getAccount() != null){
             String initialAccount = mt.getField25().getAccount();
 
-            if (initialAccount.contains("/")){
-                statementAccount = initialAccount.split("/")[1].replace(".", "");
-            } else {
-                statementAccount = initialAccount.replace(".", "");
-            }
+//            if (initialAccount.contains("/")){
+//                statementAccount = initialAccount.split("/")[1].replace(".", "");
+//            } else {
+//                statementAccount = initialAccount.replace(".", "");
+//            }
+            statementAccount = initialAccount.replace(".", "");
 
         } else {
             statementAccount = mt.getField20().getValue().replace(".", "");
             hasNoField25 = true;
 
         }
-        statementAccount = statementAccount.replaceAll("\\s", "");
+        statementAccount = statementAccount.trim();
 
 
         //MT Date Validation
@@ -807,18 +808,19 @@ public class NostroFileReader {
         if (mt.getField25() != null && mt.getField25().getAccount() != null){
             String initialAccount = mt.getField25().getAccount();
 
-            if (initialAccount.contains("/")){
-                statementAccount = initialAccount.split("/")[1].replace(".", "");
-            } else {
-                statementAccount = initialAccount.replace(".", "");
-            }
+//            if (initialAccount.contains("/")){
+//                statementAccount = initialAccount.split("/")[1].replace(".", "");
+//            } else {
+//                statementAccount = initialAccount.replace(".", "");
+//            }
+            statementAccount = initialAccount.replace(".", "");
 
         } else {
             statementAccount = mt.getField20().getValue().replace(".", "");
             hasNoField25 = true;
 
         }
-        statementAccount = statementAccount.replaceAll("\\s", "");
+        statementAccount = statementAccount.trim();
 
 
         //MT Date Validation
