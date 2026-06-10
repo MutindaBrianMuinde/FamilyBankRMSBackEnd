@@ -21,4 +21,6 @@ public class RevenueCollection {
     private BigDecimal amount;
 
     private String tranDate;
+
+    private String cbkAccount;
 }

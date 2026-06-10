@@ -31,7 +31,7 @@ public class Kra {
     @Enumerated(EnumType.STRING)
     private KraType kraType;
 
-    private Date tranDate;
+    private Date postingDate;
 
 
 }

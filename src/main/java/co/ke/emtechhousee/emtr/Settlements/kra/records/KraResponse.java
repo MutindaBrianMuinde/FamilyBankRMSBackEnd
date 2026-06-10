@@ -9,6 +9,7 @@ public record KraResponse(
         List<SweepingSummary> sweepingSummaryList,
         List<SweepingSummary> customsTransactionsSummaryList,
         List<CbkAccount> cbkAccounts,
+        List<PrnBreakDown> prnBreakDowns,
         BigDecimal totalCustoms,
         BigDecimal totalItax,
         BigDecimal totalSweepingSummary

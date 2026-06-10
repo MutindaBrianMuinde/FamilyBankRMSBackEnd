@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface KraRepository extends JpaRepository<Kra, Long> {
-    List<Kra> findAllByTranDate(Date tranDate);
+    List<Kra> findAllByPostingDate(Date tranDate);
 }

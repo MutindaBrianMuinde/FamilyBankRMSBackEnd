@@ -46,24 +46,26 @@ public class KraMapper {
                 .build();
     }
 
-    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection) {
+    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection,Date targetDate) {
         return Kra.builder()
                 .taxCode(revenueCollection.getTaxCode())
                 .taxObligation(revenueCollection.getTaxObligation())
                 .amount(revenueCollection.getAmount())
                 .kraType(KraType.INCOME)
-//                .tranDate(convertToDate(revenueCollection.getTranDate()).date())
+                .cbKAccount(revenueCollection.getCbkAccount())
+                .postingDate(targetDate)
                 .build();
 
     }
 
-    public Kra fromSweepingSummaryToKra(SweepingSummary sweepingSummary) {
+    public Kra fromSweepingSummaryToKra(SweepingSummary sweepingSummary,Date targetDate) {
         return Kra.builder()
                 .taxCode(sweepingSummary.getTaxCode())
                 .taxObligation(sweepingSummary.getTaxMapping())
                 .amount(sweepingSummary.getAmount())
                 .kraType(KraType.CUSTOMS)
-//                .tranDate(convertToDate(sweepingSummary.getTranDate()).date())
+                .cbKAccount(sweepingSummary.getCbkAccount())
+                .postingDate(targetDate)
                 .build();
     }
 
@@ -79,6 +81,14 @@ public class KraMapper {
 
                 .build();
 
+    }
+
+    public PrnBreakDown toPrnBreakDown(TransactionRecord transactionRecord) {
+        return PrnBreakDown.builder()
+                .prn(transactionRecord.getColumnF())
+                .taxCode(transactionRecord.getColumnG())
+                .amount(transactionRecord.getColumnA())
+                .build();
     }
 
     private DateRecord convertToDate(String date) {
