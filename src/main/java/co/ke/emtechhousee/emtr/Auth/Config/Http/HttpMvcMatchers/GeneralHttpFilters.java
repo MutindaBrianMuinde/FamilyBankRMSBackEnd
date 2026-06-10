@@ -18,6 +18,9 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
         http
                 .authorizeHttpRequests(auth -> auth
 
+
+//                                .requestMatchers("/api/v1/module-type/search/**").access(p.configPolicy("VIEW_"))
+
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
                                 .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
@@ -118,11 +121,15 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
                                 // Recon mgt
                                 .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records/search").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
                                 .requestMatchers("api/v1/recon-management/latest-successful-recon-date").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
 
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/module-export/*").access(p.configPolicy("EXPORT_MODULE_TYPE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/module-export/import").access(p.configPolicy("EXPORT_MODULE_TYPE"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/module-export/*/hard-delete").access(p.configPolicy("HARD_DELETE_MODULE_TYPE"))
 
                                 // File Configs
                                 .requestMatchers(HttpMethod.GET, "/api/v1/file-configs/module-type/*").access(p.configPolicy("VIEW_FILE_CONFIGURATION"))
@@ -131,6 +138,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/review").access(p.modulePolicy("REVIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/id/*").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
@@ -139,6 +147,16 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config/permanent-delete").access(p.modulePolicy("DELETE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/sftp-files/download-file").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
                                 .requestMatchers("/api/v1/sftp-files/download-folder").access(p.configPolicy("DOWNLOAD_FILE_SOURCE"))
+
+                                 // Global File Reader (GFR)
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/gfr").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/gfr/*").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/add").access(p.configPolicy("CREATE_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/rrn").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/balance").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.PUT,    "/api/v1/gfr/update").access(p.configPolicy("EDIT_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/gfr/*").access(p.configPolicy("DELETE_GLOBAL_FILE_READER"))
 
 
                                 .anyRequest().authenticated()

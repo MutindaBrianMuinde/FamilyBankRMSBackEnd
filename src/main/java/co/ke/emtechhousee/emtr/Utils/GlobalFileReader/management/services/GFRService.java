@@ -128,6 +128,10 @@ public class GFRService {
                 columnConfig.setHeader(configRequest.getHeader());
                 columnConfig.setStartPosition(configRequest.getStartPosition());
                 columnConfig.setEndPosition(configRequest.getEndPosition());
+                //column extraction params
+                columnConfig.setAdvancedType(configRequest.getAdvancedType());
+                columnConfig.setRegexPattern(configRequest.getRegexPattern());
+                columnConfig.setRegexGroup(configRequest.getRegexGroup());
                 // XML fields
                 columnConfig.setXmlPath(configRequest.getXmlPath());
                 columnConfig.setExtractionType(configRequest.getExtractionType());
@@ -640,6 +644,10 @@ public class GFRService {
                 columnConfig.setHeader(columnReq.getHeader());
                 columnConfig.setStartPosition(columnReq.getStartPosition());
                 columnConfig.setEndPosition(columnReq.getEndPosition());
+                //column extraction params
+                columnConfig.setAdvancedType(columnReq.getAdvancedType());
+                columnConfig.setRegexPattern(columnReq.getRegexPattern());
+                columnConfig.setRegexGroup(columnReq.getRegexGroup());
                 // XML fields
                 columnConfig.setXmlPath(columnReq.getXmlPath());
                 columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -656,6 +664,10 @@ public class GFRService {
                 columnConfig.setHeader(columnReq.getHeader());
                 columnConfig.setStartPosition(columnReq.getStartPosition());
                 columnConfig.setEndPosition(columnReq.getEndPosition());
+                //column extraction params
+                columnConfig.setAdvancedType(columnReq.getAdvancedType());
+                columnConfig.setRegexPattern(columnReq.getRegexPattern());
+                columnConfig.setRegexGroup(columnReq.getRegexGroup());
                 // XML fields
                 columnConfig.setXmlPath(columnReq.getXmlPath());
                 columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -859,6 +871,10 @@ public class GFRService {
                     columnConfig.setHeader(columnReq.getHeader());
                     columnConfig.setStartPosition(columnReq.getStartPosition());
                     columnConfig.setEndPosition(columnReq.getEndPosition());
+                    //column extraction params
+                    columnConfig.setAdvancedType(columnReq.getAdvancedType());
+                    columnConfig.setRegexPattern(columnReq.getRegexPattern());
+                    columnConfig.setRegexGroup(columnReq.getRegexGroup());
                     // XML fields
                     columnConfig.setXmlPath(columnReq.getXmlPath());
                     columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -980,6 +996,20 @@ public class GFRService {
             log.error(e.getMessage());
             throw new RuntimeException("Error while getting GFR product config");
         }
+    }
+
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteGFRConfiguration(Long id) {
+        GFRProductConfig config = productConfigRepo.findById(id)
+                .orElseThrow(() -> new ProductConfigNotFoundException(
+                        "GFR product config not found with id " + id));
+
+        log.info("Deleting GFR product config id={} (configName='{}') with {} recon-type children",
+                config.getId(), config.getConfigName(),
+                config.getReconTypes() == null ? 0 : config.getReconTypes().size());
+
+        productConfigRepo.delete(config);
     }
 
 

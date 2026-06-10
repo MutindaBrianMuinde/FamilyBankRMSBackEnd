@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.IMTS;
 
+import co.ke.emtechhousee.emtr.Settlements.IMTS.EngineResult;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
@@ -36,6 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.text.ParseException;
 import java.time.Instant;
@@ -121,8 +123,8 @@ public class ImtSettlementService {
             List<MoneyGramTransactionRecord> activity = mgActivityReader.readMoneyGramActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
             List<MoneyGamDailySummaryRecord> summary = mgSummaryReader.readMoneyGramDailySummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
-            mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
-            saveMgDailySummary(activity, summary, glId, reconDate);
+            EngineResult mgResult = mgSettlementEngine.settleMoneygram(activity, summary, reconDate, glId);
+            saveMgDailySummary(activity, summary, glId, reconDate, mgResult.fxVariance(), mgResult.pendingVariance());
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
@@ -190,12 +192,12 @@ public class ImtSettlementService {
 
 
         try {
-            List<WesternUnionActivityRecord> activity = wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, glId, reconDate);
-            List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, glId, reconDate);
+            List<WesternUnionActivityRecord> activity = wuActivityReader.readWesternUnionActivityFiles(SourceType.SETTLEMENT, moduleType.getId(), glId, reconDate);
+            List<WesternUnionCommissionRecord> commission = wuCommissionReader.readWesternUnionCommissionFiles(SourceType.COMMISSION, moduleType.getId(), glId, reconDate);
             List<WesternUnionSummaryRecord> summary = wuSummaryReader.readWesternUnionSummaryFiles(SourceType.SUMMARY, glId, reconDate);
 
-            wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
-            saveWuDailySummary(activity, commission, summary, glId, reconDate);
+            EngineResult wuResult = wuSettlementEngine.settleWesternUnion(activity, commission, summary, reconDate, glId);
+            saveWuDailySummary(activity, commission, summary, glId, reconDate, wuResult.fxVariance(), wuResult.pendingVariance());
 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT, ReconMgtStatus.COMPLETED, null);
@@ -252,10 +254,12 @@ public class ImtSettlementService {
             return mgMonthlyReportService.buildMonthlyReportFromDb(rows, summaries, yearMonth, moduleTypeId);
         }
     }
-
+    public void deleteDSSByModuleTypeAndSmntDate(ModuleType moduleType, java.util.Date settlementDate){
+dailySettlementSummaryRepository.deleteAllByModuleTypeAndSettlementDate(moduleType,settlementDate);
+    }
     private void saveMgDailySummary(List<MoneyGramTransactionRecord> activity,
                                     List<MoneyGamDailySummaryRecord> summary,
-                                    Long glId, String reconDate) {
+                                    Long glId, String reconDate, BigDecimal fxVariance, BigDecimal pendingVariance) {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
@@ -274,10 +278,12 @@ public class ImtSettlementService {
 
             entity.setReceiveSett(data.getReceiveSett());
             entity.setExciseDuty(data.getExciseDuty());
-            entity.setCommission(data.getCommission());
+            entity.setCommission(data.getCommission().add(fxVariance));  // adjusted by FX variance
             entity.setMktShare(null);           // not applicable for MG
             entity.setSendSett(data.getSendSett());
             entity.setLocTotal(data.getLocTotal());
+            entity.setFxVariance(fxVariance);
+            entity.setPendingVariance(pendingVariance);
 
             dailySettlementSummaryRepository.save(entity);
         } catch (Exception e) {
@@ -287,7 +293,7 @@ public class ImtSettlementService {
     }
 
     private void saveWuDailySummary(List<WesternUnionActivityRecord> activity, List<WesternUnionCommissionRecord> commission,
-                                    List<WesternUnionSummaryRecord> summary, Long glId, String reconDate) {
+                                    List<WesternUnionSummaryRecord> summary, Long glId, String reconDate, BigDecimal fxVariance, BigDecimal pendingVariance) {
         try {
             LocalDate date = LocalDate.parse(reconDate);
             Date sqlDay = Date.valueOf(date);
@@ -308,9 +314,12 @@ public class ImtSettlementService {
             entity.setReceiveSett(data.getReceiveSett());
             entity.setExciseDuty(data.getExciseDuty());
             entity.setCommission(data.getCommsTotal());
-            entity.setMktShare(data.getMktShare());
+            entity.setMktShare(data.getMktShare() != null
+                    ? data.getMktShare().add(fxVariance) : fxVariance);  // adjusted by FX variance
             entity.setSendSett(data.getSendSett());
             entity.setLocTotal(data.getLocTotal());
+            entity.setFxVariance(fxVariance);
+            entity.setPendingVariance(pendingVariance);
 
             dailySettlementSummaryRepository.save(entity);
         } catch (Exception e) {

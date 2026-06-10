@@ -55,4 +55,24 @@ public class ReconMgtController {
                             .build());
         }
     }
+
+    @GetMapping("/recon-mgt-records/search")
+    public ResponseEntity<?> searchReconMgtRecords(
+            @RequestParam(value = "query", required = false) String query,
+            @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
+            @RequestParam(value = "reconDate", required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam("page") int page,
+            @RequestParam("size") int size
+    ) {
+        try {
+            return reconMgtService.searchReconMgtRecords(query, moduleTypeId, sessionId, reconDate, page, size);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error searching recon management records.")
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build());
+        }
+    }
 }

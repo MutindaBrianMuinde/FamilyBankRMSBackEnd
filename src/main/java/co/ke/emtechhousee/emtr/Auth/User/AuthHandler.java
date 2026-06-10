@@ -41,19 +41,12 @@ public class AuthHandler  {
     private final AuditTrailProvider audit;
     private final ExceptionLogger exceptionLogger;
     private final Pattern passwordPattern = Pattern.compile("^(?=.*\\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[a-zA-Z]).{12,60}$");
-    @Autowired
-    UserService userService;
+    private final UserService userService;
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) {
-//        try {
             InitialLoginResponse response = this.userService.authenticateUser(body.getEmail(), body.getPassword(),httpServletRequest,httpServletResponse);
             return ResponseEntity.ok().body(response);
-//        } catch (Exception e) {
-//            System.out.println("Error");
-//            exceptionLogger.logError(e.getMessage());
-//            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-//        }
     }
 
     @PostMapping("/logout-other-devices")
@@ -82,8 +75,8 @@ public class AuthHandler  {
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<?> refreshToken(@RequestBody AuthRequest req,HttpServletResponse httpServletResponse) {
-        return ResponseEntity.ok(this.userService.refreshToken(req,httpServletResponse));
+    public ResponseEntity<?> refreshToken(HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) {
+        return ResponseEntity.ok(this.userService.refreshToken(httpServletRequest,httpServletResponse));
     }
 
     @PostMapping("/resend-otp")
@@ -97,8 +90,8 @@ public class AuthHandler  {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
-        userService.logOut(httpServletResponse,httpServletRequest);
+    public ResponseEntity<?> logout(@RequestBody String userEmail,HttpServletResponse httpServletResponse,HttpServletRequest httpServletRequest) {
+        userService.logOut(userEmail,httpServletResponse,httpServletRequest);
         return ResponseEntity.ok().build();
     }
 

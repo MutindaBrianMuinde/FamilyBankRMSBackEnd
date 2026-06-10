@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
@@ -20,6 +21,14 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 	boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
 
 	boolean existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(String branchCode, ModuleType moduleType, Long id);
+
+	boolean existsByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+
+	boolean existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(Long moduleTypeId, Long excludeId);
+
+	Optional<Branch> findFirstByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+
+	Optional<Branch> findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType type, Long moduleTypeId);
 
 	@Query("""
 			SELECT b FROM Branch b
@@ -62,4 +71,6 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
     Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
             co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
             String branchCode, Long moduleTypeId);
+
+	List<Branch> findByModuleTypeAndBranchCodeIn(ModuleType moduleType, Set<String> branchCodes);
 }

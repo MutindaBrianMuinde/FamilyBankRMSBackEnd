@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.FileWriter;
@@ -63,10 +64,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        log.error("request {} ", request.toString());
+        log.warn("request {} ", request.toString());
         try {
             log.info("-------------------------------Authentication Entry");
-//            String accessToken = request.getHeader("Authorization");
+            String xUserId = request.getHeader("x-user-id");
+log.warn("X-user-id  {} ",xUserId);
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
 
 
@@ -99,15 +101,19 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
             try {
                 if (jwt != null && jwtUtils.validateJwtAccessToken(jwt, "Access")) {
+//                    log.warn("access token {}",jwt);
                     String email = jwtUtils.getUserNameFromJwtToken(jwt);
                     Map<String, Object> jwtHeaders = jwtUtils.getHeadersFromJwtToken(jwt);
                     Optional<User> user = usersRepository.findByEmail(email);
+
                     if (user.isPresent()) {
                         User userConfirmed = user.get();
-
+                        if (!user.get().getId().toString().equals(xUserId)) {
+                            throw new TokenValidationException("Invalid user");
+                        }
                         // === NEW: "Log out other devices" check ===
                         long tokenIssuedAt = jwtUtils.getIssuedAtFromToken(jwt);
-                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
+//                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
                         if (userConfirmed.getTokenRevokedAt() != null) {
                             long revokedAtSeconds = userConfirmed.getTokenRevokedAt()
                                     .atZone(ZoneId.systemDefault())
@@ -140,6 +146,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         SecurityContextHolder.clearContext();
                     }
                 } else {
+                    log.warn("Missing token");
                     handleTokenException(response, new TokenValidationException("Invalid token"));
                     return;
                 }

@@ -52,6 +52,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.text.DecimalFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -1923,6 +1924,11 @@ public class NostroFileReader {
 
             }
 
+            DecimalFormat formatter = new DecimalFormat("#,##0.00");
+            log.info(" Opening Balance: {} ------ Closing Balance: {} ",
+                    formatter.format(balances.getOpeningBalance()),
+                    formatter.format(balances.getClosingBalance())
+            );
             balancesByGl.put(glId, balances);
 
         }

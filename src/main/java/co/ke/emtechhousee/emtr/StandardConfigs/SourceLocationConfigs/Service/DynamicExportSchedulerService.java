@@ -46,7 +46,7 @@ public class DynamicExportSchedulerService {
     private final ReentrantLock refreshLock = new ReentrantLock();
     private volatile boolean initialRefreshDone = false;
 
-    @EventListener(ContextRefreshedEvent.class)
+//    @EventListener(ContextRefreshedEvent.class)
     public void initializeSchedules() {
         refreshAllSchedules();
         initialRefreshDone = true;
@@ -107,9 +107,9 @@ public class DynamicExportSchedulerService {
                                     case SFTP -> {
                                         if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
                                             String jobId = UUID.randomUUID().toString();
-                                            sftpService.processSftpFolderAsync(freshSource, currentDate, jobId);
+                                            sftpService.processSftpFolderAsync(freshSource, currentDate, jobId, true);
                                         } else {
-                                            sftpService.processSftpFiles(freshSource, sftpDate);
+                                            sftpService.processSftpFiles(freshSource, sftpDate, true);
                                         }
                                     }
 

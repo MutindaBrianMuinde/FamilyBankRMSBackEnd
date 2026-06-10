@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -62,6 +63,7 @@ public class ReconStatusService {
     private final AuditTrailProvider audit;
     private final ReconHelperMethods reconHelperMethods;
     private final ColumnRepository columnRepository;
+    private final ReconLockRegistry lockRegistry;
     private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
             Map.<String, Function<Transactions, Object>>ofEntries(
@@ -339,6 +341,20 @@ public class ReconStatusService {
         return buildResponse(entityResponse, response, page);
     }
 
+    public EntityResponse<ReconStatus> getById(Long id) {
+        EntityResponse<ReconStatus> response = new EntityResponse<>();
+
+        ReconStatus reconStatus = reconStatusRepo
+                .findByIdWithDetails(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon status not found!", "RECON_STATUS_NOT_FOUND"));
+
+        response.setMessage("Recon status fetched successfully");
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setEntity(reconStatus);
+
+        return response;
+    }
+
     public EntityResponse<Map<String, Object>> getByModuleType(Pageable pageable, Long moduleTypeId, String status) {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();
@@ -553,6 +569,7 @@ public class ReconStatusService {
 
     @Transactional
     public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate, Long sessionId) {
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         List<ReconStatus> reconStatuses = reconStatusRepo.findActiveReconStatuses(moduleTypeId);
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
@@ -564,6 +581,7 @@ public class ReconStatusService {
         log.info("------------------ PROCESSING RECON STATUSES ------------------");
 
         for (ReconStatus reconStatus : reconStatuses) {
+            lockRegistry.updateActivity(lockKey);
             log.info("Processing ReconStatus: {}", reconStatus.getStatusName());
 
             if (reconStatus.getConditions() == null || reconStatus.getConditions().isEmpty()) {
@@ -606,7 +624,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getSourceIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate
+                            reconStatus, recordsMatched, i, reconDate, sessionId
                     );
                 }
             }
@@ -615,7 +633,7 @@ public class ReconStatusService {
                 for (Integer i : candidates.getDestIndices()) {
                     recordsMatched = markIndexAsProcessed(
                             destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate
+                            reconStatus, recordsMatched, i, reconDate, sessionId
                     );
                 }
             }
@@ -626,10 +644,12 @@ public class ReconStatusService {
         log.info("----- Creating Outstanding Trackers -----");
 
         for (Transactions sourceRecord : sourceRecords) {
+            lockRegistry.updateActivity(lockKey);
             createOutstandingTracker(reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
+            lockRegistry.updateActivity(lockKey);
             createOutstandingTracker(reconDate, sessionId, destinationRecord);
         }
 
@@ -651,7 +671,8 @@ public class ReconStatusService {
             ReconStatus reconStatus,
             int recordsMatched,
             Integer index,
-            Date reconDate
+            Date reconDate,
+            Long sessionId
     ) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
@@ -660,6 +681,7 @@ public class ReconStatusService {
 
             if (Objects.equals(reconStatus.getStatusName(), CONSTANTS.MATCH)) {
                 records.get(index).setMatchDate(reconDate);
+                records.get(index).setMatchedOnSessionId(sessionId);
             }
 
             if (reconStatus.getIsUsedToProcessOtherStatuses()) {
@@ -1252,7 +1274,14 @@ public class ReconStatusService {
     }
 
     private BigDecimal toBigDecimal(Object value) {
-        return new BigDecimal(value.toString().replaceAll("[^0-9.-]", ""));
+        String str = value.toString().trim();
+
+        try {
+            return new BigDecimal(str);
+        } catch (NumberFormatException e) {
+            String cleaned = str.replaceAll("[^0-9.E+e-]", "");
+            return new BigDecimal(cleaned);
+        }
     }
 
     private void populateMap(

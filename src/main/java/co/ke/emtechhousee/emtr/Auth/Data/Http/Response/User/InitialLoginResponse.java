@@ -20,6 +20,10 @@ public class InitialLoginResponse implements Serializable {
     @Builder.Default
     private String token = null;
 
+    private String iat;
+
+    private String expat;
+
     @Builder.Default
     private Boolean hasAcceptedTerms =false;
 }

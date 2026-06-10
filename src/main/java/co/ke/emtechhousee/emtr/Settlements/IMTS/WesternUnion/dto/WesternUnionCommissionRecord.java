@@ -13,6 +13,7 @@ import java.util.Date;
 public class WesternUnionCommissionRecord {
     private Date tranDate;
     private String account;
+    private String branchCode;
     private BigDecimal shareOfFX;
     private BigDecimal shareOfCharges;
     private BigDecimal totalCommission;

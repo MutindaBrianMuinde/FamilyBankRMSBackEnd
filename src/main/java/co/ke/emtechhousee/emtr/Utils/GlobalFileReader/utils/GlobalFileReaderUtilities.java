@@ -7,42 +7,20 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderExcep
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class GlobalFileReaderUtilities {
 
-    /**
-     * Format Transaction File date Value and transaction Dates, format yyyy-MM-dd
-     *
-     * @return Date
-     */
-    public Date formatTransactionDate(String dateStr, String dateFormat) {
-        SimpleDateFormat inputSdf = new SimpleDateFormat(dateFormat);
-        SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
-
-        Date date = null;
-        try {
-            date = inputSdf.parse(dateStr);
-            String formatedDateString = outputSdf.format(date);
-            return outputSdf.parse(formatedDateString);
-        } catch (ParseException ex) {
-            log.error("Corrupted or Invalid transaction date {}", dateStr);
-            throw new FileDateFormatException("Corrupted or Invalid transaction date ");
-        }
-    }
-
-    /**
-     * Change array size i.e. number of columns. Maintain that they are equal throughout
-     *
-     * @return String[] size
-     */
     public String[] resizeArray(String[] oldArray, int newArraySize) {
         if (oldArray.length < newArraySize) {
             String[] newValues = new String[newArraySize];
@@ -56,15 +34,7 @@ public class GlobalFileReaderUtilities {
         }
         return oldArray;
     }
-    
-    /**
-     * Extract value from a line using position-based extraction (startPos, endPos)
-     * 
-     * @param line The full line string
-     * @param startPosition Start position (0-based, inclusive)
-     * @param endPosition End position (0-based, exclusive)
-     * @return Extracted and trimmed substring, or null if positions are invalid
-     */
+
     public String extractByPosition(String line, Integer startPosition, Integer endPosition) {
         if (line == null || startPosition == null || endPosition == null) {
             return null;
@@ -93,15 +63,7 @@ public class GlobalFileReaderUtilities {
             return null;
         }
     }
-    
-    /**
-     * Extract String value using ColumnConfig (supports both index and position-based)
-     * 
-     * @param line The full line string (for position-based extraction)
-     * @param values The split values array (for index-based extraction)
-     * @param columnConfig The column configuration
-     * @return Extracted string value
-     */
+
     public String extractStringValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
@@ -113,11 +75,12 @@ public class GlobalFileReaderUtilities {
         if (columnConfig.isIndexBased()) {
             extractedValue = getStringValueByIndex(values, columnConfig.getIndex());
         } else if (columnConfig.isPositionBased()) {
-            // Legacy strict position fallback from entire line
             extractedValue = extractByPosition(line, columnConfig.getStartPosition(), columnConfig.getEndPosition());
         }
 
         if (extractedValue == null || extractedValue.isBlank()) return extractedValue;
+
+        extractedValue = normalizeScientificNotation(extractedValue);
 
         // 2. Substring Phase (Applies to indexed columns if positions are also defined)
         if (columnConfig.isIndexBased() && columnConfig.isPositionBased()) {
@@ -126,51 +89,58 @@ public class GlobalFileReaderUtilities {
 
         if (extractedValue == null) return null;
 
-        // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
-        if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
-            String paddingInst = columnConfig.getDefaultValue().trim();
-            log.info("Field {}: Applying padding instruction '{}' to value '{}'", 
-                     columnConfig.getColName(), paddingInst, extractedValue);
-            
-            if (paddingInst.startsWith("PREPEND:")) {
-                String prefix = paddingInst.substring(8);
-                extractedValue = prefix + extractedValue;
-                log.debug("After PREPEND: '{}'", extractedValue);
-            } else if (paddingInst.startsWith("PADLEFT:")) {
-                 // Format e.g., PADLEFT:10:0
-                 String[] parts = paddingInst.split(":");
-                 if (parts.length == 3) {
-                     try {
-                         int targetLength = Integer.parseInt(parts[1]);
-                         String padChar = parts[2];
-                         if (padChar != null && !padChar.isEmpty()) {
-                             while (extractedValue.length() < targetLength) {
-                                 extractedValue = padChar + extractedValue;
-                             }
-                         }
-                         log.debug("After PADLEFT: '{}'", extractedValue);
-                     } catch (NumberFormatException ignored) {}
-                 }
+        if (columnConfig.getAdvancedType() == null) return extractedValue;
+        if (columnConfig.getAdvancedType().equalsIgnoreCase("start-end")){
+            // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
+            if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
+                String paddingInst = columnConfig.getDefaultValue().trim();
+                log.info("Field {}: Applying padding instruction '{}' to value '{}'",
+                        columnConfig.getColName(), paddingInst, extractedValue);
+
+                if (paddingInst.startsWith("PREPEND:")) {
+                    String prefix = paddingInst.substring(8);
+                    extractedValue = prefix + extractedValue;
+                    log.debug("After PREPEND: '{}'", extractedValue);
+                } else if (paddingInst.startsWith("PADLEFT:")) {
+                    // Format e.g., PADLEFT:10:0
+                    String[] parts = paddingInst.split(":");
+                    if (parts.length == 3) {
+                        try {
+                            int targetLength = Integer.parseInt(parts[1]);
+                            String padChar = parts[2];
+                            if (padChar != null && !padChar.isEmpty()) {
+                                while (extractedValue.length() < targetLength) {
+                                    extractedValue = padChar + extractedValue;
+                                }
+                            }
+                            log.debug("After PADLEFT: '{}'", extractedValue);
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+            }
+        }else if (columnConfig.getAdvancedType().equalsIgnoreCase("regex")){
+
+            String regexPattern = columnConfig.getRegexPattern();
+            Integer regexGroup = !ObjectUtils.isEmpty(columnConfig.getRegexGroup()) ? columnConfig.getRegexGroup() : 0;
+
+            Pattern pattern = Pattern.compile(regexPattern, Pattern.CASE_INSENSITIVE);
+            Matcher matcher = pattern.matcher(extractedValue);
+            if (matcher.find()) {
+                extractedValue = matcher.group(regexGroup);
+            }else {
+                extractedValue = "";
             }
         }
-
         return extractedValue;
     }
-    
-    /**
-     * Extract BigDecimal value using ColumnConfig (supports both index and position-based)
-     * 
-     * @param line The full line string (for position-based extraction)
-     * @param values The split values array (for index-based extraction)
-     * @param columnConfig The column configuration
-     * @return Extracted BigDecimal value
-     */
+
     public BigDecimal extractBigDecimalValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
         }
         
         String strValue = extractStringValue(line, values, columnConfig);
+        strValue = sanitizeAmountString(strValue);
         
         // Convert to BigDecimal
         if (strValue == null || strValue.isBlank()) {
@@ -184,10 +154,26 @@ public class GlobalFileReaderUtilities {
             throw new FileReaderException("Invalid amount format for field " + columnConfig.getColName() + ": '" + strValue + "'");
         }
     }
-    
-    /**
-     * Extract value from array by index (legacy method, kept for compatibility)
-     */
+
+    private String sanitizeAmountString(String strValue) {
+        if (strValue == null) return null;
+
+        strValue = strValue.trim();
+        if (strValue.isEmpty()) return strValue;
+
+        if (strValue.startsWith("(") && strValue.endsWith(")")) {
+            strValue = "-" + strValue.substring(1, strValue.length() - 1).trim();
+        }
+
+        if (strValue.endsWith("-") && !strValue.startsWith("-")) {
+            strValue = "-" + strValue.substring(0, strValue.length() - 1);
+        }
+
+        strValue = strValue.replaceAll("[^\\d.+\\-]", "");
+
+        return strValue;
+    }
+
     private String getStringValueByIndex(String[] values, Integer index) {
         if (index == null || index == -1) return null;
         if (index < 0 || index >= values.length) {
@@ -197,5 +183,26 @@ public class GlobalFileReaderUtilities {
         }
         String value = values[index];
         return (value != null) ? value.trim() : null;
+    }
+
+    private String normalizeScientificNotation(String value) {
+        if (value == null || value.isEmpty()) {
+            return value;
+        }
+        if (!value.contains("E") && !value.contains("e")) {
+            return value;
+        }
+        try {
+            BigDecimal bd = new BigDecimal(value.trim());
+            String plain = bd.toPlainString();
+            if (plain.endsWith(".0")) {
+                plain = plain.substring(0, plain.length() - 2);
+            } else if (plain.contains(".")) {
+                plain = bd.stripTrailingZeros().toPlainString();
+            }
+            return plain;
+        } catch (NumberFormatException e) {
+            return value;
+        }
     }
 }

@@ -41,4 +41,13 @@ import java.util.Date;
      * Derived at settlement time: narration string set by {@code MoneyGramSettlementEngine}.
      */
     private String remarks;
+
+    /**
+     * {@code true} for records extracted from the end-of-month commissions payout block
+     * (block 1 of the SettlementDetailFX file, whose Business Date is a month-range such as
+     * "04/01/2026 to 04/30/2026").  Each such record represents the net USD amount due to
+     * one branch for one transaction direction (Receive or Send) rather than an individual
+     * transaction.  {@code false} for all normal daily transaction records.
+     */
+    private boolean commissionPayout;
 }

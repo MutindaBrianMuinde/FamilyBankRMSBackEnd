@@ -152,12 +152,18 @@ public class ConfigurationLoader {
         Map<String, ProductsConfig.Column> columnsMap = new HashMap<>();
         for (GFRFileColumnConfig columnEntity : fileType.getColumns()) {
             ProductsConfig.Column column = new ProductsConfig.Column();
+            column.setColName(columnEntity.getColName());
             column.setIndex(columnEntity.getColIndex());
             column.setHeader(columnEntity.getHeader());
             column.setFormat(columnEntity.getFormat());
+            column.setType(columnEntity.getType());
             column.setMandatory(columnEntity.getMandatory() != null ? columnEntity.getMandatory() : true);
             column.setStartPosition(columnEntity.getStartPosition());
             column.setEndPosition(columnEntity.getEndPosition());
+            // Column extraction params
+            column.setAdvancedType(columnEntity.getAdvancedType());
+            column.setRegexPattern(columnEntity.getRegexPattern());
+            column.setRegexGroup(columnEntity.getRegexGroup());
             // XML fields
             column.setXmlPath(columnEntity.getXmlPath());
             column.setExtractionType(columnEntity.getExtractionType());
@@ -322,6 +328,10 @@ public class ConfigurationLoader {
             column.setMandatory(col.getMandatory());
             column.setStartPosition(col.getStartPosition());
             column.setEndPosition(col.getEndPosition());
+            //column extraction params
+            column.setAdvancedType(col.getAdvancedType());
+            column.setRegexPattern(col.getRegexPattern());
+            column.setRegexGroup(col.getRegexGroup());
             // XML fields
             column.setXmlPath(col.getXmlPath());
             column.setExtractionType(col.getExtractionType());
@@ -544,9 +554,15 @@ public class ConfigurationLoader {
             co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule entityRule) {
 
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
+        balanceRule.setId(entityRule.getId());
         balanceRule.setBalanceType(entityRule.getBalanceType() != null ?
                 ProductsConfig.BalanceType.valueOf(entityRule.getBalanceType().name()) : null);
         balanceRule.setEnabled(entityRule.getEnabled());
+        // Multi-source balance fields
+        balanceRule.setSourceType(entityRule.getSourceType() != null ? entityRule.getSourceType().name() : null);
+        balanceRule.setQueryType(entityRule.getQueryType());
+        balanceRule.setDatabaseQuery(entityRule.getDatabaseQuery());
+        balanceRule.setQueryParameters(entityRule.getQueryParameters() != null ? new HashMap<>(entityRule.getQueryParameters()) : null);
         balanceRule.setExtractionMethod(entityRule.getExtractionMethod() != null ?
                 ProductsConfig.BalanceExtractionMethod.valueOf(entityRule.getExtractionMethod().name()) : null);
 
@@ -598,6 +614,10 @@ public class ConfigurationLoader {
 
         // Common fields
         balanceRule.setFallbackValue(entityRule.getFallbackValue());
+
+        // CALCULATED source: pass through embedded calculation config + transaction filters
+        balanceRule.setCalculationConfig(entityRule.getCalculationConfig());
+        balanceRule.setTransactionFilters(entityRule.getTransactionFilters());
 
         return balanceRule;
     }

@@ -240,7 +240,7 @@ public class DynamicAnalyticsService {
 
         //For GLs with Variance Tracking
         moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
-            if (moduleType.getHasVarianceCheck()) {
+            if (Boolean.TRUE.equals(moduleType.getPostVarianceCheck())) {
                 outstandingVarianceTrackerRepository
                         .findByReconDateAndGlId(date, glMaintenanceId)
                         .ifPresent(varianceDetailsDTO -> {
@@ -279,13 +279,12 @@ public class DynamicAnalyticsService {
             List<TransactionDTO> dtoList = page.getContent().stream()
                     .map(this::convertToDTO).collect(Collectors.toList());
 
-            // Group by tranAmount so identical amounts appear consecutively.
-            // The order of groups follows the first occurrence of each amount in the
-            // original result — no small-to-large sorting is applied.
+            // Group by tranAmount so identical amounts appear consecutively,
+            // with groups sorted in ascending order of amount (nulls last).
             List<TransactionDTO> grouped = dtoList.stream()
                     .collect(Collectors.groupingBy(
-                            t -> t.getTranAmount() != null ? t.getTranAmount().toPlainString() : "null",
-                            java.util.LinkedHashMap::new,
+                            t -> t.getTranAmount() != null ? t.getTranAmount() : java.math.BigDecimal.ZERO,
+                            () -> new java.util.TreeMap<>(java.math.BigDecimal::compareTo),
                             Collectors.toList()))
                     .values().stream()
                     .flatMap(List::stream)

@@ -60,6 +60,10 @@ public class ProductsConfig {
         private String format;
         private boolean mandatory = true;
         private String type;
+        //column extraction params
+        private String advancedType;
+        private String regexPattern;
+        private Integer regexGroup;
         // XML fields
         private String xmlPath;
         private String extractionType;
@@ -204,6 +208,7 @@ public class ProductsConfig {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class BalanceRule{
+        private Long id;
         private BalanceType balanceType;
         private Boolean enabled;
         private BalanceExtractionMethod extractionMethod;
@@ -251,6 +256,9 @@ public class ProductsConfig {
         private String queryType; // For DATABASE_QUERY
         private String databaseQuery; // SQL query for DATABASE_QUERY
         private java.util.Map<String, String> queryParameters; // Dynamic query parameters
+
+        private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig calculationConfig;
+        private java.util.List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter> transactionFilters;
     }
 
     @Data

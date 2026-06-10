@@ -85,22 +85,11 @@ public class VarianceCalculationService {
         LocalDate reconDate = parseDate(date);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
 
-        if (!lockRegistry.tryAcquire(lockKey)) {
+        if (lockRegistry.tryAcquire(lockKey)) {
             throw new IllegalStateException(
                     "A similar request is currently being processed. Please wait a few minutes."
             );
         }
-
-
-        //
-
-        //Perform Nostro column mapping if not done yet
-        if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)
-                && nostroFileColumnConfigRepo.count() == 0
-        ) {
-            nostroFileReader.configureNostroFileColumns();
-        }
-
 
         try {
             log.info("\n");
@@ -347,6 +336,24 @@ public class VarianceCalculationService {
 
                 //Balances
                 Balances balances = fileProcessingResult.getBalances();
+
+                boolean noRecordsPresent = sourceRecords.isEmpty() && balances != null;
+                boolean openingBalIsEmpty = noRecordsPresent && (
+                        balances.getOpeningBalance() == null || balances.getOpeningBalance() == 0
+                );
+                boolean closingBalIsEmpty = noRecordsPresent && (
+                        balances.getClosingBalance() == null || balances.getClosingBalance() == 0
+                );
+
+                if (openingBalIsEmpty && closingBalIsEmpty) {
+                    glBalanceRepository.findLastBalanceBySourceType(glId, SourceType.SOURCE).ifPresent(glBalance -> {
+                        if (!Objects.isNull(glBalance.getClosingBalance())) {
+                            balances.setOpeningBalance(glBalance.getClosingBalance());
+                            balances.setClosingBalance(glBalance.getClosingBalance());
+                        }
+                    });
+                }
+
                 balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setSourceBalances(balances);
             }
 
@@ -410,6 +417,24 @@ public class VarianceCalculationService {
 
                     //Balances
                     Balances balances = fileProcessingResult.getBalances();
+
+                    boolean noRecordsPresent = destRecords.isEmpty() && balances != null;
+                    boolean openingBalIsEmpty = noRecordsPresent && (
+                            balances.getOpeningBalance() == null || balances.getOpeningBalance() == 0
+                    );
+                    boolean closingBalIsEmpty = noRecordsPresent && (
+                            balances.getClosingBalance() == null || balances.getClosingBalance() == 0
+                    );
+
+                    if (openingBalIsEmpty && closingBalIsEmpty) {
+                        glBalanceRepository.findLastBalanceBySourceType(glId, SourceType.DESTINATION).ifPresent(glBalance -> {
+                            if (!Objects.isNull(glBalance.getClosingBalance())) {
+                                balances.setOpeningBalance(glBalance.getClosingBalance());
+                                balances.setClosingBalance(glBalance.getClosingBalance());
+                            }
+                        });
+                    }
+
                     balancesByGl.computeIfAbsent(glId, k -> new BalanceData()).setDestBalances(balances);
                 }
 
@@ -704,11 +729,11 @@ public class VarianceCalculationService {
         log.info("Adjusted source balance (closing balance + credits - debits): {}", formatAmount(adjustedSourceClosingBal));
         log.info("Adjusted destination balance (closing balance + debits - credits): {}", formatAmount(adjustedDestClosingBal));
 
-        BigDecimal netVariance = adjustedSourceClosingBal
-                .subtract(adjustedDestClosingBal)
+        BigDecimal netVariance = adjustedDestClosingBal
+                .subtract(adjustedSourceClosingBal)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        log.info("Net variance (adjusted source balance - adjusted destination balance): {}", formatAmount(netVariance));
+        log.info("Net variance (adjusted destination balance - adjusted source balance): {}", formatAmount(netVariance));
 
         return netVariance;
     }

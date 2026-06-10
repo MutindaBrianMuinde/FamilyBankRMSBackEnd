@@ -4,9 +4,10 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.models.MatchesVarianceTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.OutstandingVarianceTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.VarianceTrackerRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,12 +25,12 @@ import java.util.concurrent.atomic.AtomicReference;
 @Slf4j
 public class VarianceTracking {
 
-    private final VarianceTrackerRepository varianceTrackerRepository;
+    private final MatchVarianceTrackerRepository matchVarianceTrackerRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
 
-    private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> varianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
+    private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> matchedVarianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
 
-    private static final ThreadLocal<ConcurrentHashMap<Long, UnmatchedVarianceAccumulator>> unmatchedAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
+    private static final ThreadLocal<ConcurrentHashMap<Long, UnmatchedVarianceAccumulator>> unmatchedVarianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
 
     @Data
     private static class GlVarianceAccumulator {
@@ -82,13 +83,13 @@ public class VarianceTracking {
     }
 
     public void trackPerGl(GlMaintenance glMaintenance) {
-        varianceAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new GlVarianceAccumulator());
-        unmatchedAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new UnmatchedVarianceAccumulator());
+        matchedVarianceAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new GlVarianceAccumulator());
+        unmatchedVarianceAccumulators.get().computeIfAbsent(glMaintenance.getId(), k -> new UnmatchedVarianceAccumulator());
         log.debug("Tracking variance for GL: {}", glMaintenance.getGlName());
     }
 
     public void recordMatchedTxn(GlMaintenance glMaintenance, String tranType, BigDecimal amount) {
-        GlVarianceAccumulator accumulator = varianceAccumulators.get().get(glMaintenance.getId());
+        GlVarianceAccumulator accumulator = matchedVarianceAccumulators.get().get(glMaintenance.getId());
         if (accumulator != null && amount != null) {
             accumulator.addTransaction(tranType, amount);
         }
@@ -96,7 +97,7 @@ public class VarianceTracking {
 
     public void recordUnmatchedTxn(GlMaintenance gl, SourceType source, String tranType, BigDecimal amount) {
         if (gl == null) return;
-        UnmatchedVarianceAccumulator acc = unmatchedAccumulators.get().get(gl.getId());
+        UnmatchedVarianceAccumulator acc = unmatchedVarianceAccumulators.get().get(gl.getId());
         if (acc != null) {
             acc.record(source, tranType, amount);
         }
@@ -104,7 +105,7 @@ public class VarianceTracking {
 
     public Map<Long, UnmatchedTotals> getUnmatchedTotalsPerGl() {
         Map<Long, UnmatchedTotals> result = new HashMap<>();
-        unmatchedAccumulators.get().forEach((glId, acc) ->
+        unmatchedVarianceAccumulators.get().forEach((glId, acc) ->
                 result.put(glId, new UnmatchedTotals(
                         acc.getSourceCredits().get(),
                         acc.getSourceDebits().get(),
@@ -117,7 +118,7 @@ public class VarianceTracking {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void persistAllVariances(List<GlMaintenance> gls, Date reconDate) {
-        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = varianceAccumulators.get();
+        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = matchedVarianceAccumulators.get();
         List<MatchesVarianceTracker> trackers = new ArrayList<>();
 
         for (GlMaintenance gl : gls) {
@@ -136,8 +137,8 @@ public class VarianceTracking {
         }
 
         if (!trackers.isEmpty()) {
-            varianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
-            varianceTrackerRepository.saveAll(trackers);
+            matchVarianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
+            matchVarianceTrackerRepository.saveAll(trackers);
             log.info("Persisted matched variances for {} GLs", trackers.size());
         }
     }
@@ -146,7 +147,7 @@ public class VarianceTracking {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void persistUnmatchedVariances(List<GlMaintenance> gls, Date reconDate, Map<Long, BigDecimal> sourceClosingByGl, Map<Long, BigDecimal> destClosingByGl, Map<Long, BigDecimal> netVarianceByGl) {
 
-        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> accumulators = unmatchedAccumulators.get();
+        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> accumulators = unmatchedVarianceAccumulators.get();
         List<OutstandingVarianceTracker> trackers = new ArrayList<>();
 
         for (GlMaintenance gl : gls) {
@@ -180,12 +181,17 @@ public class VarianceTracking {
     }
 
     public void cleanUp() {
-        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = varianceAccumulators.get();
+        ConcurrentHashMap<Long, GlVarianceAccumulator> accumulators = matchedVarianceAccumulators.get();
         if (accumulators != null) accumulators.clear();
-        varianceAccumulators.remove();
+        matchedVarianceAccumulators.remove();
 
-        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> unmatched = unmatchedAccumulators.get();
+        ConcurrentHashMap<Long, UnmatchedVarianceAccumulator> unmatched = unmatchedVarianceAccumulators.get();
         if (unmatched != null) unmatched.clear();
-        unmatchedAccumulators.remove();
+        unmatchedVarianceAccumulators.remove();
+    }
+    public void deleteVarTrackByGlMaintenceAndReconDate(GlMaintenance glMaintenance, Date reconDate){
+        log.warn("deleting variance outstanding trackers Glids  {}  reconDate {}",glMaintenance.getId(),reconDate);
+        matchVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
+        outstandingVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
     }
 }
