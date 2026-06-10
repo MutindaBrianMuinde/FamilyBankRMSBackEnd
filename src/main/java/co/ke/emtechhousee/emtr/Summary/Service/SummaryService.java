@@ -736,12 +736,8 @@ public class SummaryService {
         }
         List<StatusDisplayColumn> filtered = columns.stream()
                 .filter(column -> {
-                    String field = Objects.toString(column.field(), "").trim().toLowerCase(Locale.ROOT);
                     String label = Objects.toString(column.label(), "").trim().toLowerCase(Locale.ROOT);
-                    if ("glnumber".equals(field) || "glname".equals(field) || "recondate".equals(field)) {
-                        return false;
-                    }
-                    return !("gl no".equals(label) || "gl name".equals(label) || "statement date".equals(label));
+                    return !"statement date".equals(label);
                 })
                 .toList();
         return filtered.isEmpty() ? columns : filtered;
@@ -803,6 +799,7 @@ public class SummaryService {
                     sessionId,
                     totalRenderedRecords,
                     item.outputName,
+                    item.sortByTranAmount,
                     configuredStatusSections
             );
         }
@@ -819,10 +816,15 @@ public class SummaryService {
 
         List<Transactions> combinedTransactions = new ArrayList<>();
         List<Transactions> combinedCharges = new ArrayList<>();
+        boolean useSignedAmounts = true;
 
         for (String statusKey : statusKeys) {
             ConfiguredStatusSection configured = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
             StatusDescriptor descriptor = parseStatusKey(statusKey);
+            String creditDebit = configured != null ? configured.creditDebit() : descriptor.creditDebit();
+            if (creditDebit != null && !creditDebit.isBlank()) {
+                useSignedAmounts = false;
+            }
             for (GlMaintenance gl : activeGls) {
                 List<Transactions> txs = configured != null
                         ? findStatusTransactions(configured, gl, reconDate, sessionId)
@@ -859,9 +861,11 @@ public class SummaryService {
         }
 
         String title = (item.outputName != null && !item.outputName.isBlank()) ? item.outputName : "Combined Section";
-        boolean useSignedAmounts = true;
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
         totalRenderedRecords[0] += combinedTransactions.size();
+        if (item.sortByTranAmount) {
+            combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
+        }
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, combinedDisplayColumns, styles, useSignedAmounts);
     }
 
@@ -877,12 +881,13 @@ public class SummaryService {
             Long sessionId,
             long[] totalRenderedRecords,
             String titleOverride,
+            boolean sortByTranAmount,
             List<ConfiguredStatusSection> configuredStatusSections
     ) {
         ConfiguredStatusSection section = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
         if (section == null) {
             return renderCombinedStatusSection(
-                    sheet, rowIdx, statusKey, gls, reconDate, styles, chargeTotalsByReconDate, displayColumns, sessionId, totalRenderedRecords, titleOverride
+                    sheet, rowIdx, statusKey, gls, reconDate, styles, chargeTotalsByReconDate, displayColumns, sessionId, totalRenderedRecords, titleOverride, sortByTranAmount
             );
         }
 
@@ -912,6 +917,9 @@ public class SummaryService {
         boolean useSignedAmounts = section.creditDebit() == null || section.creditDebit().isBlank();
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
         totalRenderedRecords[0] += combinedTransactions.size();
+        if (sortByTranAmount) {
+            combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
+        }
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts);
     }
 
@@ -1438,10 +1446,11 @@ public class SummaryService {
             String explicitSheetName = Objects.toString(cell.get("sheetName"), "").trim();
             String derivedSheetName = sheetIndex > 0 && "section".equalsIgnoreCase(kind) ? tabName : "";
             String sheetName = !explicitSheetName.isBlank() ? explicitSheetName : derivedSheetName;
+            boolean sortByTranAmount = Boolean.parseBoolean(Objects.toString(cell.get("sortByTranAmount"), "false"));
 
             if ("section".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName));
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount));
                 }
                 continue;
             }
@@ -3341,16 +3350,22 @@ public class SummaryService {
         final String formula;
         final String outputName;
         final String sheetName;
+        final boolean sortByTranAmount;
         final int row;
         final int col;
 
         WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName) {
+            this(address, kind, source, formula, outputName, sheetName, false);
+        }
+
+        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount) {
             this.address = address;
             this.kind = kind;
             this.source = source;
             this.formula = formula;
             this.outputName = outputName;
             this.sheetName = sheetName;
+            this.sortByTranAmount = sortByTranAmount;
             this.row = parseWorksheetRow(address);
             this.col = parseWorksheetColumn(address);
         }
@@ -3471,6 +3486,36 @@ public class SummaryService {
             long[] totalRenderedRecords,
             String titleOverride
     ) {
+        return renderCombinedStatusSection(
+                sheet,
+                rowIdx,
+                statusKey,
+                gls,
+                reconDate,
+                styles,
+                chargeTotalsByReconDate,
+                displayColumns,
+                sessionId,
+                totalRenderedRecords,
+                titleOverride,
+                false
+        );
+    }
+
+    private int renderCombinedStatusSection(
+            Sheet sheet,
+            int rowIdx,
+            String statusKey,
+            List<GlMaintenance> gls,
+            Date reconDate,
+            SummaryExcelStyles styles,
+            Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
+            List<StatusDisplayColumn> displayColumns,
+            Long sessionId,
+            long[] totalRenderedRecords,
+            String titleOverride,
+            boolean sortByTranAmount
+    ) {
         log.info("Rendering combined section for status key: {}", statusKey);
 
         StatusDescriptor descriptor = parseStatusKey(statusKey);
@@ -3510,7 +3555,22 @@ public class SummaryService {
         boolean useSignedAmounts = descriptor.creditDebit() == null || descriptor.creditDebit().isBlank();
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
         totalRenderedRecords[0] += combinedTransactions.size();
+        if (sortByTranAmount) {
+            combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
+        }
         return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts);
+    }
+
+    private List<Transactions> sortTransactionsByAmountDesc(List<Transactions> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
+            return transactions;
+        }
+        return transactions.stream()
+                .sorted(Comparator.comparing(
+                        (Transactions tx) -> tx.getTranAmount() == null ? BigDecimal.ZERO : tx.getTranAmount(),
+                        Comparator.reverseOrder()
+                ))
+                .toList();
     }
 
     public long getAgeInDays(Date tranDate) {
@@ -3581,7 +3641,7 @@ public class SummaryService {
 
     private boolean isAmountStatusField(String field) {
         return switch (field == null ? "" : field.trim()) {
-            case "tranAmount", "totalAmount", "commissionAmount", "feeAmount" -> true;
+            case "tranAmount", "absoluteValue", "totalAmount", "commissionAmount", "feeAmount" -> true;
             default -> false;
         };
     }
@@ -3614,6 +3674,7 @@ public class SummaryService {
             case "source" -> tx.getSource() != null ? tx.getSource().name() : "";
             case "tranType" -> tx.getTranType();
             case "tranAmount" -> useSignedAmounts ? toSignedAmount(tx) : (tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0);
+            case "absoluteValue" -> toSignedAmount(tx);
             case "totalAmount" -> tx.getTotalAmount();
             case "commissionAmount" -> tx.getCommissionAmount();
             case "feeAmount" -> tx.getFeeAmount();
@@ -3725,7 +3786,7 @@ public class SummaryService {
             case "reconDate", "tranDate", "valueDate" -> summaryRow.reconDate();
             case "tranParticular", "tranRemarks", "status" -> summaryRow.narration();
             case "source" -> summaryRow.source();
-            case "tranAmount", "totalAmount", "commissionAmount", "feeAmount" -> summaryRow.amount();
+            case "tranAmount", "absoluteValue", "totalAmount", "commissionAmount", "feeAmount" -> summaryRow.amount();
             case "aging" -> getAgeInDays(summaryRow.reconDate());
             default -> "";
         };
@@ -3783,6 +3844,7 @@ public class SummaryService {
             case "status" -> "Status";
             case "tranType" -> "Type";
             case "tranAmount" -> "Amount";
+            case "absoluteValue" -> "Absolute Value";
             case "totalAmount" -> "Total Amount";
             case "commissionAmount" -> "Commission";
             case "feeAmount" -> "Fee";
