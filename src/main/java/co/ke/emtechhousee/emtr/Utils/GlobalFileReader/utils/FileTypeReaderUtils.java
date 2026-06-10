@@ -25,6 +25,7 @@ public class FileTypeReaderUtils {
             List<String[]> rows = csvReader.readAll();
             for (String[] row : rows) {
                 for (int i = 0; i < row.length; i++) {
+                    row[i] = sanitizeCell(row[i]);
                     row[i] = normalizeScientificNotation(row[i]);
                 }
             }
@@ -32,18 +33,19 @@ public class FileTypeReaderUtils {
         }
     }
 
-    /**
-     * Detects if a cell value is in scientific/exponential notation (e.g. "2.60518E+14")
-     * and converts it to a plain numeric string (e.g. "260518000000000").
-     * 
-     * Values with non-numeric characters around 'E' (e.g. alphanumeric references like
-     * "5216D52250AB0319E063752BA2A94FFC") are NOT touched — BigDecimal parsing will fail
-     * for those and we return the original value.
-     * 
-     * This is safe because the scientific notation was introduced by Excel's export;
-     * the underlying numeric value within double precision (~15 significant digits) is
-     * faithfully recovered.
-     */
+    private String sanitizeCell(String value) {
+        if (value == null || value.isEmpty()) {
+            return value;
+        }
+        return value
+                .replace('\u00A0', ' ')              // Non-breaking space → regular space
+                .replace("\uFFFD", "")               // Replacement character
+                .replace("\uFEFF", "")               // BOM / zero-width no-break space
+                .replaceAll("[\\u200B-\\u200D]", "") // Zero-width spaces/joiners
+                .replaceAll("[\\u0080-\\u009F]", "") // C1 control characters
+                .replaceAll("\\p{Cntrl}", "");       // Any remaining control characters
+    }
+
     private String normalizeScientificNotation(String value) {
         if (value == null || value.isEmpty()) {
             return value;
@@ -83,9 +85,14 @@ public class FileTypeReaderUtils {
 
         int score = 100;
         int mojibakeCount = 0;
+        int replacementCharCount = 0;
 
         for (String line : lines) {
             if (line == null) continue;
+
+            // Count replacement characters (strongest indicator of wrong charset)
+            long replacements = line.chars().filter(c -> c == '\uFFFD').count();
+            replacementCharCount += (int) replacements;
 
             // Detect common mojibake patterns
             if (containsMojibake(line)) {
@@ -98,6 +105,9 @@ public class FileTypeReaderUtils {
             }
         }
 
+        // Heavy penalty for replacement characters — each one means a byte couldn't be decoded
+        score -= replacementCharCount * 10;
+
         // Heavy penalty if too many corrupted lines
         if (mojibakeCount > lines.size() * 0.3) {
             score -= 60;
@@ -107,10 +117,11 @@ public class FileTypeReaderUtils {
     }
 
     private boolean containsMojibake(String text) {
-        return text.contains("Ã") || text.contains("Â") || text.contains("â") ||
+        return text.contains("\uFFFD") ||
+               text.contains("Ã") || text.contains("Â") || text.contains("â") ||
                text.contains("Ã©") || text.contains("Ã¨") || text.contains("Ã¼") ||
                text.contains("Ã¤") || text.contains("Ã¶") ||
-               text.matches(".*[\\uFFFD\\u0080-\\u009F].*");
+               text.matches(".*[\\u0080-\\u009F].*");
     }
 
 }

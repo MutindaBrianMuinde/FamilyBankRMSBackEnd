@@ -410,10 +410,10 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
             SELECT t
             FROM Transactions t
-            WHERE t.source = :sourceType
+            WHERE t.glMaintenance.id IN :glIds
+            AND  t.source = :sourceType
             AND t.reconDate = :reconDate
-            AND t.bridgeUsedFlag = false
-            AND t.glMaintenance.id IN :glIds
+            AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
             """)
     List<Transactions> findUnusedBridgeRecordsByDateAndGls(
             @Param("glIds") List<Long> glIds,
