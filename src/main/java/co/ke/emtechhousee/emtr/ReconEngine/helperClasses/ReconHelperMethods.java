@@ -755,7 +755,13 @@ public class ReconHelperMethods {
         }
         String tag = balances.getTag().trim();
         return configs.stream()
-                .filter(fc -> fc.getFileName() != null && tag.contains(fc.getFileName().trim()))
+                .filter(fc -> {
+                   if (fc.getFileName() == null) {
+                       return false;
+                   }
+                   String cFileName = fc.getFileName().replaceAll("\\{.*?\\}", "").trim();
+                   return !cFileName.isEmpty() && tag.contains(cFileName);
+                })
                 .findFirst()
                 .orElse(null);
     }
