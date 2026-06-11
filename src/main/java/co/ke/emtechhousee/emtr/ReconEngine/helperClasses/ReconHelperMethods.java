@@ -458,7 +458,7 @@ public class ReconHelperMethods {
             Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
 
             List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByDateAndGls(glIds, previousDate, SourceType.BRIDGE);
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
@@ -765,7 +765,13 @@ public class ReconHelperMethods {
         }
         String tag = balances.getTag().trim();
         return configs.stream()
-                .filter(fc -> fc.getFileName() != null && tag.contains(fc.getFileName().trim()))
+                .filter(fc -> {
+                   if (fc.getFileName() == null) {
+                       return false;
+                   }
+                   String cFileName = fc.getFileName().replaceAll("\\{.*?\\}", "").trim();
+                   return !cFileName.isEmpty() && tag.contains(cFileName);
+                })
                 .findFirst()
                 .orElse(null);
     }
