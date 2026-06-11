@@ -135,6 +135,7 @@ public class OnboardExceptionsService {
             final Integer extraDetailsIdx = getColumnIndex(columnMap, "extra_details", "extra details",
                                                             "tranparticular2", "details");
             final Integer tranIdx         = getColumnIndex(columnMap, "tran id", "trn ref no");
+            final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
 
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
             Date processedDate       = new Date();
@@ -180,6 +181,7 @@ public class OnboardExceptionsService {
                 String cardNo       = cardNoIdx       != null ? getString(row.getCell(cardNoIdx))           : null;
                 String extraDetails = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))     : null;
                 String tranId       = tranIdx         != null ? getString(row.getCell(tranIdx))             : null;
+                String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx)) : null;
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
@@ -194,6 +196,7 @@ public class OnboardExceptionsService {
                 tx.setTranDate(reconDate);
                 tx.setTranParticular2(extraDetails);
                 tx.setTranId(tranId);
+                tx.setPaymentTrackingId(paymentTrackingId);
 
                 if ("D".equalsIgnoreCase(drCr) || parsedAmount.signum() < 0) {
                     BigDecimal amount = parsedAmount.abs();
