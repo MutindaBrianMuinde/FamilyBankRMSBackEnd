@@ -458,7 +458,11 @@ public class ReconHelperMethods {
             Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
 
             List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(previousDate);
+            cal.add(Calendar.DAY_OF_MONTH, -7);
+            Date startDate = cal.getTime();
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds, previousDate, startDate);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
