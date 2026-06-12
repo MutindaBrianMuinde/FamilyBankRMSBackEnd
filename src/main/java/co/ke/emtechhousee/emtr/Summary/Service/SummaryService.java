@@ -49,6 +49,9 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
+    private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
+    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
+    private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -202,7 +205,7 @@ public class SummaryService {
 
         int maxColumns = Math.max(21, activeGls.size() + SUMMARY_DATA_START_COLUMN + 2);
         for (int colIdx = 0; colIdx < maxColumns; colIdx++) {
-            sheet.setColumnWidth(colIdx, 40 * 256);
+            sheet.setColumnWidth(colIdx, SUMMARY_DEFAULT_COLUMN_WIDTH);
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -1001,15 +1004,13 @@ public class SummaryService {
             return;
         }
 
-        int minWidth = 12 * 256;
-        int maxWidth = 45 * 256;
         for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
             sheet.autoSizeColumn(colIdx, true);
             int width = sheet.getColumnWidth(colIdx);
-            if (width < minWidth) {
-                sheet.setColumnWidth(colIdx, minWidth);
-            } else if (width > maxWidth) {
-                sheet.setColumnWidth(colIdx, maxWidth);
+            if (width < SUMMARY_MIN_COLUMN_WIDTH) {
+                sheet.setColumnWidth(colIdx, SUMMARY_MIN_COLUMN_WIDTH);
+            } else if (width > SUMMARY_MAX_COLUMN_WIDTH) {
+                sheet.setColumnWidth(colIdx, SUMMARY_MAX_COLUMN_WIDTH);
             }
         }
     }
