@@ -411,10 +411,15 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             SELECT t
             FROM Transactions t
             WHERE t.glMaintenance.id IN :glIds
-            AND  t.source = 'BRIDGE'
-            AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
+              AND t.source = 'BRIDGE'
+              AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
+              AND t.reconDate <= :previousReconDate
+              AND t.reconDate >= :startDate
             """)
-    List<Transactions> findUnusedBridgeRecordsByGlId(@Param("glIds") List<Long> glIds);
+    List<Transactions> findUnusedBridgeRecordsByGlId(
+            @Param("glIds") List<Long> glIds,
+            @Param("previousReconDate") Date previousReconDate,
+            @Param("startDate") Date startDate);
 
     @Query("""
                 SELECT t.rrn
