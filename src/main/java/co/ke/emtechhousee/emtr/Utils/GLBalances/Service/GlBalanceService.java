@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
@@ -11,6 +13,7 @@ import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -38,6 +41,7 @@ public class GlBalanceService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private final UserRepository userRepository;
+    private final FileConfigRepository fileConfigRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -250,6 +254,14 @@ public class GlBalanceService {
                 balance.getSourceType());
     }
 
+
+    public GLBalance findByGlMaintenanceIdAndReconDateAndSourceType(Long glId,Date reconDate,SourceType sourceType) {
+        log.warn("glbalance request :::glid-->{}  reconDate--> {}  sourceType-->{}", glId, reconDate, sourceType);
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+             glId,reconDate,sourceType
+        ).orElseThrow(()->new ResourceNotFoundException("GL Balance not found"));
+    }
+
     private String buildSourceConflictMessage(GLBalance balance) {
         if (balance.getSourceType() == SourceType.OTHER) {
             return String.format(
@@ -337,6 +349,10 @@ public class GlBalanceService {
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(request.getGlMaintenanceId())
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + request.getGlMaintenanceId()));
 
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), request.getSourceType());
+
+        FileConfig fileConfig = matchFileConfig(configs, request.getFileTag());
+
         Date reconDate = parseReconDate(request.getReconDate());
         ModuleSession session = resolveSession(request.getSessionId(), glMaintenance);
 
@@ -349,6 +365,7 @@ public class GlBalanceService {
                 .session(session)
                 .customSource(customSource)
                 .tag(fileTag)
+                .fileConfig(fileConfig)
                 .openingBalance(request.getOpeningBalance())
                 .closingBalance(request.getClosingBalance())
                 .manuallyInserted(true)
@@ -406,5 +423,22 @@ public class GlBalanceService {
             throw new IllegalArgumentException("customSource is required when sourceType is OTHER");
         }
         return normalized;
+    }
+
+    private FileConfig matchFileConfig(List<FileConfig> configs, String tag) {
+        if (tag == null || configs == null || configs.isEmpty()) {
+            return null;
+        }
+
+        return configs.stream()
+                .filter(fc -> {
+                    if (fc.getFileName() == null) {
+                        return false;
+                    }
+                    String cFileName = fc.getFileName().replaceAll("\\{.*?\\}", "").trim();
+                    return !cFileName.isEmpty() && tag.contains(cFileName);
+                })
+                .findFirst()
+                .orElse(null);
     }
 }

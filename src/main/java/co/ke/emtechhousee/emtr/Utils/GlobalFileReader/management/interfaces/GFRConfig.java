@@ -26,4 +26,10 @@ public interface GFRConfig {
     int getTotalColumns();
 
     String getGlConfig();
+
+    String getFileName();
+
+    String getFileExtension();
+
+    String getSourceType();
 }

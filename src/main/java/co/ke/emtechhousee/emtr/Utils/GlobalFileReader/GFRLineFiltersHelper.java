@@ -385,10 +385,25 @@ public class GFRLineFiltersHelper {
     
     private boolean evaluateEquals(String text, String value, boolean caseSensitive) {
         if (value == null || text == null) return false;
+        
+        // Trim whitespace from column values (common in delimited files)
+        String trimmedText = text.trim();
+        String trimmedValue = value.trim();
+        
+        // Attempt numeric comparison first — handles cases like "0.00" equals "0",
+        // "100.0" equals "100", etc. This is critical for amount column filtering.
+        try {
+            java.math.BigDecimal numericText = new java.math.BigDecimal(trimmedText);
+            java.math.BigDecimal numericValue = new java.math.BigDecimal(trimmedValue);
+            return numericText.compareTo(numericValue) == 0;
+        } catch (NumberFormatException e) {
+            // Not numeric — fall through to string comparison
+        }
+        
         if (caseSensitive) {
-            return text.equals(value);
+            return trimmedText.equals(trimmedValue);
         } else {
-            return text.equalsIgnoreCase(value);
+            return trimmedText.equalsIgnoreCase(trimmedValue);
         }
     }
     

@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.Settlements.kra.sweeping;
+package co.ke.emtechhousee.emtr.Settlements.kra;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -6,7 +6,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import lombok.*;
 
-import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.util.Date;
 
 @Getter
 @Setter
@@ -14,16 +15,21 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @Entity
 @Builder
-public class SweepingSummary {
+public class KraBalances {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String taxCoe;
+    private BigDecimal fblBalance;
 
-    private String taxMapping;
+    private BigDecimal customsBalance;
 
-    private LocalDate tranDate;
+    private BigDecimal incomeBalance;
 
+    private BigDecimal variance;
+
+    private Date tranDate;
+
+    private Date createdAt;
 
 }

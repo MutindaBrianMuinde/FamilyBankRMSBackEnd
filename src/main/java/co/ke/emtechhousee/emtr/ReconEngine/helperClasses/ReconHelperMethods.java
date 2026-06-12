@@ -271,7 +271,7 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 }
                 if (proceedOnFileMiss) {
-                    allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
+                    allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
                 }
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
 
@@ -300,31 +300,41 @@ public class ReconHelperMethods {
                     }
 
                 } else {
-                    FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
-                    List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
-                    if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                        List<GLBalance> branchBalances = new ArrayList<>(
-                                balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
-                        );
-                        allGlBalances.addAll(branchBalances);
-                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
-                    }
-                    if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-                        coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
-                    }
-                    if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
-                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
-                    }
-                    if (proceedOnFileMiss) {
-                        allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
-                    }
+                    if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && (Objects.isNull(gl.getGlNumber()) || gl.getGlNumber().isBlank())) {
+                        NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, Set.of(gl.getId()), moduleType, reconDateStr, "Recon", SourceType.SOURCE);
+                        List<TransactionRecord> transactionRecords = output.transactionsByGl().get(gl.getId());
+                        Balances balances = output.balancesByGl().get(gl.getId());
 
-                    List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
-                            .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
-                    if (!chargeIdentifiers.isEmpty()) {
-                        chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.ofNullable(transactionRecords).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                        allCoreRecords.addAll(coreRecords);
+                        allGlBalances.addAll(balancesMapper(balances, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    } else {
+                        FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                        if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            List<GLBalance> branchBalances = new ArrayList<>(
+                                    balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
+                            );
+                            allGlBalances.addAll(branchBalances);
+                            allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
+                        }
+                        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
+                            coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                        }
+                        if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                        }
+                        if (proceedOnFileMiss) {
+                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
+                        }
+
+                        List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
+                                .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
+                        if (!chargeIdentifiers.isEmpty()) {
+                            chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                        }
+                        allCoreRecords.addAll(coreRecords);
                     }
-                    allCoreRecords.addAll(coreRecords);
                 }
             }
         }
@@ -360,8 +370,8 @@ public class ReconHelperMethods {
                 allGlBalances.addAll(tempBalances);
 
             } else {
-                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon");
-                Map<Long, List<TransactionRecord>> txByGl = output.destTransactionsByGl();
+                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.DESTINATION);
+                Map<Long, List<TransactionRecord>> txByGl = output.transactionsByGl();
                 Map<Long, Balances> balByGl = output.balancesByGl();
                 for (Long glId : glIds) {
                     GlMaintenance gl = glMap.get(glId);
@@ -397,7 +407,7 @@ public class ReconHelperMethods {
 
                     allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
                     if (proceedOnFileMiss) {
-                        allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances));
+                        allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                     }
 
                     List<ChargeIdentifier> allCharges = validatedGls.stream()
@@ -430,7 +440,7 @@ public class ReconHelperMethods {
 
                         allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         if (proceedOnFileMiss) {
-                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances));
+                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                         }
 
                         List<ChargeIdentifier> charges = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
@@ -448,7 +458,7 @@ public class ReconHelperMethods {
             Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
 
             List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByDateAndGls(glIds, previousDate, SourceType.BRIDGE);
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
@@ -755,7 +765,13 @@ public class ReconHelperMethods {
         }
         String tag = balances.getTag().trim();
         return configs.stream()
-                .filter(fc -> fc.getFileName() != null && tag.contains(fc.getFileName().trim()))
+                .filter(fc -> {
+                   if (fc.getFileName() == null) {
+                       return false;
+                   }
+                   String cFileName = fc.getFileName().replaceAll("\\{.*?\\}", "").trim();
+                   return !cFileName.isEmpty() && tag.contains(cFileName);
+                })
                 .findFirst()
                 .orElse(null);
     }
@@ -1063,13 +1079,13 @@ public class ReconHelperMethods {
         return fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glId, sourceType).stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
     }
 
-    private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances) {
+    private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances, String reconDateStr) {
 
         List<GLBalance> resolvedBalances = new ArrayList<>();
 
         List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType)
                 .stream()
-                .filter(fc -> fc.getFileHasDate() != null && fc.getFileHasDate())
+//                .filter(fc -> fc.getFileHasDate() != null && fc.getFileHasDate())
                 .toList();
 
         for (FileConfig fc : fileConfigs) {
@@ -1097,7 +1113,9 @@ public class ReconHelperMethods {
             GLBalance prev = previous.get();
             Double prevClosing = prev.getClosingBalance();
 
-            String todayTag = rebuildTagWithDate(prev.getTag(), prev.getReconDate(), reconDate, fc.getFileDateFormat());
+            boolean hasDateFormat = fc.getFileHasDate() && fc.getFileDateFormat() != null && !fc.getFileDateFormat().isEmpty();
+
+            String todayTag = hasDateFormat?rebuildTagWithDate(prev.getTag(), prev.getReconDate(), reconDate, fc.getFileDateFormat()): transactionFilePreview.resolveFileName(fc.getFileName(), reconDateStr, null);
 
             log.info("File miss for GL={} fileConfig={} oldTag={} newTag={} → carrying forward closing={}",
                     gl.getGlName(), fc.getFileName(), prev.getTag(), todayTag, prevClosing);

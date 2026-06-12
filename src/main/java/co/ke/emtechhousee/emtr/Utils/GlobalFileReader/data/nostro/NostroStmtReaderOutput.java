@@ -10,6 +10,6 @@ import java.util.Set;
 public record NostroStmtReaderOutput(Set<String> accountsWithoutFiles,
                                      Map<String, List<Integer>> missingFileSqNumbers,
                                      Map<String, Map<Integer, List<String>>> duplicateFileSqNumbers,
-                                     Map<Long, List<TransactionRecord>> destTransactionsByGl,
+                                     Map<Long, List<TransactionRecord>> transactionsByGl,
                                      Map<Long, Balances> balancesByGl
 ) { }
