@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
@@ -11,6 +13,7 @@ import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidDateFormatException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -38,6 +41,7 @@ public class GlBalanceService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private final UserRepository userRepository;
+    private final FileConfigRepository fileConfigRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -71,70 +75,43 @@ public class GlBalanceService {
     }
 
     private Optional<GLBalance> findExisting(GLBalance incoming) {
+
+        if (incoming.getBranchCode() != null && !incoming.getBranchCode().isBlank()) {
+            if (incoming.getSession() != null) {
+                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getSession().getId());
+            }
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode());
+        }
+
         if (incoming.getSourceType() == SourceType.OTHER) {
             String customSource = normalizeCustomSourceValue(incoming.getCustomSource());
             if (incoming.getSession() != null) {
-                return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(
-                        incoming.getGlAccount(),
-                        incoming.getReconDate(),
-                        incoming.getSourceType(),
-                        customSource,
-                        incoming.getSession()
-                );
+                return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSession(incoming.getGlAccount(), incoming.getReconDate(), incoming.getSourceType(), customSource, incoming.getSession());
             }
-            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(
-                    incoming.getGlAccount(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    customSource
-            );
+            return glBalanceRepository.findByGlAccountAndReconDateAndSourceTypeAndNormalizedCustomSourceAndSessionIsNull(incoming.getGlAccount(), incoming.getReconDate(), incoming.getSourceType(), customSource);
         }
 
         if ((incoming.getFileType() != null && !incoming.getFileType().isBlank())
                 || (incoming.getTag() != null && !incoming.getTag().isBlank())) {
-            List<GLBalance> candidates = incoming.getSession() != null
-                    ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    incoming.getSession().getId()
-            )
-                    : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType()
-            );
+            List<GLBalance> candidates = incoming.getSession() != null ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getSession().getId())
+                    : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType());
 
             String incomingType = incoming.getFileType() == null ? "" : incoming.getFileType().trim().toLowerCase();
             String incomingTag = incoming.getTag() == null ? "" : incoming.getTag().trim().toLowerCase();
 
-            Optional<GLBalance> exactMatch = candidates.stream()
+            return candidates.stream()
                     .filter(existing -> {
                         String existingType = existing.getFileType() == null ? "" : existing.getFileType().trim().toLowerCase();
                         String existingTag = existing.getTag() == null ? "" : existing.getTag().trim().toLowerCase();
                         return existingType.equals(incomingType) && existingTag.equals(incomingTag);
                     })
                     .findFirst();
-
-            if (exactMatch.isPresent()) {
-                return exactMatch;
-            }
-            return Optional.empty();
         }
 
         if (incoming.getSession() != null) {
-            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(
-                    incoming.getGlMaintenance().getId(),
-                    incoming.getReconDate(),
-                    incoming.getSourceType(),
-                    incoming.getSession().getId()
-            );
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getSession().getId());
         }
-        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
-                incoming.getGlMaintenance().getId(),
-                incoming.getReconDate(),
-                incoming.getSourceType()
-        );
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType());
     }
 
     @Transactional
@@ -277,6 +254,14 @@ public class GlBalanceService {
                 balance.getSourceType());
     }
 
+
+    public GLBalance findByGlMaintenanceIdAndReconDateAndSourceType(Long glId,Date reconDate,SourceType sourceType) {
+        log.warn("glbalance request :::glid-->{}  reconDate--> {}  sourceType-->{}", glId, reconDate, sourceType);
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+             glId,reconDate,sourceType
+        ).orElseThrow(()->new ResourceNotFoundException("GL Balance not found"));
+    }
+
     private String buildSourceConflictMessage(GLBalance balance) {
         if (balance.getSourceType() == SourceType.OTHER) {
             return String.format(
@@ -364,6 +349,10 @@ public class GlBalanceService {
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(request.getGlMaintenanceId())
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + request.getGlMaintenanceId()));
 
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), request.getSourceType());
+
+        FileConfig fileConfig = matchFileConfig(configs, request.getFileTag());
+
         Date reconDate = parseReconDate(request.getReconDate());
         ModuleSession session = resolveSession(request.getSessionId(), glMaintenance);
 
@@ -376,6 +365,7 @@ public class GlBalanceService {
                 .session(session)
                 .customSource(customSource)
                 .tag(fileTag)
+                .fileConfig(fileConfig)
                 .openingBalance(request.getOpeningBalance())
                 .closingBalance(request.getClosingBalance())
                 .manuallyInserted(true)
@@ -433,5 +423,22 @@ public class GlBalanceService {
             throw new IllegalArgumentException("customSource is required when sourceType is OTHER");
         }
         return normalized;
+    }
+
+    private FileConfig matchFileConfig(List<FileConfig> configs, String tag) {
+        if (tag == null || configs == null || configs.isEmpty()) {
+            return null;
+        }
+
+        return configs.stream()
+                .filter(fc -> {
+                    if (fc.getFileName() == null) {
+                        return false;
+                    }
+                    String cFileName = fc.getFileName().replaceAll("\\{.*?\\}", "").trim();
+                    return !cFileName.isEmpty() && tag.contains(cFileName);
+                })
+                .findFirst()
+                .orElse(null);
     }
 }

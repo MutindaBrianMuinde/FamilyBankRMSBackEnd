@@ -21,31 +21,6 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class GlobalFileReaderUtilities {
 
-    /**
-     * Format Transaction File date Value and transaction Dates, format yyyy-MM-dd
-     *
-     * @return Date
-     */
-    public Date formatTransactionDate(String dateStr, String dateFormat) {
-        SimpleDateFormat inputSdf = new SimpleDateFormat(dateFormat);
-        SimpleDateFormat outputSdf = new SimpleDateFormat("yyyy-MM-dd");
-
-        Date date = null;
-        try {
-            date = inputSdf.parse(dateStr);
-            String formatedDateString = outputSdf.format(date);
-            return outputSdf.parse(formatedDateString);
-        } catch (ParseException ex) {
-            log.error("Corrupted or Invalid transaction date {}", dateStr);
-            throw new FileDateFormatException("Corrupted or Invalid transaction date ");
-        }
-    }
-
-    /**
-     * Change array size i.e. number of columns. Maintain that they are equal throughout
-     *
-     * @return String[] size
-     */
     public String[] resizeArray(String[] oldArray, int newArraySize) {
         if (oldArray.length < newArraySize) {
             String[] newValues = new String[newArraySize];
@@ -59,15 +34,7 @@ public class GlobalFileReaderUtilities {
         }
         return oldArray;
     }
-    
-    /**
-     * Extract value from a line using position-based extraction (startPos, endPos)
-     * 
-     * @param line The full line string
-     * @param startPosition Start position (0-based, inclusive)
-     * @param endPosition End position (0-based, exclusive)
-     * @return Extracted and trimmed substring, or null if positions are invalid
-     */
+
     public String extractByPosition(String line, Integer startPosition, Integer endPosition) {
         if (line == null || startPosition == null || endPosition == null) {
             return null;
@@ -112,6 +79,8 @@ public class GlobalFileReaderUtilities {
         }
 
         if (extractedValue == null || extractedValue.isBlank()) return extractedValue;
+
+        extractedValue = normalizeScientificNotation(extractedValue);
 
         // 2. Substring Phase (Applies to indexed columns if positions are also defined)
         if (columnConfig.isIndexBased() && columnConfig.isPositionBased()) {
@@ -204,10 +173,7 @@ public class GlobalFileReaderUtilities {
 
         return strValue;
     }
-    
-    /**
-     * Extract value from array by index (legacy method, kept for compatibility)
-     */
+
     private String getStringValueByIndex(String[] values, Integer index) {
         if (index == null || index == -1) return null;
         if (index < 0 || index >= values.length) {
@@ -217,5 +183,26 @@ public class GlobalFileReaderUtilities {
         }
         String value = values[index];
         return (value != null) ? value.trim() : null;
+    }
+
+    private String normalizeScientificNotation(String value) {
+        if (value == null || value.isEmpty()) {
+            return value;
+        }
+        if (!value.contains("E") && !value.contains("e")) {
+            return value;
+        }
+        try {
+            BigDecimal bd = new BigDecimal(value.trim());
+            String plain = bd.toPlainString();
+            if (plain.endsWith(".0")) {
+                plain = plain.substring(0, plain.length() - 2);
+            } else if (plain.contains(".")) {
+                plain = bd.stripTrailingZeros().toPlainString();
+            }
+            return plain;
+        } catch (NumberFormatException e) {
+            return value;
+        }
     }
 }

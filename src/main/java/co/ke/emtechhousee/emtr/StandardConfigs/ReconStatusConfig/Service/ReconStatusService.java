@@ -341,6 +341,20 @@ public class ReconStatusService {
         return buildResponse(entityResponse, response, page);
     }
 
+    public EntityResponse<ReconStatus> getById(Long id) {
+        EntityResponse<ReconStatus> response = new EntityResponse<>();
+
+        ReconStatus reconStatus = reconStatusRepo
+                .findByIdWithDetails(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon status not found!", "RECON_STATUS_NOT_FOUND"));
+
+        response.setMessage("Recon status fetched successfully");
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setEntity(reconStatus);
+
+        return response;
+    }
+
     public EntityResponse<Map<String, Object>> getByModuleType(Pageable pageable, Long moduleTypeId, String status) {
         EntityResponse<Map<String, Object>> entityResponse = new EntityResponse<>();
         Map<String, Object> response = new HashMap<>();

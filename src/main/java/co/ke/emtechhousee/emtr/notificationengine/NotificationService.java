@@ -14,9 +14,10 @@ public interface NotificationService {
 
     void notifySftpFailure(SftpFailureRequest request);
 
+    void notifyChecker(CheckerRequest request);
+
     void notifyMaker(MakerRequest request);
 
-    void notifyChecker(CheckerRequest request);
 
     void notifyReconciliation(ReconciliationRequest request);
 

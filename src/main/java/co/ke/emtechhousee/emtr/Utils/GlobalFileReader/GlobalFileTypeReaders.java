@@ -55,7 +55,9 @@ public class GlobalFileTypeReaders {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            List<String> allLines = reader.lines().toList();
+            List<String> allLines = reader.lines()
+                    .map(this::sanitizeLine)
+                    .toList();
 
             List<String> filteredLines = applyLineFilter(allLines, fileInfo);
 
@@ -281,6 +283,8 @@ public class GlobalFileTypeReaders {
         for (int i = 0; i < lastCell; i++) {
             Cell cell = row.getCell(i);
             String cellValue = (cell != null) ? getCellValueAsPlainString(cell) : "";
+            // Strip encoding artifacts that may be present in Excel string cells
+            cellValue = sanitizeLine(cellValue);
             record.append(cellValue).append(delimiter);
         }
 
@@ -774,12 +778,6 @@ public class GlobalFileTypeReaders {
         return identifiers.stream().anyMatch(id -> id != null && id.equalsIgnoreCase(value));
     }
 
-    /**
-     * Resolve the fallback transaction type for unmatched lines.
-     * Converts the unmatchedTranType config value to the canonical return value.
-     *
-     * @return "D" for debit fallback, "C" for credit fallback, "N/A" for unknown (default)
-     */
     private String resolveUnmatchedTranType(ReconTypeFileInfo fileInfo) {
         String unmatched = fileInfo.getUnmatchedTranType();
         if (unmatched == null || unmatched.isEmpty()) {
@@ -796,10 +794,6 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract transaction type based on amount columns (debit/credit)
-     * Determines type by which column has a non-zero absolute value.
-     */
     private String extractTranTypeFromAmountColumns(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         BigDecimal debitAmount = null;
         BigDecimal creditAmount = null;
@@ -871,10 +865,6 @@ public class GlobalFileTypeReaders {
         return searchValue;
     }
 
-    /**
-     * Extract transaction type using contains pattern matching.
-     * Now checks the column value against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingContains(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -902,10 +892,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using starts_with pattern matching.
-     * Now checks against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingStartsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -933,10 +919,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using ends_with pattern matching.
-     * Now checks against ALL debit/credit identifiers (array-based).
-     */
     private String extractTranTypeUsingEndsWith(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -962,10 +944,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Extract transaction type using regex pattern matching.
-     * Now supports array-based identifiers used as regex patterns.
-     */
     private String extractTranTypeUsingRegex(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         String colName = fileInfo.getTrantypeColName();
         String cellValue = getColumnValue(line, values, colName, fileInfo, columnConfigs);
@@ -999,10 +977,6 @@ public class GlobalFileTypeReaders {
         return resolveUnmatchedTranType(fileInfo);
     }
 
-    /**
-     * Helper method to get column value by name with fallback options
-     * Supports both column-based and position-based (fixed-width) extraction
-     */
     private String getColumnValue(String line, String[] values, String colName, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         if (colName == null || colName.trim().isEmpty()) {
             // Fallback: check common transaction-related columns
@@ -1074,7 +1048,24 @@ public class GlobalFileTypeReaders {
                                           " is missing or invalid. Please check that your file has all required columns mapped correctly and try again.");
         }
         String value = values[index];
-        return (value != null) ? value.trim() : null;
+        if (value == null) return null;
+        value = value.trim();
+        // Normalize scientific notation for string fields (e.g. "2.60518E+14" → "260518000000000")
+        if ((value.contains("E") || value.contains("e")) && !value.isEmpty()) {
+            try {
+                BigDecimal bd = new BigDecimal(value);
+                String plain = bd.toPlainString();
+                if (plain.endsWith(".0")) {
+                    plain = plain.substring(0, plain.length() - 2);
+                } else if (plain.contains(".")) {
+                    plain = bd.stripTrailingZeros().toPlainString();
+                }
+                return plain;
+            } catch (NumberFormatException e) {
+                // Not scientific notation (e.g. alphanumeric reference) — return as-is
+            }
+        }
+        return value;
     }
 
     private BigDecimal getBigDecimalValue(String[] values, Integer index) {
@@ -1098,11 +1089,6 @@ public class GlobalFileTypeReaders {
         return (cell != null) ? getCellValueAsPlainString(cell) : "";
     }
 
-    /**
-     * Extract cell value as plain string without exponential notation
-     * Bypasses Excel's display formatting to get the raw value without scientific notation
-     * This prevents scientific notation (e.g., 1.23E+10) and preserves as much precision as possible
-     */
     private String getCellValueAsPlainString(Cell cell) {
         if (cell == null) return "";
 
@@ -1119,35 +1105,28 @@ public class GlobalFileTypeReaders {
             case NUMERIC:
                 // Check if it's a date first
                 if (DateUtil.isCellDateFormatted(cell)) {
-                    // Use DataFormatter for dates to get proper date string
                     return dataFormatter.formatCellValue(cell).trim();
                 }
-                
-                // For numeric values, get the raw value and format without scientific notation
-                double numericValue = cell.getNumericCellValue();
-                
-                // Use BigDecimal to format without exponential notation
-                // First convert double to string to preserve what precision we have
-                // Then use BigDecimal.toPlainString() to avoid scientific notation
-                BigDecimal bd = new BigDecimal(numericValue);
-                
-                // Check if it's a whole number (no significant decimal part)
-                // Use a small epsilon to handle floating point comparison
-                if (Math.abs(numericValue - Math.round(numericValue)) < 0.0000001) {
-                    // It's essentially a whole number - format without decimals
-                    // Use toBigInteger to strip decimal places
-                    return bd.toBigInteger().toString();
-                } else {
-                    // Has decimal places - use toPlainString to avoid scientific notation
-                    // This will show all significant decimal places
-                    return bd.stripTrailingZeros().toPlainString();
+
+                String formatted = dataFormatter.formatCellValue(cell).trim();
+                if (formatted.contains("E") || formatted.contains("e")) {
+                    double numericValue = cell.getNumericCellValue();
+                    BigDecimal bd = BigDecimal.valueOf(numericValue);
+                    String plain = bd.toPlainString();
+
+                    if (plain.endsWith(".0")) {
+                        plain = plain.substring(0, plain.length() - 2);
+                    }
+                    return plain;
                 }
+
+                return formatted.replace(",", "");
+
             case BOOLEAN:
                 return String.valueOf(cell.getBooleanCellValue());
             case BLANK:
                 return "";
             default:
-                // Fallback to DataFormatter for any other type
                 return dataFormatter.formatCellValue(cell).trim();
         }
     }
@@ -1158,6 +1137,22 @@ public class GlobalFileTypeReaders {
                 .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
                 .replaceAll("\\p{Cntrl}", "")
                 .trim();
+    }
+
+    /**
+     * Sanitizes a line read from file by removing problematic/invisible characters
+     * that are artifacts of encoding mismatches (e.g. \uFFFD replacement characters,
+     * C1 control chars, zero-width spaces).
+     */
+    private String sanitizeLine(String line) {
+        if (line == null) return null;
+        return line
+                .replace('\u00A0', ' ')
+                .replace("\uFFFD", "")
+                .replace("\uFEFF", "")
+                .replaceAll("[\\u200B-\\u200D]", "")
+                .replaceAll("[\\u0080-\\u009F]", "")
+                .replaceAll("\\p{Cntrl}", "");
     }
 
     private BigDecimal toBigDecimal(String value) {

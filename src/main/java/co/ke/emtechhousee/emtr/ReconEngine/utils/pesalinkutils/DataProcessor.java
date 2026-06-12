@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -31,7 +32,7 @@ public class DataProcessor {
     private final SerialService serialService;
 
     private static final String IPSL_SETTLEMENT_KEYWORD = "IPSL SETTLEMENT";
-    private static final int MIN_SETTLEMENT_IN_WINDOW = 90;
+    private static final int MIN_SETTLEMENT_IN_WINDOW = 20;
 
     public List<Transactions> processPesalinkTransactions(List<Transactions> coreRecords, ModuleType moduleType, ModuleSession session, Date processingDate, List<GlMaintenance> gls) {
 
@@ -70,7 +71,9 @@ public class DataProcessor {
         if (upperBoundIndex < 0) {
             log.warn("No valid settlement batch end found for session {}. Returning full working slice.",
                     session.getSessionName());
-            return new ArrayList<>(workingSlice);
+
+            throw new ResourceValidationException("No valid settlement batch end found for session " + session.getSessionName() + ".");
+//            return new ArrayList<>(workingSlice);
         }
 
         Transactions detectedBoundary = workingSlice.get(upperBoundIndex);

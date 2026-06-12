@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Controller;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatusDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewRequestDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconStatusService;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import jakarta.validation.Valid;
@@ -42,6 +43,12 @@ public class ReconStatusController {
     ) {
         Pageable pageable = PageRequest.of(page, size);
         EntityResponse<Map<String, Object>> response = reconStatusService.getAllReconStatuses(pageable, status);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping(path = "/id/{id}")
+    public ResponseEntity<EntityResponse<ReconStatus>> getById(@PathVariable Long id) {
+        EntityResponse<ReconStatus> response = reconStatusService.getById(id);
         return ResponseEntity.ok(response);
     }
 
