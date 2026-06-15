@@ -210,18 +210,7 @@ public class ReconHelperMethods {
         Map<Long, ReconData> cachedReconData = transactionsCacheService.getReconData(moduleTypeId);
         boolean cacheAvailable = !cachedReconData.isEmpty();
 
-        preflightRequiredReconFiles(
-                validatedGls,
-                reconDateStr,
-                sessionId,
-                moduleType,
-                isCoreCombined,
-                isThirdPartyCombined,
-                Boolean.TRUE.equals(hasBridgeFile),
-                isControlledGl,
-                proceedOnFileMiss,
-                cachedReconData
-        );
+        preflightRequiredReconFiles(validatedGls, reconDateStr, sessionId, moduleType, isCoreCombined, isThirdPartyCombined, Boolean.TRUE.equals(hasBridgeFile), isControlledGl, proceedOnFileMiss, cachedReconData);
 
         if (cacheAvailable) {
 
