@@ -701,12 +701,14 @@ public class NostroFileReader {
 
                         String refForAccountServicingInstitution = tx.getReferenceOfTheAccountServicingInstitution();
                         if (refForAccountServicingInstitution != null){
+                            refForAccountServicingInstitution = refForAccountServicingInstitution.trim();
+
                             //Check if refForAccountOwner Only Contains Alphabetical Characters while refForAccountServicingInstitution Doesn't
                             Pattern pattern = Pattern.compile("[A-Za-z\\s]+");
                             Matcher matcher = pattern.matcher(refForAccountOwner.trim());
-                            Matcher matcher2 = pattern.matcher(refForAccountServicingInstitution.trim());
+                            Matcher matcher2 = pattern.matcher(refForAccountServicingInstitution);
                             if (matcher.matches() && !matcher2.matches()) {
-                                transaction.setRrn(refForAccountServicingInstitution.trim());
+                                transaction.setRrn(refForAccountServicingInstitution);
                             } else {
                                 transaction.setRrn(refForAccountOwner.trim());
                             }
@@ -726,6 +728,7 @@ public class NostroFileReader {
                         transaction.setColumnK(tx.getSupplementaryDetails()); //Supplementary Details
                         transaction.setColumnL(refForAccountServicingInstitution); //Servicing Institution
                         transaction.setRefNum(refForAccountOwner.trim());
+                        transaction.setTranRemarks(refForAccountServicingInstitution);
 
                         String strValueDate = tx.getValueDate().trim();
                         Date valueDate = inputFormat.parse(strValueDate);
@@ -971,12 +974,14 @@ public class NostroFileReader {
 
                         String refForAccountServicingInstitution = tx.getReferenceOfTheAccountServicingInstitution();
                         if (refForAccountServicingInstitution != null){
+                            refForAccountServicingInstitution = refForAccountServicingInstitution.trim();
+
                             //Check if refForAccountOwner Only Contains Alphabetical Characters while refForAccountServicingInstitution Doesn't
                             Pattern pattern = Pattern.compile("[A-Za-z\\s]+");
                             Matcher matcher = pattern.matcher(refForAccountOwner.trim());
-                            Matcher matcher2 = pattern.matcher(refForAccountServicingInstitution.trim());
+                            Matcher matcher2 = pattern.matcher(refForAccountServicingInstitution);
                             if (matcher.matches() && !matcher2.matches()) {
-                                transaction.setRrn(refForAccountServicingInstitution.trim());
+                                transaction.setRrn(refForAccountServicingInstitution);
                             } else {
                                 transaction.setRrn(refForAccountOwner.trim());
                             }
@@ -996,6 +1001,7 @@ public class NostroFileReader {
                         transaction.setColumnK(tx.getSupplementaryDetails()); //Supplementary Details
                         transaction.setColumnL(refForAccountServicingInstitution); //Servicing Institution
                         transaction.setRefNum(refForAccountOwner.trim());
+                        transaction.setTranRemarks(refForAccountServicingInstitution);
                         transaction.setColumnM(tx.getIdentificationCode()); //Swift Message Type / Identification Code
 
                         String strValueDate = tx.getValueDate().trim();
@@ -1622,6 +1628,7 @@ public class NostroFileReader {
 
                                 transaction.setColumnL(servicingInstitution); //Servicing Institution
                                 transaction.setRefNum(refForAccOwner.trim());
+                                transaction.setTranRemarks(servicingInstitution.trim());
 
                                 //For RRN, check if refForAccOwner Only Contains Alphabetical Characters while servicingInstitution Doesn't
                                 Pattern pattern = Pattern.compile("[A-Za-z\\s]+");
