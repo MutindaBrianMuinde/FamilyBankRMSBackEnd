@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 
 import java.util.*;
@@ -27,6 +28,7 @@ public class ConfigurationLoader {
     private final GFRFileColumnConfigRepo columnRepository;
     private final GFRTrantypeFilterRepo trantypeFilterRepository;
 
+    @Transactional(readOnly = true)
     public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
             String configName =  String.format("%d~%d%s", glMaintenanceId, configId, mgtType).toUpperCase();
