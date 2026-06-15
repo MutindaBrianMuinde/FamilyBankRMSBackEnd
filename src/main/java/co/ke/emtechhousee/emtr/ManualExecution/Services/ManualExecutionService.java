@@ -576,6 +576,7 @@ public class ManualExecutionService {
                             .id(head.getId())
                             .batchId(entry.getKey())
                             .action(head.getManualMatchAction() != null ? head.getManualMatchAction().name() : null)
+                            .moduleName(resolveManualMatchBatchModuleName(batchTxs))
                             .reconDate(head.getReconDate() != null ? new SimpleDateFormat("yyyy-MM-dd").format(head.getReconDate()) : null)
                             .requestedAt(head.getManualMatchRequestedAt() != null ? head.getManualMatchRequestedAt().toString() : null)
                             .reviewedAt(head.getManualMatchReviewedAt() != null ? head.getManualMatchReviewedAt().toString() : null)
@@ -608,6 +609,31 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+
+    private String resolveManualMatchBatchModuleName(List<Transactions> batchTxs) {
+        if (batchTxs == null || batchTxs.isEmpty()) {
+            return null;
+        }
+
+        String moduleNames = batchTxs.stream()
+                .map(tx -> {
+                    if (tx.getModuleType() != null) {
+                        return tx.getModuleType().getModuleName();
+                    }
+                    if (tx.getGlMaintenance() != null && tx.getGlMaintenance().getModuleType() != null) {
+                        return tx.getGlMaintenance().getModuleType().getModuleName();
+                    }
+                    return null;
+                })
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !name.isBlank())
+                .distinct()
+                .collect(Collectors.joining(", "));
+
+        return moduleNames.isBlank() ? null : moduleNames;
     }
 
     public EntityResponse<?> getTransactionsByBatchId(String batchId) {
