@@ -124,6 +124,7 @@ dependencies {
 	implementation 'com.prowidesoftware:pw-swift-core:SRU2021-9.2.11'
 
 	implementation group: 'com.opencsv', name: 'opencsv', version: '5.7.1'
+	implementation 'org.apache.commons:commons-csv:1.14.1'
 	implementation 'org.jsoup:jsoup:1.15.3'
 	implementation 'e-iceblue:spire.pdf:9.6.2'
 
