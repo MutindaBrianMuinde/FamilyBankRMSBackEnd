@@ -112,19 +112,48 @@ public class KraService {
 
         var exceptionsSource = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.SOURCE);
         var exceptionsDestination = transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
-
+        var matchedSources = transactionsRepository.findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
         List<Transactions> manualMatches = new ArrayList<>();
 //        List<Map<String, BigDecimal>> ibTransactions =new ArrayList<>(new HashMap<>());
         if (!exceptionsDestination.isEmpty()) {
             for (var exception : exceptionsDestination) {
                 if (exception.getManualMatchAction().equals(ManualMatchAction.MATCH)) {
-                    var prnBreakdownFiltered = kraResponse.prnBreakDowns().stream().filter(
+                    var prnBreakdownFilteredException = kraResponse.prnBreakDowns().stream().filter(
                             pb -> pb.prn().equals(exception.getRrn())).collect(Collectors.toList());
-                    for (var prn : prnBreakdownFiltered)
-                        kraList.stream().filter(kra -> kra.getTaxCode().equals(prn.taxCode())).findFirst().ifPresent(kra -> {
-                            kra.getAmount().add(prn.amount());
-                        });
+                    for (var prn : prnBreakdownFilteredException) {
+                        log.warn("Kra balances before:::{}", kraResponse.toString());
+                        Optional<Kra> kraToAdd = kraList.stream().filter(kra -> kra.getTaxCode().equals(prn.taxCode())).findFirst();
+                        kraToAdd.ifPresentOrElse(
+                                kra -> kra.setAmount(
+                                        kra.getAmount().add(prn.amount())
+                                ),
+                                () -> {
+                                    Kra newKra = new Kra();
+                                    newKra.setTaxCode(prn.taxCode());
+                                    newKra.setAmount(prn.amount());
+                                    kraList.add(newKra);
+                                }
+                        );
+                    }
+                    }
 
+if(!matchedSources.isEmpty()) {
+    for (var matchedSource : matchedSources) {
+        if(matchedSource.getTranDate().equals(matchedSource.getValueDate())){
+          var prnBreakdownFilteredMatches= kraResponse.prnBreakDowns().stream().filter(
+                  pb-> pb.prn().equals(matchedSource.getRrn())).collect(Collectors.toList());
+          for (var prn : prnBreakdownFilteredMatches) {
+              Optional<Kra> kraItemsToRemove = kraList.stream().filter(kra -> kra.getTaxCode().equals(prn.taxCode())).findFirst();
+              kraItemsToRemove.ifPresent(kra -> {
+                  kra.getAmount().subtract(prn.amount());
+//                  kraItemsToRemove.ifPresent(kraList::remove);
+
+          }
+          );
+        }
+    }
+
+}
                     manualMatches.add(exception);
 
                 }

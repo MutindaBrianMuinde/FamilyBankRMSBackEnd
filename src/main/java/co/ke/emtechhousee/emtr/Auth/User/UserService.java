@@ -93,6 +93,7 @@ public class UserService extends BaseConfig {
     private String applicationLink;
     @Value("${jwt.jwtExpirationMinutes}")
     private int jwtExpirationMs;
+
     public RoleConfig validateUser(@NonNull String email) {
 
         return this.userRepository.findByEmail(email.trim())
@@ -167,7 +168,7 @@ public class UserService extends BaseConfig {
         UserData userData = getUserDetails(user.getEmail()).getUser();
 
         var tokenRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
-        String token =tokenRes.token();
+        String token = tokenRes.token();
         String otp = otpService.generateOTP(userData.getEmail(), token);
         log.info("OTP generated for: {} OTP IS ::::   {}", email, otp);
         setCookies(httpServletResponse, "otp_acces", token, otpExpiryTime);
@@ -175,10 +176,10 @@ public class UserService extends BaseConfig {
         CompletableFuture.runAsync(() -> {
             try {
                 mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
-                     NotificationType.LOGIN_OTP.buildContent( Map.of(
+                        NotificationType.LOGIN_OTP.buildContent(Map.of(
                                 "otp", otp,
                                 "expiry", String.valueOf(otpExpiryTime / 60)
-                        ) ),Boolean.TRUE);
+                        )), Boolean.TRUE);
             } catch (MessagingException e) {
                 log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
             }
@@ -197,64 +198,75 @@ public class UserService extends BaseConfig {
                 .build();
     }
 
-    public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
-                                         @NonNull Long role) {
-        AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
-        userRepository.findByEmail(email).ifPresentOrElse(
-                user -> {
-                    throw new DuplicateKeyException(
-                            String.format("User with the email %s already exists", email)
-                    );
-        }, () -> this.roleConfigRepository.findById(role).ifPresentOrElse(roleConfig -> {
-                    if (roleConfig.getStatus().compareTo(1) == 0) {
-                        User user = new User();
-                        user.setEmail(email.trim());
-                        user.setFirstName(firstName.trim());
-                        user.setLastName(lastName.trim());
-                        user.setStatus("Inactive");
-                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
-                        user.setFirstLogin(1);
-                        user.setHasAcceptedTerms(true);
-                        user.setRoleConfig(roleConfig);
+//    public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
+//                                         @NonNull Long role) {
+//        AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
+//        userRepository.findByEmail(email).ifPresentOrElse(
+//                user -> {
+//                    throw new DuplicateKeyException(
+//                            String.format("User with the email %s already exists", email)
+//                    );
+//        }, () -> this.roleConfigRepository.findById(role).ifPresentOrElse(roleConfig -> {
+//                    if (roleConfig.getStatus().compareTo(1) == 0) {
+//                        User user = new User();
+//                        user.setEmail(email.trim());
+//                        user.setFirstName(firstName.trim());
+//                        user.setLastName(lastName.trim());
+//                        user.setStatus("Inactive");
+//                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
+//                        user.setFirstLogin(1);
+//                        user.setHasAcceptedTerms(true);
+//                        user.setRoleConfig(roleConfig);
+
+    /// comment from here
+    /// //??uncomment from here
+
+//
+//
+//                    } else {
+//                        res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
+//                                "role is not active").build());
+//                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
+//                    }
+//                },
+//                () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
+//                        "role is not found").build())));
+//        return res.get();
+//    }
 
 
-//                        String password = passwordGenerator.generatePassword();
-////                System.out.println(password);
-//                        UserPassword userPassword = new UserPassword();
-//                        userPassword.setPassword(passwordUtil.encode(password));
-//                        List<UserPassword> userPasswords = new ArrayList<>();
-//                        userPasswords.add(userPassword);
-//
-//                        user.setPasswords(userPasswords);
-//
-//                        try {
-////                    if (production)
-////                            CompletableFuture.runAsync(()->);
-//                            mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
-//                                    NotificationType.PASSWORD.buildContent(Map.of(
-//                                            "password",password,"username",user.getEmail(),"appLink",applicationLink
-//                                    ))
-//                                    , true);
-//
-//                            user = userRepository.save(user);
-//
-//                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
-//                            res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
-//                        } catch (MailServiceException e) {
-//                            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + email);
-//                            throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
-//                        } catch (MessagingException e) {
-//                            throw new RuntimeException(e);
-//                        }
-                    } else {
-                        res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                                "role is not active").build());
-                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
-                    }
-                },
-                () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-                        "role is not found").build())));
-        return res.get();
+    public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
+
+        if (userRepository.findByEmail(email).isPresent()) {
+            throw new DuplicateKeyException("User already exists");
+        }
+
+        RoleConfig roleConfig = roleConfigRepository.findById(role)
+                .orElseThrow(() -> new IllegalArgumentException("Role not found"));
+
+        if (roleConfig.getStatus() != 1) {
+            return AuthEntityResponse.builder()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .message("Provided role is not active")
+                    .build();
+        }
+
+        User user = new User();
+        user.setEmail(email.trim());
+        user.setFirstName(firstName.trim());
+        user.setLastName(lastName.trim());
+        user.setStatus("Inactive");
+        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
+        user.setFirstLogin(1);
+        user.setHasAcceptedTerms(true);
+        user.setRoleConfig(roleConfig);
+
+        userRepository.save(user);
+
+        return AuthEntityResponse.builder()
+                .statusCode(HttpStatus.OK.value())
+                .message("User created successfully")
+                .build();
     }
 
     public boolean assignRole(@NonNull User user, @NonNull RoleConfig role, boolean activate) {
@@ -583,14 +595,14 @@ public class UserService extends BaseConfig {
 
 //            if (production)
             try {
-             CompletableFuture.runAsync(()-> {
-                 try {
-                     mailService.sendEmail(email, NotificationType.PASSWORD_RESET, NotificationType.PASSWORD_RESET.buildContent(Map.of("password",password)), true);
-                 } catch (MessagingException e) {
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        mailService.sendEmail(email, NotificationType.PASSWORD_RESET, NotificationType.PASSWORD_RESET.buildContent(Map.of("password", password)), true);
+                    } catch (MessagingException e) {
 //                     throw new RuntimeException(e);
-                     log.error(e.getMessage());
-                 }
-             });
+                        log.error(e.getMessage());
+                    }
+                });
             } catch (MailServiceException e) {
                 audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                 throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
@@ -607,7 +619,7 @@ public class UserService extends BaseConfig {
     }
 
     public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
-        String token=jwtUtils.getValueFromCookie(httpServletRequest,"otp_acces");
+        String token = jwtUtils.getValueFromCookie(httpServletRequest, "otp_acces");
 
 //        var token = httpServletRequest.getHeader("Authorization");
 //        if (!jwtUtils.validateJwtAccessToken(token.substring(7), "OTP_access")) {
@@ -630,7 +642,7 @@ public class UserService extends BaseConfig {
 
         // Generate tokens
         var jwtResponse = jwtUtils.generateJwtAccessToken(userData, true);
-        String accessToken=jwtResponse.token();
+        String accessToken = jwtResponse.token();
         String refreshToken = jwtUtils.generateJwtRefreshToken(userData);
 //    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
@@ -697,7 +709,7 @@ public class UserService extends BaseConfig {
     public AuthResponse refreshToken(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) throws MaximumRetriesException {
 //        otpService.validateJwtToken(authRequest.getAccessToken(), "Access");
 //        String accessToken = jwtUtils.getValueFromCookie(httpServletRequest,"accessToken");
-        String refreshToken=jwtUtils.getValueFromCookie(httpServletRequest,"refreshToken");
+        String refreshToken = jwtUtils.getValueFromCookie(httpServletRequest, "refreshToken");
 
 
         if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
@@ -707,7 +719,7 @@ public class UserService extends BaseConfig {
         String email = jwtUtils.getUserNameFromJwtToken(refreshToken);
         UserData userData = getUserDetails(email).getUser();
         var jwtResponse = jwtUtils.generateJwtAccessToken(userData, true);
-        String accessToken=jwtResponse.token();
+        String accessToken = jwtResponse.token();
         String newRefreshToken = jwtUtils.generateJwtRefreshToken(userData);
 //        otpService.saveToken(email, accessToken, newRefreshToken);
         setCookies(httpServletResponse, "accessToken", accessToken, jwtExpiryInMinutes * 60);
@@ -762,34 +774,34 @@ public class UserService extends BaseConfig {
     public String resendOtp(String email, HttpServletResponse httpServletResponse) throws MailServiceException {
         UserData userData = getUserDetails(email).getUser();
         long now = (new Date()).getTime();
-        long exp = now + (long) otpExpiryTime *60*1000;
-        Date expDate=new Date(exp);
+        long exp = now + (long) otpExpiryTime * 60 * 1000;
+        Date expDate = new Date(exp);
         var jwtRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
-        String jwt =jwtRes.token();
+        String jwt = jwtRes.token();
         String otp = otpService.generateOTP(userData.getEmail(), jwt);
         setCookies(httpServletResponse, "otp_acces", jwt, otpExpiryTime);
 
         log.info("Your OTP is: {}", otp);
 
 //        if (production)
-       CompletableFuture.runAsync(()->{
-    try {
-            this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.buildContent(Map.of("otp",otp,"expiry",String.valueOf(otpExpiryTime / 60))) + otp, true);
-        } catch (MailServiceException e) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
-            throw new MailServiceException("Something went wrong. Please wait and try again");
-        } catch (MessagingException e) {
-            throw new RuntimeException(e);
-        }
-        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
-               }
-       );
-    return jwt;
+        CompletableFuture.runAsync(() -> {
+                    try {
+                        this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.buildContent(Map.of("otp", otp, "expiry", String.valueOf(otpExpiryTime / 60))) + otp, true);
+                    } catch (MailServiceException e) {
+                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+                        throw new MailServiceException("Something went wrong. Please wait and try again");
+                    } catch (MessagingException e) {
+                        throw new RuntimeException(e);
+                    }
+                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
+                }
+        );
+        return jwt;
 
     }
 
-    public void logOut(  String emailUser, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
-        String cookieToken=jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
+    public void logOut(String emailUser, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
+        String cookieToken = jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
 //      var accTokenNormalized =  accessTokenParam
 //                .replace("\"", "")
 //                .replace("Bearer ", "")
@@ -858,7 +870,7 @@ public class UserService extends BaseConfig {
     public String forgotPasswordRequest(PassweordForgotRequest passweordForgotRequest) throws ChangeSetPersister.NotFoundException, MessagingException {
         var user = userRepository.findByEmail(passweordForgotRequest.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
         var otpvalue = otpService.generateOTP(user.getEmail());
-        mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD_FORGOT_REQUEST, NotificationType.PASSWORD_FORGOT_REQUEST.buildContent(Map.of("otp",otpvalue)), true);
+        mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD_FORGOT_REQUEST, NotificationType.PASSWORD_FORGOT_REQUEST.buildContent(Map.of("otp", otpvalue)), true);
 
         return "Otp sent to your email";
     }
