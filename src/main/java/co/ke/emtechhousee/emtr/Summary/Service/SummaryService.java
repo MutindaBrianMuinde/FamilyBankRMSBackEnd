@@ -577,6 +577,7 @@ public class SummaryService {
                 chargeTotalsByReconDate,
                 combinedDisplayColumns,
                 totalRenderedRecords,
+                computedValuesByGl,
                 configuredStatusSections
         );
 
@@ -604,6 +605,15 @@ public class SummaryService {
 
         for (WorksheetOrderedItem item : orderedItems) {
             if ("section".equalsIgnoreCase(item.kind)) {
+                cacheWorksheetSectionOutputValues(
+                        item,
+                        activeGls,
+                        reconDate,
+                        customBalances,
+                        sessionId,
+                        computedValuesByGl,
+                        configuredStatusSections
+                );
                 rowIdx = renderWorksheetSectionItem(
                         sheet,
                         rowIdx,
@@ -694,6 +704,7 @@ public class SummaryService {
             Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             long[] totalRenderedRecords,
+            Map<Long, Map<String, Double>> computedValuesByGl,
             List<ConfiguredStatusSection> configuredStatusSections
     ) {
         if (groupedSections == null || groupedSections.isEmpty()) {
@@ -717,6 +728,15 @@ public class SummaryService {
             Sheet targetSheet = workbook.createSheet(sheetName);
             int rowIdx = 0;
             for (WorksheetOrderedItem item : entry.getValue()) {
+                cacheWorksheetSectionOutputValues(
+                        item,
+                        activeGls,
+                        reconDate,
+                        null,
+                        sessionId,
+                        computedValuesByGl,
+                        configuredStatusSections
+                );
                 rowIdx = renderWorksheetSectionItem(
                         targetSheet,
                         rowIdx,
@@ -733,6 +753,55 @@ public class SummaryService {
             }
             autoSizeContentColumns(targetSheet);
         }
+    }
+
+    private void cacheWorksheetSectionOutputValues(
+            WorksheetOrderedItem item,
+            List<GlMaintenance> activeGls,
+            Date reconDate,
+            String customBalances,
+            Long sessionId,
+            Map<Long, Map<String, Double>> computedValuesByGl,
+            List<ConfiguredStatusSection> configuredStatusSections
+    ) {
+        if (item == null || item.outputName == null || item.outputName.isBlank() || activeGls == null || activeGls.isEmpty()) {
+            return;
+        }
+
+        String rawSource = item.source == null ? "" : item.source.trim();
+        if (rawSource.isBlank()) {
+            return;
+        }
+
+        for (GlMaintenance gl : activeGls) {
+            Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
+            double value = resolveWorksheetSectionValue(rawSource, gl, reconDate, customBalances, sessionId, configuredStatusSections);
+            registerOutputValue(computedValues, item.outputName, value);
+        }
+    }
+
+    private double resolveWorksheetSectionValue(
+            String rawSource,
+            GlMaintenance gl,
+            Date reconDate,
+            String customBalances,
+            Long sessionId,
+            List<ConfiguredStatusSection> configuredStatusSections
+    ) {
+        if (rawSource == null || rawSource.isBlank()) {
+            return 0.0;
+        }
+
+        if (!rawSource.startsWith("section_merge::")) {
+            return resolveValue(rawSource, gl, reconDate, customBalances, sessionId, configuredStatusSections);
+        }
+
+        String mergedKeysRaw = rawSource.substring("section_merge::".length());
+        return Arrays.stream(mergedKeysRaw.split("\\|\\|"))
+                .map(String::trim)
+                .filter(key -> !key.isBlank())
+                .mapToDouble(key -> resolveValue(key, gl, reconDate, customBalances, sessionId, configuredStatusSections))
+                .sum();
     }
 
     private List<StatusDisplayColumn> stripDefaultHeaderColumns(List<StatusDisplayColumn> columns) {
