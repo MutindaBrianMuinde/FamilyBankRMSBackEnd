@@ -24,7 +24,15 @@ public class KraMapper {
                 .cbkAccount(transactionRecord.getColumnH())
                 .build();
     }
-
+    public SweepingSummary toSweepingSUmmary(Kra kra) {
+        return SweepingSummary.builder()
+                .taxCode(kra.getTaxCode())
+                .taxMapping(kra.getTaxObligation())
+                .tranDate(kra.getPostingDate().toString())
+                .amount(kra.getAmount())
+                .cbkAccount(kra.getCbKAccount())
+                .build();
+    }
     public RevenueCollection revenueCollection(TransactionRecord transactionRecord) {
         return RevenueCollection.builder()
                 .taxObligation(transactionRecord.getColumnF())
