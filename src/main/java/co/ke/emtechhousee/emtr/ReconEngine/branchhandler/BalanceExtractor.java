@@ -21,7 +21,11 @@ public class BalanceExtractor {
 
     public Map<Branch, GLBalance> extractBalancesPerBranch(ModuleType moduleType, List<Transactions> branchTransactions, SourceType sourceType) {
 
-        Set<String> branchCodes = branchTransactions.stream()
+        List<Transactions> newTransactions = branchTransactions.stream()
+                .filter(tx -> !tx.isCarriedForward())
+                .toList();
+
+        Set<String> branchCodes = newTransactions.stream()
                 .map(Transactions::getBranch)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -44,7 +48,7 @@ public class BalanceExtractor {
                     );
                 });
 
-        Map<String, List<Transactions>> groupedByBranchCode = branchTransactions.stream()
+        Map<String, List<Transactions>> groupedByBranchCode = newTransactions.stream()
                 .filter(tx -> tx.getBranch() != null)
                 .collect(Collectors.groupingBy(Transactions::getBranch));
 

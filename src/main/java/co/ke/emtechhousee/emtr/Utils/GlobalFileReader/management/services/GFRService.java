@@ -46,6 +46,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconT
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.TransactionUtils;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -1031,7 +1032,7 @@ public class GFRService {
                     transactionFilePreview.checkReconciliationFile(reconDate, previewRequest, optionalReconType);
 
             if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
-                throw new PreviewTransactionsNotFoundException("Transactions not found");
+                throw new ResourceNotFoundException("Transactions not found");
             }
 
             List<TransactionRecord> fileTransactions = transactions.getSecond();
