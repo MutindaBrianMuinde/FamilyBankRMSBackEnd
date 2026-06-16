@@ -57,7 +57,7 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
+    url: jdbc:postgresql://localhost:5432/fam_uat_db
 
     username: root
     password: admin
