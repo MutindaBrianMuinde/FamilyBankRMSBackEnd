@@ -254,6 +254,14 @@ public class GlBalanceService {
                 balance.getSourceType());
     }
 
+
+    public GLBalance findByGlMaintenanceIdAndReconDateAndSourceType(Long glId,Date reconDate,SourceType sourceType) {
+        log.warn("glbalance request :::glid-->{}  reconDate--> {}  sourceType-->{}", glId, reconDate, sourceType);
+        return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+             glId,reconDate,sourceType
+        ).orElseThrow(()->new ResourceNotFoundException("GL Balance not found"));
+    }
+
     private String buildSourceConflictMessage(GLBalance balance) {
         if (balance.getSourceType() == SourceType.OTHER) {
             return String.format(

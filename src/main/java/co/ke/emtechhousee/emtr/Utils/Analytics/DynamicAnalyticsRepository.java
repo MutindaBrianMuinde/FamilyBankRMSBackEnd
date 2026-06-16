@@ -784,13 +784,30 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     SELECT t FROM Transactions t
     JOIN FETCH t.glMaintenance gm
     JOIN FETCH gm.moduleType mt
+    LEFT JOIN t.session s
     WHERE CAST(t.reconDate AS DATE) <= CAST(:reconDate AS DATE)
       AND t.glMaintenance.id IN :glIds
       AND t.status IN :statuses
       AND (t.manualMatchStatus IS NULL OR CAST(t.manualMatchStatus AS string) <> 'PENDING')
       AND (:source IS NULL OR t.source = :source)
       AND (:sessionId IS NULL OR t.session.id = :sessionId)
-    ORDER BY t.tranAmount DESC
+      AND (
+            :searchTerm = ''
+            OR LOWER(COALESCE(t.rrn, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(t.tranType, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(t.tranParticular, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(t.status, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(t.tranId, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(t.refNum, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(gm.glName, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(gm.glNumber, '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(CAST(t.source AS string), '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(CAST(t.tranAmount AS string), '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(CAST(t.reconDate AS string), '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(CAST(t.tranDate AS string), '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(CAST(t.valueDate AS string), '')) LIKE CONCAT('%', :searchTerm, '%')
+            OR LOWER(COALESCE(s.sessionName, '')) LIKE CONCAT('%', :searchTerm, '%')
+          )
 """)
     Page<Transactions> findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
             @Param("reconDate")  String reconDate,
@@ -798,6 +815,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("statuses")   List<String> statuses,
             @Param("source")     SourceType source,
             @Param("sessionId")  Long sessionId,
+            @Param("searchTerm") String searchTerm,
             Pageable pageable
     );
 }

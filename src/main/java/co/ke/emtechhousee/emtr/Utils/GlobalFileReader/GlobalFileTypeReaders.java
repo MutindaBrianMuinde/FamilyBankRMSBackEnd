@@ -55,7 +55,9 @@ public class GlobalFileTypeReaders {
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            List<String> allLines = reader.lines().toList();
+            List<String> allLines = reader.lines()
+                    .map(this::sanitizeLine)
+                    .toList();
 
             List<String> filteredLines = applyLineFilter(allLines, fileInfo);
 
@@ -281,6 +283,8 @@ public class GlobalFileTypeReaders {
         for (int i = 0; i < lastCell; i++) {
             Cell cell = row.getCell(i);
             String cellValue = (cell != null) ? getCellValueAsPlainString(cell) : "";
+            // Strip encoding artifacts that may be present in Excel string cells
+            cellValue = sanitizeLine(cellValue);
             record.append(cellValue).append(delimiter);
         }
 
@@ -1133,6 +1137,22 @@ public class GlobalFileTypeReaders {
                 .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
                 .replaceAll("\\p{Cntrl}", "")
                 .trim();
+    }
+
+    /**
+     * Sanitizes a line read from file by removing problematic/invisible characters
+     * that are artifacts of encoding mismatches (e.g. \uFFFD replacement characters,
+     * C1 control chars, zero-width spaces).
+     */
+    private String sanitizeLine(String line) {
+        if (line == null) return null;
+        return line
+                .replace('\u00A0', ' ')
+                .replace("\uFFFD", "")
+                .replace("\uFEFF", "")
+                .replaceAll("[\\u200B-\\u200D]", "")
+                .replaceAll("[\\u0080-\\u009F]", "")
+                .replaceAll("\\p{Cntrl}", "");
     }
 
     private BigDecimal toBigDecimal(String value) {

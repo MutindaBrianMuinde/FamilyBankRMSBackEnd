@@ -13,6 +13,7 @@ public class ManualMatchBatchResponseDTO {
     private Long id;
     private String batchId;
     private String action;
+    private String moduleName;
     private String reconDate;
     private String requestedAt;
     private String reviewedAt;

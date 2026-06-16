@@ -191,32 +191,7 @@ public class ReconEngineController {
 
         return ResponseEntity.ok(summary);
     }
-    @PostMapping(value = "/onboard-exception-template", consumes = "multipart/form-data")
-    public ResponseEntity<TransactionUploadSummary> OnboardExceptions(@RequestParam("file") MultipartFile file, @RequestParam("moduleTypeId") Long moduleTypeId, @RequestParam("glMaintenanceId") Long glMaintenanceId, @RequestParam("saveToDb") Boolean saveToDb,
-                                                                       @Parameter(
-                                                                               description = "Date format of the file's date column. Common values: dd/MM/yyyy, MM/dd/yyyy, dd-MM-yyyy, yyyy-MM-dd",
-                                                                               example = "dd/MM/yyyy",
-                                                                               required = true
-                                                                       )
-                                                                       @RequestParam(value = "dateFormat",required = false)String dateFormat) {
-        TransactionUploadSummary summary = onboardingExceptionService.onboardExceptionsFromTemplate(file, moduleTypeId, glMaintenanceId, saveToDb,dateFormat);
-
-        return ResponseEntity.ok(summary);
-    }
-
-
-    @GetMapping("/onboard-exceptions/template")
-    public ResponseEntity<Resource> downloadTemplateSessionstat() throws IOException {
-        byte[] bytes = onboardingExceptionService.buildTemplate();
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=exception_onboarding_template.xlsx")
-                .contentType(MediaType.parseMediaType(
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .contentLength(bytes.length)
-                .body(new ByteArrayResource(bytes));
-    }
-
+    
 
     @GetMapping("/onboarding-template")
     public ResponseEntity<byte[]> downloadTemplate() throws Exception {

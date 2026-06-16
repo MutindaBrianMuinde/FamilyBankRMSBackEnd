@@ -57,6 +57,10 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -198,7 +202,6 @@ public class ReconHelperMethods {
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
 
-        List<FileMissChoiceException.MissingFileInfo> missingFileInfos = new ArrayList<>();
         Long moduleTypeId = moduleType.getId();
         Long sessionId = session != null ? session.getId() : null;
 
@@ -210,6 +213,9 @@ public class ReconHelperMethods {
 
         Map<Long, ReconData> cachedReconData = transactionsCacheService.getReconData(moduleTypeId);
         boolean cacheAvailable = !cachedReconData.isEmpty();
+
+        preflightRequiredReconFiles(validatedGls, reconDateStr, sessionId, moduleType, isCoreCombined, isThirdPartyCombined, Boolean.TRUE.equals(hasBridgeFile), isControlledGl, proceedOnFileMiss, cachedReconData);
+        Map<FileReadKey, CompletableFuture<FileProcessingResult>> preloadedFiles = preloadRequiredReconFiles(validatedGls, reconDateStr, sessionId, moduleType, isCoreCombined, isThirdPartyCombined, Boolean.TRUE.equals(hasBridgeFile), isControlledGl, proceedOnFileMiss, cachedReconData);
 
         if (cacheAvailable) {
 
@@ -261,7 +267,7 @@ public class ReconHelperMethods {
                 }
 
             } else {
-                FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
+                FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                 List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
                 if (ReconType.BRANCH.equals(moduleType.getReconType())) {
                     List<GLBalance> branchBalances = new ArrayList<>(
@@ -273,7 +279,7 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
                 }
                 if (proceedOnFileMiss) {
-                    allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
+                    allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
                 }
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
 
@@ -302,31 +308,41 @@ public class ReconHelperMethods {
                     }
 
                 } else {
-                    FileProcessingResult fp = safeProcessFile(SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
-                    List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
-                    if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                        List<GLBalance> branchBalances = new ArrayList<>(
-                                balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
-                        );
-                        allGlBalances.addAll(branchBalances);
-                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
-                    }
-                    if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-                        coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
-                    }
-                    if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
-                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
-                    }
-                    if (proceedOnFileMiss) {
-                        allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.SOURCE, processingDate, moduleType, session, allGlBalances));
-                    }
+                    if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && (Objects.isNull(gl.getGlNumber()) || gl.getGlNumber().isBlank())) {
+                        NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, Set.of(gl.getId()), moduleType, reconDateStr, "Recon", SourceType.SOURCE);
+                        List<TransactionRecord> transactionRecords = output.transactionsByGl().get(gl.getId());
+                        Balances balances = output.balancesByGl().get(gl.getId());
 
-                    List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
-                            .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
-                    if (!chargeIdentifiers.isEmpty()) {
-                        chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.ofNullable(transactionRecords).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                        allCoreRecords.addAll(coreRecords);
+                        allGlBalances.addAll(balancesMapper(balances, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                    } else {
+                        FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
+                        List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
+                        if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            List<GLBalance> branchBalances = new ArrayList<>(
+                                    balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
+                            );
+                            allGlBalances.addAll(branchBalances);
+                            allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
+                        }
+                        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
+                            coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                        }
+                        if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
+                        }
+                        if (proceedOnFileMiss) {
+                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
+                        }
+
+                        List<ChargeIdentifier> chargeIdentifiers = chargeIdentifierRepo
+                                .findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE);
+                        if (!chargeIdentifiers.isEmpty()) {
+                            chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
+                        }
+                        allCoreRecords.addAll(coreRecords);
                     }
-                    allCoreRecords.addAll(coreRecords);
                 }
             }
         }
@@ -362,8 +378,8 @@ public class ReconHelperMethods {
                 allGlBalances.addAll(tempBalances);
 
             } else {
-                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon");
-                Map<Long, List<TransactionRecord>> txByGl = output.destTransactionsByGl();
+                NostroStmtReaderOutput output = nostroFileReader.processNostroFiles(validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.DESTINATION);
+                Map<Long, List<TransactionRecord>> txByGl = output.transactionsByGl();
                 Map<Long, Balances> balByGl = output.balancesByGl();
                 for (Long glId : glIds) {
                     GlMaintenance gl = glMap.get(glId);
@@ -393,13 +409,13 @@ public class ReconHelperMethods {
                 }
 
             } else {
-                    FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
+                    FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                     List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
                     mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
 
                     allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
                     if (proceedOnFileMiss) {
-                        allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances));
+                        allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                     }
 
                     List<ChargeIdentifier> allCharges = validatedGls.stream()
@@ -426,13 +442,13 @@ public class ReconHelperMethods {
                         continue;
                     }
 
-                        FileProcessingResult fp = safeProcessFile(SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
+                        FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
 
                         allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
                         if (proceedOnFileMiss) {
-                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances));
+                            allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                         }
 
                         List<ChargeIdentifier> charges = chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION);
@@ -450,11 +466,15 @@ public class ReconHelperMethods {
             Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
 
             List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(previousDate);
+            cal.add(Calendar.DAY_OF_MONTH, -7);
+            Date startDate = cal.getTime();
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds, previousDate, startDate);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
-                FileProcessingResult fp = transactionFilePreview.processReconciliationFileWithBalances(SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType);
+                FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType, gl, false);
                 List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
 
                 bridgeFileRecords.forEach(t -> {
@@ -1088,6 +1108,209 @@ public class ReconHelperMethods {
         }
     }
 
+    private void preflightRequiredReconFiles(
+            List<GlMaintenance> validatedGls,
+            String reconDateStr,
+            Long sessionId,
+            ModuleType moduleType,
+            boolean isCoreCombined,
+            boolean isThirdPartyCombined,
+            boolean hasBridgeFile,
+            boolean isControlledGl,
+            boolean proceedOnFileMiss,
+            Map<Long, ReconData> cachedReconData
+    ) throws Exception {
+        Map<FileReadKey, FileReadRequirement> requirements = collectFileReadRequirements(validatedGls, moduleType, isCoreCombined, isThirdPartyCombined, hasBridgeFile, isControlledGl, proceedOnFileMiss, cachedReconData);
+
+        if (requirements.isEmpty()) {
+            return;
+        }
+
+        List<String> hardMissingFiles = new ArrayList<>();
+        List<FileMissChoiceException.MissingFileInfo> optionalMissingFiles = new ArrayList<>();
+
+        for (FileReadRequirement requirement : requirements.values()) {
+            List<String> missingFiles = transactionFilePreview.findMissingReconciliationFiles(
+                    requirement.sourceType(),
+                    requirement.gl().getId(),
+                    reconDateStr,
+                    sessionId,
+                    moduleType
+            );
+
+            if (missingFiles.isEmpty() || requirement.proceedOnFileMiss()) {
+                continue;
+            }
+
+            if (isHardRequiredFile(requirement.sourceType(), requirement.gl())) {
+                hardMissingFiles.addAll(missingFiles);
+                continue;
+            }
+
+            missingFiles.stream()
+                    .map(String::trim)
+                    .filter(fileName -> !fileName.isBlank())
+                    .map(fileName -> new FileMissChoiceException.MissingFileInfo(fileName, requirement.gl().getId(), requirement.gl().getGlName()))
+                    .forEach(optionalMissingFiles::add);
+        }
+
+        if (!hardMissingFiles.isEmpty()) {
+            throw new FileNotFoundException(String.join("\n", hardMissingFiles));
+        }
+
+        if (!optionalMissingFiles.isEmpty()) {
+            throw new FileMissChoiceException(optionalMissingFiles);
+        }
+    }
+
+    private Map<FileReadKey, CompletableFuture<FileProcessingResult>> preloadRequiredReconFiles(
+            List<GlMaintenance> validatedGls,
+            String reconDateStr,
+            Long sessionId,
+            ModuleType moduleType,
+            boolean isCoreCombined,
+            boolean isThirdPartyCombined,
+            boolean hasBridgeFile,
+            boolean isControlledGl,
+            boolean proceedOnFileMiss,
+            Map<Long, ReconData> cachedReconData
+    ) {
+        Map<FileReadKey, FileReadRequirement> requirements = collectFileReadRequirements(validatedGls, moduleType, isCoreCombined, isThirdPartyCombined, hasBridgeFile, isControlledGl, proceedOnFileMiss, cachedReconData);
+        if (requirements.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        int threadCount = Math.min(4, requirements.size());
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        Map<FileReadKey, CompletableFuture<FileProcessingResult>> futures = new LinkedHashMap<>();
+        requirements.forEach((key, requirement) -> futures.put(key, CompletableFuture.supplyAsync(() -> {
+            try {
+                return safeProcessFile(requirement.sourceType(), requirement.gl().getId(), reconDateStr, sessionId, moduleType, requirement.gl(), requirement.proceedOnFileMiss());
+            } catch (Exception e) {
+                throw new FileReadRuntimeException(e);
+            }
+        }, executor)));
+        executor.shutdown();
+        return futures;
+    }
+
+    private Map<FileReadKey, FileReadRequirement> collectFileReadRequirements(
+            List<GlMaintenance> validatedGls,
+            ModuleType moduleType,
+            boolean isCoreCombined,
+            boolean isThirdPartyCombined,
+            boolean hasBridgeFile,
+            boolean isControlledGl,
+            boolean proceedOnFileMiss,
+            Map<Long, ReconData> cachedReconData
+    ) {
+        Map<FileReadKey, FileReadRequirement> requirements = new LinkedHashMap<>();
+
+        if (isCoreCombined) {
+            GlMaintenance firstGl = validatedGls.getFirst();
+            if (!hasCachedTransactions(cachedReconData, firstGl.getId())) {
+                addFileRequirement(requirements, SourceType.SOURCE, firstGl, proceedOnFileMiss);
+            }
+        } else {
+            for (GlMaintenance gl : validatedGls) {
+                if (hasCachedTransactions(cachedReconData, gl.getId())) {
+                    continue;
+                }
+                if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && (Objects.isNull(gl.getGlNumber()) || gl.getGlNumber().isBlank())) {
+                    continue;
+                }
+                addFileRequirement(requirements, SourceType.SOURCE, gl, proceedOnFileMiss);
+            }
+        }
+
+        if (!Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && !isControlledGl) {
+            if (isThirdPartyCombined) {
+                GlMaintenance firstGl = validatedGls.getFirst();
+                if (!hasCachedTransactions(cachedReconData, firstGl.getId())) {
+                    addFileRequirement(requirements, SourceType.DESTINATION, firstGl, proceedOnFileMiss);
+                }
+            } else {
+                for (GlMaintenance gl : validatedGls) {
+                    if (!hasCachedTransactions(cachedReconData, gl.getId())) {
+                        addFileRequirement(requirements, SourceType.DESTINATION, gl, proceedOnFileMiss);
+                    }
+                }
+            }
+        }
+
+        if (hasBridgeFile) {
+            for (GlMaintenance gl : validatedGls) {
+                addFileRequirement(requirements, SourceType.BRIDGE, gl, false);
+            }
+        }
+
+        return requirements;
+    }
+
+    private FileProcessingResult getPreloadedFile(
+            Map<FileReadKey, CompletableFuture<FileProcessingResult>> preloadedFiles,
+            SourceType sourceType,
+            Long glId,
+            String reconDateStr,
+            Long sessionId,
+            ModuleType moduleType,
+            GlMaintenance gl,
+            boolean proceedOnFileMiss
+    ) throws Exception {
+        CompletableFuture<FileProcessingResult> future = preloadedFiles.get(new FileReadKey(sourceType, glId));
+        if (future == null) {
+            return safeProcessFile(sourceType, glId, reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
+        }
+
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof FileReadRuntimeException fileReadRuntimeException) {
+                Throwable original = fileReadRuntimeException.getCause();
+                if (original instanceof Exception exception) {
+                    throw exception;
+                }
+            }
+            if (cause instanceof Exception exception) {
+                throw exception;
+            }
+            throw new RuntimeException(cause);
+        }
+    }
+
+    private boolean hasCachedTransactions(Map<Long, ReconData> cachedReconData, Long glId) {
+        ReconData cached = cachedReconData.get(glId);
+        return cached != null && cached.getTransactionData() != null;
+    }
+
+    private void addFileRequirement(Map<FileReadKey, FileReadRequirement> requirements, SourceType sourceType, GlMaintenance gl, boolean proceedOnFileMiss) {
+        requirements.putIfAbsent(new FileReadKey(sourceType, gl.getId()), new FileReadRequirement(sourceType, gl, proceedOnFileMiss));
+    }
+
+    private boolean isHardRequiredFile(SourceType sourceType, GlMaintenance gl) {
+        if (SourceType.BRIDGE.equals(sourceType)) {
+            return true;
+        }
+        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
+        boolean hasCoreFile = fileConfigs.stream()
+                .anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
+        return hasCoreFile || !Boolean.TRUE.equals(gl.getAllowFileMiss());
+    }
+
+    private record FileReadKey(SourceType sourceType, Long glId) {}
+
+    private record FileReadRequirement(SourceType sourceType, GlMaintenance gl, boolean proceedOnFileMiss) {}
+
+    private static class FileReadRuntimeException extends RuntimeException {
+        private FileReadRuntimeException(Throwable cause) {
+            super(cause);
+        }
+    }
+
     private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType,
                                            ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session) {
 
@@ -1100,13 +1323,13 @@ public class ReconHelperMethods {
         return fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glId, sourceType).stream().anyMatch(fc -> fc.getFileType().equals(FileConfig.FileType.CORE));
     }
 
-    private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances) {
+    private List<GLBalance> resolveMissingFileBalances(GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session, List<GLBalance> existingBalances, String reconDateStr) {
 
         List<GLBalance> resolvedBalances = new ArrayList<>();
 
         List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType)
                 .stream()
-                .filter(fc -> fc.getFileHasDate() != null && fc.getFileHasDate())
+//                .filter(fc -> fc.getFileHasDate() != null && fc.getFileHasDate())
                 .toList();
 
         for (FileConfig fc : fileConfigs) {
@@ -1134,7 +1357,9 @@ public class ReconHelperMethods {
             GLBalance prev = previous.get();
             Double prevClosing = prev.getClosingBalance();
 
-            String todayTag = rebuildTagWithDate(prev.getTag(), prev.getReconDate(), reconDate, fc.getFileDateFormat());
+            boolean hasDateFormat = fc.getFileHasDate() && fc.getFileDateFormat() != null && !fc.getFileDateFormat().isEmpty();
+
+            String todayTag = hasDateFormat?rebuildTagWithDate(prev.getTag(), prev.getReconDate(), reconDate, fc.getFileDateFormat()): transactionFilePreview.resolveFileName(fc.getFileName(), reconDateStr, null);
 
             log.info("File miss for GL={} fileConfig={} oldTag={} newTag={} → carrying forward closing={}",
                     gl.getGlName(), fc.getFileName(), prev.getTag(), todayTag, prevClosing);
