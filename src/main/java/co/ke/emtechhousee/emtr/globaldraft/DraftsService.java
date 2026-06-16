@@ -217,6 +217,7 @@ public class DraftsService {
 
             user.setFirstName(userDraft.getFirstName());
             user.setLastName(userDraft.getLastName());
+            user.setEmail(userDraft.getEmail());
             user.setApprovalRemarks(userDraft.getApprovalRemarks());
             user.setRoleConfig(roleConfig);
         }

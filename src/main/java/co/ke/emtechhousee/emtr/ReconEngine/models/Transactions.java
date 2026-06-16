@@ -48,6 +48,7 @@ public class Transactions {
     private String rrn;
     private String solId;
     private String customerAccount;
+    private String accountNumber;
     @Column(length = 500)
     private String tranId;
     private String branch;
@@ -89,6 +90,9 @@ public class Transactions {
     private BigDecimal runningBalance;
     @Transient
     private Integer sequenceNumber;
+    @Transient
+    @Builder.Default
+    private boolean isCarriedForward = false;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,

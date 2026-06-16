@@ -37,6 +37,24 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class ManualExecutionService {
+    private static final Map<String, String> MANUAL_MATCH_SORT_FIELDS = Map.ofEntries(
+            Map.entry("id", "id"),
+            Map.entry("source", "source"),
+            Map.entry("rrn", "rrn"),
+            Map.entry("tranType", "tranType"),
+            Map.entry("amount", "tranAmount"),
+            Map.entry("tranAmount", "tranAmount"),
+            Map.entry("tranParticular", "tranParticular"),
+            Map.entry("status", "status"),
+            Map.entry("tranId", "tranId"),
+            Map.entry("refNum", "refNum"),
+            Map.entry("reconDate", "reconDate"),
+            Map.entry("tranDate", "tranDate"),
+            Map.entry("valueDate", "valueDate"),
+            Map.entry("glName", "glMaintenance.glName"),
+            Map.entry("glNumber", "glMaintenance.glNumber"),
+            Map.entry("sessionName", "session.sessionName")
+    );
 
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final TransactionsRepository transactionsRepository;
@@ -54,7 +72,10 @@ public class ManualExecutionService {
             Long moduleId,
             Long glMaintenanceId,
             Long sessionId,
-            Pageable pageable
+            Pageable pageable,
+            String sortFields,
+            String sortDirection,
+            String searchTerm
     ) {
 
         String formattedDate = null;
@@ -81,7 +102,17 @@ public class ManualExecutionService {
         log.info("Recon statuses {}", statuses);
         log.info("GL IDS {}", glIds);
 
-        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(formattedDate, glIds, statuses, null, sessionId, pageable);
+        Pageable sortedPageable = applyManualMatchingSort(pageable, sortFields, sortDirection);
+        String normalizedSearchTerm = normalizeSearchTerm(searchTerm);
+        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
+                formattedDate,
+                glIds,
+                statuses,
+                null,
+                sessionId,
+                normalizedSearchTerm,
+                sortedPageable
+        );
 
 
         List<TransactionDTO> dtoList = page.getContent().stream()
@@ -103,6 +134,38 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+    private Pageable applyManualMatchingSort(Pageable pageable, String sortFields, String sortDirection) {
+        Sort sort = buildManualMatchingSort(sortFields, sortDirection);
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+    }
+
+    private String normalizeSearchTerm(String searchTerm) {
+        if (searchTerm == null || searchTerm.isBlank()) {
+            return "";
+        }
+        return searchTerm.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private Sort buildManualMatchingSort(String sortFields, String sortDirection) {
+        if (sortFields == null || sortFields.isBlank()) {
+            return Sort.by(Sort.Direction.DESC, "tranAmount");
+        }
+
+        Sort.Direction direction = "desc".equalsIgnoreCase(sortDirection) ? Sort.Direction.DESC : Sort.Direction.ASC;
+        List<Sort.Order> orders = Arrays.stream(sortFields.split(","))
+                .map(String::trim)
+                .filter(field -> !field.isBlank())
+                .map(MANUAL_MATCH_SORT_FIELDS::get)
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(field -> new Sort.Order(direction, field).nullsLast())
+                .toList();
+
+        return orders.isEmpty()
+                ? Sort.by(Sort.Direction.DESC, "tranAmount")
+                : Sort.by(orders);
     }
 
     private List<Long> resolveManualMatchingGlIds(Long moduleId, Long glMaintenanceId) {
@@ -513,6 +576,7 @@ public class ManualExecutionService {
                             .id(head.getId())
                             .batchId(entry.getKey())
                             .action(head.getManualMatchAction() != null ? head.getManualMatchAction().name() : null)
+                            .moduleName(resolveManualMatchBatchModuleName(batchTxs))
                             .reconDate(head.getReconDate() != null ? new SimpleDateFormat("yyyy-MM-dd").format(head.getReconDate()) : null)
                             .requestedAt(head.getManualMatchRequestedAt() != null ? head.getManualMatchRequestedAt().toString() : null)
                             .reviewedAt(head.getManualMatchReviewedAt() != null ? head.getManualMatchReviewedAt().toString() : null)
@@ -545,6 +609,31 @@ public class ManualExecutionService {
         response.setReconDate(reconDate);
 
         return response;
+    }
+
+
+    private String resolveManualMatchBatchModuleName(List<Transactions> batchTxs) {
+        if (batchTxs == null || batchTxs.isEmpty()) {
+            return null;
+        }
+
+        String moduleNames = batchTxs.stream()
+                .map(tx -> {
+                    if (tx.getModuleType() != null) {
+                        return tx.getModuleType().getModuleName();
+                    }
+                    if (tx.getGlMaintenance() != null && tx.getGlMaintenance().getModuleType() != null) {
+                        return tx.getGlMaintenance().getModuleType().getModuleName();
+                    }
+                    return null;
+                })
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !name.isBlank())
+                .distinct()
+                .collect(Collectors.joining(", "));
+
+        return moduleNames.isBlank() ? null : moduleNames;
     }
 
     public EntityResponse<?> getTransactionsByBatchId(String batchId) {
