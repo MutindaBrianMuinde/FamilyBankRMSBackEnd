@@ -123,6 +123,6 @@ private String maker;
 //        status = "Inactive";
     }
     private String getCurrentUser() {
-        return SecurityContextHolder.getContext().getAuthentication().getName();
+        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }
