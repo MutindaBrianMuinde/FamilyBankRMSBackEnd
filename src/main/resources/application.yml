@@ -58,10 +58,10 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_uat_db
+    url: jdbc:postgresql://localhost:5432/famrecon
 
-    username: recon_user
-    password: StrongPassword123
+    username: root
+    password: admin
 
 
 

@@ -94,8 +94,6 @@ public class GlobalFileReaderUtilities {
             // 3. Formatting/Padding Phase (Using DefaultValue to preserve Format field for actual dates)
             if (columnConfig.getDefaultValue() != null && !columnConfig.getDefaultValue().isBlank()) {
                 String paddingInst = columnConfig.getDefaultValue().trim();
-                log.info("Field {}: Applying padding instruction '{}' to value '{}'",
-                        columnConfig.getColName(), paddingInst, extractedValue);
 
                 if (paddingInst.startsWith("PREPEND:")) {
                     String prefix = paddingInst.substring(8);
