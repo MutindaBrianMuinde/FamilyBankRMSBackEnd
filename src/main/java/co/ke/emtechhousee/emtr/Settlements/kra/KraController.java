@@ -26,6 +26,12 @@ public class KraController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
     }
 
+    @PostMapping("/kra/settlement/test")
+    public ResponseEntity<ApiResponse> kraSettlementTest(@RequestBody KraRequest kraRequest) {
+        var kraSettlement=   kraService.preprocessKraFiles(kraRequest.glMaintenanceId(),kraRequest.reconDate());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
+    }
+
     @GetMapping("/kra/summarry")
     public ResponseEntity<ApiResponse> kraSummarry(@RequestParam Long glMaintenanceId,
                                                    @RequestParam
