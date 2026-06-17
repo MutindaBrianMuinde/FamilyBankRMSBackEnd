@@ -50,8 +50,10 @@ public class FileTypeReaderUtils {
         if (value == null || value.isEmpty()) {
             return value;
         }
-        // Fast check: only attempt if the value contains 'E' or 'e' (scientific notation marker)
-        if (!value.contains("E") && !value.contains("e")) {
+        // Only match strict Excel scientific notation format: digits.digitsE+digits or digits.digitsE-digits
+        // e.g. "2.60518E+14", "1.5E-3", "-3.14E+02"
+        // Does NOT match: "805035884e10", "8050745001sx8eo", "5216D52250AB0319E063752BA2A94FFC"
+        if (!value.matches("-?\\d+\\.\\d+[Ee][+\\-]\\d+")) {
             return value;
         }
         try {
@@ -61,7 +63,6 @@ public class FileTypeReaderUtils {
             if (plain.endsWith(".0")) {
                 plain = plain.substring(0, plain.length() - 2);
             } else if (plain.contains(".")) {
-                // Remove trailing zeros after decimal point
                 plain = bd.stripTrailingZeros().toPlainString();
             }
             return plain;

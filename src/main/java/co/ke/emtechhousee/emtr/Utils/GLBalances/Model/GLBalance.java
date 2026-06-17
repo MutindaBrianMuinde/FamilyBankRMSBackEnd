@@ -59,6 +59,7 @@ public class GLBalance implements Serializable {
     private Double openingBalance;
     private Double closingBalance;
     @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "VARCHAR(50)")
     private SourceType sourceType;
     private String fileType;
     @Column(name = "balance_tag")

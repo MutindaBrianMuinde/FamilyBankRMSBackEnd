@@ -68,7 +68,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         try {
             log.info("-------------------------------Authentication Entry");
             String xUserId = request.getHeader("x-user-id");
-log.warn("X-user-id  {} ",xUserId);
+            log.warn("X-user-id  {} ",xUserId);
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
 
 

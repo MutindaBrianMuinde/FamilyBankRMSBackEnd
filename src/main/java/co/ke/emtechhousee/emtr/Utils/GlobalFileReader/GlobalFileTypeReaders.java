@@ -1050,8 +1050,10 @@ public class GlobalFileTypeReaders {
         String value = values[index];
         if (value == null) return null;
         value = value.trim();
-        // Normalize scientific notation for string fields (e.g. "2.60518E+14" → "260518000000000")
-        if ((value.contains("E") || value.contains("e")) && !value.isEmpty()) {
+        // Normalize strict Excel scientific notation (e.g. "2.60518E+14" → "260518000000000")
+        // Only matches: decimal mantissa + E + explicit sign (e.g. "2.60518E+14")
+        // Does NOT match: "805035884e10", "8050745001sx8eo", hex references
+        if (value.matches("-?\\d+\\.\\d+[Ee][+\\-]\\d+")) {
             try {
                 BigDecimal bd = new BigDecimal(value);
                 String plain = bd.toPlainString();
@@ -1062,7 +1064,7 @@ public class GlobalFileTypeReaders {
                 }
                 return plain;
             } catch (NumberFormatException e) {
-                // Not scientific notation (e.g. alphanumeric reference) — return as-is
+                // Shouldn't happen since regex matched, but return as-is
             }
         }
         return value;

@@ -183,11 +183,17 @@ public class GlobalFileReaderUtilities {
         return (value != null) ? value.trim() : null;
     }
 
+    /**
+     * Only matches strict Excel scientific notation: digits.digitsE+digits or digits.digitsE-digits
+     * e.g. "2.60518E+14" → "260518000000000"
+     * Does NOT match: "805035884e10", "8050745001sx8eo", hex references, etc.
+     */
     private String normalizeScientificNotation(String value) {
         if (value == null || value.isEmpty()) {
             return value;
         }
-        if (!value.contains("E") && !value.contains("e")) {
+        // Strict pattern: must have decimal point in mantissa AND explicit +/- sign after E
+        if (!value.matches("-?\\d+\\.\\d+[Ee][+\\-]\\d+")) {
             return value;
         }
         try {
