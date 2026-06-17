@@ -143,6 +143,69 @@ public class TransactionFilePreview {
         return processReconciliationFileWithBalances(sourceType, glMaintenanceId, reconDate, sessionId, moduleType, false);
     }
 
+    public List<String> findMissingReconciliationFiles(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType)
+            throws FilerException {
+        List<String> missingFiles = new ArrayList<>();
+
+        String sessionName = null;
+        if (sessionId != null) {
+            ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
+            sessionName = moduleSession.getSessionName();
+        }
+
+        List<FileConfig> reconFileConfigs;
+        if (sessionId != null) {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
+            if (reconFileConfigs.isEmpty()) {
+                throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
+            }
+        } else {
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(glMaintenanceId, sourceType, true);
+        }
+
+        if (reconFileConfigs.isEmpty()) {
+            throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
+        }
+
+        for (FileConfig reconFileConfig : reconFileConfigs) {
+            SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(sourceType + " file configuration not found"));
+
+            String localPath = sourceLocation.getLocalPath();
+
+            if (localPath.contains("{")) {
+                localPath = resolvePath(localPath, reconDate, sessionName);
+            }
+
+            if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS) && !sourceLocation.getLocalPath().contains("{")) {
+                String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+                localPath += dateStr;
+            }
+
+            File fileDir = new File(localPath);
+            if (!fileDir.isDirectory() || !fileDir.exists()) {
+                throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
+            }
+
+            List<File> reconFiles;
+            switch (reconFileConfig.getFileExtension().toLowerCase()) {
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
+                default -> throw new FilerException("Unsupported file extension: " + reconFileConfig.getFileExtension());
+            }
+
+            if (reconFiles.isEmpty()) {
+                String resolvedFileName = resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                String dateStr = formatFileDate(reconDate, reconFileConfig.getFileDateFormat());
+                log.warn("No reconciliation file found during preflight. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
+                        reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
+                missingFiles.add(String.format("%s file missing: Recon file '%s' not found for date '%s'", sourceType, resolvedFileName, dateStr));
+            }
+        }
+
+        return missingFiles;
+    }
+
 
     public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType, boolean proceedOnFileMiss)
             throws FilerException, FileNotFoundException {
