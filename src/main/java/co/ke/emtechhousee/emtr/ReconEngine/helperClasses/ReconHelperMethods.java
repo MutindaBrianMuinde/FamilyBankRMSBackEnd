@@ -485,7 +485,7 @@ public class ReconHelperMethods {
             }
 
             if (!bridgeRecords.isEmpty()) {
-                Map<String, Transactions> bridgeCompositeMap = new HashMap<>();
+                Map<String, List<Transactions>> bridgeCompositeMap = new HashMap<>();
                 Map<String, Transactions> bridgeTranIdToRecordMap = buildBridgeTranIdToRrnMap(bridgeRecords, bridgeCompositeMap);
                 normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap);
                 bridgeRecords.stream().limit(5).forEach(record -> log.info("Bridge record: {}", record));
@@ -500,13 +500,13 @@ public class ReconHelperMethods {
     }
 
 
-    private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords, Map<String, Transactions> bridgeCompositeMap) {
+    private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords, Map<String, List<Transactions>> bridgeCompositeMap) {
 
         return bridgeRecords.stream().map(tx -> {
                     String tranId = stripTailingZeros(tx.getTranId());
                     String compositeKey = buildCompositeKey(tx.getCustomerAccount(), tx.getAccountNumber(), tx.getTranAmount());
                     if (compositeKey != null) {
-                        bridgeCompositeMap.putIfAbsent(compositeKey, tx);
+                        bridgeCompositeMap.computeIfAbsent(compositeKey, k -> new ArrayList<>()).add(tx);
                     }
                     return new AbstractMap.SimpleEntry<>(tranId, tx);
                 })
@@ -520,12 +520,11 @@ public class ReconHelperMethods {
 
 
     private String buildCompositeKey(String customerAccount, String accountNumber, BigDecimal amount) {
-        if (customerAccount == null && accountNumber == null && amount == null) {
+        if (customerAccount == null || accountNumber == null || amount == null) {
             return null;
         }
 
         StringBuilder sb = new StringBuilder(64);
-
         sb.append(customerAccount.trim().toLowerCase())
                 .append('_')
                 .append(accountNumber.trim().toLowerCase())
@@ -536,7 +535,7 @@ public class ReconHelperMethods {
     }
 
 
-    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, Transactions> bridgeCompositeMap) {
+    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, List<Transactions>> bridgeCompositeMap) {
 
         for (Transactions tp : thirdPartyRecords) {
 
@@ -548,9 +547,17 @@ public class ReconHelperMethods {
             }
 
             if (bridgeRecord == null) {
-                String tpCompositeKey = buildCompositeKey(tp.getCustomerAccount(), tp.getAccountNumber(), tp.getTranAmount());
-                if (tpCompositeKey != null) {
-                    bridgeRecord = bridgeCompositeMap.get(tpCompositeKey);
+                if (tp.getCustomerAccount() != null && tp.getAccountNumber() != null && tp.getTranAmount() != null) {
+                    String tpCompositeKey = buildCompositeKey(tp.getCustomerAccount(), tp.getAccountNumber(), tp.getTranAmount());
+                    if (tpCompositeKey != null) {
+                        List<Transactions> candidates = bridgeCompositeMap.get(tpCompositeKey);
+                        if (candidates != null && !candidates.isEmpty()) {
+                            bridgeRecord = candidates.stream()
+                                    .filter(b -> !Boolean.TRUE.equals(b.getBridgeUsedFlag()))
+                                    .findFirst()
+                                    .orElse(null);
+                        }
+                    }
                 }
             }
 
