@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  * - Centralized control through TransactionRecord DTO
  * - Type-safe field discovery and validation
  * 
- * @author emtech
+ * @author jmngige
  * @since 2026-01-27
  */
 @Slf4j
