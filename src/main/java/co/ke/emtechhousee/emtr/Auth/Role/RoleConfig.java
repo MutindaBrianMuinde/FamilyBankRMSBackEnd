@@ -66,6 +66,6 @@ public class RoleConfig implements Serializable {
         maker=getCurrentUser();
     }
     private String getCurrentUser() {
-        return SecurityContextHolder.getContext().getAuthentication().getName();
+        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }

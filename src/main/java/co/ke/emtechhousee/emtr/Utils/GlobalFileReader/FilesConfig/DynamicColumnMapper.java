@@ -166,6 +166,22 @@ public class DynamicColumnMapper {
         // accountNumber alias (maps to dedicated accountNumber field)
         aliases.put("accountnumber", "accountNumber");
         aliases.put("account_number", "accountNumber");
+
+        // Opening/Closing Balance aliases
+        aliases.put("opening_balance", "openingBalance");
+        aliases.put("openingbalance", "openingBalance");
+        aliases.put("closing_balance", "closingBalance");
+        aliases.put("closingbalance", "closingBalance");
+
+        // Sender/Receiver Account aliases
+        aliases.put("sender_account", "senderAccount");
+        aliases.put("senderaccount", "senderAccount");
+        aliases.put("sender", "senderAccount");
+        aliases.put("receiver_account", "receiverAccount");
+        aliases.put("receiveraccount", "receiverAccount");
+        aliases.put("receiver", "receiverAccount");
+        aliases.put("beneficiary_account", "receiverAccount");
+        aliases.put("beneficiary", "receiverAccount");
         
         return Collections.unmodifiableMap(aliases);
     }
