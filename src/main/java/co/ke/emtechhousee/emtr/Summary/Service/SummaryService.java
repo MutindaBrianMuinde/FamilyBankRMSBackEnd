@@ -91,10 +91,10 @@ public class SummaryService {
         Workbook workbook = new XSSFWorkbook();
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
-        Sheet sheet = workbook.createSheet(resolveCombinedSheetName(moduleName));
         Map<String, Object> tree = computationTreeJson != null
                 ? objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {})
                 : null;
+        Sheet sheet = workbook.createSheet(resolvePrimaryWorksheetSheetName(tree, moduleName));
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
@@ -248,10 +248,10 @@ public class SummaryService {
         Workbook workbook = new XSSFWorkbook();
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
-        Sheet sheet = workbook.createSheet(resolveCombinedSheetName(moduleName));
         Map<String, Object> tree = computationTreeJson != null
                 ? objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {})
                 : null;
+        Sheet sheet = workbook.createSheet(resolvePrimaryWorksheetSheetName(tree, moduleName));
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
@@ -374,6 +374,31 @@ public class SummaryService {
     }
 
     private static final int SUMMARY_DATA_START_COLUMN = 3;
+
+    private String resolvePrimaryWorksheetSheetName(Map<String, Object> tree, String moduleName) {
+        String fallback = resolveCombinedSheetName(moduleName);
+        if (!hasWorksheetLayout(tree)) {
+            return fallback;
+        }
+
+        Object sheetObj = tree.get("sheet");
+        if (!(sheetObj instanceof Map<?, ?> sheet)) {
+            return fallback;
+        }
+
+        Object sheetsObj = sheet.get("sheets");
+        if (!(sheetsObj instanceof List<?> rawSheets) || rawSheets.isEmpty()) {
+            return fallback;
+        }
+
+        Object firstSheetObj = rawSheets.get(0);
+        if (!(firstSheetObj instanceof Map<?, ?> firstSheet)) {
+            return fallback;
+        }
+
+        String configuredName = sanitizeWorksheetName(Objects.toString(firstSheet.get("name"), "").trim());
+        return configuredName == null || configuredName.isBlank() ? fallback : configuredName;
+    }
 
     private String resolveCombinedSheetName(String moduleName) {
         String fallback = "Summary";
@@ -1901,14 +1926,14 @@ public class SummaryService {
                 String tabName = Objects.toString(rawSheet.get("name"), "").trim();
                 Object rawCellsObj = rawSheet.get("cells");
                 if (rawCellsObj instanceof Map<?, ?> rawCells) {
-                    parseWorksheetCellsIntoItems(rawCells, items, sheetIndex, tabName);
+                    parseWorksheetCellsIntoItems(rawCells, items, sheetIndex, tabName, true);
                 }
                 sheetIndex++;
             }
         } else {
             Object cellsObj = sheet.get("cells");
             if (cellsObj instanceof Map<?, ?> rawCells) {
-                parseWorksheetCellsIntoItems(rawCells, items, 0, "");
+                parseWorksheetCellsIntoItems(rawCells, items, 0, "", false);
             }
         }
 
@@ -1922,7 +1947,8 @@ public class SummaryService {
             Map<?, ?> rawCells,
             List<WorksheetOrderedItem> items,
             int sheetIndex,
-            String tabName
+            String tabName,
+            boolean useTabbedSheetNames
     ) {
         for (Map.Entry<?, ?> entry : rawCells.entrySet()) {
             String address = Objects.toString(entry.getKey(), "");
@@ -1934,7 +1960,9 @@ public class SummaryService {
             String outputName = Objects.toString(cell.get("outputName"), "").trim();
             String explicitSheetName = Objects.toString(cell.get("sheetName"), "").trim();
             String derivedSheetName = sheetIndex > 0 ? tabName : "";
-            String sheetName = !explicitSheetName.isBlank() ? explicitSheetName : derivedSheetName;
+            String sheetName = useTabbedSheetNames
+                    ? derivedSheetName
+                    : (!explicitSheetName.isBlank() ? explicitSheetName : derivedSheetName);
             boolean sortByTranAmount = Boolean.parseBoolean(Objects.toString(cell.get("sortByTranAmount"), "false"));
             boolean splitPerBranch = Boolean.parseBoolean(Objects.toString(cell.get("splitPerBranch"), "false"));
             String branchSplitGroupId = Objects.toString(cell.get("branchSplitGroupId"), "").trim();
