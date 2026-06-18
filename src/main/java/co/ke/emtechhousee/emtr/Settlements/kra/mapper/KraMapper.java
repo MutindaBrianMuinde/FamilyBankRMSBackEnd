@@ -4,6 +4,10 @@ import co.ke.emtechhousee.emtr.Settlements.kra.Kra;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraBalances;
 import co.ke.emtechhousee.emtr.Settlements.kra.enums.KraType;
 import co.ke.emtechhousee.emtr.Settlements.kra.records.*;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import org.springframework.stereotype.Service;
 
@@ -90,7 +94,28 @@ public class KraMapper {
                 .build();
 
     }
+    public GLBalance toGlBalance(Double totalBalance,
+                                 SourceType sourceType,
+                                 GlMaintenance glMaintenance,
+                                 Date tranDate){
+        return GLBalance.builder()
+//                .customsBalance(totalCustoms)
+//                .fblBalance(totalFbl)
+//                .incomeBalance(totalItax)
+//                .tranDate(tranDate)
+                .glAccount(glMaintenance.getGlNumber())
+                .glMaintenance(glMaintenance)
+                .moduleType(glMaintenance.getModuleType())
+                .reconDate(tranDate)
+                .sourceType(sourceType)
+//                .fileType()
+//                .tag()
+//                .fileConfig()
+//                .openingBalance()
+                .closingBalance(totalBalance)
+                .build();
 
+    }
     public PrnBreakDown toPrnBreakDown(TransactionRecord transactionRecord) {
         return PrnBreakDown.builder()
                 .prn(transactionRecord.getColumnF())
