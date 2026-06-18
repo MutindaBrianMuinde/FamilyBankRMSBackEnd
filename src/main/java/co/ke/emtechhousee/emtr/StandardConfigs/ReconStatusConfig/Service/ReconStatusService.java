@@ -191,13 +191,13 @@ public class ReconStatusService {
         String user = getUser();
 
         // Maker-checker
-        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy()))
-                || user.equals(reconStatus.getRequestedBy())
-        ) {
-            throw new ApiException(HttpStatus.FORBIDDEN,
-                    "You cannot review a request you initiated!",
-                    "SELF_REVIEW_NOT_ALLOWED");
-        }
+//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy()))
+//                || user.equals(reconStatus.getRequestedBy())
+//        ) {
+//            throw new ApiException(HttpStatus.FORBIDDEN,
+//                    "You cannot review a request you initiated!",
+//                    "SELF_REVIEW_NOT_ALLOWED");
+//        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();
