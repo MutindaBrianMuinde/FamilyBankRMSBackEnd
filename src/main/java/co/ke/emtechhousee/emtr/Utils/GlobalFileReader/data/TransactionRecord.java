@@ -60,6 +60,11 @@ public class TransactionRecord {
     private String serialNumber;
     private BigDecimal runningBal;
 
+    private BigDecimal openingBalance;
+    private BigDecimal closingBalance;
+    private String senderAccount;
+    private String receiverAccount;
+
     private BigDecimal columnA;
     private BigDecimal columnB;
     private BigDecimal columnC;
