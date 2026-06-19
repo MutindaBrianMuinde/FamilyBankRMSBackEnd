@@ -218,6 +218,7 @@ public class Transactions {
     @Column(length = 500)
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
+    private LocalDate lastFlagged;
     @Builder.Default
     private Boolean isExcludedInRecon = false;
 

@@ -487,7 +487,7 @@ public class ReconHelperMethods {
             if (!bridgeRecords.isEmpty()) {
                 Map<String, List<Transactions>> bridgeCompositeMap = new HashMap<>();
                 Map<String, Transactions> bridgeTranIdToRecordMap = buildBridgeTranIdToRrnMap(bridgeRecords, bridgeCompositeMap);
-                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap);
+                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap, processingDate);
                 bridgeRecords.stream().limit(5).forEach(record -> log.info("Bridge record: {}", record));
                 log.info("Normalized TP RRN using Bridge tranId and composite fallback mapping");
             }
@@ -535,7 +535,7 @@ public class ReconHelperMethods {
     }
 
 
-    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, List<Transactions>> bridgeCompositeMap) {
+    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, List<Transactions>> bridgeCompositeMap, Date processingDate) {
 
         for (Transactions tp : thirdPartyRecords) {
 
@@ -569,6 +569,7 @@ public class ReconHelperMethods {
 
                 // mark bridge as used
                 bridgeRecord.setBridgeUsedFlag(true);
+                bridgeRecord.setLastFlagged(LocalDate.ofInstant(processingDate.toInstant(), ZoneId.of("Africa/Nairobi")));
             }
         }
     }
