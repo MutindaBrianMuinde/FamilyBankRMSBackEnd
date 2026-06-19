@@ -122,6 +122,11 @@ public class Transactions {
     private String status;
     private Boolean isVerified;
 
+    private BigDecimal openingBalance;
+    private BigDecimal closingBalance;
+    private String senderAccount;
+    private String receiverAccount;
+
     @Column(columnDefinition = "TEXT", length = 1000)
     private String description;
     @Column(length = 1000)
