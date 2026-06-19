@@ -10,6 +10,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @NoArgsConstructor
@@ -57,9 +59,13 @@ public class Branch {
     @JoinColumn(name = "subsidiary_id", nullable = false)
     private Subsidiary subsidiary;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "module_type_id", nullable = false)
-    private ModuleType moduleType;
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "branch_module_types",
+            joinColumns = @JoinColumn(name = "branch_id"),
+            inverseJoinColumns = @JoinColumn(name = "module_type_id")
+    )
+    private Set<ModuleType> moduleTypes = new LinkedHashSet<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "branch_type", nullable = false, length = 30)
@@ -91,4 +97,16 @@ public class Branch {
 
     @Column(name = "verified_date")
     private LocalDateTime verifiedDate;
+
+    @Transient
+    public ModuleType getModuleType() {
+        return moduleTypes.stream().findFirst().orElse(null);
+    }
+
+    public void setModuleType(ModuleType moduleType) {
+        this.moduleTypes = new LinkedHashSet<>();
+        if (moduleType != null) {
+            this.moduleTypes.add(moduleType);
+        }
+    }
 }

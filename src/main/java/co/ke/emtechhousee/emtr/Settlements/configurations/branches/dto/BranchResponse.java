@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -27,6 +28,8 @@ public class BranchResponse {
 	private String subsidiaryName;
 	private Long moduleTypeId;
 	private String moduleTypeName;
+	private List<Long> moduleTypeIds;
+	private List<String> moduleTypeNames;
 	private BranchType type;
 	private String isSpecialRate;
 	private String specialRateCode;

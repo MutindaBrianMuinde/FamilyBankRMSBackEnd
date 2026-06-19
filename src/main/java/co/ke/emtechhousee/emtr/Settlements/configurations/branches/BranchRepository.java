@@ -16,19 +16,76 @@ import java.util.Set;
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
 
-	boolean existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(String legacyCode, Long subsidiaryId, Long moduleTypeId, String currency);
+    @Query("""
+            SELECT CASE WHEN COUNT(DISTINCT b) > 0 THEN true ELSE false END
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE LOWER(COALESCE(b.legacyCode, '')) = LOWER(COALESCE(:legacyCode, ''))
+              AND b.subsidiary.id = :subsidiaryId
+              AND mt.id = :moduleTypeId
+              AND b.currency = :currency
+            """)
+    boolean existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(@Param("legacyCode") String legacyCode, @Param("subsidiaryId") Long subsidiaryId, @Param("moduleTypeId") Long moduleTypeId, @Param("currency") String currency);
 
-	boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
+    boolean existsByBranchCodeIgnoreCaseAndIdNot(String branchCode, Long id);
 
-	boolean existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(String branchCode, ModuleType moduleType, Long id);
+    @Query("""
+            SELECT CASE WHEN COUNT(DISTINCT b) > 0 THEN true ELSE false END
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE LOWER(b.branchCode) = LOWER(:branchCode)
+              AND mt = :moduleType
+              AND b.id <> :id
+            """)
+    boolean existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(@Param("branchCode") String branchCode, @Param("moduleType") ModuleType moduleType, @Param("id") Long id);
 
-	boolean existsByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+    @Query("""
+            SELECT CASE WHEN COUNT(DISTINCT b) > 0 THEN true ELSE false END
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE mt.id = :moduleTypeId
+              AND b.isHeadOffice = true
+            """)
+    boolean existsByModuleType_IdAndIsHeadOfficeTrue(@Param("moduleTypeId") Long moduleTypeId);
 
-	boolean existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(Long moduleTypeId, Long excludeId);
+    @Query("""
+            SELECT CASE WHEN COUNT(DISTINCT b) > 0 THEN true ELSE false END
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE mt.id = :moduleTypeId
+              AND b.isHeadOffice = true
+              AND b.id <> :excludeId
+            """)
+    boolean existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(@Param("moduleTypeId") Long moduleTypeId, @Param("excludeId") Long excludeId);
 
-	Optional<Branch> findFirstByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId);
+    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE mt.id = :moduleTypeId
+              AND b.isHeadOffice = true
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByModuleTypeIdAndIsHeadOfficeTrueOrdered(@Param("moduleTypeId") Long moduleTypeId);
 
-	Optional<Branch> findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType type, Long moduleTypeId);
+    default Optional<Branch> findFirstByModuleType_IdAndIsHeadOfficeTrue(Long moduleTypeId) {
+        return findByModuleTypeIdAndIsHeadOfficeTrueOrdered(moduleTypeId).stream().findFirst();
+    }
+
+    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE mt.id = :moduleTypeId
+              AND b.type = :type
+              AND b.isHeadOffice = true
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByTypeAndIsHeadOfficeTrueAndModuleTypeIdOrdered(@Param("type") BranchType type, @Param("moduleTypeId") Long moduleTypeId);
+
+    default Optional<Branch> findFirstByTypeAndIsHeadOfficeTrueAndModuleType_Id(BranchType type, Long moduleTypeId) {
+        return findByTypeAndIsHeadOfficeTrueAndModuleTypeIdOrdered(type, moduleTypeId).stream().findFirst();
+    }
 
 	@Query("""
 			SELECT b FROM Branch b
@@ -40,7 +97,7 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
 	@Query("""
 			SELECT b FROM Branch b
-			WHERE (:moduleTypeId IS NULL OR b.moduleType.id = :moduleTypeId)
+			WHERE (:moduleTypeId IS NULL OR EXISTS (SELECT 1 FROM b.moduleTypes mt WHERE mt.id = :moduleTypeId))
 			  AND (:subsidiaryId IS NULL OR b.subsidiary.id = :subsidiaryId)
 			  AND (:status IS NULL OR b.status = :status)
 			  AND (:branchType IS NULL OR b.type = :branchType)
@@ -59,18 +116,87 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 			Pageable pageable
 	);
 
-	Optional<Branch> findByBranchCodeAndTypeAndModuleType_Id(String pic, BranchType branchType, Long id);
+	    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE b.branchCode = :pic
+              AND b.type = :branchType
+              AND mt.id = :id
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByBranchCodeAndTypeAndModuleTypeIdOrdered(@Param("pic") String pic, @Param("branchType") BranchType branchType, @Param("id") Long id);
 
-	Optional<Branch> findFirstByLegacyCodeIgnoreCaseAndModuleType_Id(String legacyCode, Long moduleTypeId);
+    default Optional<Branch> findByBranchCodeAndTypeAndModuleType_Id(String pic, BranchType branchType, Long id) {
+        return findByBranchCodeAndTypeAndModuleTypeIdOrdered(pic, branchType, id).stream().findFirst();
+    }
+
+	    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE LOWER(b.legacyCode) = LOWER(:legacyCode)
+              AND mt.id = :moduleTypeId
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByLegacyCodeIgnoreCaseAndModuleTypeIdOrdered(@Param("legacyCode") String legacyCode, @Param("moduleTypeId") Long moduleTypeId);
+
+    default Optional<Branch> findFirstByLegacyCodeIgnoreCaseAndModuleType_Id(String legacyCode, Long moduleTypeId) {
+        return findByLegacyCodeIgnoreCaseAndModuleTypeIdOrdered(legacyCode, moduleTypeId).stream().findFirst();
+    }
 
 
-	Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId);
+	    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE LOWER(b.name) = LOWER(:name)
+              AND mt.id = :moduleTypeId
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByNameIgnoreCaseAndModuleTypeIdOrdered(@Param("name") String name, @Param("moduleTypeId") Long moduleTypeId);
 
-	List<Branch> findAllByTypeAndModuleType_Id(BranchType type, Long moduleTypeId);
+    default Optional<Branch> findFirstByNameIgnoreCaseAndModuleType_Id(String name, Long moduleTypeId) {
+        return findByNameIgnoreCaseAndModuleTypeIdOrdered(name, moduleTypeId).stream().findFirst();
+    }
+
+	    @Query("""
+            SELECT DISTINCT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE b.type = :type
+              AND mt.id = :moduleTypeId
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findAllByTypeAndModuleType_Id(@Param("type") BranchType type, @Param("moduleTypeId") Long moduleTypeId);
     /** Look up the Head Office branch (type = BRANCH, branchCode = "000") for a module. */
-    Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
-            co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
-            String branchCode, Long moduleTypeId);
+    @Query("""
+            SELECT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE b.type = :type
+              AND b.branchCode = :branchCode
+              AND mt.id = :moduleTypeId
+            ORDER BY b.id ASC
+            """)
+    List<Branch> findByTypeAndBranchCodeAndModuleTypeIdOrdered(
+            @Param("type") co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
+            @Param("branchCode") String branchCode,
+            @Param("moduleTypeId") Long moduleTypeId);
 
-	List<Branch> findByModuleTypeAndBranchCodeIn(ModuleType moduleType, Set<String> branchCodes);
+    default Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
+            co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
+            String branchCode,
+            Long moduleTypeId) {
+        return findByTypeAndBranchCodeAndModuleTypeIdOrdered(type, branchCode, moduleTypeId).stream().findFirst();
+    }
+
+    @Query("""
+            SELECT DISTINCT b
+            FROM Branch b
+            JOIN b.moduleTypes mt
+            WHERE mt = :moduleType
+              AND b.branchCode IN :branchCodes
+            """)
+    List<Branch> findByModuleTypeAndBranchCodeIn(@Param("moduleType") ModuleType moduleType, @Param("branchCodes") Set<String> branchCodes);
 }

@@ -7,12 +7,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 
 @Component
 public class BranchMapper {
 
-    public Branch toEntity(BranchRequest request, Subsidiary subsidiary, ModuleType moduleType) {
+    public Branch toEntity(BranchRequest request, Subsidiary subsidiary, List<ModuleType> moduleTypes) {
         Branch entity = new Branch();
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
@@ -24,7 +25,7 @@ public class BranchMapper {
         entity.setSharedAccount(request.getSharedAccount());
         entity.setCurrency(request.getCurrency());
         entity.setSubsidiary(subsidiary);
-        entity.setModuleType(moduleType);
+        entity.setModuleTypes(new java.util.LinkedHashSet<>(moduleTypes));
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
@@ -32,7 +33,7 @@ public class BranchMapper {
         return entity;
     }
 
-    public void updateEntity(Branch entity, BranchRequest request, Subsidiary subsidiary, ModuleType moduleType) {
+    public void updateEntity(Branch entity, BranchRequest request, Subsidiary subsidiary, List<ModuleType> moduleTypes) {
         entity.setName(request.getName());
         entity.setBranchCode(request.getBranchCode());
         entity.setLegacyCode(request.getLegacyCode());
@@ -43,7 +44,7 @@ public class BranchMapper {
         entity.setSharedAccount(request.getSharedAccount());
         entity.setCurrency(request.getCurrency());
         entity.setSubsidiary(subsidiary);
-        entity.setModuleType(moduleType);
+        entity.setModuleTypes(new java.util.LinkedHashSet<>(moduleTypes));
         entity.setType(request.getType());
         entity.setIsSpecialRate(request.getIsSpecialRate());
         entity.setSpecialRateCode(request.getSpecialRateCode());
@@ -65,8 +66,15 @@ public class BranchMapper {
         response.setStatus(entity.getStatus());
         response.setSubsidiaryId(entity.getSubsidiary().getId());
         response.setSubsidiaryName(entity.getSubsidiary().getSubsidiaryName());
-        response.setModuleTypeId(entity.getModuleType().getId());
-        response.setModuleTypeName(entity.getModuleType().getModuleName());
+        List<ModuleType> sortedModules = entity.getModuleTypes().stream()
+                .sorted(Comparator.comparing(ModuleType::getId))
+                .toList();
+        response.setModuleTypeIds(sortedModules.stream().map(ModuleType::getId).toList());
+        response.setModuleTypeNames(sortedModules.stream().map(ModuleType::getModuleName).toList());
+        if (!sortedModules.isEmpty()) {
+            response.setModuleTypeId(sortedModules.getFirst().getId());
+            response.setModuleTypeName(sortedModules.getFirst().getModuleName());
+        }
         response.setType(entity.getType());
         response.setIsSpecialRate(entity.getIsSpecialRate());
         response.setSpecialRateCode(entity.getSpecialRateCode());

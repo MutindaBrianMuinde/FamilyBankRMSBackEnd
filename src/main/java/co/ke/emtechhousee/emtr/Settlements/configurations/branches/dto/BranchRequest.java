@@ -9,6 +9,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -47,8 +49,9 @@ public class BranchRequest {
     @NotNull(message = "Subsidiary id is required")
     private Long subsidiaryId;
 
-    @NotNull(message = "Module type id is required")
     private Long moduleTypeId;
+
+    private List<Long> moduleTypeIds;
 
     @NotNull(message = "Branch type is required")
     private BranchType type;

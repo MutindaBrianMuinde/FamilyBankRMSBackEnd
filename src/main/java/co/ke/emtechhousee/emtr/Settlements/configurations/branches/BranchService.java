@@ -29,8 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -60,8 +62,7 @@ public class BranchService {
 
         Subsidiary subsidiary = subsidiaryConfigRepo.findById(request.getSubsidiaryId())
                 .orElseThrow(() -> new ResourceValidationException("Invalid subsidiary id"));
-        ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
-                .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
+        List<ModuleType> moduleTypes = resolveModuleTypes(request);
 
         if (request.getType() == BranchType.PARTICIPANT &&
                 (request.getLegacyCode() == null || request.getLegacyCode().isBlank())) {
@@ -69,19 +70,13 @@ public class BranchService {
         }
 
         if (Boolean.TRUE.equals(request.getIsHeadOffice())) {
-            branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(request.getModuleTypeId())
-                    .ifPresent(existingHead -> {
-                        throw new ResourceValidationException(
-                                "'" + existingHead.getName() + " (" + existingHead.getBranchCode() + ")' is already the head office for this module type. Remove it before setting a new head office.");
-                    });
+            validateHeadOfficeAvailability(moduleTypes, null);
         }
 
-        if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(
-                request.getLegacyCode(), request.getSubsidiaryId(), request.getModuleTypeId(), request.getCurrency())) {
-            throw new DuplicateKeyException("Branch with legacy code " + request.getLegacyCode() + " already exists for this subsidiary, module type and currency");
-        }
+        validateLegacyCodeAvailability(request, moduleTypes);
+        validateBranchCodeAvailability(request.getBranchCode(), moduleTypes, null);
 
-        Branch branch = branchMapper.toEntity(request, subsidiary, moduleType);
+        Branch branch = branchMapper.toEntity(request, subsidiary, moduleTypes);
         branch.setStatus("PENDING");
         branch.setCreatedBy(getCurrentUser());
         branch.setCreatedDate(LocalDateTime.now());
@@ -97,7 +92,7 @@ public class BranchService {
         createMeta.put("fxgainAccount", String.valueOf(branch.getFxgainAccount()));
         createMeta.put("sharedAccount", String.valueOf(branch.getSharedAccount()));
         createMeta.put("currency", String.valueOf(branch.getCurrency()));
-        createMeta.put("module", moduleType.getModuleName());
+        createMeta.put("modules", moduleTypes.stream().map(ModuleType::getModuleName).toList());
         createMeta.put("isSpecialRate", String.valueOf(branch.getIsSpecialRate()));
         createMeta.put("specialRateCode", String.valueOf(branch.getSpecialRateCode()));
         createMeta.put("isHeadOffice", String.valueOf(branch.getIsHeadOffice()));
@@ -115,28 +110,18 @@ public class BranchService {
 
         Subsidiary subsidiary = subsidiaryConfigRepo.findById(request.getSubsidiaryId())
                 .orElseThrow(() -> new ResourceValidationException("Invalid subsidiary id"));
-        ModuleType moduleType = moduleTypeRepo.findById(request.getModuleTypeId())
-                .orElseThrow(() -> new ResourceValidationException("Invalid module type id"));
+        List<ModuleType> moduleTypes = resolveModuleTypes(request);
 
         if (request.getType() == BranchType.PARTICIPANT &&
                 (request.getLegacyCode() == null || request.getLegacyCode().isBlank())) {
             request.setLegacyCode(request.getBranchCode());
         }
 
-        if (Boolean.TRUE.equals(request.getIsHeadOffice()) &&
-                branchRepository.existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(request.getModuleTypeId(), id)) {
-            Branch existingHead = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(request.getModuleTypeId())
-                    .orElse(null);
-            String headLabel = existingHead != null
-                    ? "'" + existingHead.getName() + " (" + existingHead.getBranchCode() + ")'"
-                    : "another branch";
-            throw new ResourceValidationException(
-                    headLabel + " is already the head office for this module type. Remove it before setting a new head office.");
+        if (Boolean.TRUE.equals(request.getIsHeadOffice())) {
+            validateHeadOfficeAvailability(moduleTypes, id);
         }
 
-        if (branchRepository.existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(request.getBranchCode(), moduleType, id)) {
-            throw new DuplicateKeyException("Branch with code " + request.getBranchCode() + " already exists");
-        }
+        validateBranchCodeAvailability(request.getBranchCode(), moduleTypes, id);
 
         // Snapshot state BEFORE mutation so audit captures true before/after diff
         Map<String, String> before = new HashMap<>();
@@ -153,7 +138,7 @@ public class BranchService {
         before.put("specialRateCode", String.valueOf(existing.getSpecialRateCode()));
         before.put("isHeadOffice", String.valueOf(existing.getIsHeadOffice()));
 
-        branchMapper.updateEntity(existing, request, subsidiary, moduleType);
+        branchMapper.updateEntity(existing, request, subsidiary, moduleTypes);
         existing.setStatus("PENDING");
         existing.setVerifiedBy(null);
         existing.setVerifiedDate(null);
@@ -190,6 +175,62 @@ public class BranchService {
                 Map.of("id", id, "changes", changes),
                 "Branch '" + existing.getName() + "' (code: " + existing.getBranchCode() + ") updated by " + getCurrentUser() + (changes.isEmpty() ? " (no field changes)" : ""));
         return ResponseBuilder.success(response, "Branch updated successfully");
+    }
+
+    private List<ModuleType> resolveModuleTypes(BranchRequest request) {
+        Set<Long> moduleTypeIds = new LinkedHashSet<>();
+        if (request.getModuleTypeIds() != null) {
+            moduleTypeIds.addAll(request.getModuleTypeIds().stream().filter(java.util.Objects::nonNull).toList());
+        }
+        if (request.getModuleTypeId() != null) {
+            moduleTypeIds.add(request.getModuleTypeId());
+        }
+        if (moduleTypeIds.isEmpty()) {
+            throw new ResourceValidationException("At least one module type id is required");
+        }
+
+        List<ModuleType> moduleTypes = moduleTypeRepo.findAllById(moduleTypeIds);
+        if (moduleTypes.size() != moduleTypeIds.size()) {
+            throw new ResourceValidationException("One or more module type ids are invalid");
+        }
+        return moduleTypes;
+    }
+
+    private void validateHeadOfficeAvailability(List<ModuleType> moduleTypes, Long excludeBranchId) {
+        for (ModuleType moduleType : moduleTypes) {
+            boolean headOfficeExists = excludeBranchId == null
+                    ? branchRepository.existsByModuleType_IdAndIsHeadOfficeTrue(moduleType.getId())
+                    : branchRepository.existsByModuleType_IdAndIsHeadOfficeTrueAndIdNot(moduleType.getId(), excludeBranchId);
+            if (headOfficeExists) {
+                Branch existingHead = branchRepository.findFirstByModuleType_IdAndIsHeadOfficeTrue(moduleType.getId())
+                        .orElse(null);
+                String headLabel = existingHead != null
+                        ? "'" + existingHead.getName() + " (" + existingHead.getBranchCode() + ")'"
+                        : "another branch";
+                throw new ResourceValidationException(
+                        headLabel + " is already the head office for module type '" + moduleType.getModuleName() + "'. Remove it before setting a new head office.");
+            }
+        }
+    }
+
+    private void validateLegacyCodeAvailability(BranchRequest request, List<ModuleType> moduleTypes) {
+        for (ModuleType moduleType : moduleTypes) {
+            if (branchRepository.existsByLegacyCodeIgnoreCaseAndSubsidiary_IdAndModuleType_IdAndCurrency(
+                    request.getLegacyCode(), request.getSubsidiaryId(), moduleType.getId(), request.getCurrency())) {
+                throw new DuplicateKeyException(
+                        "Branch with legacy code " + request.getLegacyCode() + " already exists for subsidiary " + request.getSubsidiaryId() +
+                                ", module type '" + moduleType.getModuleName() + "' and currency " + request.getCurrency());
+            }
+        }
+    }
+
+    private void validateBranchCodeAvailability(String branchCode, List<ModuleType> moduleTypes, Long branchId) {
+        for (ModuleType moduleType : moduleTypes) {
+            if (branchRepository.existsByBranchCodeIgnoreCaseAndModuleTypeAndIdNot(branchCode, moduleType, branchId == null ? -1L : branchId)) {
+                throw new DuplicateKeyException(
+                        "Branch with code " + branchCode + " already exists for module type '" + moduleType.getModuleName() + "'");
+            }
+        }
     }
 
     @Transactional(readOnly = true)
