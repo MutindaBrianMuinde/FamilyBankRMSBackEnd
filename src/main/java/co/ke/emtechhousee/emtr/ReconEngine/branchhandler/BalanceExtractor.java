@@ -76,13 +76,13 @@ public class BalanceExtractor {
         Transactions first = sorted.getFirst();
         Transactions last = sorted.getLast();
 
-        Double openingBalance = first.getColumnA() != null
-                ? first.getColumnA().doubleValue()
+        Double openingBalance = first.getOpeningBalance() != null
+                ? first.getOpeningBalance().doubleValue()
                 : null;
 
         Double closingBalance = last.getRunningBalance() != null
                 ? last.getRunningBalance().doubleValue()
-                : null;
+                : last.getClosingBalance().doubleValue();
 
         return GLBalance.builder()
                 .glAccount(first.getGlAccount())
