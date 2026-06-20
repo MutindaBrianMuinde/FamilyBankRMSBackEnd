@@ -20,7 +20,7 @@ public class NotificationEntity {
     @Column(updatable = false)
     private LocalDateTime notificationTime;
 
-    private String policyId;
+    private Long moduleId;
 //
 //    @Column(columnDefinition = "TEXT")
 //    @Lob

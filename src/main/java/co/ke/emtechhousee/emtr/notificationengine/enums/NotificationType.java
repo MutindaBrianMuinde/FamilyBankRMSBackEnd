@@ -213,6 +213,44 @@ public enum NotificationType {
             );
         }
     },
+    ROLLBACK {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - Reconciliation Result";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "Reconciliation Result",
+                    paragraph(
+                            "The rollback  request for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed. Below is the summary."
+                    ),
+                    reconciliationBlock(vars),
+                    supportFooter(false)
+            );
+        }
+    },
+    REPORTS {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - Reconciliation Result";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "Reconciliation Result",
+                    paragraph(
+                            "The "+safe(vars.get("reportName"))+ " report request for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed. Below is the summary."
+                    ),
+                    reconciliationBlock(vars),
+                    supportFooter(false)
+            );
+        }
+    },
 
     DATARETRIEVAL {
         @Override

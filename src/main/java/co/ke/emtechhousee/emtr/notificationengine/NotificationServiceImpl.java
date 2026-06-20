@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
 
+import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.MailComponent.BaseMailService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
@@ -24,6 +26,8 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final BaseMailService baseMailService;
     private final SimpMessagingTemplate messagingTemplate;
+
+    private final PoliciesService policiesService;
 
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
@@ -78,7 +82,7 @@ public class NotificationServiceImpl implements NotificationService {
                 "time", request.getTime()
         );
         dispatch(request,NotificationType.SFTP_FAILURE, request.getChannel(),
-                request.getToEmail(), request.getPolicyId(),
+                request.getToEmail(), request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
@@ -94,7 +98,7 @@ public class NotificationServiceImpl implements NotificationService {
                 "appLink", request.getAppLink()
         );
         dispatch(request,NotificationType.CHECKER, request.getChannel(),
-                request.getToEmail(), request.getPolicyId(),
+                request.getToEmail(),request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), vars);
     }
 
@@ -110,7 +114,7 @@ public class NotificationServiceImpl implements NotificationService {
         vars.put("reviewedAt", request.getReviewedAt());
 
         dispatch(request,NotificationType.MAKER, request.getChannel(),
-                request.getToEmail(), request.getPolicyId(),
+                request.getToEmail(),request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), vars);
     }
 
@@ -128,7 +132,7 @@ public class NotificationServiceImpl implements NotificationService {
                 "completedAt", request.getCompletedAt()
         );
         dispatch(request,NotificationType.RECONCILIATION, request.getChannel(),
-                request.getToEmail(), request.getPolicyId(),
+                request.getToEmail(),request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
@@ -142,7 +146,7 @@ public class NotificationServiceImpl implements NotificationService {
                 "retrievedAt", request.getRetrievedAt()
         );
         dispatch(request,NotificationType.DATARETRIEVAL, request.getChannel(),
-                request.getToEmail(), request.getPolicyId(),
+                request.getToEmail(), request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
@@ -150,10 +154,16 @@ public class NotificationServiceImpl implements NotificationService {
     private void dispatch(BaseNotificationRequest request,NotificationType type,
                           NotificationChannel channel,
                           String toEmail,
-                          String policyId,
+                          Long moduleId,
                           String entityId,
                           String initiatedBy,
                           Map<String, String> vars) {
+        if(moduleId != null) {
+
+
+        }else {
+
+        }
 
         if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
             sendEmail(toEmail, type, vars);
@@ -173,7 +183,7 @@ public class NotificationServiceImpl implements NotificationService {
         return notificationRepository.save(
                 NotificationEntity.builder()
                         .notificationType(type)
-                        .policyId(request.getPolicyId())
+                        .moduleId(request.getModuleId())
                         .entityId(request.getEntityId())
                         .initiatedBy(request.getInitiatedBy())
                         .build()
