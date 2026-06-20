@@ -10,5 +10,5 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public abstract class BaseNotificationRequest {
     private NotificationChannel channel;
-    private String toEmail;
+    private String permissionName;
 }

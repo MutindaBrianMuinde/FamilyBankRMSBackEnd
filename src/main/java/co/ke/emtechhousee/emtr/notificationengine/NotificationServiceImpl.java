@@ -12,10 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -32,15 +30,14 @@ public class NotificationServiceImpl implements NotificationService {
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
 
-
     @Override
     public void notifyLoginOtp(LoginOtpRequest request) {
         Map<String, String> vars = Map.of(
                 "otp", request.getOtp(),
                 "expiry", request.getExpiry()
         );
-        dispatch(request,NotificationType.LOGIN_OTP, request.getChannel(),
-                request.getToEmail(), null, request.getUserId(), null, vars);
+        dispatch(request, NotificationType.LOGIN_OTP, request.getChannel(),
+                request.getPermissionName(), null, request.getUserId(), null, vars);
     }
 
     @Override
@@ -50,8 +47,8 @@ public class NotificationServiceImpl implements NotificationService {
                 "password", request.getPassword(),
                 "appLink", request.getAppLink()
         );
-        dispatch(request,NotificationType.PASSWORD, request.getChannel(),
-                request.getToEmail(), null, request.getUserId(), null, vars);
+        dispatch(request, NotificationType.PASSWORD, request.getChannel(),
+                request.getPermissionName(), null, request.getUserId(), null, vars);
     }
 
     @Override
@@ -59,8 +56,8 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> vars = Map.of(
                 "password", request.getPassword()
         );
-        dispatch(request,NotificationType.PASSWORD_RESET, request.getChannel(),
-                request.getToEmail(), null, request.getUserId(), null, vars);
+        dispatch(request, NotificationType.PASSWORD_RESET, request.getChannel(),
+                request.getPermissionName(), null, request.getUserId(), null, vars);
     }
 
     @Override
@@ -69,8 +66,8 @@ public class NotificationServiceImpl implements NotificationService {
                 "otp", request.getOtp(),
                 "expiry", request.getExpiry()
         );
-        dispatch(request,NotificationType.PASSWORD_FORGOT_REQUEST, request.getChannel(),
-                request.getToEmail(), null, request.getUserId(), null, vars);
+        dispatch(request, NotificationType.PASSWORD_FORGOT_REQUEST, request.getChannel(),
+                request.getPermissionName(), null, request.getUserId(), null, vars);
     }
 
 
@@ -81,24 +78,24 @@ public class NotificationServiceImpl implements NotificationService {
                 "reason", request.getReason(),
                 "time", request.getTime()
         );
-        dispatch(request,NotificationType.SFTP_FAILURE, request.getChannel(),
-                request.getToEmail(), request.getModuleId(),
+        dispatch(request, NotificationType.SFTP_FAILURE, request.getChannel(),
+                request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
     @Override
     public void notifyChecker(CheckerRequest request) {
         Map<String, String> vars = Map.of(
-                "checkerName", request.getCheckerName(),
-                "makerName", request.getMakerName(),
-                "actionType", request.getActionType(),
-                "entityName", request.getEntityName(),
-                "description", request.getDescription(),
-                "submittedAt", request.getSubmittedAt(),
-                "appLink", request.getAppLink()
+                "permissionName", Objects.toString(request.getPermissionName(), ""),
+                "makerName", Objects.toString(request.getMakerName(), ""),
+                "actionType", Objects.toString(request.getActionType(), ""),
+                "entityName", Objects.toString(request.getEntityName(), ""),
+                "description", Objects.toString(request.getDescription(), ""),
+                "submittedAt", Objects.toString(request.getSubmittedAt(), ""),
+                "appLink", Objects.toString(request.getAppLink(), "")
         );
-        dispatch(request,NotificationType.CHECKER, request.getChannel(),
-                request.getToEmail(),request.getModuleId(),
+        dispatch(request, NotificationType.CHECKER, request.getChannel(),
+                request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), vars);
     }
 
@@ -113,12 +110,10 @@ public class NotificationServiceImpl implements NotificationService {
         vars.put("remarks", request.getRemarks());
         vars.put("reviewedAt", request.getReviewedAt());
 
-        dispatch(request,NotificationType.MAKER, request.getChannel(),
-                request.getToEmail(),request.getModuleId(),
+        dispatch(request, NotificationType.MAKER, request.getChannel(),
+                request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), vars);
     }
-
-
 
 
     @Override
@@ -131,8 +126,8 @@ public class NotificationServiceImpl implements NotificationService {
                 "exceptions", request.getExceptions(),
                 "completedAt", request.getCompletedAt()
         );
-        dispatch(request,NotificationType.RECONCILIATION, request.getChannel(),
-                request.getToEmail(),request.getModuleId(),
+        dispatch(request, NotificationType.RECONCILIATION, request.getChannel(),
+                request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
@@ -145,28 +140,27 @@ public class NotificationServiceImpl implements NotificationService {
                 "fileReference", request.getFileReference(),
                 "retrievedAt", request.getRetrievedAt()
         );
-        dispatch(request,NotificationType.DATARETRIEVAL, request.getChannel(),
-                request.getToEmail(), request.getModuleId(),
+        dispatch(request, NotificationType.DATARETRIEVAL, request.getChannel(),
+                request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
 
-    private void dispatch(BaseNotificationRequest request,NotificationType type,
+    private void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
-                          String toEmail,
+                          String permissionName,
                           Long moduleId,
                           String entityId,
                           String initiatedBy,
                           Map<String, String> vars) {
-        if(moduleId != null) {
 
-
-        }else {
-
-        }
-
+        CompletableFuture.runAsync(() -> {
         if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
-            sendEmail(toEmail, type, vars);
+
+            var listOfEmails = policiesService.getSetOfEmailsFromPolicIes(policiesService.
+                    findByModuleIdAndPermissionName(moduleId, permissionName));
+
+            sendEmail(listOfEmails, type, vars);
         }
 
         if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
@@ -175,9 +169,10 @@ public class NotificationServiceImpl implements NotificationService {
                 pushToWebSocket(business.getInitiatedBy(), saved);
                 pushToCache(business.getInitiatedBy(), saved);
 
-        }
-        }
+            }
+        }});
     }
+
     private NotificationEntity persist(NotificationType type,
                                        BusinessNotificationRequest request) {
         return notificationRepository.save(
@@ -191,13 +186,14 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
 
-    private void sendEmail(String toEmail, NotificationType type, Map<String, String> vars) {
+    private void sendEmail(Set<String> toEmail, NotificationType type, Map<String, String> vars) {
         try {
-            baseMailService.sendEmailFormatted(toEmail, type.getSubject(), type.buildContent(vars),type);
+            baseMailService.sendEmailFormattedList(toEmail, type.getSubject(), type.buildContent(vars), type);
         } catch (MessagingException e) {
             throw new RuntimeException(e);
         }
     }
+
     private void pushToWebSocket(String userId, NotificationEntity entity) {
         messagingTemplate.convertAndSend("/topic/notifications/" + userId, entity);
     }
@@ -215,7 +211,6 @@ public class NotificationServiceImpl implements NotificationService {
     public void evictUserCache(String userId) {
         inAppCache.remove(userId);
     }
-
 
 
 }

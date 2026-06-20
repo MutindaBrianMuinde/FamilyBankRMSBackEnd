@@ -39,6 +39,8 @@ import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityNames;
 import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
@@ -298,17 +300,18 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             CheckerRequest req = new CheckerRequest();
             req.setChannel(NotificationChannel.EMAIL);
-            req.setToEmail(getCurrentEmail());
+            req.setPermissionName("APPROVE_ROLLBACK");
+
 
             req.setModuleId(moduleType.getId());
             req.setEntityId(gr.getId().toString());
             req.setEntityType(EntityType.ROLLBACK);
             req.setInitiatedBy(gr.getRequestedBy());
 
-            req.setCheckerName(getCurrentEmail());
+
             req.setMakerName(gr.getRequestedBy());
-            req.setActionType("approve_roll_back");
-            req.setEntityName("GlobalRollbackRequest");
+            req.setActionType(ActionTypes.APPROVE_ROLLBACK.toString());
+            req.setEntityName(EntityNames.ROLLBACK.toString());
             req.setDescription("Rollback approved for " + request.getReconDate());
             req.setSubmittedAt(LocalDateTime.now().toString());
             req.setAppLink("/reconciliation/rollback/" + gr.getId());

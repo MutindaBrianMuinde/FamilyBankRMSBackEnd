@@ -229,8 +229,8 @@ public class PoliciesServiceImpl implements PoliciesService {
     @Override
     public Set<PoliciesConfig> findByModuleIdAndPermissionName(Long moduleId, String permissionName) {
 
-        if(moduleId!=null) {
-            List<PolicyModule> policyModules = policyModuleRepository.findAllByModule_Id(moduleId);
+        if (moduleId != null) {
+            List<PolicyModule> policyModules = policyModuleRepository.findAllByModuleType_Id(moduleId);
 
             Set<PoliciesConfig> policiesConfigs = policyModules.stream().map(PolicyModule::getPoliciesConfig).collect(Collectors.toSet());
             return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesConfigs.stream().map(PoliciesConfig::
@@ -238,22 +238,30 @@ public class PoliciesServiceImpl implements PoliciesService {
                     .stream()
                     .filter(pm -> pm.getPermission().getPermissionName().equals(permissionName))
                     .map(PolicyPermission::getPoliciesConfig).collect(Collectors.toSet());
-        }else {
-          return   policyPermissionRepository.findAllByPermissionPermissionName(permissionName).stream().map(PolicyPermission::
-                  getPoliciesConfig).collect(Collectors.toSet());
+        } else {
+            return policyPermissionRepository.findAllByPermissionPermissionName(permissionName).stream().map(PolicyPermission::
+                    getPoliciesConfig).collect(Collectors.toSet());
 
         }
 
     }
 
+    @Override
     public Set<String> getSetOfEmailsFromPolicIes(Set<PoliciesConfig> policiesConfigs) {
+        log.warn("getSetOfEmailsFromPolicies policies config " + policiesConfigs);
         List<PolicyRole> policyRoleList = policyRoleRepository.findByPoliciesConfig_IdIn(policiesConfigs.stream()
                 .map(PoliciesConfig::getId).collect(Collectors.toSet()));
+        log.warn("getSetOfEmailsFromPolicies policies role list   " + policyRoleList);
         var roles = policyRoleList.stream().map(PolicyRole::getRoleConfig).collect(Collectors.toSet());
+        log.warn("getSetOfEmailsFromPolicies policies roles " + roles);
         List<User> users = userRepository.findByRoleConfigIn(roles);
+        log.warn("Found {}", users.size());
         if (!users.isEmpty()) {
-           return users.stream().map(User::getEmail).collect(Collectors.toSet());
-        }else {
+
+            var userSetEmail= users.stream().map(User::getEmail).collect(Collectors.toSet());
+            log.warn("getSetOfEmailsFromPolicies policies user set " + userSetEmail);
+            return userSetEmail;
+        } else {
             return null;
         }
     }

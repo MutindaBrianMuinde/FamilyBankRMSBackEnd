@@ -160,7 +160,7 @@ public enum NotificationType {
             return wrap(
                     "Action Pending Your Approval",
                     paragraph(
-                            "Hello <strong>" + safe(vars.get("checkerName")) + "</strong>, " +
+                            "Hello <strong>" + "Checker" + "</strong>, " +
                                     "<strong>" + safe(vars.get("makerName")) + "</strong> has submitted an action that requires your approval."
                     ),
                     checkerActionBlock(vars) + actionButton,

@@ -10,7 +10,9 @@ public interface PolicyModuleRepository extends JpaRepository<PolicyModule, Long
 
     List<PolicyModule> findAllByPoliciesConfig_IdIn( List<Long> policyIds);
     List<PolicyModule> findAllByPoliciesConfig_Id(Long policyConfigId);
-List<PolicyModule> findAllByModule_Id(Long moduleId);
+
+    List<PolicyModule> findAllByModuleType_Id(Long moduleId);
+
     void deleteByPoliciesConfig_Id(Long policyId);
 
     void deleteByPoliciesConfig_IdAndModuleType_IdIn(Long policyId, Set<Long> ids);
