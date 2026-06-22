@@ -299,7 +299,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             auditTrailProvider.log(SYSTEM_MODULES.ROLLBACK, AuditEventType.INITIATE, AuditEventStatus.SUCCESS, Map.of("module id", request.getModuleType().getId(), "module name", request.getModuleType().getModuleName(), "message", logBuilder), "RECONCILIATION");
 
             CheckerRequest req = new CheckerRequest();
-            req.setChannel(NotificationChannel.EMAIL);
+            req.setChannel(NotificationChannel.BOTH);
             req.setPermissionName("APPROVE_ROLLBACK");
 
 
@@ -311,10 +311,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             req.setMakerName(gr.getRequestedBy());
             req.setActionType(ActionTypes.APPROVE_ROLLBACK.toString());
-            req.setEntityName(EntityNames.ROLLBACK.toString());
+            req.setEntityName(moduleType.getModuleName());
             req.setDescription("Rollback approved for " + request.getReconDate());
             req.setSubmittedAt(LocalDateTime.now().toString());
-            req.setAppLink("/reconciliation/rollback/" + gr.getId());
+            req.setAppLink("/users/rollback/view/" + gr.getId());
             notificationService.notifyChecker(req);
 
             return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr, null);

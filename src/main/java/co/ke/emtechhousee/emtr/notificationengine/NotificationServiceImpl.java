@@ -170,7 +170,8 @@ public class NotificationServiceImpl implements NotificationService {
                 pushToCache(business.getInitiatedBy(), saved);
 
             }
-        }});
+        }
+    });
     }
 
     private NotificationEntity persist(NotificationType type,
@@ -181,6 +182,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .moduleId(request.getModuleId())
                         .entityId(request.getEntityId())
                         .initiatedBy(request.getInitiatedBy())
+                        .permission(request.getPermissionName())
                         .build()
         );
     }

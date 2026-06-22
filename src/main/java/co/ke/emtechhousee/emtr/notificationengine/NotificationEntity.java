@@ -43,9 +43,11 @@ public class NotificationEntity {
     @Column(columnDefinition = "VARCHAR(150)")
     private NotificationType notificationType;
 
+    private String permission;
 
     @Transient
     private boolean readByThisUser;
+
     @PrePersist
     public void prePersist() {
         this.notificationTime = LocalDateTime.now();
