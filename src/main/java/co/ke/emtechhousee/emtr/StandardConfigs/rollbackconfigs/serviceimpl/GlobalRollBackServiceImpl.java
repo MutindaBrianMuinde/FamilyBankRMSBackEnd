@@ -437,6 +437,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
                 }
 
+               updateBridgeLastFlagged( getBridgeFlaggedToday(toLocalDate(targetDate)));
+
                 if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
                     performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
                     performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
@@ -635,7 +637,7 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
     }
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+//Helpers
 
     private LocalDate toLocalDate(Date date) {
         return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
@@ -651,7 +653,18 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
         }
     }
 
-// ─── Session-aware ────────────────────────────────────────────────────────────
+    private Set<Transactions> getBridgeFlaggedToday(LocalDate targetDate) {
+        return new HashSet<>(transactionsRepository.findAllByLastFlagged(targetDate));
+    }
+
+    private void updateBridgeLastFlagged(Set<Transactions> transaction) {
+        transaction.parallelStream().forEach(bridge->{bridge.setBridgeUsedFlag(null);
+            bridge.setLastFlagged(null);
+        });
+
+    }
+
+// Session-aware
 
     private void handleSessionAwareTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate, Long currentSessionId) {
         int sessionOrder = moduleSessionRepository.findById(currentSessionId).orElse(null).getSessionOrder();
