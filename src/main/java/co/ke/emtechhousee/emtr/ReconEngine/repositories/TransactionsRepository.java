@@ -434,6 +434,19 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
+    List<Transactions> findByGlMaintenanceAndReconDateAndSource(
+            GlMaintenance glMaintenance,
+            Date reconDate,
+            SourceType sourceType
+    );
+
+    List<Transactions> findByGlMaintenanceAndReconDateAndSourceAndSessionId(
+            GlMaintenance glMaintenance,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId
+    );
+
     @Query("""
                 SELECT t
                 FROM Transactions t

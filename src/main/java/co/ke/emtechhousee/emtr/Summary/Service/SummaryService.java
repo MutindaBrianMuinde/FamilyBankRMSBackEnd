@@ -72,9 +72,11 @@ public class SummaryService {
     private final TransactionsRepository transactionsRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepository;
     private final BranchRepository branchRepository;
+    private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId) throws Exception {
-        Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL")
+        try {
+            Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL")
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
@@ -214,6 +216,9 @@ public class SummaryService {
         workbook.close();
 
         return out.toByteArray();
+        } finally {
+            clearTemplateSourceCache();
+        }
     }
 
     public byte[] generateSummaryExcelForGl(
@@ -223,7 +228,8 @@ public class SummaryService {
             Long glMaintenanceId,
             Long sessionId
     ) throws Exception {
-        List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
+        try {
+            List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
                 .stream()
                 .filter(gl -> glMaintenanceId != null && glMaintenanceId.equals(gl.getId()))
                 .toList();
@@ -371,6 +377,9 @@ public class SummaryService {
         workbook.close();
 
         return out.toByteArray();
+        } finally {
+            clearTemplateSourceCache();
+        }
     }
 
     private static final int SUMMARY_DATA_START_COLUMN = 3;
@@ -1184,6 +1193,7 @@ public class SummaryService {
             return rowIdx;
         }
 
+        List<StatusDisplayColumn> resolvedDisplayColumns = resolveMergedSectionDisplayColumns(statusKeys, configuredStatusSections, combinedDisplayColumns);
         List<Transactions> combinedTransactions = new ArrayList<>();
         List<Transactions> combinedCharges = new ArrayList<>();
         boolean useSignedAmounts = true;
@@ -1239,7 +1249,7 @@ public class SummaryService {
                     rowIdx,
                     title,
                     combinedTransactions,
-                    combinedDisplayColumns,
+                    resolvedDisplayColumns,
                     styles,
                     useSignedAmounts,
                     reconDate,
@@ -1249,7 +1259,7 @@ public class SummaryService {
         if (item.sortByTranAmount) {
             combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
         }
-        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, combinedDisplayColumns, styles, useSignedAmounts, reconDate);
+        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, resolvedDisplayColumns, styles, useSignedAmounts, reconDate, !item.sortByTranAmount);
     }
 
     private int renderCombinedConfiguredWorksheetSection(
@@ -1276,6 +1286,7 @@ public class SummaryService {
             );
         }
 
+        List<StatusDisplayColumn> resolvedDisplayColumns = resolveConfiguredSectionDisplayColumns(section, displayColumns);
         String title = (titleOverride != null && !titleOverride.isBlank())
                 ? titleOverride
                 : buildConfiguredStatusTitle(section, gls, reconDate, sessionId);
@@ -1308,7 +1319,7 @@ public class SummaryService {
                     rowIdx,
                     title,
                     combinedTransactions,
-                    displayColumns,
+                    resolvedDisplayColumns,
                     styles,
                     useSignedAmounts,
                     reconDate,
@@ -1321,7 +1332,7 @@ public class SummaryService {
                     rowIdx,
                     title,
                     combinedTransactions,
-                    displayColumns,
+                    resolvedDisplayColumns,
                     styles,
                     useSignedAmounts,
                     reconDate,
@@ -1331,7 +1342,20 @@ public class SummaryService {
         if (sortByTranAmount) {
             combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
         }
-        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts, reconDate);
+        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, resolvedDisplayColumns, styles, useSignedAmounts, reconDate, !sortByTranAmount);
+    }
+
+    private List<StatusDisplayColumn> resolveMergedSectionDisplayColumns(
+            List<String> statusKeys,
+            List<ConfiguredStatusSection> configuredStatusSections,
+            List<StatusDisplayColumn> fallbackColumns
+    ) {
+        if (statusKeys == null || statusKeys.isEmpty()) {
+            return fallbackColumns;
+        }
+
+        ConfiguredStatusSection firstConfiguredSection = findConfiguredStatusByWorksheetKey(statusKeys.get(0), configuredStatusSections);
+        return resolveConfiguredSectionDisplayColumns(firstConfiguredSection, fallbackColumns);
     }
 
     private ConfiguredStatusSection findConfiguredStatusByWorksheetKey(
@@ -3583,6 +3607,15 @@ public class SummaryService {
                 String chargeMode = Objects.toString(rawStatus.get("chargeMode"), "RELATED_TXN").trim();
                 String inlineChargeField = Objects.toString(rawStatus.get("inlineChargeField"), "").trim();
                 boolean splitCreditsDebits = asBoolean(rawStatus.get("splitCreditsDebits"));
+                List<StatusDisplayColumn> statusDisplayColumns = rawStatus.containsKey("displayColumns")
+                        ? parseStatusDisplayColumns(rawStatus.get("displayColumns"))
+                        : null;
+                List<StatusDisplayColumn> creditDisplayColumns = rawStatus.containsKey("creditDisplayColumns")
+                        ? parseStatusDisplayColumns(rawStatus.get("creditDisplayColumns"))
+                        : statusDisplayColumns;
+                List<StatusDisplayColumn> debitDisplayColumns = rawStatus.containsKey("debitDisplayColumns")
+                        ? parseStatusDisplayColumns(rawStatus.get("debitDisplayColumns"))
+                        : statusDisplayColumns;
 
                 if (splitCreditsDebits) {
                     sections.add(new ConfiguredStatusSection(
@@ -3593,7 +3626,8 @@ public class SummaryService {
                             chargeMode,
                             inlineChargeField,
                             true,
-                            "debit"
+                            "debit",
+                            debitDisplayColumns
                     ));
                     sections.add(new ConfiguredStatusSection(
                             statusName,
@@ -3603,7 +3637,8 @@ public class SummaryService {
                             chargeMode,
                             inlineChargeField,
                             true,
-                            "credit"
+                            "credit",
+                            creditDisplayColumns
                     ));
                 } else {
                     sections.add(new ConfiguredStatusSection(
@@ -3614,7 +3649,8 @@ public class SummaryService {
                             chargeMode,
                             inlineChargeField,
                             false,
-                            null
+                            null,
+                            statusDisplayColumns
                     ));
                 }
             }
@@ -3695,6 +3731,7 @@ public class SummaryService {
             Long sessionId,
             long[] totalRenderedRecords
     ) {
+        List<StatusDisplayColumn> resolvedDisplayColumns = resolveConfiguredSectionDisplayColumns(section, displayColumns);
         String title = buildConfiguredStatusTitle(section, gls, reconDate, sessionId);
         List<Transactions> combinedTransactions = new ArrayList<>();
         List<Transactions> combinedCharges = new ArrayList<>();
@@ -3718,7 +3755,7 @@ public class SummaryService {
         boolean useSignedAmounts = section.creditDebit() == null || section.creditDebit().isBlank();
         accumulateChargeTotals(chargeTotalsByReconDate, combinedCharges, useSignedAmounts);
         totalRenderedRecords[0] += combinedTransactions.size();
-        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts, reconDate);
+        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, resolvedDisplayColumns, styles, useSignedAmounts, reconDate);
     }
 
     private void accumulateInlineChargeTotals(
@@ -3764,6 +3801,17 @@ public class SummaryService {
         return buildCombinedStatusTitle(section.displayStatusName(), section.sourceType(), gls, reconDate, sessionId, section.creditDebit());
     }
 
+    private List<StatusDisplayColumn> resolveConfiguredSectionDisplayColumns(
+            ConfiguredStatusSection section,
+            List<StatusDisplayColumn> fallbackColumns
+    ) {
+        if (section != null && section.displayColumns() != null && !section.displayColumns().isEmpty()) {
+            return section.displayColumns();
+        }
+        return fallbackColumns == null || fallbackColumns.isEmpty() ? DEFAULT_STATUS_COLUMNS : fallbackColumns;
+    }
+
+
     private List<Transactions> findStatusTransactions(
             ConfiguredStatusSection section,
             GlMaintenance gl,
@@ -3783,7 +3831,22 @@ public class SummaryService {
             boolean useSignedAmounts,
             Date reportReconDate
     ) {
+        return writeStatusSection(sheet, rowIdx, title, txs, columns, styles, useSignedAmounts, reportReconDate, true);
+    }
+
+    private int writeStatusSection(
+            Sheet sheet,
+            int rowIdx,
+            String title,
+            List<Transactions> txs,
+            List<StatusDisplayColumn> columns,
+            SummaryExcelStyles styles,
+            boolean useSignedAmounts,
+            Date reportReconDate,
+            boolean applyDefaultRrnSort
+    ) {
         List<StatusDisplayColumn> resolvedColumns = (columns == null || columns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : columns;
+        List<Transactions> orderedTransactions = applyDefaultRrnSort ? sortTransactionsByRrn(txs) : txs;
 
         Row titleRow = sheet.createRow(rowIdx++);
         createCell(titleRow, 0, title, styles.sectionHeader);
@@ -3794,9 +3857,9 @@ public class SummaryService {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
 
-        log.info("Rendering {} transactions for section {}", txs.size(), title);
+        log.info("Rendering {} transactions for section {}", orderedTransactions.size(), title);
 
-        for (Transactions tx : txs) {
+        for (Transactions tx : orderedTransactions) {
             Row r = sheet.createRow(rowIdx++);
             for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
                 writeStatusColumnValue(r, colIdx, resolvedColumns.get(colIdx), tx, styles, useSignedAmounts, reportReconDate);
@@ -4272,7 +4335,7 @@ public class SummaryService {
         if (sortByTranAmount) {
             combinedTransactions = sortTransactionsByAmountDesc(combinedTransactions);
         }
-        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts, reconDate);
+        return writeStatusSection(sheet, rowIdx, title, combinedTransactions, displayColumns, styles, useSignedAmounts, reconDate, !sortByTranAmount);
     }
 
     private List<Transactions> sortTransactionsByAmountDesc(List<Transactions> transactions) {
@@ -4284,6 +4347,18 @@ public class SummaryService {
                         (Transactions tx) -> tx.getTranAmount() == null ? BigDecimal.ZERO : tx.getTranAmount(),
                         Comparator.reverseOrder()
                 ))
+                .toList();
+    }
+
+    private List<Transactions> sortTransactionsByRrn(List<Transactions> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
+            return transactions;
+        }
+        return transactions.stream()
+                .sorted(Comparator
+                        .comparing((Transactions tx) -> normalizeRrnForComparison(tx.getRrn()), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(tx -> Objects.toString(tx.getRrn(), ""), String.CASE_INSENSITIVE_ORDER)
+                )
                 .toList();
     }
 
@@ -4329,7 +4404,8 @@ public class SummaryService {
                     columns,
                     styles,
                     useSignedAmounts,
-                    reportReconDate
+                    reportReconDate,
+                    !sortByTranAmount
             );
         }
 
@@ -4431,7 +4507,7 @@ public class SummaryService {
 
     private Object extractStatusColumnValue(StatusDisplayColumn column, Transactions tx, boolean useSignedAmounts, Date reportReconDate) {
         if (column != null && "template".equalsIgnoreCase(column.type())) {
-            return renderTemplate(column.template(), field -> rawStatusFieldValue(field, tx, useSignedAmounts, reportReconDate));
+            return renderStatusTemplate(column.template(), tx, useSignedAmounts, reportReconDate);
         }
 
         return rawStatusFieldValue(column == null ? "" : column.field(), tx, useSignedAmounts, reportReconDate);
@@ -4580,6 +4656,152 @@ public class SummaryService {
             return "UNKNOWN";
         }
         return tx.getSource().name();
+    }
+
+    private String renderStatusTemplate(String template, Transactions tx, boolean useSignedAmounts, Date reportReconDate) {
+        if (template == null || template.isBlank()) {
+            return "";
+        }
+
+        Matcher matcher = Pattern.compile("(?i)(?:(SOURCE|DESTINATION|BRIDGE))?\\{\\{\\s*([a-zA-Z0-9_]+)\\s*}}")
+                .matcher(template);
+        StringBuffer rendered = new StringBuffer();
+        while (matcher.find()) {
+            String requestedSource = matcher.group(1);
+            String field = matcher.group(2);
+            String replacement = formatTemplateValue(resolveStatusTemplateValue(requestedSource, field, tx, useSignedAmounts, reportReconDate));
+            matcher.appendReplacement(rendered, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(rendered);
+        return rendered.toString().trim();
+    }
+
+    private Object resolveStatusTemplateValue(
+            String requestedSource,
+            String field,
+            Transactions tx,
+            boolean useSignedAmounts,
+            Date reportReconDate
+    ) {
+        if (requestedSource == null || requestedSource.isBlank()) {
+            return rawStatusFieldValue(field, tx, useSignedAmounts, reportReconDate);
+        }
+
+        Transactions relatedTx = findTemplateSourceTransaction(tx, requestedSource);
+        if (relatedTx == null) {
+            return "";
+        }
+
+        return rawStatusFieldValue(field, relatedTx, useSignedAmounts, reportReconDate);
+    }
+
+    private Transactions findTemplateSourceTransaction(Transactions tx, String requestedSource) {
+        SourceType sourceType = resolveTemplateSourceType(requestedSource);
+        if (tx == null || sourceType == null) {
+            return null;
+        }
+
+        String normalizedCurrentRrn = normalizeRrnForComparison(tx.getRrn());
+        if (normalizedCurrentRrn.isBlank()) {
+            return null;
+        }
+
+        List<Transactions> candidates = getTemplateSourceCandidates(tx, sourceType, normalizedCurrentRrn);
+        if (candidates.isEmpty()) {
+            return null;
+        }
+
+        String currentRrn = tx.getRrn() == null ? "" : tx.getRrn().trim();
+        for (Transactions candidate : candidates) {
+            if (currentRrn.equals(candidate.getRrn() == null ? "" : candidate.getRrn().trim())) {
+                return candidate;
+            }
+        }
+
+        return candidates.get(0);
+    }
+
+    private List<Transactions> getTemplateSourceCandidates(Transactions tx, SourceType sourceType, String normalizedRrn) {
+        if (normalizedRrn == null || normalizedRrn.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        TemplateSourceCacheEntry cacheEntry = getTemplateSourceCacheEntry(tx, sourceType);
+        return cacheEntry.transactionsByNormalizedRrn().getOrDefault(normalizedRrn, Collections.emptyList());
+    }
+
+    private TemplateSourceCacheEntry getTemplateSourceCacheEntry(Transactions tx, SourceType sourceType) {
+        if (tx == null || tx.getGlMaintenance() == null || tx.getReconDate() == null || sourceType == null) {
+            return TemplateSourceCacheEntry.empty();
+        }
+
+        Long sessionId = tx.getSession() != null ? tx.getSession().getId() : null;
+        TemplateSourceCacheKey cacheKey = new TemplateSourceCacheKey(
+                tx.getGlMaintenance().getId(),
+                tx.getReconDate(),
+                sourceType,
+                sessionId
+        );
+
+        return templateSourceCache.get().computeIfAbsent(cacheKey, ignored -> buildTemplateSourceCacheEntry(tx, sourceType, sessionId));
+    }
+
+    private TemplateSourceCacheEntry buildTemplateSourceCacheEntry(Transactions tx, SourceType sourceType, Long sessionId) {
+        List<Transactions> transactions = loadTemplateSourceTransactions(tx, sourceType, sessionId);
+        if (transactions.isEmpty()) {
+            return TemplateSourceCacheEntry.empty();
+        }
+
+        Map<String, List<Transactions>> grouped = new HashMap<>();
+        for (Transactions candidate : transactions) {
+            String normalizedRrn = normalizeRrnForComparison(candidate.getRrn());
+            if (normalizedRrn.isBlank()) {
+                continue;
+            }
+            grouped.computeIfAbsent(normalizedRrn, ignored -> new ArrayList<>()).add(candidate);
+        }
+
+        return new TemplateSourceCacheEntry(grouped);
+    }
+
+    private List<Transactions> loadTemplateSourceTransactions(Transactions tx, SourceType sourceType, Long sessionId) {
+        if (tx == null || tx.getGlMaintenance() == null || tx.getReconDate() == null || sourceType == null) {
+            return Collections.emptyList();
+        }
+
+        return sessionId != null
+                ? transactionsRepository.findByGlMaintenanceAndReconDateAndSourceAndSessionId(tx.getGlMaintenance(), tx.getReconDate(), sourceType, sessionId)
+                : transactionsRepository.findByGlMaintenanceAndReconDateAndSource(tx.getGlMaintenance(), tx.getReconDate(), sourceType);
+    }
+
+    private SourceType resolveTemplateSourceType(String requestedSource) {
+        if (requestedSource == null || requestedSource.isBlank()) {
+            return null;
+        }
+        try {
+            return SourceType.valueOf(requestedSource.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            log.debug("Unsupported template source qualifier '{}'", requestedSource, exception);
+            return null;
+        }
+    }
+
+    private void clearTemplateSourceCache() {
+        templateSourceCache.remove();
+    }
+
+    private String normalizeRrnForComparison(String rrn) {
+        if (rrn == null) {
+            return "";
+        }
+
+        String trimmed = rrn.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+
+        String normalized = trimmed.replaceFirst("0+$", "");
+        return normalized.isEmpty() ? trimmed : normalized;
     }
 
     private String renderTemplate(String template, java.util.function.Function<String, Object> resolver) {
@@ -4889,7 +5111,8 @@ public class SummaryService {
             String chargeMode,
             String inlineChargeField,
             boolean splitCreditsDebits,
-            String creditDebit
+            String creditDebit,
+            List<StatusDisplayColumn> displayColumns
     ) {
         String displayStatusName() {
             if (creditDebit == null || creditDebit.isBlank()) {
@@ -4912,6 +5135,14 @@ public class SummaryService {
     private record SummaryMetricCell(String label, double value, CellStyle style) {}
 
     private record SummaryColumnData(String glNumber, String glName, List<SummaryMetricCell> metrics) {}
+
+    private record TemplateSourceCacheKey(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId) {}
+
+    private record TemplateSourceCacheEntry(Map<String, List<Transactions>> transactionsByNormalizedRrn) {
+        private static TemplateSourceCacheEntry empty() {
+            return new TemplateSourceCacheEntry(Collections.emptyMap());
+        }
+    }
 
     private record StatusDisplayColumn(String field, String label, String type, String template) {}
 

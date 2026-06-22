@@ -487,7 +487,7 @@ public class ReconHelperMethods {
             if (!bridgeRecords.isEmpty()) {
                 Map<String, List<Transactions>> bridgeCompositeMap = new HashMap<>();
                 Map<String, Transactions> bridgeTranIdToRecordMap = buildBridgeTranIdToRrnMap(bridgeRecords, bridgeCompositeMap);
-                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap);
+                normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap, processingDate);
                 bridgeRecords.stream().limit(5).forEach(record -> log.info("Bridge record: {}", record));
                 log.info("Normalized TP RRN using Bridge tranId and composite fallback mapping");
             }
@@ -504,7 +504,7 @@ public class ReconHelperMethods {
 
         return bridgeRecords.stream().map(tx -> {
                     String tranId = stripTailingZeros(tx.getTranId());
-                    String compositeKey = buildCompositeKey(tx.getCustomerAccount(), tx.getAccountNumber(), tx.getTranAmount());
+                    String compositeKey = buildCompositeKey(tx.getSenderAccount(), tx.getReceiverAccount(), tx.getTranAmount());
                     if (compositeKey != null) {
                         bridgeCompositeMap.computeIfAbsent(compositeKey, k -> new ArrayList<>()).add(tx);
                     }
@@ -519,15 +519,15 @@ public class ReconHelperMethods {
     }
 
 
-    private String buildCompositeKey(String customerAccount, String accountNumber, BigDecimal amount) {
-        if (customerAccount == null || accountNumber == null || amount == null) {
+    private String buildCompositeKey(String sender, String receiver, BigDecimal amount) {
+        if (sender == null || receiver == null || amount == null) {
             return null;
         }
 
         StringBuilder sb = new StringBuilder(64);
-        sb.append(customerAccount.trim().toLowerCase())
+        sb.append(sender.trim().toLowerCase())
                 .append('_')
-                .append(accountNumber.trim().toLowerCase())
+                .append(receiver.trim().toLowerCase())
                 .append('_')
                 .append(amount.stripTrailingZeros().toPlainString());
 
@@ -535,7 +535,7 @@ public class ReconHelperMethods {
     }
 
 
-    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, List<Transactions>> bridgeCompositeMap) {
+    private void normalizeThirdPartyRrnWithBridge(List<Transactions> thirdPartyRecords, Map<String, Transactions> bridgeTranIdToRecordMap, Map<String, List<Transactions>> bridgeCompositeMap, Date processingDate) {
 
         for (Transactions tp : thirdPartyRecords) {
 
@@ -547,8 +547,8 @@ public class ReconHelperMethods {
             }
 
             if (bridgeRecord == null) {
-                if (tp.getCustomerAccount() != null && tp.getAccountNumber() != null && tp.getTranAmount() != null) {
-                    String tpCompositeKey = buildCompositeKey(tp.getCustomerAccount(), tp.getAccountNumber(), tp.getTranAmount());
+                if (tp.getSenderAccount() != null && tp.getReceiverAccount() != null && tp.getTranAmount() != null) {
+                    String tpCompositeKey = buildCompositeKey(tp.getSenderAccount(), tp.getReceiverAccount(), tp.getTranAmount());
                     if (tpCompositeKey != null) {
                         List<Transactions> candidates = bridgeCompositeMap.get(tpCompositeKey);
                         if (candidates != null && !candidates.isEmpty()) {
@@ -569,6 +569,7 @@ public class ReconHelperMethods {
 
                 // mark bridge as used
                 bridgeRecord.setBridgeUsedFlag(true);
+                bridgeRecord.setLastFlagged(LocalDate.ofInstant(processingDate.toInstant(), ZoneId.of("Africa/Nairobi")));
             }
         }
     }
@@ -679,6 +680,10 @@ public class ReconHelperMethods {
                             .cardNumber(txn.getCardNumber())
                             .serialNumber(txn.getSerialNumber())
                             .runningBalance(txn.getRunningBal())
+                            .openingBalance(txn.getOpeningBalance())
+                            .closingBalance(txn.getClosingBalance())
+                            .senderAccount(txn.getSenderAccount())
+                            .receiverAccount(txn.getReceiverAccount())
                             .columnA(txn.getColumnA())
                             .columnB(txn.getColumnB())
                             .columnC(txn.getColumnC())
