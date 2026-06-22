@@ -49,7 +49,7 @@ public class OnboardExceptionsService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleTypeRepo moduleTypeRepository;
     private final ModuleSessionRepository moduleSessionRepository;
-    private static final int BATCH_SIZE = 10000;
+    private static final int BATCH_SIZE = 1000;
 
 
     private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(

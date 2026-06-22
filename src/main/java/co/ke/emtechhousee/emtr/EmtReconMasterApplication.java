@@ -39,12 +39,25 @@ import java.util.Set;
 @EnableConfigurationProperties(CorsProperties.class)
 @EntityScan(basePackages = "co.ke.emtechhousee.emtr.**")
 public class EmtReconMasterApplication {
+    @Value("${organisation.super_use_role}")
+    private String superUseRole;
     @Value("${organisation.superUserEmail}")
     private String superUserEmail;
     @Value("${organisation.superUserFirstName}")
     private String superUserFirstName;
     @Value("${organisation.superUserLastName}")
     private String superUserLastName;
+
+    @Value("${organisation.super_user_checker_email}")
+    private String superUserCheckerEmail;
+
+    @Value("${organisation.super_user_checker_first_name}")
+    private String superUserCheckerFirstName;
+
+    @Value("${organisation.super_user_checker_last_name}")
+    private String superUserCheckerLastName;
+
+
 
     @Value("${organisation.enableMaker}")
     private String enableMaker;
@@ -106,62 +119,19 @@ public class EmtReconMasterApplication {
         }
     }
 
-//    private void initMaker() {
-//        initRoles();
-//
-//        roleConfigRepository.findByName("SUPER_USER").ifPresentOrElse(roleConfig -> {
+
+
+    private void initMaker(String role, String configuredEmail, String configuredFirstName, String configuredLastName) {
+        initRoles();
+
+        roleConfigRepository.findByName(role).ifPresentOrElse(roleConfig -> {
+
 //            String configuredEmail = superUserEmail.trim();
 //            String configuredFirstName = superUserFirstName.trim();
 //            String configuredLastName = superUserLastName.trim();
-//
-//            userRepository.findByEmail(configuredEmail).ifPresentOrElse(existingSuperUser -> {
-//                existingSuperUser.setFirstName(configuredFirstName);
-//                existingSuperUser.setLastName(configuredLastName);
-//                existingSuperUser.setStatus("Active");
-//                existingSuperUser.setRoleConfig(roleConfig);
-//
-//                userRepository.save(existingSuperUser);
-//                log.info("SuperUser already exists. Profile/role updated without resetting password: " + existingSuperUser.getEmail());
-//            }, () -> {
-//                User superUser = new User();
-//                superUser.setEmail(configuredEmail);
-//                superUser.setFirstName(configuredFirstName);
-//                superUser.setLastName(configuredLastName);
-//                superUser.setStatus("Active");
-//                superUser.setFirstLogin(1);
-//                superUser.setRoleConfig(roleConfig);
-//
-//                UserPassword userPassword = new UserPassword();
-//                userPassword.setPassword(passwordUtil.encode("12345678"));
-//                superUser.setPasswords(List.of(userPassword));
-//
-//                superUser = userRepository.save(superUser);
-//
-//                log.info("SuperUser created: " + superUser.getEmail());
-//
-//                try {
-//                    new SendCredentialsToEmail()
-//                            .sendMail(superUser.getEmail(),
-//                                    superUser.getFirstName() + " " + superUser.getLastName(),
-//                                    "12345678");
-//                } catch (Exception e) {
-//                    log.warning("Failed to send email: " + e.getMessage());
-//                }
-//            });
-//
-//        }, () -> log.warning("SUPER_USER role not found"));
-//    }
-
-    private void initMaker() {
-        initRoles();
-
-        roleConfigRepository.findByName("SUPER_USER").ifPresentOrElse(roleConfig -> {
-            String configuredEmail = superUserEmail.trim();
-            String configuredFirstName = superUserFirstName.trim();
-            String configuredLastName = superUserLastName.trim();
 
             userRepository.findByEmail(configuredEmail).ifPresentOrElse(existingSuperUser -> {
-                // ✅ User exists — only update role/status, NOTHING else
+
                 boolean changed = false;
 
                 if (!roleConfig.equals(existingSuperUser.getRoleConfig())) {
@@ -181,7 +151,7 @@ public class EmtReconMasterApplication {
                 }
 
             }, () -> {
-                // ✅ Only runs ONCE — when user truly doesn't exist
+
                 User superUser = new User();
                 superUser.setEmail(configuredEmail);
                 superUser.setFirstName(configuredFirstName);
@@ -217,8 +187,20 @@ public class EmtReconMasterApplication {
         CommandLineRunner runner () {
             return args -> {
                 if (enableMaker.equalsIgnoreCase("true")) {
+                    String configuredRole=superUseRole.trim();
+                    String configuredEmail = superUserEmail.trim();
+                    String configuredFirstName = superUserFirstName.trim();
+                    String configuredLastName = superUserLastName.trim();
+
+                    String checkerEmail=superUserCheckerEmail.trim();
+                    String checkerFirstName=superUserCheckerFirstName.trim();
+                    String checkerLastName=superUserCheckerLastName.trim();
+
+
+
                     log.info("-------------------------init Maker");
-                    initMaker();
+                    initMaker(superUseRole,superUserEmail,superUserFirstName,superUserLastName);
+                    initMaker(superUseRole,checkerEmail,checkerFirstName,checkerLastName);
                 }
                 System.out.println("Initialization is okay");
             };

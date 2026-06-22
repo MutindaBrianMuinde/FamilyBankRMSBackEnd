@@ -80,17 +80,17 @@ public class KraService {
 
             BigDecimal totalItax = revenueCollectionlist.stream()
                     .map(RevenueCollection::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total Itax {}",totalItax);
+            log.warn("total Itax {}", totalItax);
 
             BigDecimal totalSweepingSummary = sweepingSummaryList.stream()
                     .map(SweepingSummary::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total sweeping summary {}",totalSweepingSummary);
+            log.warn("total sweeping summary {}", totalSweepingSummary);
             for (SweepingSummary s : sweepingSummaryList) {
                 log.warn("sweeping summary ::: taxCode={} | amount={}", s.getTaxCode(), s.getAmount());
             }
             BigDecimal totalCustoms = customsFilteredRecords.stream()
                     .map(SweepingSummary::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total total Customs {}",totalCustoms);
+            log.warn("total total Customs {}", totalCustoms);
 
             return new KraResponse(revenueCollectionlist, sweepingSummaryList, customsFilteredRecords, cbkAccountsList,
                     prnBreakDown, totalCustoms, totalItax, totalSweepingSummary);
@@ -123,8 +123,8 @@ public class KraService {
         applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
 
         glBalanceService.saveGlBalances(List.of(
-                kraMapper.toGlBalance(kraResponse.totalCustoms().doubleValue(),SourceType.SWEEPING_SUMMARY,glMaintenance,reconDate),
-                kraMapper.toGlBalance(kraResponse.totalItax().doubleValue(),SourceType.REVENUE_COLLECTION,glMaintenance,reconDate)));
+                kraMapper.toGlBalance(kraResponse.totalCustoms().doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
+                kraMapper.toGlBalance(kraResponse.totalItax().doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
 
         kraBalanceRepository.save(
                 kraMapper.toKraBalances(kraResponse.totalCustoms(),
@@ -154,7 +154,7 @@ public class KraService {
     }
 
     private void applyManualMatchesAdditions(List<Kra> kraList, KraResponse kraResponse,
-                                    List<Transactions> exceptionsDestination) {
+                                             List<Transactions> exceptionsDestination) {
         if (exceptionsDestination.isEmpty()) return;
 
         for (var exception : exceptionsDestination) {
@@ -195,8 +195,9 @@ public class KraService {
         if (matchedSources.isEmpty()) return;
 
         for (var matchedSource : matchedSources) {
-            if (!matchedSource.getTranDate().equals(matchedSource.getValueDate())) continue;
 
+            if (matchedSource.getMatchDate().equals(matchedSource.getTranDate())) continue;
+            log.warn(" processing transaction prn... {} because recon Date .. {} and match date ... {}", matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
             var matchingPrns = kraResponse.prnBreakDowns().stream()
                     .filter(pb -> pb.prn().equals(matchedSource.getRrn()))
                     .collect(Collectors.toList());

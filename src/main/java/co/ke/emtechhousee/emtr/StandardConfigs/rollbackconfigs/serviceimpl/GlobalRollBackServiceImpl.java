@@ -38,6 +38,12 @@ import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityNames;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
+import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
@@ -76,6 +82,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final ModuleSessionRepository moduleSessionRepository;
     private final VarianceCalculationService varianceCalculationService;
     private final VarianceTracking outstandingVarianceTracking;
+    private final NotificationService notificationService;
 
 
     @Transactional
@@ -149,6 +156,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             moduleType.setLastRollBackSessionId(gr.getSessionId().intValue());
         }
         moduleTypeRepo.save(moduleType);
+
         return gr;
     }
 
@@ -290,6 +298,24 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     + dto.getReconDate();
             auditTrailProvider.log(SYSTEM_MODULES.ROLLBACK, AuditEventType.INITIATE, AuditEventStatus.SUCCESS, Map.of("module id", request.getModuleType().getId(), "module name", request.getModuleType().getModuleName(), "message", logBuilder), "RECONCILIATION");
 
+            CheckerRequest req = new CheckerRequest();
+            req.setChannel(NotificationChannel.BOTH);
+            req.setPermissionName("APPROVE_ROLLBACK");
+
+
+            req.setModuleId(moduleType.getId());
+            req.setEntityId(gr.getId().toString());
+            req.setEntityType(EntityType.ROLLBACK);
+            req.setInitiatedBy(gr.getRequestedBy());
+
+
+            req.setMakerName(gr.getRequestedBy());
+            req.setActionType(ActionTypes.APPROVE_ROLLBACK.toString());
+            req.setEntityName(moduleType.getModuleName());
+            req.setDescription("Rollback approved for " + request.getReconDate());
+            req.setSubmittedAt(LocalDateTime.now().toString());
+            req.setAppLink("/users/rollback/view/" + gr.getId());
+            notificationService.notifyChecker(req);
 
             return GlobalRollbackResponseDTO.fromGlobalRollbackRequest(gr, null);
         } catch (Exception ex) {
@@ -410,6 +436,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo,targetDate);
 
                 }
+
+               updateBridgeLastFlagged( getBridgeFlaggedToday(toLocalDate(targetDate)));
 
                 if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
                     performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
@@ -609,7 +637,7 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
     }
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+//Helpers
 
     private LocalDate toLocalDate(Date date) {
         return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
@@ -625,7 +653,18 @@ private void updateTransactionStatuses(List<Transactions> transactions, Date pre
         }
     }
 
-// ─── Session-aware ────────────────────────────────────────────────────────────
+    private Set<Transactions> getBridgeFlaggedToday(LocalDate targetDate) {
+        return new HashSet<>(transactionsRepository.findAllByLastFlagged(targetDate));
+    }
+
+    private void updateBridgeLastFlagged(Set<Transactions> transaction) {
+        transaction.parallelStream().forEach(bridge->{bridge.setBridgeUsedFlag(null);
+            bridge.setLastFlagged(null);
+        });
+
+    }
+
+// Session-aware
 
     private void handleSessionAwareTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate, Long currentSessionId) {
         int sessionOrder = moduleSessionRepository.findById(currentSessionId).orElse(null).getSessionOrder();

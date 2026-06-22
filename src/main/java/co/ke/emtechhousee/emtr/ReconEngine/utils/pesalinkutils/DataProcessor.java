@@ -59,8 +59,9 @@ public class DataProcessor {
         int sliceStart = anchorIndex + 1;
 
         if (sliceStart >= newCoreRecords.size()) {
-            throw new RuntimeException("Anchor record [" + anchorTranId + "] is the last record in the file. " +
-                    "Verify the correct file was uploaded for this session and date.");
+            log.info("Pesalink: anchor [{}] is the last record in the file — zero new transactions for session [{}]",
+                    anchorTranId, session.getSessionName());
+            return new ArrayList<>();
         }
 
         List<Transactions> workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
@@ -99,6 +100,11 @@ public class DataProcessor {
         }
 
         final Transactions finalBoundary = resolveFullBoundaryRecord(confirmedBoundary, workingSlice);
+        if (finalBoundary.getTranId().equals(anchorTranId)) {
+            log.info("Pesalink: finalBoundary [{}] equals anchor — zero new transactions for session [{}]",
+                    anchorTranId, session.getSessionName());
+            return new ArrayList<>();
+        }
 
         serialTrackerRepository
                 .findByModuleTypeAndSessionOrderAndReconDate(

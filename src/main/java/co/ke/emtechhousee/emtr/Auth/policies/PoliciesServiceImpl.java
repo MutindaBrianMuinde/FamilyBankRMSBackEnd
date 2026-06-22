@@ -4,6 +4,8 @@ import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.CountService;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
+import co.ke.emtechhousee.emtr.Auth.User.User;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
@@ -45,8 +47,9 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final PolicyModuleRepository policyModuleRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
     private final PolicyRoleRepository policyRoleRepository;
-private final DraftsService draftsService;
-private final CountService countService;
+    private final UserRepository userRepository;
+    private final DraftsService draftsService;
+    private final CountService countService;
 
     @Override
     @Transactional
@@ -113,7 +116,7 @@ private final CountService countService;
             Pageable pageable) {
 
         Page<PoliciesConfig> policiesPage =
-                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, policiesStatus,approvalStatus, pageable);
+                policiesRepository.searchPolicies(policyName, moduleId, permissionId, roleId, permissionCategory, permissionSubcategory, policiesStatus, approvalStatus, pageable);
 
         List<PoliciesConfig> policies = policiesPage.getContent();
 
@@ -185,8 +188,8 @@ private final CountService countService;
 //        if (policy.getNumberOfPermissions() < 1) {
 //        }
 //        policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
-        draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY,new PolicyModulePermissions(
-                policy,dto.moduleIds(),dto.permissionIds()
+        draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY, new PolicyModulePermissions(
+                policy, dto.moduleIds(), dto.permissionIds()
         ));
 //        policiesRepository.save(policy);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
@@ -195,20 +198,21 @@ private final CountService countService;
 
     @Transactional
     @Override
-    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest){
+    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest) {
         draftsService.approveRecordsUpdated(approvalConfigRequest,
                 UpdateRecordsType.POLICY);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
     }
+
     @Transactional
     @Override
-    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest,UpdateRecordsType updateRecordsType){
+    public void approvePolicies(ApprovalConfigRequest approvalConfigRequest, UpdateRecordsType updateRecordsType) {
         draftsService.approveRecordsUpdated(approvalConfigRequest,
                 approvalConfigRequest.updateRecordsType());
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
-
     }
+
     @Transactional
     public void deletePolicies(Long policyId) {
         policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
@@ -220,7 +224,46 @@ private final CountService countService;
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
 
+    }
 
+    @Override
+    public Set<PoliciesConfig> findByModuleIdAndPermissionName(Long moduleId, String permissionName) {
+
+        if (moduleId != null) {
+            List<PolicyModule> policyModules = policyModuleRepository.findAllByModuleType_Id(moduleId);
+
+            Set<PoliciesConfig> policiesConfigs = policyModules.stream().map(PolicyModule::getPoliciesConfig).collect(Collectors.toSet());
+            return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesConfigs.stream().map(PoliciesConfig::
+                            getId).toList())
+                    .stream()
+                    .filter(pm -> pm.getPermission().getPermissionName().equals(permissionName))
+                    .map(PolicyPermission::getPoliciesConfig).collect(Collectors.toSet());
+        } else {
+            return policyPermissionRepository.findAllByPermissionPermissionName(permissionName).stream().map(PolicyPermission::
+                    getPoliciesConfig).collect(Collectors.toSet());
+
+        }
+
+    }
+
+    @Override
+    public Set<String> getSetOfEmailsFromPolicIes(Set<PoliciesConfig> policiesConfigs) {
+        log.warn("getSetOfEmailsFromPolicies policies config " + policiesConfigs);
+        List<PolicyRole> policyRoleList = policyRoleRepository.findByPoliciesConfig_IdIn(policiesConfigs.stream()
+                .map(PoliciesConfig::getId).collect(Collectors.toSet()));
+        log.warn("getSetOfEmailsFromPolicies policies role list   " + policyRoleList);
+        var roles = policyRoleList.stream().map(PolicyRole::getRoleConfig).collect(Collectors.toSet());
+        log.warn("getSetOfEmailsFromPolicies policies roles " + roles);
+        List<User> users = userRepository.findByRoleConfigIn(roles);
+        log.warn("Found {}", users.size());
+        if (!users.isEmpty()) {
+
+            var userSetEmail= users.stream().map(User::getEmail).collect(Collectors.toSet());
+            log.warn("getSetOfEmailsFromPolicies policies user set " + userSetEmail);
+            return userSetEmail;
+        } else {
+            return null;
+        }
     }
 
 
