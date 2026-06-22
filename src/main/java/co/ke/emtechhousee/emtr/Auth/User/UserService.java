@@ -237,7 +237,7 @@ public class UserService extends BaseConfig {
 
     public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
 
-        if (userRepository.findByEmail(email).isPresent()) {
+        if (userRepository.findByEmail(email.toLowerCase()).isPresent()) {
             throw new DuplicateKeyException("User already exists");
         }
 
