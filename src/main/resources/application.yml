@@ -73,7 +73,7 @@ spring:
   #mail configs
   mail:
     host: zmail.emtechhouse.co.ke
-    port: 465
+    port: 587
     username: noreply-ib@emtechhouse.co.ke
     password: N8r!X9v#Q2z@L5m
     sender: noreply-ib@emtechhouse.co.ke
@@ -81,9 +81,9 @@ spring:
       mail:
         smtp:
           auth: true
-          ssl:
+          starttls:
             enable: true
-            trust: "*"
+            required: true
 
 
 logging:
