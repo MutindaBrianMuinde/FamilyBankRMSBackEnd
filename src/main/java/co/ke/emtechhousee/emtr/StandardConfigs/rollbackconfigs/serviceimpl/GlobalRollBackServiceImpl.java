@@ -306,7 +306,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             req.setMakerName(gr.getRequestedBy());
             req.setActionType(ActionTypes.APPROVE_ROLLBACK.toString());
             req.setEntityName(moduleType.getModuleName());
-            req.setDescription("Rollback approved for " + request.getReconDate());
+            req.setDescription("Rollback approval for " + request.getReconDate());
             req.setSubmittedAt(LocalDateTime.now().toString());
             req.setAppLink("/users/rollback/view/" + gr.getId());
             notificationService.notifyChecker(req);
