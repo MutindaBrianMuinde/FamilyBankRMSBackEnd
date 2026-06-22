@@ -206,7 +206,6 @@ public class KraService {
                     .collect(Collectors.toList());
 
             for (var prn : matchingPrns) {
-
                 kraList.stream()
                         .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
                         .findFirst()

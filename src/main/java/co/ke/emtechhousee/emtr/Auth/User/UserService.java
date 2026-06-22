@@ -198,42 +198,6 @@ public class UserService extends BaseConfig {
                 .build();
     }
 
-//    public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
-//                                         @NonNull Long role) {
-//        AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
-//        userRepository.findByEmail(email).ifPresentOrElse(
-//                user -> {
-//                    throw new DuplicateKeyException(
-//                            String.format("User with the email %s already exists", email)
-//                    );
-//        }, () -> this.roleConfigRepository.findById(role).ifPresentOrElse(roleConfig -> {
-//                    if (roleConfig.getStatus().compareTo(1) == 0) {
-//                        User user = new User();
-//                        user.setEmail(email.trim());
-//                        user.setFirstName(firstName.trim());
-//                        user.setLastName(lastName.trim());
-//                        user.setStatus("Inactive");
-//                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
-//                        user.setFirstLogin(1);
-//                        user.setHasAcceptedTerms(true);
-//                        user.setRoleConfig(roleConfig);
-
-    /// comment from here
-    /// //??uncomment from here
-
-//
-//
-//                    } else {
-//                        res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-//                                "role is not active").build());
-//                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
-//                    }
-//                },
-//                () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-//                        "role is not found").build())));
-//        return res.get();
-//    }
-
 
     public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
 
