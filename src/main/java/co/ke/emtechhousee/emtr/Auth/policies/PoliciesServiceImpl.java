@@ -34,6 +34,7 @@ import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -56,7 +57,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final UserRepository userRepository;
     private final DraftsService draftsService;
     private final CountService countService;
-    private final NotificationService notificationService;
+    private final  NotificationService notificationService;
 
     @Override
     @Transactional

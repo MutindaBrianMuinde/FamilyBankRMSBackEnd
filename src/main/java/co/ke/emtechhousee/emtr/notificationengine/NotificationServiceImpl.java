@@ -1,14 +1,25 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
 
+import co.ke.emtechhousee.emtr.Auth.User.User;
+import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyModule;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyPermission;
+import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import co.ke.emtechhousee.emtr.MailComponent.BaseMailService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.notificationengine.requests.*;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -16,16 +27,20 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final BaseMailService baseMailService;
     private final SimpMessagingTemplate messagingTemplate;
-
-    private final PoliciesService policiesService;
+    private final PolicyRoleRepository policyRoleRepository;
+    private final UserRepository userRepository;
+    private final PolicyPermissionRepository policyPermissionRepository;
+    private final PolicyModuleRepository policyModuleRepository;
 
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
@@ -155,23 +170,23 @@ public class NotificationServiceImpl implements NotificationService {
                           Map<String, String> vars) {
 
         CompletableFuture.runAsync(() -> {
-        if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
+            if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
-            var listOfEmails = policiesService.getSetOfEmailsFromPolicIes(policiesService.
-                    findByModuleIdAndPermissionName(moduleId, permissionName));
+                var listOfEmails = getSetOfEmailsFromPolicIes(
+                        findByModuleIdAndPermissionName(moduleId, permissionName));
 
-            sendEmail(listOfEmails, type, vars);
-        }
-
-        if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
-            if (request instanceof BusinessNotificationRequest business) {
-                NotificationEntity saved = persist(type, business);
-                pushToWebSocket(business.getInitiatedBy(), saved);
-                pushToCache(business.getInitiatedBy(), saved);
-
+                sendEmail(listOfEmails, type, vars);
             }
-        }
-    });
+
+            if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
+                if (request instanceof BusinessNotificationRequest business) {
+                    NotificationEntity saved = persist(type, business);
+                    pushToWebSocket(business.getInitiatedBy(), saved);
+                    pushToCache(business.getInitiatedBy(), saved);
+
+                }
+            }
+        });
     }
 
     private NotificationEntity persist(NotificationType type,
@@ -214,6 +229,43 @@ public class NotificationServiceImpl implements NotificationService {
         inAppCache.remove(userId);
     }
 
+    public Set<String> getSetOfEmailsFromPolicIes(Set<PoliciesConfig> policiesConfigs) {
+        log.warn("getSetOfEmailsFromPolicies policies config " + policiesConfigs);
+        List<PolicyRole> policyRoleList = policyRoleRepository.findByPoliciesConfig_IdIn(policiesConfigs.stream()
+                .map(PoliciesConfig::getId).collect(Collectors.toSet()));
+        log.warn("getSetOfEmailsFromPolicies policies role list   " + policyRoleList);
+        var roles = policyRoleList.stream().map(PolicyRole::getRoleConfig).collect(Collectors.toSet());
+        log.warn("getSetOfEmailsFromPolicies policies roles " + roles);
+        List<User> users = userRepository.findByRoleConfigIn(roles);
+        log.warn("Found {}", users.size());
+        if (!users.isEmpty()) {
+
+            var userSetEmail = users.stream().map(User::getEmail).collect(Collectors.toSet());
+            log.warn("getSetOfEmailsFromPolicies policies user set " + userSetEmail);
+            return userSetEmail;
+        } else {
+            return null;
+        }
+    }
+
+    public Set<PoliciesConfig> findByModuleIdAndPermissionName(Long moduleId, String permissionName) {
+
+        if (moduleId != null) {
+            List<PolicyModule> policyModules = policyModuleRepository.findAllByModuleType_Id(moduleId);
+
+            Set<PoliciesConfig> policiesConfigs = policyModules.stream().map(PolicyModule::getPoliciesConfig).collect(Collectors.toSet());
+            return policyPermissionRepository.findAllByPoliciesConfig_IdIn(policiesConfigs.stream().map(PoliciesConfig::
+                            getId).toList())
+                    .stream()
+                    .filter(pm -> pm.getPermission().getPermissionName().equals(permissionName))
+                    .map(PolicyPermission::getPoliciesConfig).collect(Collectors.toSet());
+        } else {
+            return policyPermissionRepository.findAllByPermissionPermissionName(permissionName).stream().map(PolicyPermission::
+                    getPoliciesConfig).collect(Collectors.toSet());
+
+        }
+
+    }
 
 }
 
