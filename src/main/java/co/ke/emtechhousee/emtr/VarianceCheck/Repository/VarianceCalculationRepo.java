@@ -22,7 +22,7 @@ public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculati
         v.glMaintenance.glName,
         v.glMaintenance.glNumber,
         v.glMaintenance.statementAccountNumber,
-        v.glMaintenance.currency.currencyName,
+        v.currency.currencyName,
         v.prevSourceClosingBal,
         v.prevDestinationClosingBal,
         v.currentSourceClosingBal,
@@ -42,7 +42,7 @@ public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculati
     )
     FROM VarianceCalculation v
     JOIN v.glMaintenance g
-    JOIN g.currency c
+    JOIN v.currency c
     WHERE v.reconDate = :reconDate
       AND g.id IN :glMaintenanceIds
     ORDER BY v.id
@@ -56,7 +56,7 @@ public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculati
         v.glMaintenance.glName,
         v.glMaintenance.glNumber,
         v.glMaintenance.statementAccountNumber,
-        v.glMaintenance.currency.currencyName,
+        v.currency.currencyName,
         v.prevSourceClosingBal,
         v.prevDestinationClosingBal,
         v.currentSourceClosingBal,
@@ -76,7 +76,7 @@ public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculati
     )
     FROM VarianceCalculation v
     JOIN v.glMaintenance g
-    JOIN g.currency c
+    JOIN v.currency c
     WHERE g.id IN :glMaintenanceIds
     ORDER BY v.id
     """)

@@ -41,7 +41,7 @@ public class ExcelServiceImpl implements ExcelService {
     private final ModuleTypeRepo moduleTypeRepository;
 
     private static final List<String> TEMPLATE_HEADERS = Arrays.asList(
-            "GL Name", "GL Number", "Statement Account Number", "Module Type",  "Currency", "Tolerance", "Access Fee", "Status"
+            "GL Name", "GL Number", "Statement Account Number", "Module Type",  "Currencies (comma separated)", "Tolerance", "Access Fee", "Status"
     );
 
     @Override
@@ -92,7 +92,7 @@ public class ExcelServiceImpl implements ExcelService {
 
             String[] instructions = {
                     "Required", "Required", "Optional",
-                    "Select from dropdown", "Select from dropdown", "number",
+                    "Select from dropdown", "Enter comma separated currencies (e.g. KES,USD)", "number",
                     "number", "true/false"
             };
 
@@ -109,7 +109,7 @@ public class ExcelServiceImpl implements ExcelService {
             Object[] sampleData = {
                     "Mastercard/Visa", "0001234567", "ACC-12345",
                     !moduleTypes.isEmpty() ? moduleTypes.get(0).getModuleName() : "Module Name",
-                    !currencies.isEmpty() ? currencies.get(0).getCurrencyName() : "Cuurency Name",
+                    currencies.size() >= 2 ? currencies.get(0).getCurrencyName() + "," + currencies.get(1).getCurrencyName() : (!currencies.isEmpty() ? currencies.get(0).getCurrencyName() : "KES,USD"),
                     100, 50, true
             };
 
@@ -172,24 +172,8 @@ public class ExcelServiceImpl implements ExcelService {
                 }
             }
 
-            // Currency dropdown (Column 4)
-            if (!currencies.isEmpty()) {
-                String[] currencyNames = currencies.stream()
-                        .filter(c -> c.getStatus() != null && c.getStatus())
-                        .map(Currency::getCurrencyName)
-                        .toArray(String[]::new);
-
-                if (currencyNames.length > 0) {
-                    DataValidationConstraint currencyConstraint =
-                            helper.createExplicitListConstraint(currencyNames);
-                    CellRangeAddressList currencyRange =
-                            new CellRangeAddressList(3, 5000, 4, 4);
-                    DataValidation currencyValidation =
-                            helper.createValidation(currencyConstraint, currencyRange);
-                    currencyValidation.setShowErrorBox(true);
-                    sheet.addValidationData(currencyValidation);
-                }
-            }
+            // Currency info (Column 4) - Note: Dropdown removed as it doesn't support multiple selection easily
+            // You can still add it if you want users to pick one, but they can type multiple.
 
             
 
@@ -370,11 +354,25 @@ public class ExcelServiceImpl implements ExcelService {
             }
             dto.setModuleTypeId(moduleTypeMap.get(moduleName));
 
-             String currencyName = getCellValueAsString(row.getCell(4));
-            if (currencyName == null || !currencyMap.containsKey(currencyName)) {
-                 throw new RuntimeException("Invalid Currency: " + currencyName);
+            String currencyNamesStr = getCellValueAsString(row.getCell(4));
+            if (currencyNamesStr == null || currencyNamesStr.isEmpty()) {
+                 throw new RuntimeException("Currency is required");
             }
-            dto.setCurrencyId(currencyMap.get(currencyName));
+            
+            List<String> currencyNames = Arrays.stream(currencyNamesStr.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toList());
+            
+            List<Long> currencyIds = new ArrayList<>();
+            for (String name : currencyNames) {
+                if (!currencyMap.containsKey(name)) {
+                    throw new RuntimeException("Invalid Currency: " + name);
+                }
+                currencyIds.add(currencyMap.get(name));
+            }
+            dto.setCurrencyIds(currencyIds);
+            dto.setCurrencyNames(currencyNames);
             
         
             dto.setTolerance(BigDecimal.valueOf(getCellValueAsInteger(row.getCell(5))));

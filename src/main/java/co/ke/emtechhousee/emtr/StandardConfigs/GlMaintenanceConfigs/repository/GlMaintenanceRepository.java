@@ -27,7 +27,7 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
 
     @Query("""
     SELECT g FROM GlMaintenance g
-    JOIN FETCH g.currency c
+    LEFT JOIN FETCH g.currencies c
     WHERE g.moduleType.id = :moduleTypeId
     AND g.status = true
     """)
