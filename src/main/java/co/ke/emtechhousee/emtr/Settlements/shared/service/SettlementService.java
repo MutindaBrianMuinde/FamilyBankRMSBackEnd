@@ -2,7 +2,9 @@ package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtPostingFileService;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
+import co.ke.emtechhousee.emtr.Settlements.kra.KraPdfGenerator;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
+import co.ke.emtechhousee.emtr.Settlements.kra.records.KraPostingFile;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ParticipantResponse;
@@ -35,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -52,6 +56,7 @@ public class SettlementService {
     private final ImtPostingFileService imtPostingFileService;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final KraService kraService;
+    private final KraPdfGenerator kraPdfGenerator;
 
     public Object process(SettlementProcessRequest request) throws ParseException {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
@@ -263,6 +268,22 @@ public class SettlementService {
         if (ReconType.IMTS.equals(moduleType.getReconType())) {
             return imtPostingFileService.generate(request, moduleType);
         }
+        if(ReconType.UTILITIES.equals(moduleType.getReconType())) {
+
+           for ( Long glId:moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet())){
+               KraPostingFile postingFile = kraService.generateKRApostingFile(glId, fromStringToDate(request.getSettlementDate()));
+
+               PostingFileResult   pdfBytes = null ;
+               try {
+                   pdfBytes = new PostingFileResult( kraPdfGenerator.generate(postingFile, fromStringToLocalDate(request.getSettlementDate())),"kra_posting.pdf",
+                           "application/pdf");
+               } catch (Exception e) {
+                   throw new RuntimeException(e);
+               };
+
+               return pdfBytes;
+           }
+        }
 
         PostingFileGenerator generator = postingGenerators.get(
                 moduleType.getModuleName().toUpperCase());
@@ -386,6 +407,15 @@ public class SettlementService {
             return formatter.parse(date);
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid date format. Expected format: yyyy-MM-dd", e);
+        }
+    }
+
+    private LocalDate fromStringToLocalDate(String date) {
+        try {
+            return LocalDate.parse(date);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    "Invalid date format. Expected format: yyyy-MM-dd", e);
         }
     }
 }

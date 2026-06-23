@@ -62,7 +62,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntimeException(RuntimeException ex) {
         log.error("RuntimeException encountered: {}", ex.getMessage(), ex);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), "RUNTIME_EXCEPTION");
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong", "RUNTIME_EXCEPTION");
     }
 
     @ExceptionHandler(Exception.class)

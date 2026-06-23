@@ -239,6 +239,8 @@ public class KraService {
             }
         }
     }
+
+
     public KraPostingFile generateKRApostingFile(Long glMaintenanceId, Date targetDate) {
         var reconDate = normalizeToMidnight(targetDate);
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
