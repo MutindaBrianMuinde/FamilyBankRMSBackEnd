@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Settlements.CreditCard.processors;
 
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
@@ -29,91 +30,35 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import java.io.InputStream;
 
 import java.io.*;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.stream.Stream;
+import java.util.Objects;
 import java.time.Instant;
+import java.util.concurrent.ThreadLocalRandom;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
-/**
- * Settlement processor for FBLK Credit Card files.
- *
- * <p>Reads TWO files from the same date folder:
- * <ol>
- *   <li><b>Movements file</b> – Card Holder Transaction (movement) Details FBLK DD {dd.MM.yy}{ext}
- *       <br>Processes rows where ENTRY is {@code PaymentCredit} or {@code PaymentDebit} only.</li>
- *   <li><b>Fees file</b> – {@code Credit Card Fees .csv}
- *       <br>Processes every row that has a non-zero DEBIT or CREDIT value.</li>
- * </ol>
- *
- * <p>Both files write into the same {@code settlements} table under a single
- * {@code ReconMgt} lifecycle (IN_PROGRESS → COMPLETED / FAILED).
- *
- * ────────────────────────────────────────────────────────────────────
- *  MOVEMENTS file – column layout (0-based)
- * ────────────────────────────────────────────────────────────────────
- *  0  Reff Number
- *  1  CARDNO
- *  2  AccountNumber
- *  3  POSTDATE
- *  4  EMBNAME
- *  5  NARRATION
- *  6  ENTRY
- *  7  DEBITS
- *  8  CREDITS
- *  9  Control A/c
- * 10  I044_REASON_CODE
- * 11  ORIG_MSG_TYPE
- * 12  CONTRA_ACCOUNTS
- * 13  GL_ACCOUNT
- * 14  REG TIME
- * 15  Network
- * 16  Reference
- * 17  National ID
- * 18  Account Number (full)
- * 19  MCC ID
- * 20  Terminal Owner
- * 21  Terminal RID
- * 22  cycle
- * 23  Entry Mode
- * 24  ECI
- * 25  Contract ID
- * 26  AUTHCODE
- * 27  RRN
- *
- * ────────────────────────────────────────────────────────────────────
- *  FEES file – column layout (0-based)
- * ────────────────────────────────────────────────────────────────────
- *  0  Tran ID          → referenceNumber
- *  1  POSTDATE
- *  2  ENTRY            → transactionType
- *  3  CARDNO           → cardNumber
- *  4  Bank Account Number → accountNumber
- *  5  DEBIT            (negative values; abs() used)
- *  6  CREDIT
- *  7  TITLE            (ignored)
- *  8  FIRST NAME       ─┐
- *  9  MIDDLE NAME       ├─ joined → customerName
- * 10  LAST NAME        ─┘
- * 11  STATUS           (ignored)
- * 12  REG TIME         → settlementTimeStamp
- * 13  National ID      (ignored)
- * 14  Days In Arrears  (ignored)
- * 15  Performance      → performance
- * 16  c_id             → contractId
- */
+
+
+
 @Service("CREDIT CARDS")
 @Slf4j
 @RequiredArgsConstructor
-public class CreditCardSettlementService implements SettlementProcessor {
+public class CreditCardSettlementService implements SettlementProcessor, PostingFileGenerator {
 
-    // ── Movements file column indices ────────────────────────────────
+    // ── Movements file column indices 
     private static final int MOV_REFF_NUMBER    = 0;
     private static final int MOV_CARDNO         = 1;
     private static final int MOV_ACCOUNT_NUM    = 2;
@@ -146,7 +91,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
     private static final int FEE_MIDDLE_NAME    = 9;
     private static final int FEE_LAST_NAME      = 10;
     private static final int FEE_REG_TIME       = 12;
-    
+    private static final int FEE_NATIONAL_ID    = 13;
     private static final int FEE_PERFORMANCE    = 15;
     private static final int FEE_C_ID           = 16;
 
@@ -163,7 +108,22 @@ public class CreditCardSettlementService implements SettlementProcessor {
     private final SourceLocationRepository  sourceLocationRepository;
     private final FileConfigRepository      fileConfigRepository;
 
-   
+    private static final String GL_COLLECTION_ACCOUNT = "000000000289";
+    private static final String GL_DEBTORS_ACCOUNT    = "A20020040";
+    private static final String CASH_WITHDRAWAL_FEES_ACCOUNT = "I03006021";
+    private static final String EXCISE_FEES_CASH_ADVANCE_ACCOUNT  = "L50200013";
+    private static final String INSUARANCE_PREMIUM_FEES_ACCOUNT  = "L50210062";
+    private static final String INTEREST_FEES_ACCOUNT  = "I03006024";
+    private static final String OVERDUE_FEES_ACCOUNT  = "I03006025";
+    private static final String OVERLIMIT_FEES_ACCOUNT  = "I03006026";
+    private static final String DEBTORS_SUSPENCE_NPA_ACCOUNT = "L50210057";
+    private static final String CARD_REPLACEMENT_FEE_ACCOUNT = "I03006028";
+
+
+    /** Fixed batch number for all rows in every run */
+    int BATCH_NO = generateBatchNo();
+
+
     @Override
     public SettlementProcessResponse process(SettlementProcessRequest request) {
 
@@ -318,6 +278,624 @@ public class CreditCardSettlementService implements SettlementProcessor {
         }
     }
 
+
+    @Transactional(readOnly = true)
+    @Override
+    public byte[] generate(SettlementProcessRequest request) {
+
+        try {
+            Date settlementDate = new SimpleDateFormat("yyyy-MM-dd")
+                    .parse(request.getSettlementDate());
+
+            // ── 1. Load PaymentCredit settlements 
+            List<Settlements> paymentCreditSettlements = settlementsRepository
+                    .findByModuleAndDateAndTransactionType(
+                            request.getModuleTypeId(), settlementDate, "PaymentCredit");
+
+            // ── 2. Load PaymentDebit Reversal settlements
+            List<Settlements> paymentDebitReversals = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumber(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "Reversal");
+
+            // ── 3. Load Cash withdrawl fees settlements
+            List<Settlements> cashWithdrawalFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Cash Withdrawal Fee", "PA");
+
+            // ── 4 Load excise fees cash advance settlements
+            List<Settlements> exciseFeeCashAdvance = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Excise Fee Cash Advance", "PA");
+
+            // ── 5. Load excise fees settlements
+            List<Settlements> exciseFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Excise Fees", "PA");
+
+            // ── 6. Load insuarance fees settlements
+            List<Settlements> insuaranceFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Insurance Fees FBLK", "PA");
+
+             // ── 7. Load interest fees settlements
+            List<Settlements> interestFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Interest Fees", "PA");
+
+             // ── 8. Load overdue fees settlements
+            List<Settlements> overdueFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Overdue Fees", "PA");
+
+             // ── 9. Load overdue fees settlements
+            List<Settlements> overLimitFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "Overlimit Fees", "PA");
+
+             // ── 9. Load overdue fees settlements
+            List<Settlements> nonPerformingSettlements = settlementsRepository.findByModuleAndDateAndPerformance(
+                            request.getModuleTypeId(), settlementDate, "NPA");
+
+            List<Settlements> cardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLike(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "repla");
+
+            List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLike(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex");
+
+
+            if (paymentCreditSettlements.isEmpty()) {
+                log.warn("No PaymentCredit settlements found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (paymentDebitReversals.isEmpty()) {
+                log.warn("No PaymentDebit Reversal settlements found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (cashWithdrawalFees.isEmpty()) {
+                log.warn("No Cash withdrawal fees found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (exciseFeeCashAdvance.isEmpty()) {
+                log.warn("No excise fees cash advance found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (exciseFees.isEmpty()) {
+                log.warn("No excise fees found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (insuaranceFees.isEmpty()) {
+                log.warn("No Insuarance Premium fees found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (interestFees.isEmpty()) {
+                log.warn("No Interest fees  found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (overdueFees.isEmpty()) {
+                log.warn("No Overdue fees  found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (overLimitFees.isEmpty()) {
+                log.warn("No Overlimit fees  found for date: {} — skipping block", request.getSettlementDate());
+            }
+          
+            if (nonPerformingSettlements.isEmpty()) {
+                log.warn("No Non perfoming settlements not found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (cardReplacementFees.isEmpty()) {
+                log.warn("No Card replacement fee settlements found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            if (exciseDutycardReplacementFees.isEmpty()) {
+                log.warn("No Excise Duty Card replacement fee settlements found for date: {} — skipping block", request.getSettlementDate());
+            }
+
+            log.info("Generating Credit Card posting file — PaymentCredit: {}, PaymentDebit Reversals: {}, Cash withdrawal Fees: {}, " + 
+            " Excise Fee Cash advance: {}, Excise Fees: {}, InsuarancePremium {}, " + " InterestFees: {}, OverdueFees: {}, OverLimit Fees {}, nonPerformingSettlements {}, card replacement fees {}, ExciseDutyCardCardreplacement {} ",
+            paymentCreditSettlements.size(), paymentDebitReversals.size(), cashWithdrawalFees.size(), exciseFeeCashAdvance.size(), 
+            exciseFees.size(), insuaranceFees.size(), interestFees.size(), overdueFees.size(), overLimitFees.size(), nonPerformingSettlements.size(), cardReplacementFees.size(), exciseDutycardReplacementFees.size());
+
+            // ── 3. Load macro-enabled template 
+            InputStream templateStream = getClass()
+                    .getClassLoader()
+                    .getResourceAsStream("templates/sample_posting_batch.xlsm");
+
+            if (templateStream == null) {
+                throw new RuntimeException("Template not found at resources/templates/sample_posting_batch.xlsm");
+            }
+
+            XSSFWorkbook workbook = new XSSFWorkbook(templateStream);
+            Sheet sheet = workbook.getSheetAt(0);
+
+            // ── 4. Detect template structure (END column)
+            Row templateRow = sheet.getRow(1);
+            if (templateRow == null) {
+                throw new RuntimeException("Template row not found (row 1)");
+            }
+
+            int lastColIndex = templateRow.getLastCellNum() - 1;
+
+            Cell templateEndCell = templateRow.getCell(lastColIndex);
+            if (templateEndCell == null) {
+                throw new RuntimeException("END column not found in template row");
+            }
+
+            CellStyle endCellStyle = templateEndCell.getCellStyle();
+            String endCellValue = (templateEndCell.getCellType() == CellType.STRING)
+                    ? templateEndCell.getStringCellValue()
+                    : "~~END~~";
+
+            // ── 5. Clear sample data (keep header row 0) 
+            int lastRow = sheet.getLastRowNum();
+            for (int i = 1; i <= lastRow; i++) {
+                Row row = sheet.getRow(i);
+                if (row != null) sheet.removeRow(row);
+            }
+
+            // ── 6. Prepare date/cycle formatters 
+            SimpleDateFormat initiationDateFmt  = new SimpleDateFormat("dd/MM/yyyy");
+            SimpleDateFormat valueDateFmt       = new SimpleDateFormat("dd/MM/yyyy");
+            SimpleDateFormat transParticularFmt = new SimpleDateFormat("dd.MM.yyyy");
+
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(settlementDate);
+
+            String finCycle            = "FY" + cal.get(Calendar.YEAR);
+            String periodCode          = new SimpleDateFormat("MMM").format(settlementDate).toUpperCase();
+            String initiationDate      = initiationDateFmt.format(new Date());
+            String valueDate           = valueDateFmt.format(new Date());
+            String transParticularDate = transParticularFmt.format(settlementDate);
+
+            int rowNum = 1;
+            int currNo = 1;
+
+
+            for (Settlements s : nonPerformingSettlements) {
+                String non_perfoming_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        DEBTORS_SUSPENCE_NPA_ACCOUNT, "000", "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + non_perfoming_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+              //  BLOCK 3 — Cash withdrawal fees
+            for (Settlements s : cashWithdrawalFees) {
+                String cash_withdrawal_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() + " " + 
+                        " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        CASH_WITHDRAWAL_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + cash_withdrawal_extra_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            //  BLOCK 4 — Excise Fee Cash Advance
+            for (Settlements s : exciseFeeCashAdvance) {
+                String excise_fee_cash_advance_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        EXCISE_FEES_CASH_ADVANCE_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + excise_fee_cash_advance_extra_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+             //  BLOCK 5 — Excise Fees
+            for (Settlements s : exciseFees) {
+                String excise_fees_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        EXCISE_FEES_CASH_ADVANCE_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + excise_fees_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            //  BLOCK 6 — Insuarance premium Fees
+            for (Settlements s : insuaranceFees) {
+                String insuarance_premium_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        INSUARANCE_PREMIUM_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + insuarance_premium_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            //  BLOCK 7 — Interest Fees 
+            for (Settlements s : interestFees) {
+                String interest_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        INTEREST_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + interest_fee_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            //  BLOCK 8 — Overdue Fees 
+            for (Settlements s : overdueFees) {
+                String overdue_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        OVERDUE_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + overdue_fee_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+           
+            //  BLOCK 9 — Overlimit Fees 
+            for (Settlements s : overLimitFees) {
+                String overlimit_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        OVERLIMIT_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + overlimit_fee_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            // ── Aggregated Debit Row — sum of NPA + all fee settlements → GL Debtors Account
+            BigDecimal aggregatedDebitAmount = Stream.of(
+                    nonPerformingSettlements,
+                    cashWithdrawalFees,
+                    exciseFeeCashAdvance,
+                    exciseFees,
+                    insuaranceFees,
+                    interestFees,
+                    overdueFees,
+                    overLimitFees
+            )
+            .flatMap(List::stream)
+            .map(Settlements::getSettlementAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (aggregatedDebitAmount.compareTo(BigDecimal.ZERO) > 0) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        aggregatedDebitAmount,
+                        GL_DEBTORS_ACCOUNT, "000", "D", valueDate,
+                        "Card fees dd " + transParticularDate,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            } else {
+                log.warn("Aggregated debit amount is zero — skipping aggregated debit row");
+            }
+
+              //  BLOCK 10 — Card replacement fee 
+            for (Settlements s : cardReplacementFees) {
+                String card_replacemnt_fee_details = s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        CARD_REPLACEMENT_FEE_ACCOUNT, accountBranch, "C", valueDate,
+                        "Card replacement fee DD " + transParticularDate + " " + card_replacemnt_fee_details,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+             //  BLOCK 11 —Excise duty  Card replacement fee 
+            for (Settlements s : exciseDutycardReplacementFees) {
+                String excise_duty_card_replacemnt_fee_details = s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        EXCISE_FEES_CASH_ADVANCE_ACCOUNT, accountBranch, "C", valueDate,
+                        "Excise duty Card replacement fee DD " + transParticularDate + " " + excise_duty_card_replacemnt_fee_details,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            for (Settlements s : cardReplacementFees) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        GL_DEBTORS_ACCOUNT, "000", "D", valueDate,
+                        "Payment Debit DD " + transParticularDate + " " + s.getCardNumber(),
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+
+            for (Settlements s : exciseDutycardReplacementFees) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        GL_DEBTORS_ACCOUNT, "000", "D", valueDate,
+                        "Payment Debit DD " + transParticularDate + " " + s.getCardNumber(),
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+               // ═════════════════════════════════════════════════════════════
+            //  BLOCK 2 — PaymentDebit Reversals (referenceNumber = 'Reversal')
+            //
+            //  Pass 1 → ALL credits to accountNumber (customer account)
+            //           ACCOUNT_BRANCH = first 3 digits of accountNumber
+            //           INSTRUMENT_NO  = empty
+            //
+            //  Pass 2 → ALL debits  to A20020040     (Debtors Account)
+            //           ACCOUNT_BRANCH = "000"
+            //           INSTRUMENT_NO  = contractId
+            // ═════════════════════════════════════════════════════════════
+
+            for (Settlements s : paymentDebitReversals) {
+                String cardInfo      = "CARD NO. " + (s.getCardNumber() != null ? s.getCardNumber() : "");
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        s.getAccountNumber(), accountBranch, "C", valueDate,
+                        "Reversal CAD DD " + transParticularDate + " " + cardInfo,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            for (Settlements s : paymentDebitReversals) {
+                String cardInfo = "CARD NO. " + (s.getCardNumber() != null ? s.getCardNumber() : "");
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        GL_DEBTORS_ACCOUNT, "000", "D", valueDate,
+                        "Payment Debit DD " + transParticularDate + " " + cardInfo,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            
+            // ═════════════════════════════════════════════════════════════
+            //  BLOCK 1 — PaymentCredit
+            //
+            //  Pass 1 → ALL debits  to 000000000289 (Collection Account)
+            //           ACCOUNT_BRANCH = "000"
+            //           INSTRUMENT_NO  = referenceNumber
+            //
+            //  Pass 2 → ALL credits to A20020040    (Debtors Account)
+            //           ACCOUNT_BRANCH = "000"
+            //           INSTRUMENT_NO  = authCode
+            // ═════════════════════════════════════════════════════════════
+
+            for (Settlements s : paymentCreditSettlements) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        GL_COLLECTION_ACCOUNT, "000", "D", valueDate,
+                        buildAddlText(s),
+                        s.getReferenceNumber(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            for (Settlements s : paymentCreditSettlements) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        GL_DEBTORS_ACCOUNT, "000", "C", valueDate,
+                        "Payment credit dd " + transParticularDate,
+                        s.getAuthCode(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
+            // ── Aggregated Cash withdrwal fees
+            BigDecimal aggregatedCashWithdrawalFees = Stream.of(
+                    cashWithdrawalFees
+            )
+            .flatMap(List::stream)
+            .map(Settlements::getSettlementAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (aggregatedCashWithdrawalFees.compareTo(BigDecimal.ZERO) > 0) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        aggregatedCashWithdrawalFees,
+                        CASH_WITHDRAWAL_FEES_ACCOUNT, "000", "C", valueDate,
+                        "Cash Withdrawal fees dd " + transParticularDate,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            } else {
+                log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
+            }
+
+            // ── Aggregated Excise Duty Cash Advance fees
+            BigDecimal aggregatedExciseCashAdvanceFees = Stream.of(
+                    exciseFeeCashAdvance
+            )
+            .flatMap(List::stream)
+            .map(Settlements::getSettlementAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (aggregatedExciseCashAdvanceFees.compareTo(BigDecimal.ZERO) > 0) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        aggregatedExciseCashAdvanceFees,
+                        EXCISE_FEES_CASH_ADVANCE_ACCOUNT, "000", "C", valueDate,
+                        "Excise Duty Cash Adavnce fees dd " + transParticularDate,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            } else {
+                log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
+            }
+
+
+             // ── Aggregated Cards Fee(Cash withdrwal _ Excise Duty Fees)
+            BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
+                    cashWithdrawalFees,
+                    exciseFeeCashAdvance
+            )
+            .flatMap(List::stream)
+            .map(Settlements::getSettlementAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (aggregatedExciseCashWithdrawalFees.compareTo(BigDecimal.ZERO) > 0) {
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        aggregatedExciseCashWithdrawalFees,
+                        GL_DEBTORS_ACCOUNT, "000", "D", valueDate,
+                        "Cards fees dd " + transParticularDate,
+                        "",
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            } else {
+                log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
+            }
+
+                   
+
+            // ── Terminal ~~END~~ row (all columns) 
+            Row endRow = sheet.createRow(rowNum++);
+            for (int i = 0; i <= lastColIndex; i++) {
+                Cell cell = endRow.createCell(i);
+                cell.setCellValue(endCellValue);
+                cell.setCellStyle(endCellStyle);
+            }
+
+            // ── Auto-size & write 
+            for (int i = 0; i <= lastColIndex; i++) {
+                sheet.autoSizeColumn(i);
+            }
+
+            workbook.setForceFormulaRecalculation(true);
+
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            workbook.write(bos);
+            workbook.close();
+
+            log.info("Credit Card posting file generated — total rows written: {}", rowNum - 1);
+
+            return bos.toByteArray();
+
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate Credit Card posting file: " + e.getMessage(), e);
+        }
+    }
+
+    
+    private void writePostingRow(Row row,
+                                 int currNo,
+                                 String finCycle,
+                                 String periodCode,
+                                 String initiationDate,
+                                 BigDecimal amount,
+                                 String account,
+                                 String accountBranch,
+                                 String drCr,
+                                 String valueDate,
+                                 String addlText,
+                                 String instrumentNo,
+                                 int lastColIndex,
+                                 String endCellValue,
+                                 CellStyle endCellStyle) {
+
+        row.createCell(0).setCellValue("EXTSYS");
+        row.createCell(1).setCellValue(BATCH_NO);
+        row.createCell(2).setCellValue("000");
+        row.createCell(3).setCellValue(currNo);
+        row.createCell(4).setCellValue("O");
+        row.createCell(5).setCellValue(finCycle);
+        row.createCell(6).setCellValue(periodCode);
+        row.createCell(7).setCellValue("KES");
+        row.createCell(8).setCellValue(initiationDate);
+        row.createCell(9).setCellValue(amount.doubleValue());
+        row.createCell(10).setCellValue(amount.doubleValue());
+        row.createCell(11).setCellValue(1);
+        row.createCell(12).setCellValue(account);
+        row.createCell(13).setCellValue(accountBranch);
+        row.createCell(14).setCellValue("ATA");
+        row.createCell(15).setCellValue(drCr);
+        row.createCell(16).setCellValue(valueDate);
+        row.createCell(17).setCellValue(addlText);
+
+        row.createCell(lastColIndex - 1).setCellValue(instrumentNo != null ? instrumentNo : "");
+
+        Cell endCell = row.createCell(lastColIndex);
+        endCell.setCellValue(endCellValue);
+        endCell.setCellStyle(endCellStyle);
+    }
+
+    /**
+     * Builds ADDL_TEXT for PaymentCredit debit leg:
+     * "Credit Card Transfer {transParticular}", truncated to 100 chars.
+     */
+    private String buildAddlText(Settlements s) {
+        String raw = "Credit Card Transfer " + (s.getTransParticular() != null ? s.getTransParticular() : "");
+        return raw.length() > 100 ? raw.substring(0, 100) : raw;
+    }
+
+    /**
+     * Derives ACCOUNT_BRANCH from the first 3 characters of an account number.
+     * e.g. "065000006071" → "065". Falls back to "000" if null or shorter than 3.
+     */
+    private String extractAccountBranch(String accountNumber) {
+        if (accountNumber == null || accountNumber.trim().length() < 3) return "000";
+        return accountNumber.trim().substring(0, 3);
+    }
+
+
     private void parseMovementsFile(String path,
                                     ModuleType moduleType,
                                     GlMaintenance glMaintenance,
@@ -377,6 +955,8 @@ public class CreditCardSettlementService implements SettlementProcessor {
                     String terminalRid = safeGet(record, MOV_TERMINAL_RID);
                     String accountFull = normalizeAccountNumber(safeGet(record, MOV_ACCOUNT_FULL));
                     String contractId  = safeGet(record, MOV_CONTRACT_ID);
+                    String authCode    = safeGet(record, MOV_AUTHCODE);
+                    String nationalId  = safeGet(record, MOV_NATIONAL_ID);
 
                     Settlements s = Settlements.builder()
                             .transactionType(entry)
@@ -393,7 +973,9 @@ public class CreditCardSettlementService implements SettlementProcessor {
                                     regTime, embName, entry, cardNumber, effectiveRef, amount, terminalRid))
                             .terminalNumber(terminalRid)
                             .customerName(embName)
+                            .nationalId(nationalId)
                             .contractId(contractId)
+                            .authCode(authCode)
                             .moduleType(moduleType)
                             .glMaintenance(glMaintenance)
                             .build();
@@ -476,6 +1058,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
                     String regTime     = safeGet(record, FEE_REG_TIME);
                     String performance = safeGet(record, FEE_PERFORMANCE);
                     String contractId  = safeGet(record, FEE_C_ID);
+                    String nationalId  = safeGet(record, FEE_NATIONAL_ID);
 
                     String customerName = buildCustomerName(firstName, middleName, lastName);
 
@@ -493,6 +1076,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
                             .transParticular(buildFeesTransParticular(
                                     regTime, customerName, entry, cardNumber, tranId, amount, performance))
                             .customerName(customerName)
+                            .nationalId(nationalId)
                             .contractId(contractId)
                             .performance(performance)
                             .moduleType(moduleType)
@@ -512,6 +1096,9 @@ public class CreditCardSettlementService implements SettlementProcessor {
         log.info("Fees file done — fees read: {}, fees inserted: {}, fees skipped: {}",
                 c.read - readBefore, c.inserted - insertedBefore, c.skipped - skippedBefore);
     }
+
+
+
 
     
     private CSVParser buildCsvParser(File file) throws IOException {
@@ -540,17 +1127,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
         return e.equals("paymentcredit") || e.equals("paymentdebit");
     }
 
-    /**
-     * Builds the customer name by joining FIRST NAME, MIDDLE NAME, and LAST NAME,
-     * skipping blank parts so double-spaces never appear.
-     *
-     * <p>Examples:
-     * <pre>
-     *   "DAVID", "MUMO", "LAI"       → "DAVID MUMO LAI"
-     *   "NICKSON", "",   "KIPNGETICH" → "NICKSON KIPNGETICH"
-     *   "LEWIS",  null,  "MUTHOMI"    → "LEWIS MUTHOMI"
-     * </pre>
-     */
+    
     private String buildCustomerName(String firstName, String middleName, String lastName) {
         return Arrays.stream(new String[]{firstName, middleName, lastName})
                 .filter(s -> s != null && !s.trim().isEmpty())
@@ -681,6 +1258,11 @@ public class CreditCardSettlementService implements SettlementProcessor {
         return userRepository.findByEmail(email)
                 .map(u -> u.getFirstName() + " " + u.getLastName())
                 .orElse(email);
+    }
+
+
+    private int generateBatchNo() {
+        return ThreadLocalRandom.current().nextInt(1000, 10000);
     }
 
     private String normalizeAccountNumber(String accountNo) {
