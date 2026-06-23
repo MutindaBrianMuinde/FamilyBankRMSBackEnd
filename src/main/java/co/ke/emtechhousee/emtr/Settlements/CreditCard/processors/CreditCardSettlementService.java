@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.CreditCard.processors;
 
+import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
@@ -162,6 +163,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
     private final ModuleTypeRepo            moduleRepository;
     private final SourceLocationRepository  sourceLocationRepository;
     private final FileConfigRepository      fileConfigRepository;
+    private final KraService kraService;
 
    
     @Override
