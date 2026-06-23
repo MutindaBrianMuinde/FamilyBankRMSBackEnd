@@ -82,7 +82,7 @@ public class GlobalExceptionHandler {
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "Something went wrong while processing your reques",
+                "Something went wrong while processing your request",
                 "DATABASE_ERROR"
         );
     }
@@ -94,7 +94,7 @@ public class GlobalExceptionHandler {
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "Something went wrong while processing your reques",
+                "Something went wrong while processing your request",
                 "PERSISTENCE_ERROR"
         );
     }
@@ -114,7 +114,7 @@ public class GlobalExceptionHandler {
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                "Invalid parameter type provided.",
+                "Invalid parameter type provided",
                 "INVALID_PARAMETER"
         );
     }
