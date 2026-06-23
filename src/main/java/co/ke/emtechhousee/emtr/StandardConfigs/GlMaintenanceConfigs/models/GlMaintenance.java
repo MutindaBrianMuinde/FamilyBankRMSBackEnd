@@ -13,12 +13,14 @@ import java.math.BigDecimal;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import java.util.List;
+
 @Entity
 @Table(name = "gl_maintenance",uniqueConstraints = {@UniqueConstraint(name = "uk_gl_maintenance",  columnNames = {"gl_number", "gl_name", "module_type_id"})})
 @Getter
 @Setter
-@ToString(exclude = {"moduleType", "currency"})
-@EqualsAndHashCode(exclude = {"moduleType", "currency"})
+@ToString(exclude = {"moduleType", "currencies"})
+@EqualsAndHashCode(exclude = {"moduleType", "currencies"})
 @NoArgsConstructor
 @AllArgsConstructor
 public class GlMaintenance {
@@ -40,9 +42,13 @@ public class GlMaintenance {
     @JoinColumn(name = "module_type_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_module_type"))
     private ModuleType moduleType;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "currency_id", nullable = false, foreignKey = @ForeignKey(name = "fk_gl_maintenance_currency"))
-    private Currency currency;
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "gl_maintenance_currencies",
+            joinColumns = @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_currencies_gl")),
+            inverseJoinColumns = @JoinColumn(name = "currency_id", foreignKey = @ForeignKey(name = "fk_gl_currencies_currency"))
+    )
+    private List<Currency> currencies;
 
     @Column(name = "tolerance")
     private BigDecimal tolerance;

@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.CreditCard.processors;
 
+import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
-import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
@@ -15,13 +15,13 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.Sour
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig.FileType;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -30,139 +30,160 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.time.Instant;
-import java.text.ParseException;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
 /**
- * Settlement processor for FBLK Card Holder Transaction (movement) Details files.
+ * Settlement processor for FBLK Credit Card files.
  *
- * <p>Expected file location pattern:
- * <pre>
- *   {sourceLocation.localPath}/{folder}/Card Holder Transaction (movement) Details FBLK DD {dd.MM.yy}{fileExtension}
- * </pre>
- * where the folder itself is named after the processing date, e.g. {@code 05.05.2026-Afternoon}.
+ * <p>Reads TWO files from the same date folder:
+ * <ol>
+ *   <li><b>Movements file</b> – Card Holder Transaction (movement) Details FBLK DD {dd.MM.yy}{ext}
+ *       <br>Processes rows where ENTRY is {@code PaymentCredit} or {@code PaymentDebit} only.</li>
+ *   <li><b>Fees file</b> – {@code Credit Card Fees .csv}
+ *       <br>Processes every row that has a non-zero DEBIT or CREDIT value.</li>
+ * </ol>
  *
- * <p>CSV column layout (0-based indices used throughout):
- * <pre>
- *  0  - Reff Number
- *  1  - CARDNO          (masked card number  e.g. 423932******0055)
- *  2  - AccountNumber   (customer account    e.g. 423932****5047 or CNTRxx****xxxx)
- *  3  - POSTDATE        (e.g. "May 5, 2026")
- *  4  - EMBNAME         (cardholder name)
- *  5  - NARRATION       (transaction category: Payment Credit, Interest, Charge, Purchase, …)
- *  6  - ENTRY           (sub-narration / entry type)
- *  7  - DEBITS
- *  8  - CREDITS
- *  9  - Control A/c
- * 10  - I044_REASON_CODE
- * 11  - ORIG_MSG_TYPE
- * 12  - CONTRA_ACCOUNTS
- * 13  - GL_ACCOUNT
- * 14  - REG TIME        (transaction timestamp)
- * 15  - Network
- * 16  - Reference       (payment reference / narration detail)
- * 17  - National ID
- * 18  - Account Number  (full account number)
- * 19  - MCC ID
- * 20  - Terminal Owner
- * 21  - Terminal RID    (terminal identifier)
- * 22  - cycle
- * 23  - Entry Mode
- * 24  - ECI
- * 25  - Contract ID
- * 26  - AUTHCODE
- * 27  - RRN
- * </pre>
+ * <p>Both files write into the same {@code settlements} table under a single
+ * {@code ReconMgt} lifecycle (IN_PROGRESS → COMPLETED / FAILED).
+ *
+ * ────────────────────────────────────────────────────────────────────
+ *  MOVEMENTS file – column layout (0-based)
+ * ────────────────────────────────────────────────────────────────────
+ *  0  Reff Number
+ *  1  CARDNO
+ *  2  AccountNumber
+ *  3  POSTDATE
+ *  4  EMBNAME
+ *  5  NARRATION
+ *  6  ENTRY
+ *  7  DEBITS
+ *  8  CREDITS
+ *  9  Control A/c
+ * 10  I044_REASON_CODE
+ * 11  ORIG_MSG_TYPE
+ * 12  CONTRA_ACCOUNTS
+ * 13  GL_ACCOUNT
+ * 14  REG TIME
+ * 15  Network
+ * 16  Reference
+ * 17  National ID
+ * 18  Account Number (full)
+ * 19  MCC ID
+ * 20  Terminal Owner
+ * 21  Terminal RID
+ * 22  cycle
+ * 23  Entry Mode
+ * 24  ECI
+ * 25  Contract ID
+ * 26  AUTHCODE
+ * 27  RRN
+ *
+ * ────────────────────────────────────────────────────────────────────
+ *  FEES file – column layout (0-based)
+ * ────────────────────────────────────────────────────────────────────
+ *  0  Tran ID          → referenceNumber
+ *  1  POSTDATE
+ *  2  ENTRY            → transactionType
+ *  3  CARDNO           → cardNumber
+ *  4  Bank Account Number → accountNumber
+ *  5  DEBIT            (negative values; abs() used)
+ *  6  CREDIT
+ *  7  TITLE            (ignored)
+ *  8  FIRST NAME       ─┐
+ *  9  MIDDLE NAME       ├─ joined → customerName
+ * 10  LAST NAME        ─┘
+ * 11  STATUS           (ignored)
+ * 12  REG TIME         → settlementTimeStamp
+ * 13  National ID      (ignored)
+ * 14  Days In Arrears  (ignored)
+ * 15  Performance      → performance
+ * 16  c_id             → contractId
  */
 @Service("CREDIT CARDS")
 @Slf4j
 @RequiredArgsConstructor
 public class CreditCardSettlementService implements SettlementProcessor {
 
-    private static final int COL_REFF_NUMBER   = 0;
-    private static final int COL_CARDNO        = 1;
-    private static final int COL_ACCOUNT_NUM   = 2;
-    private static final int COL_POST_DATE     = 3;
-    private static final int COL_EMBNAME       = 4;
-    private static final int COL_NARRATION     = 5;
-    private static final int COL_ENTRY         = 6;
-    private static final int COL_DEBITS        = 7;
-    private static final int COL_CREDITS       = 8;
-    private static final int COL_GL_ACCOUNT    = 13;
-    private static final int COL_REG_TIME      = 14;
-    private static final int COL_REFERENCE     = 16;
-    private static final int COL_NATIONAL_ID   = 17;
-    private static final int COL_ACCOUNT_FULL  = 18;
-    private static final int COL_MCC_ID        = 19;
-    private static final int COL_TERMINAL_OWNER = 20;
-    private static final int COL_TERMINAL_RID  = 21;
-    private static final int COL_CONTRACT_ID   = 25;
-    private static final int COL_AUTHCODE      = 26;
-    private static final int COL_RRN           = 27;
+    // ── Movements file column indices ────────────────────────────────
+    private static final int MOV_REFF_NUMBER    = 0;
+    private static final int MOV_CARDNO         = 1;
+    private static final int MOV_ACCOUNT_NUM    = 2;
+    private static final int MOV_POST_DATE      = 3;
+    private static final int MOV_EMBNAME        = 4;
+    private static final int MOV_NARRATION      = 5;
+    private static final int MOV_ENTRY          = 6;
+    private static final int MOV_DEBITS         = 7;
+    private static final int MOV_CREDITS        = 8;
+    private static final int MOV_GL_ACCOUNT     = 13;
+    private static final int MOV_REG_TIME       = 14;
+    private static final int MOV_REFERENCE      = 16;
+    private static final int MOV_NATIONAL_ID    = 17;
+    private static final int MOV_ACCOUNT_FULL   = 18;
+    private static final int MOV_MCC_ID         = 19;
+    private static final int MOV_TERMINAL_OWNER = 20;
+    private static final int MOV_TERMINAL_RID   = 21;
+    private static final int MOV_CONTRACT_ID    = 25;
+    private static final int MOV_AUTHCODE       = 26;
+    private static final int MOV_RRN            = 27;
 
-    /** Amount in the CSV is in the base currency unit (KES) – no divide-by-100 needed. */
+    private static final int FEE_TRAN_ID        = 0;
+    private static final int FEE_POSTDATE       = 1;
+    private static final int FEE_ENTRY          = 2;
+    private static final int FEE_CARDNO         = 3;
+    private static final int FEE_BANK_ACCOUNT   = 4;
+    private static final int FEE_DEBIT          = 5;
+    private static final int FEE_CREDIT         = 6;
+    private static final int FEE_FIRST_NAME     = 8;
+    private static final int FEE_MIDDLE_NAME    = 9;
+    private static final int FEE_LAST_NAME      = 10;
+    private static final int FEE_REG_TIME       = 12;
+    
+    private static final int FEE_PERFORMANCE    = 15;
+    private static final int FEE_C_ID           = 16;
+
+
+    /** Amount in both files is in KES base unit — no divide-by-100 needed. */
     private static final BigDecimal AMOUNT_SCALE = BigDecimal.ONE;
 
+    private final ReconMgtService           reconMgtService;
+    private final ReconMgtRepo              reconMgtRepo;
+    private final AuditTrailProvider        audit;
+    private final UserRepository            userRepository;
+    private final SettlementRepository      settlementsRepository;
+    private final ModuleTypeRepo            moduleRepository;
+    private final SourceLocationRepository  sourceLocationRepository;
+    private final FileConfigRepository      fileConfigRepository;
+    private final KraService kraService;
 
-    private final ReconMgtService reconMgtService;
-    private final ReconMgtRepo reconMgtRepo;
-    private final AuditTrailProvider audit;
-    private final UserRepository userRepository;
-
-    private final SettlementRepository settlementsRepository;
-    private final ModuleTypeRepo moduleRepository;
-    private final SourceLocationRepository sourceLocationRepository;
-    private final FileConfigRepository fileConfigRepository;
-
-    private String getCurrentUser() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepository.findByEmail(email)
-                .map(u -> u.getFirstName() + " " + u.getLastName())
-                .orElse(email);
-    }
-
- 
-    /**
-     * Process the FBLK Card Holder Transaction movement file for the given date.
-     *
-     * @param request contains {@code moduleTypeId} and {@code settlementDate} (yyyy-MM-dd)
-     * @return a {@link SettlementProcessResponse} summarising the run
-     */
+   
     @Override
     public SettlementProcessResponse process(SettlementProcessRequest request) {
 
         Instant executionStartTime = Instant.now();
-        int totalRead     = 0;
-        int totalInserted = 0;
-        int totalSkipped  = 0;
 
-        List<Settlements> batch = new ArrayList<>();
-
-        // ── 1. Resolve module & GL configuration 
         ModuleType moduleType = moduleRepository.findById(request.getModuleTypeId())
-                .orElseThrow(() -> new RuntimeException("Invalid moduleTypeId: " + request.getModuleTypeId()));
-        log.info("Found moduleType to be processed: {}", moduleType);
+                .orElseThrow(() -> new RuntimeException(
+                        "Invalid moduleTypeId: " + request.getModuleTypeId()));
+        log.info("Found moduleType: {}", moduleType);
 
         GlMaintenance glMaintenance = moduleType.getGlMaintenances().stream()
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("GL Maintenance not found for moduleType: " + moduleType.getId()));
-        log.info("Found GL Maintenance to be processed: {}", glMaintenance);
+                .orElseThrow(() -> new RuntimeException(
+                        "GL Maintenance not found for moduleType: " + moduleType.getId()));
+        log.info("Found GL Maintenance: {}", glMaintenance);
 
         Date processingDate = parseDate(request.getSettlementDate());
 
-        // ── 2. Guard: block if COMPLETED or IN_PROGRESS 
         reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
             if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
                 audit.log("Credit Cards", AuditEventType.INITIATE, AuditEventStatus.FAILED,
@@ -170,25 +191,24 @@ public class CreditCardSettlementService implements SettlementProcessor {
                                "date",         request.getSettlementDate(),
                                "module",        moduleType.getModuleName(),
                                "reason",        "Settlement already COMPLETED"),
-                        "Credit card Settlement initiation blocked for " + request.getSettlementDate() + " – already COMPLETED");
+                        "Credit card settlement blocked for " + request.getSettlementDate() + " – already COMPLETED");
                 throw new ResourceValidationException(
-                        "Credit card settlement for " + request.getSettlementDate() + " has already been completed. "
-                        + "Rollback the settlement or contact the system admin if reprocessing is required.");
+                        "Credit card settlement for " + request.getSettlementDate()
+                        + " has already been completed. Rollback or contact the system admin.");
             }
             if (ReconMgtStatus.IN_PROGRESS.equals(existing.getStatus())) {
-                audit.log("Credit card Card Movements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                audit.log("Credit Card Movements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
                         Map.of("moduleTypeId", request.getModuleTypeId(),
                                "date",         request.getSettlementDate(),
                                "module",        moduleType.getModuleName(),
                                "reason",        "Settlement already IN_PROGRESS"),
-                        "Credit card Settlement initiation blocked for " + request.getSettlementDate() + " – currently IN_PROGRESS");
+                        "Credit card settlement blocked for " + request.getSettlementDate() + " – IN_PROGRESS");
                 throw new ResourceValidationException(
-                        "Credit card settlement for " + request.getSettlementDate() + " is currently in progress. "
-                        + "Wait for it to complete or fail before re-initiating.");
+                        "Credit card settlement for " + request.getSettlementDate()
+                        + " is currently in progress. Wait for it to finish before re-initiating.");
             }
         });
 
-        // ── 3. Mark IN_PROGRESS 
         reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                 executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT,
                 ReconMgtStatus.IN_PROGRESS, null);
@@ -196,172 +216,63 @@ public class CreditCardSettlementService implements SettlementProcessor {
                 Map.of("moduleTypeId", request.getModuleTypeId(),
                        "date",         request.getSettlementDate(),
                        "module",        moduleType.getModuleName()),
-                "Credit Settlement initiated by " + getCurrentUser() + " for " + request.getSettlementDate());
+                "Credit settlement initiated by " + getCurrentUser() + " for " + request.getSettlementDate());
+
+        // Shared mutable counters — aggregated across both files
+        Counters c = new Counters();
+        List<Settlements> batch = new ArrayList<>();
+
+        String movementsPath = null;
+        String feesPath = null;
 
         try {
-            // ── 4. Resolve file path 
             FileConfig reconFileConfig = fileConfigRepository
-                    .findByGlMaintenanceIdAndSourceType(glMaintenance.getId(), SourceType.SETTLEMENT)
-                    .orElseThrow(() -> new RuntimeException("File config not found for GL Maintenance: " + glMaintenance.getId()));
-            log.info("Found recon file config: {}", reconFileConfig);
+                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.SETTLEMENT)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Movements File config not found for GL Maintenance: " + glMaintenance.getId()));
+
+            FileConfig feeFileConfig = fileConfigRepository
+                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.CHARGES)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Fees File config not found for GL Maintenance: " + glMaintenance.getId()));
+        
 
             SourceLocation sourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(reconFileConfig.getId())
-                    .orElseThrow(() -> new RuntimeException("Source location not found for file config: " + reconFileConfig.getId()));
-            log.info("Found source location: {}", sourceLocation);
+                    .orElseThrow(() -> new RuntimeException(
+                            "Movement Source location not found for file config: " + reconFileConfig.getId()));
 
-            FileConfig fileConfig = sourceLocation.getReconFileConfig();
+            SourceLocation feeSourceLocation = sourceLocationRepository
+                    .findByReconFileConfigId(feeFileConfig.getId())
+                    .orElseThrow(() -> new RuntimeException(
+                            "Fee Source location not found for file config: " + feeFileConfig.getId()));        
 
-            /*
-             * Build the full file path.
-             *
-             * The FBLK file sits inside a date-named sub-folder:
-             *   {localPath}/{dd.MM.yyyy}-Afternoon/Card Holder Transaction (movement) Details FBLK DD {dd.MM.yy}{ext}
-             *
-             * The folder name and the date suffix in the file name both derive from the
-             * settlement date supplied in the request.
-             */
-            String basePath    = normaliseTrailingSlash(sourceLocation.getLocalPath());
-            String folderName  = buildFolderName(request.getSettlementDate());    // e.g. "05.05.2026-Afternoon"
-            String fileName    = buildFileName(fileConfig, request.getSettlementDate()); // e.g. "Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv"
-            String fullPath    = basePath + folderName + "/" + fileName;
+            FileConfig movementFileConfig = sourceLocation.getReconFileConfig();
+            FileConfig feeMovementFileConfig = feeSourceLocation.getReconFileConfig();
 
-            log.info("Processing Movement file: {}", fullPath);
 
-            File file = new File(fullPath);
-            if (!file.exists()) {
-                throw new RuntimeException("Movement file not found at: " + fullPath);
+
+            String basePath   = normaliseTrailingSlash(sourceLocation.getLocalPath());
+            String folderName = buildFolderName(request.getSettlementDate());
+            String folderPath = basePath + folderName + "/";
+
+            movementsPath = folderPath + buildMovementsFileName(movementFileConfig, request.getSettlementDate());
+            feesPath = folderPath + buildFeesFileName(feeMovementFileConfig, request.getSettlementDate());
+
+            log.info("Movements file : {}", movementsPath);
+            log.info("Fees file      : {}", feesPath);
+
+            parseMovementsFile(movementsPath, moduleType, glMaintenance,
+                    request.getSettlementDate(), batch, c);
+
+            parseFeesFile(feesPath, moduleType, glMaintenance,
+                    request.getSettlementDate(), batch, c);
+
+            if (!batch.isEmpty()) {
+                settlementsRepository.saveAll(batch);
+                batch.clear();
             }
 
-            // ── 5. Parse CSV and build Settlement records 
-            try (CSVParser csvParser = CSVFormat.DEFAULT
-                    .builder()
-                    .setHeader()
-                    .setSkipHeaderRecord(true)
-                    .setTrim(true)
-                    .setIgnoreEmptyLines(true)
-                    .build()
-                    .parse(new FileReader(file))) {
-
-                for (CSVRecord record : csvParser) {
-                    totalRead++;
-
-                    try {
-                        // ── Minimum column count guard 
-                        if (record.size() < 18) {
-                            log.warn("Row {}: too few columns ({}), skipping", totalRead, record.size());
-                            totalSkipped++;
-                            continue;
-                        }
-
-                        // ── Extract raw fields 
-                        String reffNumber   = cleanReffNumber(safeGet(record, COL_REFF_NUMBER)); // strip leading apostrophe
-                        String cardNumber   = safeGet(record, COL_CARDNO);
-                        String accountNum   = safeGet(record, COL_ACCOUNT_NUM);
-                        String embName      = safeGet(record, COL_EMBNAME);
-                        String narration    = safeGet(record, COL_NARRATION);
-                        String entry        = safeGet(record, COL_ENTRY);
-                        String debitsStr    = safeGet(record, COL_DEBITS);
-                        String creditsStr   = safeGet(record, COL_CREDITS);
-                        String glAccount    = safeGet(record, COL_GL_ACCOUNT);
-                        String regTime      = safeGet(record, COL_REG_TIME);
-                        String reference    = safeGet(record, COL_REFERENCE);
-                        String nationalId   = safeGet(record, COL_NATIONAL_ID);
-                        String accountFull  = safeGet(record, COL_ACCOUNT_FULL);
-                        String mccId        = safeGet(record, COL_MCC_ID);
-                        String termOwner    = safeGet(record, COL_TERMINAL_OWNER);
-                        String terminalRid  = safeGet(record, COL_TERMINAL_RID);
-                        String contractId   = safeGet(record, COL_CONTRACT_ID);
-                        String authCode     = safeGet(record, COL_AUTHCODE);
-                        String rrn          = safeGet(record, COL_RRN);
-
-                        // ── Filter: only process rows where entry is a fee,
-                        //    PaymentCredit, or PaymentDebit 
-                        if (!isIncludedEntry(entry)) {
-                            log.debug("Row {}: entry '{}' not in scope, skipping", totalRead, entry);
-                            totalSkipped++;
-                            continue;
-                        }
-
-                        // ── Determine settlement amount & DR/CR 
-                        // If Credits column has a non-zero value  → Credit (C)
-                        // If Debits  column has a non-zero value  → Debit  (D)
-                        BigDecimal credits = parseAmount(creditsStr);
-                        BigDecimal debits  = parseAmount(debitsStr);
-
-                        BigDecimal amount;
-                        String partTranType;
-
-                        boolean hasCredit = credits != null && credits.compareTo(BigDecimal.ZERO) != 0;
-                        boolean hasDebit  = debits  != null && debits.compareTo(BigDecimal.ZERO)  != 0;
-
-                        if (hasCredit) {
-                            amount       = credits;
-                            partTranType = "C";
-                        } else if (hasDebit) {
-                            amount       = debits.abs();
-                            partTranType = "D";
-                        } else {
-                            log.debug("Row {}: both debit and credit are zero, skipping", totalRead);
-                            totalSkipped++;
-                            continue;
-                        }
-
-                        // ── Reference: take as-is from the Reference column 
-                        String effectiveReference = (reference != null && !reference.isEmpty())
-                                ? reference.trim().split("\\s+")[0]
-                                : "";
-                        
-                        String transParticular = buildTransParticular(
-                                regTime, embName, entry, cardNumber, effectiveReference, amount, terminalRid);
-
-                        // ── Settlement date 
-                        Date settlementDate = parseDate(request.getSettlementDate());
-
-                        // ── Assemble entity 
-                        Settlements settlement = Settlements.builder()
-                                .transactionType(entry)
-                                .cardNumber(cardNumber)
-                                .accountNumber(accountFull)
-                                .settlementDate(settlementDate)
-                                .settlementTimeStamp(regTime)
-                                .referenceNumber(effectiveReference)
-                                .settlementAmount(amount)
-                                .subsidiary("KEN")
-                                .currency("KES")
-                                .partTranType(partTranType)
-                                .transParticular(transParticular)
-                                .terminalNumber(terminalRid)
-                                .customerName(embName)
-                                .contractId(contractId)
-                                .moduleType(moduleType)
-                                .glMaintenance(glMaintenance)
-                                .build();
-
-                        batch.add(settlement);
-                        totalInserted++;
-
-                        // ── Flush batch every 1 000 records
-                        if (batch.size() == 1000) {
-                            settlementsRepository.saveAll(batch);
-                            batch.clear();
-                            log.debug("Flushed 1000-record batch; totalInserted so far: {}", totalInserted);
-                        }
-
-                    } catch (Exception rowEx) {
-                        log.error("Error processing row {}: {}", totalRead, rowEx.getMessage(), rowEx);
-                        totalSkipped++;
-                    }
-                }
-
-                // ── Flush remaining records 
-                if (!batch.isEmpty()) {
-                    settlementsRepository.saveAll(batch);
-                    batch.clear();
-                }
-            }
-
-            //  6. Mark COMPLETED 
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
                     ReconMgtStatus.COMPLETED, null);
@@ -369,19 +280,19 @@ public class CreditCardSettlementService implements SettlementProcessor {
                     Map.of("moduleTypeId", request.getModuleTypeId(),
                            "date",         request.getSettlementDate(),
                            "module",        moduleType.getModuleName()),
-                    "Credit Settlement completed by " + getCurrentUser() + " for " + request.getSettlementDate());
+                    "Credit settlement completed by " + getCurrentUser() + " for " + request.getSettlementDate());
 
             return SettlementProcessResponse.builder()
                     .status("SUCCESS")
-                    .message("Credit Card Movement Settlement processed successfully")
-                    .resolvedFilePath(fullPath)
-                    .totalLinesRead(totalRead)
-                    .totalInserted(totalInserted)
-                    .totalSkipped(totalSkipped)
+                    .message("Credit Card settlement processed successfully (movements + fees)")
+                    .resolvedFilePath(movementsPath)
+                    .totalLinesRead(c.read)
+                    .totalInserted(c.inserted)
+                    .totalSkipped(c.skipped)
                     .build();
 
         } catch (Exception ex) {
-            log.error("Credit Settlement FAILED for moduleTypeId={}, date={}: {}",
+            log.error("Credit settlement FAILED for moduleTypeId={}, date={}: {}",
                     request.getModuleTypeId(), request.getSettlementDate(), ex.getMessage(), ex);
 
             audit.log("Credit Card Movements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
@@ -389,76 +300,320 @@ public class CreditCardSettlementService implements SettlementProcessor {
                            "date",         request.getSettlementDate(),
                            "module",        moduleType.getModuleName(),
                            "error",         String.valueOf(ex.getMessage())),
-                    "Credit Settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
+                    "Credit settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
 
-            //  Mark FAILED (best effort – must not throw)
             try {
                 reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                         executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
                         ReconMgtStatus.FAILED, null);
             } catch (Exception statusEx) {
-                log.error("Could not persist FAILED status for moduleTypeId={}, date={}: {}",
-                        request.getModuleTypeId(), request.getSettlementDate(), statusEx.getMessage(), statusEx);
+                log.error("Could not persist FAILED status: {}", statusEx.getMessage(), statusEx);
             }
 
             return SettlementProcessResponse.builder()
                     .status("FAILED")
                     .message(ex.getMessage())
-                    .totalLinesRead(totalRead)
-                    .totalInserted(totalInserted)
-                    .totalSkipped(totalSkipped)
+                    .totalLinesRead(c.read)
+                    .totalInserted(c.inserted)
+                    .totalSkipped(c.skipped)
                     .build();
         }
     }
 
-    // ================================================================== //
-    //  PRIVATE HELPERS                                                    //
-    // ================================================================== //
+    private void parseMovementsFile(String path,
+                                    ModuleType moduleType,
+                                    GlMaintenance glMaintenance,
+                                    String settlementDate,
+                                    List<Settlements> batch,
+                                    Counters c) throws IOException {
+
+        File file = new File(path);
+        if (!file.exists()) {
+            throw new RuntimeException("Movements file not found at: " + path);
+        }
+
+        try (CSVParser csv = buildCsvParser(file)) {
+            for (CSVRecord record : csv) {
+                c.read++;
+                try {
+                    if (record.size() < 18) {
+                        log.warn("Movements row {}: too few columns ({}), skipping", c.read, record.size());
+                        c.skipped++;
+                        continue;
+                    }
+
+                    String entry = safeGet(record, MOV_ENTRY);
+                    if (!isPaymentEntry(entry)) {
+                        log.debug("Movements row {}: entry '{}' not in scope, skipping", c.read, entry);
+                        c.skipped++;
+                        continue;
+                    }
+
+                    BigDecimal credits = parseAmount(safeGet(record, MOV_CREDITS));
+                    BigDecimal debits  = parseAmount(safeGet(record, MOV_DEBITS));
+
+                    boolean hasCredit = credits != null && credits.compareTo(BigDecimal.ZERO) != 0;
+                    boolean hasDebit  = debits  != null && debits.compareTo(BigDecimal.ZERO)  != 0;
+
+                    BigDecimal amount;
+                    String partTranType;
+                    if (hasCredit) {
+                        amount = credits;
+                        partTranType = "C";
+                    } else if (hasDebit) {
+                        amount = debits.abs();
+                        partTranType = "D";
+                    } else {
+                        log.debug("Movements row {}: both debit and credit are zero, skipping", c.read);
+                        c.skipped++;
+                        continue;
+                    }
+
+                    String reference = safeGet(record, MOV_REFERENCE);
+                    String effectiveRef = reference.isEmpty()
+                            ? "" : reference.trim().split("\\s+")[0];
+
+                    String cardNumber  = safeGet(record, MOV_CARDNO);
+                    String embName     = safeGet(record, MOV_EMBNAME);
+                    String regTime     = safeGet(record, MOV_REG_TIME);
+                    String terminalRid = safeGet(record, MOV_TERMINAL_RID);
+                    String accountFull = normalizeAccountNumber(safeGet(record, MOV_ACCOUNT_FULL));
+                    String contractId  = safeGet(record, MOV_CONTRACT_ID);
+
+                    Settlements s = Settlements.builder()
+                            .transactionType(entry)
+                            .cardNumber(cardNumber)
+                            .accountNumber(accountFull)
+                            .settlementDate(parseDate(settlementDate))
+                            .settlementTimeStamp(regTime)
+                            .referenceNumber(effectiveRef)
+                            .settlementAmount(amount)
+                            .subsidiary("KEN")
+                            .currency("KES")
+                            .partTranType(partTranType)
+                            .transParticular(buildTransParticular(
+                                    regTime, embName, entry, cardNumber, effectiveRef, amount, terminalRid))
+                            .terminalNumber(terminalRid)
+                            .customerName(embName)
+                            .contractId(contractId)
+                            .moduleType(moduleType)
+                            .glMaintenance(glMaintenance)
+                            .build();
+
+                    batch.add(s);
+                    c.inserted++;
+                    flushIfFull(batch);
+
+                } catch (Exception rowEx) {
+                    log.error("Movements row {} error: {}", c.read, rowEx.getMessage(), rowEx);
+                    c.skipped++;
+                }
+            }
+        }
+        log.info("Movements file done — read: {}, inserted: {}, skipped: {}",
+                c.read, c.inserted, c.skipped);
+    }
+
+    
+    private void parseFeesFile(String path,
+                                ModuleType moduleType,
+                                GlMaintenance glMaintenance,
+                                String settlementDate,
+                                List<Settlements> batch,
+                                Counters c) throws IOException {
+
+        File file = new File(path);
+        if (!file.exists()) {
+            log.warn("Fees file not found at: {} — skipping fees processing", path);
+            return;
+        }
+
+        int readBefore     = c.read;
+        int insertedBefore = c.inserted;
+        int skippedBefore  = c.skipped;
+
+        try (CSVParser csv = buildCsvParser(file)) {
+            for (CSVRecord record : csv) {
+                c.read++;
+                try {
+                    if (record.size() < 17) {
+                        log.warn("Fees row {}: too few columns ({}), skipping", c.read, record.size());
+                        c.skipped++;
+                        continue;
+                    }
+
+                    
+                    String debitRaw  = safeGet(record, FEE_DEBIT);
+                    String creditRaw = safeGet(record, FEE_CREDIT);
+
+                    BigDecimal debit  = parseAmount(debitRaw);
+                    BigDecimal credit = parseAmount(creditRaw);
+
+                    boolean hasDebit  = debit  != null && debit.compareTo(BigDecimal.ZERO)  != 0;
+                    boolean hasCredit = credit != null && credit.compareTo(BigDecimal.ZERO) != 0;
+
+                    BigDecimal amount;
+                    String partTranType;
+
+                    if (hasDebit) {
+                        // Raw value is negative → it's a debit charge
+                        amount = debit; // already abs() from parseAmount
+                        partTranType = "D";
+                    } else if (hasCredit) {
+                        amount = credit;
+                        partTranType = "C";
+                    } else {
+                        log.debug("Fees row {}: both debit and credit are zero, skipping", c.read);
+                        c.skipped++;
+                        continue;
+                    }
+
+                    String tranId      = safeGet(record, FEE_TRAN_ID);
+                    String entry       = safeGet(record, FEE_ENTRY);
+                    String cardNumber  = safeGet(record, FEE_CARDNO);
+                    String bankAccount = normalizeAccountNumber(safeGet(record, FEE_BANK_ACCOUNT));
+                    String firstName   = safeGet(record, FEE_FIRST_NAME);
+                    String middleName  = safeGet(record, FEE_MIDDLE_NAME);
+                    String lastName    = safeGet(record, FEE_LAST_NAME);
+                    String regTime     = safeGet(record, FEE_REG_TIME);
+                    String performance = safeGet(record, FEE_PERFORMANCE);
+                    String contractId  = safeGet(record, FEE_C_ID);
+
+                    String customerName = buildCustomerName(firstName, middleName, lastName);
+
+                    Settlements s = Settlements.builder()
+                            .transactionType(entry)
+                            .cardNumber(cardNumber)
+                            .accountNumber(bankAccount)
+                            .settlementDate(parseDate(settlementDate))
+                            .settlementTimeStamp(regTime)
+                            .referenceNumber(tranId)
+                            .settlementAmount(amount)
+                            .subsidiary("KEN")
+                            .currency("KES")
+                            .partTranType(partTranType)
+                            .transParticular(buildFeesTransParticular(
+                                    regTime, customerName, entry, cardNumber, tranId, amount, performance))
+                            .customerName(customerName)
+                            .contractId(contractId)
+                            .performance(performance)
+                            .moduleType(moduleType)
+                            .glMaintenance(glMaintenance)
+                            .build();
+
+                    batch.add(s);
+                    c.inserted++;
+                    flushIfFull(batch);
+
+                } catch (Exception rowEx) {
+                    log.error("Fees row {} error: {}", c.read, rowEx.getMessage(), rowEx);
+                    c.skipped++;
+                }
+            }
+        }
+        log.info("Fees file done — fees read: {}, fees inserted: {}, fees skipped: {}",
+                c.read - readBefore, c.inserted - insertedBefore, c.skipped - skippedBefore);
+    }
+
+    
+    private CSVParser buildCsvParser(File file) throws IOException {
+        return CSVFormat.DEFAULT.builder()
+                .setHeader()
+                .setSkipHeaderRecord(true)
+                .setTrim(true)
+                .setIgnoreEmptyLines(true)
+                .build()
+                .parse(new FileReader(file));
+    }
+
+    /** Flush the batch to the DB every 1 000 records. */
+    private void flushIfFull(List<Settlements> batch) {
+        if (batch.size() == 1_000) {
+            settlementsRepository.saveAll(batch);
+            batch.clear();
+            log.debug("Flushed 1 000-record batch");
+        }
+    }
+
+    
+    private boolean isPaymentEntry(String entry) {
+        if (entry == null || entry.trim().isEmpty()) return false;
+        String e = entry.trim().toLowerCase();
+        return e.equals("paymentcredit") || e.equals("paymentdebit");
+    }
+
+    /**
+     * Builds the customer name by joining FIRST NAME, MIDDLE NAME, and LAST NAME,
+     * skipping blank parts so double-spaces never appear.
+     *
+     * <p>Examples:
+     * <pre>
+     *   "DAVID", "MUMO", "LAI"       → "DAVID MUMO LAI"
+     *   "NICKSON", "",   "KIPNGETICH" → "NICKSON KIPNGETICH"
+     *   "LEWIS",  null,  "MUTHOMI"    → "LEWIS MUTHOMI"
+     * </pre>
+     */
+    private String buildCustomerName(String firstName, String middleName, String lastName) {
+        return Arrays.stream(new String[]{firstName, middleName, lastName})
+                .filter(s -> s != null && !s.trim().isEmpty())
+                .map(String::trim)
+                .reduce((a, b) -> a + " " + b)
+                .orElse("");
+    }
 
     /**
      * Build the date-named sub-folder, e.g. {@code 05.05.2026-Afternoon}.
-     * The suffix {@code -Afternoon} is fixed per the file-naming convention observed.
-     * Adjust if morning / evening batches use different suffixes.
      */
     private String buildFolderName(String settlementDate) {
         try {
             Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
-            String ddMMyyyy = new SimpleDateFormat("dd.MM.yyyy").format(d);
-            return ddMMyyyy + "-Afternoon";
+            return new SimpleDateFormat("dd.MM.yyyy").format(d) + "-Afternoon";
         } catch (ParseException e) {
             throw new RuntimeException("Cannot build folder name from date: " + settlementDate, e);
         }
     }
 
     /**
-     * Build the file name according to the FBLK naming convention.
-     * Base name is always {@code "Card Holder Transaction (movement) Details FBLK DD "}.
-     * If the {@link FileConfig} has a date suffix configured it is appended;
-     * otherwise the date is formatted as {@code dd.MM.yy} (two-digit year) as seen in the sample.
-     *
-     * <p>Example output: {@code Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv}
+     * Build the movements file name, e.g.:
+     * {@code Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv}
      */
-    private String buildFileName(FileConfig fileConfig, String settlementDate) {
+    private String buildMovementsFileName(FileConfig fileConfig, String settlementDate) {
         String baseName = (fileConfig.getFileName() != null && !fileConfig.getFileName().isEmpty())
                 ? fileConfig.getFileName()
                 : "Card Holder Transaction (movement) Details FBLK DD ";
 
         String dateSuffix;
-        if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
-            try {
-                Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
+            if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
                 dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(d);
-            } catch (ParseException e) {
-                throw new RuntimeException("Cannot format file date for: " + settlementDate, e);
-            }
-        } else {
-            // Default two-digit year format observed in the actual file name
-            try {
-                Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
+            } else {
                 dateSuffix = new SimpleDateFormat("dd.MM.yy").format(d);
-            } catch (ParseException e) {
-                throw new RuntimeException("Cannot format default file date for: " + settlementDate, e);
             }
+        } catch (ParseException e) {
+            throw new RuntimeException("Cannot format file date for: " + settlementDate, e);
+        }
+
+        String extension = (fileConfig.getFileExtension() != null) ? fileConfig.getFileExtension() : ".csv";
+        return baseName + dateSuffix + extension;
+    }
+
+
+    private String buildFeesFileName(FileConfig fileConfig, String settlementDate) {
+        String baseName = (fileConfig.getFileName() != null && !fileConfig.getFileName().isEmpty())
+                ? fileConfig.getFileName()
+                : "Credit Card Fees FBLK DD ";
+
+        String dateSuffix;
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
+            if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
+                dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(d);
+            } else {
+                dateSuffix = new SimpleDateFormat("dd.MM.yy").format(d);
+            }
+        } catch (ParseException e) {
+            throw new RuntimeException("Cannot format file date for: " + settlementDate, e);
         }
 
         String extension = (fileConfig.getFileExtension() != null) ? fileConfig.getFileExtension() : ".csv";
@@ -466,41 +621,24 @@ public class CreditCardSettlementService implements SettlementProcessor {
     }
 
     /**
-     * Returns true if the row's ENTRY value is in scope for posting:
-     * <ul>
-     *   <li>Any entry whose text contains "fee" (case-insensitive) — e.g. Interest Fees, Insurance Fees FBLK, Excise Fees, etc.</li>
-     *   <li>{@code PaymentCredit}</li>
-     *   <li>{@code PaymentDebit}</li>
-     * </ul>
-     */
-    private boolean isIncludedEntry(String entry) {
-        if (entry == null || entry.trim().isEmpty()) return false;
-        String e = entry.trim().toLowerCase();
-        return e.contains("fee")
-                || e.equals("paymentcredit")
-                || e.equals("paymentdebit");
-    }
-
-    /**
-     * Parse an amount string that may contain commas and leading/trailing whitespace.
-     * Returns {@code null} if blank or unparseable.
+     * Parse an amount string that may be negative, quoted, or comma-formatted.
+     * Always returns an absolute (positive) value, or {@code null} if blank / unparseable.
+     *
+     * <p>Examples: {@code "-1,300"} → {@code 1300}, {@code "780"} → {@code 780}.
      */
     private BigDecimal parseAmount(String raw) {
         if (raw == null || raw.trim().isEmpty()) return null;
         try {
             String cleaned = raw.trim().replace(",", "").replace("\"", "");
             if (cleaned.isEmpty()) return null;
-            BigDecimal value = new BigDecimal(cleaned);
-            return value.abs().multiply(AMOUNT_SCALE);
+            return new BigDecimal(cleaned).abs().multiply(AMOUNT_SCALE);
         } catch (NumberFormatException e) {
             log.warn("Cannot parse amount '{}': {}", raw, e.getMessage());
             return null;
         }
     }
 
-    /**
-     * Parse a settlement date in {@code yyyy-MM-dd} format.
-     */
+    /** Parse a settlement date in {@code yyyy-MM-dd} format. */
     private Date parseDate(String dateStr) {
         try {
             return new SimpleDateFormat("yyyy-MM-dd").parse(dateStr);
@@ -509,16 +647,12 @@ public class CreditCardSettlementService implements SettlementProcessor {
         }
     }
 
-    /**
-     * The CSV prepends an apostrophe to the reference number to prevent Excel
-     * from converting it to scientific notation.  Strip it here.
-     */
-    private String cleanReffNumber(String raw) {
-        if (raw == null) return null;
-        return raw.startsWith("'") ? raw.substring(1) : raw;
+    /** Ensure the path ends with {@code /}. */
+    private String normaliseTrailingSlash(String path) {
+        return (path != null && !path.endsWith("/")) ? path + "/" : path;
     }
 
-    /** Safely retrieve a column value; returns empty string if out of range. */
+    /** Safely retrieve a CSV column value; returns empty string if out of range. */
     private String safeGet(CSVRecord record, int index) {
         if (index < record.size()) {
             String val = record.get(index);
@@ -527,7 +661,7 @@ public class CreditCardSettlementService implements SettlementProcessor {
         return "";
     }
 
-    /** Build the human-readable transaction particular stored on each settlement. */
+    /** Human-readable transParticular for a movements row. */
     private String buildTransParticular(String regTime, String embName, String entry,
                                         String cardNumber, String reference,
                                         BigDecimal amount, String terminalRid) {
@@ -535,10 +669,40 @@ public class CreditCardSettlementService implements SettlementProcessor {
                 regTime, embName, entry, cardNumber, reference, amount.toPlainString(), terminalRid);
     }
 
-    /** Ensure the path ends with a {@code /}. */
-    private String normaliseTrailingSlash(String path) {
-        return (path != null && !path.endsWith("/")) ? path + "/" : path;
+    /** Human-readable transParticular for a fees row. */
+    private String buildFeesTransParticular(String regTime, String customerName, String entry,
+                                            String cardNumber, String tranId,
+                                            BigDecimal amount, String performance) {
+        return String.format("%s | %s | %s | %s | Ref %s | Amt %s | Perf %s",
+                regTime, customerName, entry, cardNumber, tranId, amount.toPlainString(), performance);
     }
 
-   
+    /** Resolve the display name of the currently authenticated user. */
+    private String getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .map(u -> u.getFirstName() + " " + u.getLastName())
+                .orElse(email);
+    }
+
+    private String normalizeAccountNumber(String accountNo) {
+        if (accountNo == null || accountNo.trim().isEmpty()) {
+            return accountNo;
+        }
+
+        String cleaned = accountNo.trim().replaceAll("\\D", "");
+
+        if (cleaned.length() > 12) {
+            cleaned = cleaned.substring(cleaned.length() - 12);
+        }
+
+        return String.format("%12s", cleaned).replace(' ', '0');
+    }
+
+    
+    private static class Counters {
+        int read;
+        int inserted;
+        int skipped;
+    }
 }

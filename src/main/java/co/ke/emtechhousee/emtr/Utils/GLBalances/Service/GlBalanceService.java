@@ -78,9 +78,9 @@ public class GlBalanceService {
 
         if (incoming.getBranchCode() != null && !incoming.getBranchCode().isBlank()) {
             if (incoming.getSession() != null) {
-                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getSession().getId());
+                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndCurrency_IdAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getCurrency().getId(), incoming.getSession().getId());
             }
-            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode());
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndCurrency_IdAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getCurrency().getId());
         }
 
         if (incoming.getSourceType() == SourceType.OTHER) {

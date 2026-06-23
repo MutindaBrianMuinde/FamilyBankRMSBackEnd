@@ -21,6 +21,11 @@ import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
+import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +35,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -46,6 +52,7 @@ public class RoleConfigService {
     private final PoliciesRepository policiesRepository;
     private final DraftsService draftsService;
     private final CountService countService;
+    private final NotificationService notificationService;
 
 
     public List<RoleAccessRights> accessRights() {
@@ -53,6 +60,7 @@ public class RoleConfigService {
                 .map(s -> RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build())
                 .collect(Collectors.toList());
     }
+
     public AuthEntityResponse seedRole(@NonNull String name, Set<Long> policyIds, String description) {
         AuthEntityResponse response;
 
@@ -75,6 +83,7 @@ public class RoleConfigService {
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
         return response;
     }
+
     public AuthEntityResponse createRole(@NonNull String name, Set<Long> policyIds, String description) {
         AuthEntityResponse response;
 
@@ -94,15 +103,31 @@ public class RoleConfigService {
         response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
         log.info("Role created successfully");
         audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
-countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
+        countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
+
+        CheckerRequest req = new CheckerRequest();
+        req.setChannel(NotificationChannel.BOTH);
+        req.setPermissionName("APPROVE_ROLE");
+
+        req.setEntityId(roleConfig.getId().toString());
+        req.setEntityType(EntityType.ROLE);
+        req.setInitiatedBy(roleConfig.getMaker());
+
+        req.setMakerName(roleConfig.getMaker());
+        req.setActionType(ActionTypes.APPROVE_ROLE.toString());
+        req.setEntityName(roleConfig.getName());
+        req.setDescription("Role Onboarding approval for " + roleConfig.getName());
+        req.setSubmittedAt(LocalDateTime.now().toString());
+        req.setAppLink("/admin/roles/view/" + roleConfig.getId());
+        notificationService.notifyChecker(req);
         return response;
     }
 
     @Transactional
     public AuthEntityResponse updateRole(@NonNull Long id, @NonNull String name, @NonNull Set<Long> policyIds, @NonNull String description) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
-
-        this.roleConfigRepository.findById(id).ifPresentOrElse(role -> {
+        var roleEntity=roleConfigRepository.findById(id);
+       roleEntity.ifPresentOrElse(role -> {
             AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(role);
 
             if (roleConfig.get().getStatus().compareTo(1) == 0) {
@@ -129,7 +154,20 @@ countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityTy
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
-
+//        CheckerRequest req = new CheckerRequest();
+//        req.setChannel(NotificationChannel.BOTH);
+//        req.setPermissionName("APPROVE_ROLE");
+//        req.setEntityId(roleEntity.getId().toString());
+//        req.setEntityType(EntityType.ROLE);
+//        req.setInitiatedBy(roleConfig.getMaker());
+//
+//        req.setMakerName(roleConfig.getMaker());
+//        req.setActionType(ActionTypes.APPROVE_ROLE.toString());
+//        req.setEntityName(roleConfig.getName());
+//        req.setDescription("Role Onboarding approval for " + roleConfig.getName());
+//        req.setSubmittedAt(LocalDateTime.now().toString());
+//        req.setAppLink("/admin/roles/view/" + roleConfig.getId());
+//        notificationService.notifyChecker(req);
         return res.get();
     }
 
@@ -189,9 +227,9 @@ countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityTy
         return res.get();
     }
 
-    public RolesResponse getRolesPaginated(ApprovalStatus approvalStatus,Integer status,String searchTerm,Pageable pageable) {
+    public RolesResponse getRolesPaginated(ApprovalStatus approvalStatus, Integer status, String searchTerm, Pageable pageable) {
 
-        Page<RoleData> rolesData = this.roleConfigRepository.searchRoleConfig(status,approvalStatus,searchTerm,pageable)
+        Page<RoleData> rolesData = this.roleConfigRepository.searchRoleConfig(status, approvalStatus, searchTerm, pageable)
                 .map(roleConfig -> {
                     RoleData roleData = RoleData.builder()
                             .id(roleConfig.getId())
@@ -250,9 +288,9 @@ countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityTy
         return roleResponse.get();
     }
 
-    public RolesResponse getRolesByStatus(@NonNull Integer status,Pageable pageable) {
+    public RolesResponse getRolesByStatus(@NonNull Integer status, Pageable pageable) {
 
-        Page<RoleData> rolesData = this.roleConfigRepository.findByStatus(status,pageable)
+        Page<RoleData> rolesData = this.roleConfigRepository.findByStatus(status, pageable)
 //                .stream()
                 .map(this::roleDataMapper);
 //                .collect(Collectors.toList());
@@ -350,7 +388,7 @@ countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityTy
 
 
     private RoleData roleDataMapper(RoleConfig roleConfig) {
-       return RoleData.builder()
+        return RoleData.builder()
                 .id(roleConfig.getId())
                 .name(roleConfig.getName())
                 .status(roleConfig.getStatus())

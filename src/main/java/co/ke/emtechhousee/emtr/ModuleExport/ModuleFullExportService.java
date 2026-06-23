@@ -60,14 +60,17 @@ public class ModuleFullExportService {
         List<Map<String, Object>> glRows = selectByModuleType("gl_maintenance", moduleTypeId);
         tables.put("gl_maintenance", glRows);
 
-        List<Long> currencyIds = extractDistinctFkIds(glRows, "currency_id");
+        List<Long> glIds = extractIds(glRows);
+        List<Map<String, Object>> glCurrencyRows = selectByForeignKeyIn("gl_maintenance_currencies", "gl_maintenance_id", glIds);
+        tables.put("gl_maintenance_currencies", glCurrencyRows);
+
+        List<Long> currencyIds = extractDistinctFkIds(glCurrencyRows, "currency_id");
         tables.put("currency", selectByIdIn("currency", currencyIds));
 
         tables.put("module_type", moduleRows);
         tables.put("preprocessing_configurations", selectByModuleType("preprocessing_configurations", moduleTypeId));
 
         // Children dependent on gl_maintenance
-        List<Long> glIds = extractIds(glRows);
         tables.put("file_config", selectByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
         List<Long> reconFileConfigIds = extractIds(tables.get("recon_file_config"));
@@ -225,6 +228,7 @@ public class ModuleFullExportService {
                 "preprocessing_configurations",
                 "module_sessions",
                 "gl_maintenance",
+                "gl_maintenance_currencies",
                 "summary_config",
                 "file_config",
                 "recon_file_config",

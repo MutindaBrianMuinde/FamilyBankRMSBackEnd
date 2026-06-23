@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -870,4 +871,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
 
     Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
+
+    List<Transactions> findAllByLastFlagged(LocalDate lastFlagged);
 }

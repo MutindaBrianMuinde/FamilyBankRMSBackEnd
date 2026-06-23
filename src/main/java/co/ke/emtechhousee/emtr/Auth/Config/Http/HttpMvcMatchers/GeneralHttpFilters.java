@@ -159,6 +159,15 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/balance").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
                                 .requestMatchers(HttpMethod.PUT,    "/api/v1/gfr/update").access(p.configPolicy("EDIT_GLOBAL_FILE_READER"))
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/gfr/*").access(p.configPolicy("DELETE_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,  "/api/v1/recon-branches/create").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/all").access(p.configPolicy("READ_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/*").access(p.configPolicy("READ_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/{id}").access(p.configPolicy("UPDATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PATCH,  "/api/v1/recon-branches//{id}/gls").access(p.configPolicy("UPDATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.DELETE,  "/api/v1/recon-branches/{id}").access(p.configPolicy("DELETE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/template").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/import").access(p.configPolicy("CREATE_RECON_BRANCH"))
+
 
 
                                 .anyRequest().authenticated()

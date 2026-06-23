@@ -2446,7 +2446,9 @@ public class SummaryService {
             case "moduleName" -> gl != null && gl.getModuleType() != null ? gl.getModuleType().getModuleName() : "";
             case "statementAccount" -> gl != null ? gl.getStatementAccountNumber() : "";
             case "transactionCurrency", "currency" ->
-                    gl != null && gl.getCurrency() != null ? gl.getCurrency().getCurrencyName() : "";
+                    (gl != null && gl.getCurrencies() != null && !gl.getCurrencies().isEmpty()) 
+                            ? gl.getCurrencies().get(0).getCurrencyName() 
+                            : "";
             default -> "";
         };
     }
@@ -4534,8 +4536,9 @@ public class SummaryService {
         return switch (field == null ? "" : field.trim()) {
             case "glNumber" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlNumber() : "";
             case "glName" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlName() : "";
-            case "glCurrency" -> tx.getGlMaintenance() != null && tx.getGlMaintenance().getCurrency() != null
-                    ? tx.getGlMaintenance().getCurrency().getCurrencyName()
+            case "glCurrency" -> tx.getGlMaintenance() != null && tx.getGlMaintenance().getCurrencies() != null
+                    && !tx.getGlMaintenance().getCurrencies().isEmpty()
+                    ? tx.getGlMaintenance().getCurrencies().get(0).getCurrencyName()
                     : "";
             case "reconDate" -> tx.getReconDate();
             case "tranDate" -> tx.getTranDate();

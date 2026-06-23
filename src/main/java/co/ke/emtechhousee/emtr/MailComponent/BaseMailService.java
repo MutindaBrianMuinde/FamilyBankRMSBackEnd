@@ -12,6 +12,10 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -29,8 +33,42 @@ public abstract class BaseMailService extends BaseEmailTemplate {
 
     @Value("${logo.url}")
     private String logoUrl;
+    public void sendEmailFormattedList(Set<String> toEmails, String subject, String content, NotificationType notificationType) throws MessagingException {
+        Set<String> internalEmails = toEmails.stream()
+                .filter(e -> e.endsWith("@emtechhouse.co.ke"))
+                .collect(Collectors.toSet());
 
+        Set<String> externalEmails = toEmails.stream()
+                .filter(e -> !e.endsWith("@emtechhouse.co.ke"))
+                .collect(Collectors.toSet());
 
+        List<MimeMessage> messages = new ArrayList<>();
+
+        if (!internalEmails.isEmpty()) {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setTo(internalEmails.toArray(new String[0]));
+            helper.setFrom(fromEmail);
+            helper.setSubject(subject);
+            helper.setText(String.format(BASE_TEMPLATE, subject, logoUrl, buildContent(content, notificationType)), true);
+            messages.add(message);
+        }
+
+        if (!externalEmails.isEmpty()) {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+//            helper.setTo(fromEmail);
+
+            helper.setBcc(externalEmails.toArray(new String[0]));
+            helper.setFrom(fromEmail);
+            helper.setSubject(subject);
+            helper.setText(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType)), true);
+            attachLogo(helper);
+            messages.add(message);
+        }
+
+        mailSender.send(messages.toArray(new MimeMessage[0]));
+    }
     public void sendEmailFormatted(String toEmail, String subject, String content, NotificationType notificationType) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");

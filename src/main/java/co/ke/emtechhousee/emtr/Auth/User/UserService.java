@@ -21,6 +21,10 @@ import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsRepository;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
@@ -35,6 +39,7 @@ import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -65,22 +70,18 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequiredArgsConstructor
 public class UserService extends BaseConfig {
     private final UserRepository userRepository;
-
     private final RoleConfigRepository roleConfigRepository;
-
-
     private final PasswordUtil passwordUtil;
-
     private final JwtUtils jwtUtils;
     private final PasswordGenerator passwordGenerator = new PasswordGenerator();
     private final OtpService otpService;
     private final AuditTrailProvider audit;
-
     private final MailService mailService;
     private final RoleConfigService roleConfigService;
     private final DraftsRepository draftsRepository;
     private final DraftsService draftsService;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
     @Value("${production}")
     private boolean production;
     @Value("${jwt.otpExpiryInSeconds}")
@@ -198,46 +199,10 @@ public class UserService extends BaseConfig {
                 .build();
     }
 
-//    public AuthEntityResponse createUser(@NonNull String email, @NonNull String firstName, @NonNull String lastName,
-//                                         @NonNull Long role) {
-//        AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
-//        userRepository.findByEmail(email).ifPresentOrElse(
-//                user -> {
-//                    throw new DuplicateKeyException(
-//                            String.format("User with the email %s already exists", email)
-//                    );
-//        }, () -> this.roleConfigRepository.findById(role).ifPresentOrElse(roleConfig -> {
-//                    if (roleConfig.getStatus().compareTo(1) == 0) {
-//                        User user = new User();
-//                        user.setEmail(email.trim());
-//                        user.setFirstName(firstName.trim());
-//                        user.setLastName(lastName.trim());
-//                        user.setStatus("Inactive");
-//                        user.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
-//                        user.setFirstLogin(1);
-//                        user.setHasAcceptedTerms(true);
-//                        user.setRoleConfig(roleConfig);
-
-    /// comment from here
-    /// //??uncomment from here
-
-//
-//
-//                    } else {
-//                        res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-//                                "role is not active").build());
-//                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation failed; Provided role:", roleConfig.getName(), " is not active", roleConfig.getName());
-//                    }
-//                },
-//                () -> res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Provided " +
-//                        "role is not found").build())));
-//        return res.get();
-//    }
-
 
     public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
 
-        if (userRepository.findByEmail(email).isPresent()) {
+        if (userRepository.findByEmail(email.toLowerCase()).isPresent()) {
             throw new DuplicateKeyException("User already exists");
         }
 
@@ -263,6 +228,22 @@ public class UserService extends BaseConfig {
 
         userRepository.save(user);
 
+
+        CheckerRequest req = new CheckerRequest();
+        req.setChannel(NotificationChannel.BOTH);
+        req.setPermissionName("APPROVE_USER");
+
+        req.setEntityId(user.getId().toString());
+        req.setEntityType(EntityType.USER);
+        req.setInitiatedBy(user.getMaker());
+
+        req.setMakerName(user.getMaker());
+        req.setActionType(ActionTypes.APPROVE_USER.toString());
+        req.setEntityName(user.getEmail());
+        req.setDescription("User creation approval for " + user.getFirstName() + " " + user.getLastName());
+        req.setSubmittedAt(LocalDateTime.now().toString());
+        req.setAppLink("/admin/user-accounts/all/" + user.getId());
+        notificationService.notifyChecker(req);
         return AuthEntityResponse.builder()
                 .statusCode(HttpStatus.OK.value())
                 .message("User created successfully")
@@ -297,11 +278,26 @@ public class UserService extends BaseConfig {
         draftSnapshot.setRoleConfig(roleConfig);
         draftSnapshot.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
 
-        draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
+     var draft=   draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
 
         user.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
         userRepository.save(user);
 
+        CheckerRequest req = new CheckerRequest();
+        req.setChannel(NotificationChannel.BOTH);
+        req.setPermissionName("APPROVE_USER");
+
+        req.setEntityId(draft.getId().toString());
+        req.setEntityType(EntityType.USER);
+        req.setInitiatedBy(draft.getMaker());
+
+        req.setMakerName(draft.getMaker());
+        req.setActionType(ActionTypes.APPROVE_USER.toString());
+        req.setEntityName(user.getEmail());
+        req.setDescription("User Update approval for " + user.getFirstName() + " " + user.getLastName());
+        req.setSubmittedAt(LocalDateTime.now().toString());
+        req.setAppLink("/admin/user-accounts/all/" + user.getId());
+        notificationService.notifyChecker(req);
         return "User update submitted for approval";
     }
 

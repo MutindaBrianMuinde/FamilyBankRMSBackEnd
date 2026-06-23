@@ -24,7 +24,7 @@ public class Kra {
 
     private String taxCode;
 
-    private String cbKAccount;
+    private String cbkAccount;
 
     private BigDecimal amount;
 
