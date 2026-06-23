@@ -7,7 +7,10 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
@@ -34,5 +37,11 @@ public class ReconBranches {
             inverseJoinColumns = @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_branch") )
     )
     private List<GlMaintenance> glMaintenances;
+
+    @CreationTimestamp
+    private LocalDateTime creationTimeStamp;
+    @UpdateTimestamp
+    private LocalDateTime updatedTimeStamp;
+
 
 }
