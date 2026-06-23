@@ -2814,6 +2814,8 @@ public class SummaryService {
             case SOURCE -> " Source";
             case DESTINATION -> " Destination";
             case BRIDGE -> " Bridge";
+            case SWEEPING_SUMMARY -> " Sweeping Summary";
+            case REVENUE_COLLECTION -> " Revenue Collection";
             default -> "";
         };
 
@@ -2854,6 +2856,8 @@ public class SummaryService {
             case "SETTLEMENT" -> "Settlement";
             case "CHARGES" -> "Charges";
             case "COMMISSIONS" -> "Commissions";
+            case "SWEEPING_SUMMARY" -> "Sweeping Summary";
+            case "REVENUE_COLLECTION" -> "Revenue Collection";
             default -> capitalize(fileType.toLowerCase(Locale.ROOT));
         };
     }
@@ -2863,6 +2867,8 @@ public class SummaryService {
             case SOURCE -> "GL";
             case DESTINATION -> "Thirdparty";
             case BRIDGE -> "Bridge";
+            case SWEEPING_SUMMARY -> "Sweeping Summary";
+            case REVENUE_COLLECTION -> "Revenue Collection";
             default -> "";
         };
     }
@@ -3100,6 +3106,13 @@ public class SummaryService {
             return sum != null ? sum : 0.0;
         }
 
+        if ("closing_balance_sweeping_summary".equalsIgnoreCase(placeholder)
+                || "opening_balance_sweeping_summary".equalsIgnoreCase(placeholder)
+                || "closing_balance_revenue_collection".equalsIgnoreCase(placeholder)
+                || "opening_balance_revenue_collection".equalsIgnoreCase(placeholder)) {
+            return resolveValue("balance_" + placeholder, gl, reconDate, customBalances, sessionId, null);
+        }
+
         return 0.0;
     }
 
@@ -3109,6 +3122,10 @@ public class SummaryService {
             return SourceType.SOURCE;
         }else if (normalizedKey.endsWith("_destination")) {
             return SourceType.DESTINATION;
+        }else if (normalizedKey.endsWith("_sweeping_summary")) {
+            return SourceType.SWEEPING_SUMMARY;
+        }else if (normalizedKey.endsWith("_revenue_collection")) {
+            return SourceType.REVENUE_COLLECTION;
         }else if(normalizedKey.contains("custom")){
             return SourceType.OTHER;
 

@@ -127,6 +127,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/module-export/gl/*").access(p.configPolicy("EXPORT_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/module-export/gl/import").access(p.configPolicy("CREATE_GL_MAINTENANCE"))
                                 .requestMatchers(HttpMethod.GET, "/api/v1/module-export/*").access(p.configPolicy("EXPORT_MODULE_TYPE"))
                                 .requestMatchers(HttpMethod.POST, "/api/v1/module-export/import").access(p.configPolicy("EXPORT_MODULE_TYPE"))
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/module-export/*/hard-delete").access(p.configPolicy("HARD_DELETE_MODULE_TYPE"))
