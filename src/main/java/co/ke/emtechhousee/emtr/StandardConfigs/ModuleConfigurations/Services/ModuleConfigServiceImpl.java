@@ -279,8 +279,10 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                         item.setStatus(gl.getStatus());
                         item.setTolerance(gl.getTolerance());
                         item.setApprovalStatus(gl.getApprovalStatus() != null ? gl.getApprovalStatus().name() : null);
-                        if (gl.getCurrency() != null) {
-                            item.setCurrencyName(gl.getCurrency().getCurrencyName());
+                        if (gl.getCurrencies() != null) {
+                            item.setCurrencyNames(gl.getCurrencies().stream()
+                                    .map(co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency::getCurrencyName)
+                                    .toList());
                         }
                         return item;
                     }).toList();

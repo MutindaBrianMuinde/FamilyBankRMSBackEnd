@@ -83,7 +83,9 @@ public class ImtPostingFileService {
             throw new ResourceValidationException("No active GL Maintenance linked to module: " + moduleType.getModuleName());
         }
 
-        String currency = glList.get(0).getCurrency().getCurrencyName();
+        String currency = (glList.get(0).getCurrencies() != null && !glList.get(0).getCurrencies().isEmpty()) 
+                            ? glList.get(0).getCurrencies().get(0).getCurrencyName() 
+                            : "KES";
 
         // 4. Derived date strings
         String dateStr    = DATE_FMT.format(settlementDate);

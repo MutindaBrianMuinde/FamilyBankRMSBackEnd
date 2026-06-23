@@ -809,12 +809,17 @@ public class VarianceCalculationService {
 
         entity.setReconDate(reconDate);
         entity.setGlMaintenance(glMaintenance);
+        if (glMaintenance.getCurrencies() != null && !glMaintenance.getCurrencies().isEmpty()) {
+            entity.setCurrency(glMaintenance.getCurrencies().get(0));
+        }
 
         dto.setReconDate(reconDate);
         dto.setGlName(glMaintenance.getGlName());
         dto.setGlNumber(glMaintenance.getGlNumber());
         dto.setStatementAccountNumber(glMaintenance.getStatementAccountNumber());
-        dto.setCurrency(glMaintenance.getCurrency().getCurrencyName());
+        dto.setCurrency(glMaintenance.getCurrencies() != null && !glMaintenance.getCurrencies().isEmpty()
+                ? glMaintenance.getCurrencies().get(0).getCurrencyName()
+                : "");
 
         if (nostroStmtReaderOutput.isPresent()) {
             NostroStmtReaderOutput output = nostroStmtReaderOutput.get();

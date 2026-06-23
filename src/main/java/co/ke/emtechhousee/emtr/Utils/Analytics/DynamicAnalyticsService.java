@@ -165,12 +165,16 @@ public class DynamicAnalyticsService {
                                                  Date date) {
         Query glQuery = entityManager.createNativeQuery(
                 """
-                        SELECT g.gl_name, g.gl_number, g.statement_account_number, c.currency_name
-                        FROM gl_maintenance g JOIN currency c ON g.currency_id = c.id
-                        WHERE g.id = :id
+                        SELECT g.gl_name, g.gl_number, g.statement_account_number, 
+                               (SELECT STRING_AGG(c.currency_name, ', ') 
+                                FROM currency c 
+                                JOIN gl_maintenance_currencies gmc ON c.id = gmc.currency_id 
+                                WHERE gmc.gl_maintenance_id = g.id) as currency_names
+                        FROM gl_maintenance g
+                        WHERE g.id = ?1
                         """
         );
-        glQuery.setParameter("id", glMaintenanceId);
+        glQuery.setParameter(1, glMaintenanceId);
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
         List<Long> glIds = List.of(glMaintenanceId);
