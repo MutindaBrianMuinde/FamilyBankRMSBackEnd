@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -117,10 +117,15 @@ jwt:
       keylength: 256
 
 organisation:
+  super_use_role: SUPER_USER
   enableMaker: "true"
   superUserEmail: no-reply@emtechhouse.co.ke
   superUserFirstName: Superuser
-  superUserLastName: Admin
+  superUserLastName: maker
+  super_user_checker_email: recon@emtechouse.co.ke
+  super_user_checker_first_name: superuser
+  super_user_checker_last_name: checker
+
 
 recon-files-management:
   atm:
