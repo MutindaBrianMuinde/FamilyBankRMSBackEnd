@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurati
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -257,9 +258,7 @@ public class ReconHelperMethods {
                 List<Transactions> cachedCoreTxns = transactionsMapper(cachedFirst.getTransactionData().getSourceTransactions(), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
                 mapTransactionsToGl(cachedCoreTxns, glNoStatementAccMap, allCoreRecords);
                 if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                    List<GLBalance> branchBalances = new ArrayList<>(
-                            balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE).values()
-                    );
+                    List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE);
                     allGlBalances.addAll(branchBalances);
                     allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
                 } else if (cachedFirst.getBalanceData() != null && cachedFirst.getBalanceData().getSourceBalances() != null) {
@@ -270,9 +269,7 @@ public class ReconHelperMethods {
                 FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.SOURCE, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                 List<Transactions> combinedCoreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
                 if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                    List<GLBalance> branchBalances = new ArrayList<>(
-                            balanceExtractor.extractBalancesPerBranch(moduleType, combinedCoreRecords, SourceType.SOURCE).values()
-                    );
+                    List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, combinedCoreRecords, SourceType.SOURCE);
                     allGlBalances.addAll(branchBalances);
                     allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
                 } else {
@@ -295,9 +292,7 @@ public class ReconHelperMethods {
                 if (cachedGl != null && cachedGl.getTransactionData() != null) {
                     List<Transactions> cachedCoreTxns = transactionsMapper(cachedGl.getTransactionData().getSourceTransactions(), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
                     if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                        List<GLBalance> branchBalances = new ArrayList<>(
-                                balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE).values()
-                        );
+                        List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE);
                         allGlBalances.addAll(branchBalances);
                         allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                     }
@@ -320,9 +315,7 @@ public class ReconHelperMethods {
                         FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.SOURCE, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> coreRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session);
                         if (ReconType.BRANCH.equals(moduleType.getReconType())) {
-                            List<GLBalance> branchBalances = new ArrayList<>(
-                                    balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE).values()
-                            );
+                            List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, coreRecords, SourceType.SOURCE);
                             allGlBalances.addAll(branchBalances);
                             allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                         }
@@ -1429,32 +1422,46 @@ public class ReconHelperMethods {
 
         List<GLBalance> carried = new ArrayList<>();
 
-        Set<String> branchCodesWithBalanceToday = extractedBranchBalances.stream()
-                .map(GLBalance::getBranchCode)
-                .filter(Objects::nonNull)
+        Set<String> branchCodesAndCurrenciesWithBalanceToday = extractedBranchBalances.stream()
+                .map(b -> b.getBranchCode() + "-" + (b.getCurrency() != null ? b.getCurrency().getId() : "null"))
                 .collect(Collectors.toSet());
 
-        List<String> allKnownBranchCodes = gLBalanceRepository.findDistinctBranchCodesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(gl.getId(), sourceType, reconDate);
+        List<Object[]> allKnownBranchCodesAndCurrencies = gLBalanceRepository.findDistinctBranchCodesAndCurrenciesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(gl.getId(), sourceType, reconDate);
+        
+        List<Currency> linkedCurrencies = gl.getCurrencies();
+        Set<Long> linkedCurrencyIds = linkedCurrencies != null 
+                ? linkedCurrencies.stream().map(Currency::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
 
-        for (String branchCode : allKnownBranchCodes) {
-            if (branchCodesWithBalanceToday.contains(branchCode)) {
+        for (Object[] row : allKnownBranchCodesAndCurrencies) {
+            String branchCode = (String) row[0];
+            Currency currency = (Currency) row[1];
+            Long currencyId = currency.getId();
+
+            if (!linkedCurrencyIds.contains(currencyId)) {
                 continue;
             }
 
-            Optional<GLBalance> previous = gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, branchCode, reconDate);
+            String key = branchCode + "-" + currencyId;
+
+            if (branchCodesAndCurrenciesWithBalanceToday.contains(key)) {
+                continue;
+            }
+
+            Optional<GLBalance> previous = gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndCurrency_IdAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, branchCode, currencyId, reconDate);
 
             if (previous.isEmpty()) {
-                log.warn("BRANCH recon: No previous balance found for branchCode={} GL={}, cannot carry forward.",
-                        branchCode, gl.getGlName());
+                log.warn("BRANCH recon: No previous balance found for branchCode={} currencyId={} GL={}, cannot carry forward.",
+                        branchCode, currencyId, gl.getGlName());
                 continue;
             }
 
             GLBalance prev = previous.get();
             Double prevClosing = prev.getClosingBalance();
 
-            log.info("BRANCH recon: branchCode={} had no transactions on {}. " +
+            log.info("BRANCH recon: branchCode={} currency={} had no transactions on {}. " +
                             "Carrying forward previous closing={} from {}",
-                    branchCode, reconDate, prevClosing, prev.getReconDate());
+                    branchCode, currency.getCurrencyName(), reconDate, prevClosing, prev.getReconDate());
 
             GLBalance carriedBalance = GLBalance.builder()
                     .glAccount(prev.getGlAccount())
@@ -1464,6 +1471,7 @@ public class ReconHelperMethods {
                     .reconDate(reconDate)
                     .sourceType(sourceType)
                     .branchCode(branchCode)
+                    .currency(currency)
                     .openingBalance(prevClosing)
                     .closingBalance(prevClosing)
                     .build();

@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
+import java.util.List;
 
 
 @Data
@@ -29,9 +30,9 @@ public class GlMaintenanceDTO {
     
     private String moduleTypeName;
 
-    private Long currencyId;
+    private List<Long> currencyIds;
 
-    private String currencyName;
+    private List<String> currencyNames;
 
     private BigDecimal tolerance;
 
