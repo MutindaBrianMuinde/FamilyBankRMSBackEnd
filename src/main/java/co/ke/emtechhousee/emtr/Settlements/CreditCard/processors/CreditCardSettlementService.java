@@ -771,7 +771,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         row, currNo++, finCycle, periodCode, initiationDate,
                         aggregatedExciseCashAdvanceFees,
                         EXCISE_FEES_CASH_ADVANCE_ACCOUNT, "000", "C", valueDate,
-                        "Excise Duty Cash Adavnce fees dd " + transParticularDate,
+                        "Excise Duty Cash Advance fees dd " + transParticularDate,
                         "",
                         lastColIndex, endCellValue, endCellStyle
                 );
