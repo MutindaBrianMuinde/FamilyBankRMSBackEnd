@@ -165,8 +165,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/{id}").access(p.configPolicy("UPDATE_RECON_BRANCH"))
                                 .requestMatchers(HttpMethod.PATCH,  "/api/v1/recon-branches//{id}/gls").access(p.configPolicy("UPDATE_RECON_BRANCH"))
                                 .requestMatchers(HttpMethod.DELETE,  "/api/v1/recon-branches/{id}").access(p.configPolicy("DELETE_RECON_BRANCH"))
-                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/template").access(p.configPolicy("CREATE_RECON_BRANCH"))
-                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/import").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/template").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.POST,  "/api/v1/recon-branches/import").access(p.configPolicy("CREATE_RECON_BRANCH"))
 
 
 

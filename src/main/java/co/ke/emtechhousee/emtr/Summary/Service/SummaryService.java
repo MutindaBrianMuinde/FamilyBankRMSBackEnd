@@ -3166,7 +3166,7 @@ public class SummaryService {
         if (selection != null && selection.hasBranchCode()) {
             final String normalizedBranchCode = normalizeSelectorToken(selection.branchCode());
             filtered = filtered.stream()
-                    .filter(balance -> normalizeSelectorToken(balance.getBranchCode()).equals(normalizedBranchCode))
+//                    .filter(balance -> normalizeSelectorToken(balance.getBranchCode()).equals(normalizedBranchCode))
                     .toList();
 
             boolean isBranchModule = gl != null
