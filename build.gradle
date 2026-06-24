@@ -37,6 +37,10 @@ repositories {
 }
 
 dependencies {
+
+	// Source: https://mvnrepository.com/artifact/com.itextpdf/itextpdf
+	implementation("com.itextpdf:itextpdf:5.5.13.3")
+
 	// Source: https://mvnrepository.com/artifact/com.microsoft.playwright/playwright
 	implementation("com.microsoft.playwright:playwright:1.58.0")
 	// Source: https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-actuator-autoconfigure

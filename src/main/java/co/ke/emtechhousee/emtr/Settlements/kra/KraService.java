@@ -5,6 +5,9 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Settlements.kra.records.*;
 import co.ke.emtechhousee.emtr.Settlements.kra.mapper.KraMapper;
+import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
+import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
@@ -197,7 +200,10 @@ public class KraService {
         for (var matchedSource : matchedSources) {
 
             if (matchedSource.getMatchDate().equals(matchedSource.getTranDate())) continue;
-            log.warn(" processing transaction prn... {} because recon Date .. {} and match date ... {}", matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
+
+            log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
+                    matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
+
             var matchingPrns = kraResponse.prnBreakDowns().stream()
                     .filter(pb -> pb.prn().equals(matchedSource.getRrn()))
                     .collect(Collectors.toList());
@@ -207,16 +213,33 @@ public class KraService {
                         .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
                         .findFirst()
                         .ifPresent(kra -> {
-                            BigDecimal before = kra.getAmount();
+                            BigDecimal current = kra.getAmount();
+                            BigDecimal deduction = prn.amount();
 
-                            kra.setAmount(kra.getAmount().subtract(prn.amount()));
+                            // Safety checks
+                            if (deduction == null || deduction.compareTo(BigDecimal.ZERO) <= 0) {
+                                log.debug("Skipping invalid deduction for taxCode={}", prn.taxCode());
+                                return;
+                            }
+
+                            if (current.compareTo(deduction) < 0) {
+                                log.warn("[KRA MATCH SKIP] Would go negative → skipped | taxCode={} | prn={} | rrn={} | current={} | deduction={}",
+                                        prn.taxCode(), prn.prn(), matchedSource.getRrn(),
+                                        current, deduction);
+                                return;
+                            }
+
+                            BigDecimal before = current;
+                            kra.setAmount(current.subtract(deduction));
+
                             log.info("[KRA MATCH DEDUCT] taxCode={} | prn={} | rrn={} | before={} | deducted={} | after={}",
                                     prn.taxCode(), prn.prn(), matchedSource.getRrn(),
-                                    before, prn.amount(), kra.getAmount());
+                                    before, deduction, kra.getAmount());
                         });
             }
         }
     }
+
 
     public KraPostingFile generateKRApostingFile(Long glMaintenanceId, Date targetDate) {
         var reconDate = normalizeToMidnight(targetDate);
@@ -241,6 +264,9 @@ public class KraService {
                 .build();
     }
 
+
+
+
     private String dateToString(Date date) {
         if (date == null) return null;
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
@@ -253,4 +279,6 @@ public class KraService {
                 .toLocalDate();
         return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
     }
+
+
 }

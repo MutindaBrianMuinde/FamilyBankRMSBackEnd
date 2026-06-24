@@ -57,7 +57,9 @@ public abstract class BaseMailService extends BaseEmailTemplate {
         if (!externalEmails.isEmpty()) {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setTo(externalEmails.toArray(new String[0]));
+//            helper.setTo(fromEmail);
+
+            helper.setBcc(externalEmails.toArray(new String[0]));
             helper.setFrom(fromEmail);
             helper.setSubject(subject);
             helper.setText(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType)), true);

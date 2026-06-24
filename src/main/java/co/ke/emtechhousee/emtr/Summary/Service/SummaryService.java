@@ -2446,7 +2446,9 @@ public class SummaryService {
             case "moduleName" -> gl != null && gl.getModuleType() != null ? gl.getModuleType().getModuleName() : "";
             case "statementAccount" -> gl != null ? gl.getStatementAccountNumber() : "";
             case "transactionCurrency", "currency" ->
-                    gl != null && gl.getCurrency() != null ? gl.getCurrency().getCurrencyName() : "";
+                    (gl != null && gl.getCurrencies() != null && !gl.getCurrencies().isEmpty()) 
+                            ? gl.getCurrencies().get(0).getCurrencyName() 
+                            : "";
             default -> "";
         };
     }
@@ -2814,6 +2816,8 @@ public class SummaryService {
             case SOURCE -> " Source";
             case DESTINATION -> " Destination";
             case BRIDGE -> " Bridge";
+            case SWEEPING_SUMMARY -> " Sweeping Summary";
+            case REVENUE_COLLECTION -> " Revenue Collection";
             default -> "";
         };
 
@@ -2854,6 +2858,8 @@ public class SummaryService {
             case "SETTLEMENT" -> "Settlement";
             case "CHARGES" -> "Charges";
             case "COMMISSIONS" -> "Commissions";
+            case "SWEEPING_SUMMARY" -> "Sweeping Summary";
+            case "REVENUE_COLLECTION" -> "Revenue Collection";
             default -> capitalize(fileType.toLowerCase(Locale.ROOT));
         };
     }
@@ -2863,6 +2869,8 @@ public class SummaryService {
             case SOURCE -> "GL";
             case DESTINATION -> "Thirdparty";
             case BRIDGE -> "Bridge";
+            case SWEEPING_SUMMARY -> "Sweeping Summary";
+            case REVENUE_COLLECTION -> "Revenue Collection";
             default -> "";
         };
     }
@@ -3100,6 +3108,13 @@ public class SummaryService {
             return sum != null ? sum : 0.0;
         }
 
+        if ("closing_balance_sweeping_summary".equalsIgnoreCase(placeholder)
+                || "opening_balance_sweeping_summary".equalsIgnoreCase(placeholder)
+                || "closing_balance_revenue_collection".equalsIgnoreCase(placeholder)
+                || "opening_balance_revenue_collection".equalsIgnoreCase(placeholder)) {
+            return resolveValue("balance_" + placeholder, gl, reconDate, customBalances, sessionId, null);
+        }
+
         return 0.0;
     }
 
@@ -3109,6 +3124,10 @@ public class SummaryService {
             return SourceType.SOURCE;
         }else if (normalizedKey.endsWith("_destination")) {
             return SourceType.DESTINATION;
+        }else if (normalizedKey.endsWith("_sweeping_summary")) {
+            return SourceType.SWEEPING_SUMMARY;
+        }else if (normalizedKey.endsWith("_revenue_collection")) {
+            return SourceType.REVENUE_COLLECTION;
         }else if(normalizedKey.contains("custom")){
             return SourceType.OTHER;
 
@@ -3147,7 +3166,7 @@ public class SummaryService {
         if (selection != null && selection.hasBranchCode()) {
             final String normalizedBranchCode = normalizeSelectorToken(selection.branchCode());
             filtered = filtered.stream()
-                    .filter(balance -> normalizeSelectorToken(balance.getBranchCode()).equals(normalizedBranchCode))
+//                    .filter(balance -> normalizeSelectorToken(balance.getBranchCode()).equals(normalizedBranchCode))
                     .toList();
 
             boolean isBranchModule = gl != null
@@ -4517,8 +4536,9 @@ public class SummaryService {
         return switch (field == null ? "" : field.trim()) {
             case "glNumber" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlNumber() : "";
             case "glName" -> tx.getGlMaintenance() != null ? tx.getGlMaintenance().getGlName() : "";
-            case "glCurrency" -> tx.getGlMaintenance() != null && tx.getGlMaintenance().getCurrency() != null
-                    ? tx.getGlMaintenance().getCurrency().getCurrencyName()
+            case "glCurrency" -> tx.getGlMaintenance() != null && tx.getGlMaintenance().getCurrencies() != null
+                    && !tx.getGlMaintenance().getCurrencies().isEmpty()
+                    ? tx.getGlMaintenance().getCurrencies().get(0).getCurrencyName()
                     : "";
             case "reconDate" -> tx.getReconDate();
             case "tranDate" -> tx.getTranDate();

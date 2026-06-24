@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+import java.util.List;
+
 @NoArgsConstructor
 @AllArgsConstructor
 @Data
@@ -18,5 +20,5 @@ public class ModuleResponse {
     private String approvalStatus;
     private Boolean status;
     private BigDecimal tolerance;
-    private String currencyName;
+    private List<String> currencyNames;
 }

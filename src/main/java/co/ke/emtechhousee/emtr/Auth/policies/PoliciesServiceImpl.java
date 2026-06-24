@@ -26,14 +26,21 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTy
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
+import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -50,6 +57,7 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final UserRepository userRepository;
     private final DraftsService draftsService;
     private final CountService countService;
+    private final  NotificationService notificationService;
 
     @Override
     @Transactional
@@ -94,6 +102,21 @@ public class PoliciesServiceImpl implements PoliciesService {
         policyPermissionRepository.saveAll(policyPermissionList);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
+        CheckerRequest req = new CheckerRequest();
+        req.setChannel(NotificationChannel.BOTH);
+        req.setPermissionName("APPROVE_POLICY");
+
+        req.setEntityId(policy.getId().toString());
+        req.setEntityType(EntityType.POLICY);
+        req.setInitiatedBy(policy.getMaker());
+
+        req.setMakerName(policy.getMaker());
+        req.setActionType(ActionTypes.APPROVE_POLICY.toString());
+        req.setEntityName(policy.getPolicyName());
+        req.setDescription("Policy Onboarding approval for " + policy.getPolicyName());
+        req.setSubmittedAt(LocalDateTime.now().toString());
+        req.setAppLink("/admin/access-policies/view/" +policy.getId());
+        notificationService.notifyChecker(req);
 
     }
 
@@ -194,6 +217,21 @@ public class PoliciesServiceImpl implements PoliciesService {
 //        policiesRepository.save(policy);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
+        CheckerRequest req = new CheckerRequest();
+        req.setChannel(NotificationChannel.BOTH);
+        req.setPermissionName("APPROVE_POLICY");
+
+        req.setEntityId(policy.getId().toString());
+        req.setEntityType(EntityType.POLICY);
+        req.setInitiatedBy(policy.getMaker());
+
+        req.setMakerName(policy.getMaker());
+        req.setActionType(ActionTypes.APPROVE_POLICY.toString());
+        req.setEntityName(policy.getPolicyName());
+        req.setDescription("Policy Onboarding approval for " + policy.getPolicyName());
+        req.setSubmittedAt(LocalDateTime.now().toString());
+        req.setAppLink("/admin/access-policies/view/" +policy.getId());
+        notificationService.notifyChecker(req);
     }
 
     @Transactional
