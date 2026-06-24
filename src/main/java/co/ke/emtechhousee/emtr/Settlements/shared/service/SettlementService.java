@@ -290,6 +290,7 @@ public class SettlementService {
         if (generator == null) {
             throw new RuntimeException("No posting generator for module: " + moduleType.getModuleName());
         }
+
         return generator.generate(request);
     }
 
