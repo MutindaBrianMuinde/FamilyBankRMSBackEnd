@@ -56,7 +56,7 @@ public class ReconBranchesService {
 
     public Page<ReconBranchListItem> getAll(String search, Pageable pageable) {
         log.debug("Listing ReconBranches: search={}, page={}", search, pageable.getPageNumber());
-        String searchTerm = (search != null && search.isBlank()) ? null : search;
+        String searchTerm = (search == null || search.isBlank()) ? "" : search;
         return reconBranchesRepository.searchReconBranches(searchTerm, pageable)
                 .map(ReconBranchListItem::new);
     }
