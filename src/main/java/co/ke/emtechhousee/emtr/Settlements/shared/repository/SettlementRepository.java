@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.*;
 
 
+
 @Repository
 public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
@@ -87,24 +88,32 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 		List<Settlements> findByModuleAndDateAndTransactionType(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType);
 
 
-		@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId " +
-       "AND s.settlementDate = :date " +
-       "AND s.transactionType = :transactionType " +
-       "AND s.referenceNumber = :referenceNumber")
-		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumber(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber);
+		@Query("""
+    SELECT s FROM Settlements s
+    	WHERE s.moduleType.id = :moduleTypeId
+      AND s.settlementDate = :date
+      AND s.transactionType = :transactionType
+	    AND UPPER(s.referenceNumber) IN :referenceNumbers
+		""")
+		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumbers(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumbers") Collection<String> referenceNumbers);
+
 
 		@Query("""
-    		SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId AND s.settlementDate = :date AND s.transactionType = :transactionType AND LOWER(s.referenceNumber) LIKE LOWER(CONCAT('%', :referenceNumber, '%'))
-     """)
-		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumberLike(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber);
+	    SELECT s FROM Settlements s
+	    WHERE s.moduleType.id = :moduleTypeId
+	      AND s.settlementDate = :date
+	      AND s.transactionType = :transactionType
+	      AND LOWER(s.referenceNumber) LIKE LOWER(CONCAT('%', :referenceNumber, '%'))
+	      AND s.partTranType = :partTranType
+		""")
+		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber, @Param("partTranType") String partTranType);
 
 
 		@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId " +
        "AND s.settlementDate = :date " +
        "AND s.transactionType = :transactionType " +
-       "AND s.performance = :performance")
-		List<Settlements> findByModuleAndDateAndTransactionTypeAndPerformance(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("performance") String performance);
-
+       "AND s.performance = :performance AND s.partTranType = :partTranType")
+		List<Settlements> findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("performance") String performance, @Param("partTranType") String partTranType);
 
 
 		@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId " +
