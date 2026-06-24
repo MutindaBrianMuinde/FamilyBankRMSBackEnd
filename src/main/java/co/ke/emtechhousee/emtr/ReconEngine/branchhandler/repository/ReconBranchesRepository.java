@@ -8,7 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 
 @Repository
@@ -35,6 +37,23 @@ public interface ReconBranchesRepository extends JpaRepository<ReconBranches, Lo
             WHERE b.id = :id
             """)
     Optional<ReconBranches> findByIdWithGls(@Param("id") Long id);
+
+    @Query("""
+        SELECT DISTINCT rb FROM ReconBranches rb
+        JOIN FETCH rb.glMaintenances gl
+        WHERE gl.id IN :glIds
+        """)
+    List<ReconBranches> findReconBranchesEntitiesByGlIds(@Param("glIds") Set<Long> glIds);
+
+    @Query("""
+        SELECT rb.branchCode FROM ReconBranches rb
+        JOIN rb.glMaintenances gl
+        WHERE gl.id = :glId
+        """)
+    Set<String> findBranchCodesByGlId(@Param("glId") Long glId);
+
+
+    List<ReconBranches> findByBranchCodeIn(Set<String> branchCodes);
 
 
 
