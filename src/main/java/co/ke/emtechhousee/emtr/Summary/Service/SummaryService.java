@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRep
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
+import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -73,9 +74,11 @@ public class SummaryService {
     private final ChargeIdentifierRepository chargeIdentifierRepository;
     private final BranchRepository branchRepository;
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
+    private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
 
-    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId) throws Exception {
+    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         try {
+            setRequestedBranchFilter(moduleId, branchCode);
             Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL")
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
@@ -218,6 +221,7 @@ public class SummaryService {
         return out.toByteArray();
         } finally {
             clearTemplateSourceCache();
+            clearRequestedBranchFilter();
         }
     }
 
@@ -226,9 +230,11 @@ public class SummaryService {
             Long moduleId,
             String moduleName,
             Long glMaintenanceId,
-            Long sessionId
+            Long sessionId,
+            String branchCode
     ) throws Exception {
         try {
+            setRequestedBranchFilter(moduleId, branchCode);
             List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
                 .stream()
                 .filter(gl -> glMaintenanceId != null && glMaintenanceId.equals(gl.getId()))
@@ -379,6 +385,7 @@ public class SummaryService {
         return out.toByteArray();
         } finally {
             clearTemplateSourceCache();
+            clearRequestedBranchFilter();
         }
     }
 
@@ -875,7 +882,36 @@ public class SummaryService {
         return clone;
     }
 
+    private void setRequestedBranchFilter(Long moduleId, String branchCode) {
+        String normalizedBranchCode = normalizeSelectorToken(branchCode);
+        if (normalizedBranchCode.isBlank()) {
+            requestedBranchFilter.remove();
+            return;
+        }
+
+        String resolvedCode = branchCode == null ? null : branchCode.trim();
+        String branchName = null;
+        if (moduleId != null) {
+            branchName = branchRepository.findByBranchCodeAndTypeAndModuleType_Id(resolvedCode, BranchType.BRANCH, moduleId)
+                    .map(Branch::getName)
+                    .orElse(null);
+        }
+        requestedBranchFilter.set(new BranchRenderContext(resolvedCode, branchName));
+    }
+
+    private void clearRequestedBranchFilter() {
+        requestedBranchFilter.remove();
+    }
+
+    private BranchRenderContext resolveEffectiveBranchContext(BranchRenderContext branchContext) {
+        return branchContext != null ? branchContext : requestedBranchFilter.get();
+    }
+
     private List<BranchRenderContext> resolveBranchRenderContexts(List<GlMaintenance> activeGls) {
+        BranchRenderContext requestedBranch = requestedBranchFilter.get();
+        if (requestedBranch != null) {
+            return List.of(requestedBranch);
+        }
         if (!isBranchModule(activeGls) || activeGls == null || activeGls.isEmpty()) {
             return Collections.emptyList();
         }
@@ -3166,14 +3202,11 @@ public class SummaryService {
         if (selection != null && selection.hasBranchCode()) {
             final String normalizedBranchCode = normalizeSelectorToken(selection.branchCode());
             filtered = filtered.stream()
-//                    .filter(balance -> normalizeSelectorToken(balance.getBranchCode()).equals(normalizedBranchCode))
+                    .filter(balance -> balance.getBranch() != null
+                            && normalizeSelectorToken(balance.getBranch().getBranchCode()).equals(normalizedBranchCode))
                     .toList();
 
-            boolean isBranchModule = gl != null
-                    && gl.getModuleType() != null
-                    && gl.getModuleType().getReconType() != null
-                    && "BRANCH".equalsIgnoreCase(gl.getModuleType().getReconType().name());
-            if (filtered.isEmpty() && isBranchModule) {
+            if (filtered.isEmpty()) {
                 return Optional.empty();
             }
         }
@@ -3223,14 +3256,15 @@ public class SummaryService {
 
     private BalanceSourceSelection applyBranchSelection(BalanceSourceSelection selection, BranchRenderContext branchContext) {
         BalanceSourceSelection baseSelection = selection == null ? BalanceSourceSelection.empty() : selection;
-        if (branchContext == null || baseSelection.hasBranchCode()) {
+        BranchRenderContext effectiveBranchContext = resolveEffectiveBranchContext(branchContext);
+        if (effectiveBranchContext == null || baseSelection.hasBranchCode()) {
             return baseSelection;
         }
         return new BalanceSourceSelection(
                 baseSelection.tag(),
                 baseSelection.type(),
-                branchContext.branchCode(),
-                branchContext.branchName()
+                effectiveBranchContext.branchCode(),
+                effectiveBranchContext.branchName()
         );
     }
 
@@ -3247,12 +3281,13 @@ public class SummaryService {
     }
 
     private List<Transactions> filterTransactionsByBranch(List<Transactions> txs, BranchRenderContext branchContext) {
-        if (txs == null || txs.isEmpty() || branchContext == null) {
+        BranchRenderContext effectiveBranchContext = resolveEffectiveBranchContext(branchContext);
+        if (txs == null || txs.isEmpty() || effectiveBranchContext == null) {
             return txs;
         }
 
-        final String normalizedBranchCode = normalizeSelectorToken(branchContext.branchCode());
-        final String normalizedBranchName = normalizeSelectorToken(branchContext.branchName());
+        final String normalizedBranchCode = normalizeSelectorToken(effectiveBranchContext.branchCode());
+        final String normalizedBranchName = normalizeSelectorToken(effectiveBranchContext.branchName());
         return txs.stream()
                 .filter(tx -> {
                     String txBranchCode = normalizeSelectorToken(tx.getSolId());
@@ -3311,7 +3346,7 @@ public class SummaryService {
             boolean includePending,
             String creditDebit
     ) {
-        if (creditDebit != null) {
+        if (creditDebit != null || resolveEffectiveBranchContext(null) != null) {
             List<Transactions> txs = findTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit);
             return sumTransactionsByCreditDebit(txs, creditDebit, includePending);
         }
@@ -3340,13 +3375,13 @@ public class SummaryService {
             List<Transactions> txs = sessionId != null
                     ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
                     : transactionsRepository.findByOutstandingStatusAtReconDateAndSource(status, gl, reconDate, sourceType);
-            return filterTransactionsByCreditDebit(txs, creditDebit);
+            return filterTransactionsByBranch(filterTransactionsByCreditDebit(txs, creditDebit), null);
         }
 
         List<Transactions> txs = sessionId != null
                 ? transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
                 : transactionsRepository.findByStatusIgnoreCaseAndGlAndDateAndSource(status, gl, reconDate, sourceType);
-        return filterTransactionsByCreditDebit(txs, creditDebit);
+        return filterTransactionsByBranch(filterTransactionsByCreditDebit(txs, creditDebit), null);
     }
 
     private List<Transactions> filterTransactionsByCreditDebit(List<Transactions> txs, String creditDebit) {
@@ -4789,9 +4824,10 @@ public class SummaryService {
             return Collections.emptyList();
         }
 
-        return sessionId != null
+        List<Transactions> transactions = sessionId != null
                 ? transactionsRepository.findByGlMaintenanceAndReconDateAndSourceAndSessionId(tx.getGlMaintenance(), tx.getReconDate(), sourceType, sessionId)
                 : transactionsRepository.findByGlMaintenanceAndReconDateAndSource(tx.getGlMaintenance(), tx.getReconDate(), sourceType);
+        return filterTransactionsByBranch(transactions, null);
     }
 
     private SourceType resolveTemplateSourceType(String requestedSource) {
@@ -5004,7 +5040,7 @@ public class SummaryService {
             return Collections.emptyList();
         }
 
-        return sessionId != null
+        List<Transactions> charges = sessionId != null
                 ? transactionsRepository.findTransactionsByStatusRrnReconDateAndGlAndSession(
                         chargeStatuses,
                         rrns,
@@ -5020,6 +5056,7 @@ public class SummaryService {
                         gl.getId(),
                         sourceType
                 );
+        return filterTransactionsByBranch(charges, null);
     }
 
     private List<Transactions> findRelatedChargesByTransactions(
