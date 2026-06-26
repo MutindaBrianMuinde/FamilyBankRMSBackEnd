@@ -136,6 +136,8 @@ public class OnboardExceptionsService {
                                                             "tranparticular2", "details");
             final Integer tranIdx         = getColumnIndex(columnMap, "tran id", "trn ref no");
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
+            final Integer branchIdx = getColumnIndex(columnMap, "branch", "branch code");
+            final Integer currencyIdx = getColumnIndex(columnMap, "currency");
 
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
             Date processedDate       = new Date();
@@ -182,6 +184,8 @@ public class OnboardExceptionsService {
                 String extraDetails = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))     : null;
                 String tranId       = tranIdx         != null ? getString(row.getCell(tranIdx))             : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx)) : null;
+                String branch       = branchIdx         != null ? getString(row.getCell(branchIdx))             : null;
+                String currency     = currencyIdx         != null ? getString(row.getCell(currencyIdx))             : null;
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
@@ -197,6 +201,8 @@ public class OnboardExceptionsService {
                 tx.setTranParticular2(extraDetails);
                 tx.setTranId(tranId);
                 tx.setPaymentTrackingId(paymentTrackingId);
+                tx.setBranch(branch);
+                tx.setTransactionCurrency(currency);
 
                 if ("D".equalsIgnoreCase(drCr) || parsedAmount.signum() < 0) {
                     BigDecimal amount = parsedAmount.abs();
@@ -302,7 +308,7 @@ public class OnboardExceptionsService {
         return switch (sourceVal.toLowerCase()) {
             case "core", "source", "core banking" -> SourceType.SOURCE;
             case "statement", "destination"       -> SourceType.DESTINATION;
-            default -> "D".equals(tranType) ? SourceType.SOURCE : SourceType.DESTINATION;
+            default -> "D".equals(tranType) ? SourceType.DESTINATION : SourceType.SOURCE;
         };
     }
 
