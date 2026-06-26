@@ -43,7 +43,7 @@ spring:
     properties:
       hibernate:
         jdbc:
-          batch_size: 20000
+          batch_size: 1000
           fetch_size: 10000
           batch_versioned_data: true
         order_inserts: true
