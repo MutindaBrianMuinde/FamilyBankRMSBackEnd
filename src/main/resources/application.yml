@@ -43,7 +43,7 @@ spring:
     properties:
       hibernate:
         jdbc:
-          batch_size: 20000
+          batch_size: 1000
           fetch_size: 10000
           batch_versioned_data: true
         order_inserts: true
@@ -58,7 +58,7 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    url: jdbc:postgresql://localhost:5432/famrecon
 
     username: recon_user
     password: StrongPassword123

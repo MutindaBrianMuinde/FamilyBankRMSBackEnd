@@ -88,6 +88,11 @@ public class ReconBranchesController {
         return ResponseEntity.status(status).body(result);
     }
 
+    @PatchMapping("/bulk-assign-gl")
+    public ResponseEntity<BulkBranchResponse> bulkAssignGl(@Valid @RequestBody BulkBranchRequest request) {
+        return ResponseEntity.ok(reconBranchesService.assignGlToBranches(request));
+    }
+
 
 
 
