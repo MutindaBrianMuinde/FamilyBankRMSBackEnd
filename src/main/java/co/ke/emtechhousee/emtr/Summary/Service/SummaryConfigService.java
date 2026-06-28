@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Summary.Service;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
@@ -40,10 +41,11 @@ public class SummaryConfigService {
             validateDerivedWorksheetCells(request.getSummaryComputationTree());
 
             String summaryScope = normalizeSummaryScope(request.getSummaryScope());
+            String branchMode = normalizeBranchMode(moduleType, request.getBranchMode());
             Long glMaintenanceId = "PER_GL".equalsIgnoreCase(summaryScope) ? request.getGlMaintenanceId() : null;
             List<Long> requestedGlIds = normalizeGlIds(summaryScope, glMaintenanceId, request.getGlMaintenanceIds());
 
-            enforceSummaryScopeUniqueness(null, moduleType.getId(), summaryScope, requestedGlIds);
+            enforceSummaryScopeUniqueness(null, moduleType.getId(), summaryScope, branchMode, requestedGlIds);
 
             SummaryConfig config = SummaryConfig.builder()
                     .moduleType(moduleType)
@@ -53,6 +55,7 @@ public class SummaryConfigService {
                     .statuses(toJson(request.getStatuses()))
                     .submissionSource(request.getSubmissionSource())
                     .summaryScope(summaryScope)
+                    .branchMode(branchMode)
                     .glMaintenanceId(glMaintenanceId)
                     .glMaintenanceIds(toJsonSafe(request.getGlMaintenanceIds()))
                     .headerConfig(toJsonSafe(request.getHeaderConfig()))
@@ -137,6 +140,7 @@ public class SummaryConfigService {
         dto.setIsActive(config.getIsActive());
         dto.setSubmissionSource(config.getSubmissionSource());
         dto.setSummaryScope(config.getSummaryScope());
+        dto.setBranchMode(normalizeBranchMode(config.getModuleType(), config.getBranchMode()));
         dto.setGlMaintenanceId(config.getGlMaintenanceId());
         dto.setGlMaintenanceIds(readLongList(config.getGlMaintenanceIds()));
         dto.setHeaderConfig(readJsonSafely(config.getHeaderConfig()));
@@ -195,6 +199,10 @@ public class SummaryConfigService {
                     config.setGlMaintenanceIds(null);
                 }
             }
+            config.setBranchMode(normalizeBranchMode(
+                    config.getModuleType(),
+                    request.getBranchMode() != null ? request.getBranchMode() : config.getBranchMode()
+            ));
             if (request.getGlMaintenanceId() != null) {
                 config.setGlMaintenanceId(request.getGlMaintenanceId());
             }
@@ -206,7 +214,13 @@ public class SummaryConfigService {
                     config.getGlMaintenanceId(),
                     request.getGlMaintenanceIds() != null ? request.getGlMaintenanceIds() : readLongList(config.getGlMaintenanceIds())
             );
-            enforceSummaryScopeUniqueness(config.getId(), config.getModuleType().getId(), config.getSummaryScope(), requestedGlIds);
+            enforceSummaryScopeUniqueness(
+                    config.getId(),
+                    config.getModuleType().getId(),
+                    config.getSummaryScope(),
+                    normalizeBranchMode(config.getModuleType(), config.getBranchMode()),
+                    requestedGlIds
+            );
             if (request.getHeaderConfig() != null) {
                 config.setHeaderConfig(toJsonSafe(request.getHeaderConfig()));
             }
@@ -255,6 +269,17 @@ public class SummaryConfigService {
         return summaryScope.trim().toUpperCase(Locale.ROOT);
     }
 
+    private String normalizeBranchMode(ModuleType moduleType, String branchMode) {
+        if (!isBranchModule(moduleType)) {
+            return "ACCUMULATED";
+        }
+        if (branchMode == null || branchMode.isBlank()) {
+            return "ACCUMULATED";
+        }
+        String normalized = branchMode.trim().toUpperCase(Locale.ROOT);
+        return "PER_BRANCH".equals(normalized) ? "PER_BRANCH" : "ACCUMULATED";
+    }
+
     private List<Long> normalizeGlIds(String scope, Long glMaintenanceId, List<Long> glMaintenanceIds) {
         if (!"PER_GL".equalsIgnoreCase(scope)) {
             return List.of();
@@ -276,7 +301,7 @@ public class SummaryConfigService {
         return "VERTICAL".equals(value) ? "VERTICAL" : "HORIZONTAL";
     }
 
-    private void enforceSummaryScopeUniqueness(Long currentId, Long moduleTypeId, String scope, List<Long> requestedGlIds) {
+    private void enforceSummaryScopeUniqueness(Long currentId, Long moduleTypeId, String scope, String branchMode, List<Long> requestedGlIds) {
         List<SummaryConfig> existing = summaryConfigRepo.findAllByModuleTypeIdAndSummaryScope(moduleTypeId, scope);
         if (existing == null || existing.isEmpty()) {
             return;
@@ -287,8 +312,13 @@ public class SummaryConfigService {
                 continue;
             }
 
+            String existingBranchMode = normalizeBranchMode(config.getModuleType(), config.getBranchMode());
+            if (!Objects.equals(existingBranchMode, branchMode)) {
+                continue;
+            }
+
             if (!"PER_GL".equalsIgnoreCase(scope)) {
-                throw new IllegalStateException("A GENERAL summary configuration already exists for this module");
+                throw new IllegalStateException("A " + scope + " summary configuration already exists for this module and branch mode " + branchMode);
             }
 
             List<Long> existingIds = new ArrayList<>();
@@ -299,9 +329,13 @@ public class SummaryConfigService {
 
             boolean overlaps = requestedGlIds.stream().anyMatch(existingIds::contains);
             if (overlaps) {
-                throw new IllegalStateException("A PER_GL summary configuration already exists for one or more selected GLs");
+                throw new IllegalStateException("A PER_GL summary configuration already exists for one or more selected GLs under branch mode " + branchMode);
             }
         }
+    }
+
+    private boolean isBranchModule(ModuleType moduleType) {
+        return moduleType != null && moduleType.getReconType() == ReconType.BRANCH;
     }
 
     private String toJsonSafe(Object value) {
