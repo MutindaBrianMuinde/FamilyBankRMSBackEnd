@@ -41,6 +41,15 @@ public interface ReconBranchesRepository extends JpaRepository<ReconBranches, Lo
     @Query("""
         SELECT DISTINCT rb FROM ReconBranches rb
         JOIN FETCH rb.glMaintenances gl
+        JOIN FETCH gl.moduleType mt
+        WHERE mt.id = :moduleTypeId
+        ORDER BY rb.name ASC
+        """)
+    List<ReconBranches> findByModuleTypeIdWithGls(@Param("moduleTypeId") Long moduleTypeId);
+
+    @Query("""
+        SELECT DISTINCT rb FROM ReconBranches rb
+        JOIN FETCH rb.glMaintenances gl
         WHERE gl.id IN :glIds
         """)
     List<ReconBranches> findReconBranchesEntitiesByGlIds(@Param("glIds") Set<Long> glIds);

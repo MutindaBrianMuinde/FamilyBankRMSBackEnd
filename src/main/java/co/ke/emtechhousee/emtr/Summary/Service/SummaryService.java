@@ -2,12 +2,11 @@ package co.ke.emtechhousee.emtr.Summary.Service;
 
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
-import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
-import co.ke.emtechhousee.emtr.Settlements.configurations.branches.BranchRepository;
-import co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -72,14 +71,18 @@ public class SummaryService {
     private final FileConfigRepository fileConfigRepository;
     private final TransactionsRepository transactionsRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepository;
-    private final BranchRepository branchRepository;
+    private final ReconBranchesRepository reconBranchesRepository;
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         try {
             setRequestedBranchFilter(moduleId, branchCode);
-            Optional<SummaryConfig> configOpt = summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL")
+            String requestedBranchMode = resolveRequestedBranchMode(branchCode);
+            Optional<SummaryConfig> configOpt = findSummaryConfigByScope(moduleId, "GENERAL", requestedBranchMode)
+                .or(() -> "PER_BRANCH".equals(requestedBranchMode)
+                        ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
+                        : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
@@ -244,8 +247,15 @@ public class SummaryService {
             throw new IllegalStateException("No active reconciliation GLs found for this module and GL");
         }
 
-        Optional<SummaryConfig> configOpt = findPerGlSummaryConfig(moduleId, glMaintenanceId)
-                .or(() -> summaryConfigRepository.findByModuleTypeIdAndSummaryScope(moduleId, "GENERAL"))
+        String requestedBranchMode = resolveRequestedBranchMode(branchCode);
+        Optional<SummaryConfig> configOpt = findPerGlSummaryConfig(moduleId, glMaintenanceId, requestedBranchMode)
+                .or(() -> "PER_BRANCH".equals(requestedBranchMode)
+                        ? findPerGlSummaryConfig(moduleId, glMaintenanceId, "ACCUMULATED")
+                        : Optional.empty())
+                .or(() -> findSummaryConfigByScope(moduleId, "GENERAL", requestedBranchMode))
+                .or(() -> "PER_BRANCH".equals(requestedBranchMode)
+                        ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
+                        : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
 
         log.info("GL Maintenance {}", glMaintenanceId);
@@ -538,7 +548,22 @@ public class SummaryService {
         return cells instanceof Map<?, ?> cellMap && !cellMap.isEmpty();
     }
 
-    private Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId) {
+    private Optional<SummaryConfig> findSummaryConfigByScope(Long moduleId, String scope, String branchMode) {
+        if (moduleId == null || scope == null || scope.isBlank()) {
+            return Optional.empty();
+        }
+        List<SummaryConfig> configs = summaryConfigRepository.findAllByModuleTypeIdAndSummaryScope(moduleId, scope);
+        if (configs == null || configs.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String normalizedBranchMode = normalizeBranchMode(branchMode);
+        return configs.stream()
+                .filter(config -> Objects.equals(resolveStoredBranchMode(config), normalizedBranchMode))
+                .findFirst();
+    }
+
+    private Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId, String branchMode) {
         if (moduleId == null || glMaintenanceId == null) {
             return Optional.empty();
         }
@@ -547,7 +572,12 @@ public class SummaryService {
             return Optional.empty();
         }
 
+        String normalizedBranchMode = normalizeBranchMode(branchMode);
+
         for (SummaryConfig config : configs) {
+            if (!Objects.equals(resolveStoredBranchMode(config), normalizedBranchMode)) {
+                continue;
+            }
             if (config.getGlMaintenanceId() != null && glMaintenanceId.equals(config.getGlMaintenanceId())) {
                 return Optional.of(config);
             }
@@ -559,6 +589,22 @@ public class SummaryService {
         }
 
         return Optional.empty();
+    }
+
+    private String resolveRequestedBranchMode(String branchCode) {
+        return normalizeBranchMode(branchCode == null || branchCode.isBlank() ? "ACCUMULATED" : "PER_BRANCH");
+    }
+
+    private String resolveStoredBranchMode(SummaryConfig config) {
+        return normalizeBranchMode(config == null ? null : config.getBranchMode());
+    }
+
+    private String normalizeBranchMode(String branchMode) {
+        if (branchMode == null || branchMode.isBlank()) {
+            return "ACCUMULATED";
+        }
+        String normalized = branchMode.trim().toUpperCase(Locale.ROOT);
+        return "PER_BRANCH".equals(normalized) ? "PER_BRANCH" : "ACCUMULATED";
     }
 
     @SuppressWarnings("unchecked")
@@ -890,13 +936,16 @@ public class SummaryService {
         }
 
         String resolvedCode = branchCode == null ? null : branchCode.trim();
+        Long reconBranchId = null;
         String branchName = null;
         if (moduleId != null) {
-            branchName = branchRepository.findByBranchCodeAndTypeAndModuleType_Id(resolvedCode, BranchType.BRANCH, moduleId)
-                    .map(Branch::getName)
-                    .orElse(null);
+            ReconBranches reconBranch = findReconBranchByCode(moduleId, resolvedCode).orElse(null);
+            if (reconBranch != null) {
+                reconBranchId = reconBranch.getId();
+                branchName = reconBranch.getName();
+            }
         }
-        requestedBranchFilter.set(new BranchRenderContext(resolvedCode, branchName));
+        requestedBranchFilter.set(new BranchRenderContext(resolvedCode, branchName, reconBranchId));
     }
 
     private void clearRequestedBranchFilter() {
@@ -928,8 +977,8 @@ public class SummaryService {
             return Collections.emptyList();
         }
 
-        return branchRepository.findAllByTypeAndModuleType_Id(BranchType.BRANCH, moduleTypeId).stream()
-                .map(branch -> new BranchRenderContext(branch.getBranchCode(), branch.getName()))
+        return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
+                .map(branch -> new BranchRenderContext(branch.getBranchCode(), branch.getName(), branch.getId()))
                 .sorted(Comparator.comparing(BranchRenderContext::displayLabel, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
@@ -1273,7 +1322,9 @@ public class SummaryService {
                         combinedCharges.addAll(charges);
                     }
                 }
+
             }
+
         }
 
         String title = appendBranchSuffix((item.outputName != null && !item.outputName.isBlank()) ? item.outputName : "Combined Section", branchContext);
@@ -3025,6 +3076,7 @@ public class SummaryService {
                 double chargesTotal = 0.0;
 
                 boolean includePending = extractStatus.contains("pending");
+
                 List<Transactions> baseTransactions = filterTransactionsByBranch(
                         findTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit),
                         branchContext
@@ -3174,9 +3226,24 @@ public class SummaryService {
     }
 
     private Optional<GLBalance> findBalance(GlMaintenance gl, Date reconDate, SourceType sourceType, Long sessionId, BalanceSourceSelection selection) {
+        log.info(
+                "GL balance lookup start: glId={}, glNumber='{}', reconDate={}, sourceType={}, sessionId={}, selectionTag='{}', selectionType='{}', selectionBranchCode='{}', selectionBranchName='{}'",
+                gl != null ? gl.getId() : null,
+                gl != null ? gl.getGlNumber() : null,
+                reconDate,
+                sourceType,
+                sessionId,
+                selection != null ? selection.tag() : null,
+                selection != null ? selection.type() : null,
+                selection != null ? selection.branchCode() : null,
+                selection != null ? selection.branchName() : null
+        );
+
         List<GLBalance> balances = sessionId != null
                 ? glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(gl.getId(), reconDate, sourceType, sessionId)
                 : glBalanceRepository.findAllByGlMaintenance_IdAndReconDateAndSourceType(gl.getId(), reconDate, sourceType);
+
+        log.info("GL balance lookup fetched {} candidate rows", balances == null ? 0 : balances.size());
 
         if (balances == null || balances.isEmpty()) {
             return Optional.empty();
@@ -3188,6 +3255,7 @@ public class SummaryService {
             filtered = filtered.stream()
                     .filter(balance -> balance.getFileType() != null && balance.getFileType().equalsIgnoreCase(selection.type()))
                     .toList();
+            log.info("GL balance lookup after fileType filter '{}': {} rows", selection.type(), filtered.size());
         }
 
         if (selection != null && selection.hasTag()) {
@@ -3197,14 +3265,21 @@ public class SummaryService {
                             || normalizeSelectorToken(balance.getTag()).contains(normalizedTag)
                             || normalizedTag.contains(normalizeSelectorToken(balance.getTag())))
                     .toList();
+            log.info("GL balance lookup after tag filter '{}': {} rows", selection.tag(), filtered.size());
         }
 
         if (selection != null && selection.hasBranchCode()) {
-            final String normalizedBranchCode = normalizeSelectorToken(selection.branchCode());
+            Long reconBranchId = resolveReconBranchId(gl, selection.branchCode());
+            log.info("GL balance lookup resolved branchCode '{}' to reconBranchId={}", selection.branchCode(), reconBranchId);
+            if (reconBranchId == null) {
+                return Optional.empty();
+            }
             filtered = filtered.stream()
                     .filter(balance -> balance.getBranch() != null
-                            && normalizeSelectorToken(balance.getBranch().getBranchCode()).equals(normalizedBranchCode))
+                            && Objects.equals(balance.getBranch().getId(), reconBranchId))
                     .toList();
+
+            log.info("GL balance lookup after branch filter: {} rows", filtered.size());
 
             if (filtered.isEmpty()) {
                 return Optional.empty();
@@ -3215,9 +3290,22 @@ public class SummaryService {
             filtered = balances;
         }
 
-        return filtered.stream()
+        Optional<GLBalance> selected = filtered.stream()
                 .sorted(Comparator.comparing(GLBalance::getId, Comparator.nullsLast(Long::compareTo)).reversed())
                 .findFirst();
+
+        log.info(
+                "GL balance lookup selected: id={}, branchId={}, branchCode='{}', fileType='{}', tag='{}', openingBalance={}, closingBalance={}",
+                selected.map(GLBalance::getId).orElse(null),
+                selected.map(GLBalance::getBranch).map(ReconBranches::getId).orElse(null),
+                selected.map(GLBalance::getBranch).map(ReconBranches::getBranchCode).orElse(null),
+                selected.map(GLBalance::getFileType).orElse(null),
+                selected.map(GLBalance::getTag).orElse(null),
+                selected.map(GLBalance::getOpeningBalance).orElse(null),
+                selected.map(GLBalance::getClosingBalance).orElse(null)
+        );
+
+        return selected;
     }
 
     private String extractBaseSourceKey(String key) {
@@ -3268,6 +3356,25 @@ public class SummaryService {
         );
     }
 
+    private Optional<ReconBranches> findReconBranchByCode(Long moduleTypeId, String branchCode) {
+        if (moduleTypeId == null || branchCode == null || branchCode.isBlank()) {
+            return Optional.empty();
+        }
+        String normalizedBranchCode = normalizeSelectorToken(branchCode);
+        return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
+                .filter(branch -> normalizeSelectorToken(branch.getBranchCode()).equals(normalizedBranchCode))
+                .findFirst();
+    }
+
+    private Long resolveReconBranchId(GlMaintenance gl, String branchCode) {
+        if (gl == null || gl.getModuleType() == null) {
+            return null;
+        }
+        return findReconBranchByCode(gl.getModuleType().getId(), branchCode)
+                .map(ReconBranches::getId)
+                .orElse(null);
+    }
+
     private String decodeSelectorToken(String value) {
         try {
             return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
@@ -3287,16 +3394,13 @@ public class SummaryService {
         }
 
         final String normalizedBranchCode = normalizeSelectorToken(effectiveBranchContext.branchCode());
-        final String normalizedBranchName = normalizeSelectorToken(effectiveBranchContext.branchName());
+        log.info("BRANCH CODE {}", normalizedBranchCode);
+        if (normalizedBranchCode.isBlank()) {
+            return txs;
+        }
+
         return txs.stream()
-                .filter(tx -> {
-                    String txBranchCode = normalizeSelectorToken(tx.getSolId());
-                    String txBranchName = normalizeSelectorToken(tx.getBranch());
-                    boolean codeMatches = !normalizedBranchCode.isBlank()
-                            && (normalizedBranchCode.equals(txBranchCode) || normalizedBranchCode.equals(txBranchName));
-                    boolean nameMatches = !normalizedBranchName.isBlank() && normalizedBranchName.equals(txBranchName);
-                    return codeMatches || nameMatches;
-                })
+                .filter(tx -> normalizedBranchCode.equals(normalizeSelectorToken(tx.getBranch())))
                 .toList();
     }
 
@@ -4140,7 +4244,7 @@ public class SummaryService {
         }
     }
 
-    private record BranchRenderContext(String branchCode, String branchName) {
+    private record BranchRenderContext(String branchCode, String branchName, Long reconBranchId) {
         String displayLabel() {
             if (branchName != null && !branchName.isBlank() && branchCode != null && !branchCode.isBlank()) {
                 return branchName + " (" + branchCode + ")";
@@ -4905,7 +5009,7 @@ public class SummaryService {
             case "status" -> "Status";
             case "tranType" -> "Type";
             case "tranAmount" -> "Amount";
-            case "absoluteValue" -> "Absolute Value";
+            case "absoluteValue" -> "Signed Amount";
             case "totalAmount" -> "Total Amount";
             case "commissionAmount" -> "Commission";
             case "feeAmount" -> "Fee";

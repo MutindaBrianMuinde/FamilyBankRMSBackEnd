@@ -37,6 +37,11 @@ public class ReconBranchesController {
         return ResponseEntity.ok(reconBranchesService.getAll(search, pageable));
     }
 
+    @GetMapping("/module-type/{moduleTypeId}")
+    public ResponseEntity<List<ReconBranchListItem>> getByModuleTypeId(@PathVariable Long moduleTypeId) {
+        return ResponseEntity.ok(reconBranchesService.getByModuleTypeId(moduleTypeId));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ReconBranchResponse> getById(@PathVariable Long id) {
         return ResponseEntity.ok(reconBranchesService.getById(id));
