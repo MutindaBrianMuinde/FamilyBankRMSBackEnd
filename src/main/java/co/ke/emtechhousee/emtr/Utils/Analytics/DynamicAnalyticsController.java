@@ -51,6 +51,24 @@ public class DynamicAnalyticsController {
      * - glMaintenanceId (optional): if provided → per-GL breakdown (overrides moduleId aggregation).
      * - sessionId (optional): if provided → filter by that module session; otherwise all sessions.
      */
+    @GetMapping("/branch/counts")
+    public ResponseEntity<?> getBranchRecordCounts(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId) {
+        try {
+            EntityResponse response = analyticsService.getBranchRecordCounts(date, moduleId, glMaintenanceId, sessionId);
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Error getting branch record counts: {}", e.getMessage(), e);
+            EntityResponse errorResponse = new EntityResponse();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving branch record counts: " + e.getMessage());
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
     @GetMapping("/branch/summary")
     public ResponseEntity<?> getBranchAnalyticsSummary(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,

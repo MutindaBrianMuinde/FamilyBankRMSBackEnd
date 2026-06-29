@@ -16,6 +16,40 @@ import java.util.List;
 @Repository
 public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, Long> {
 
+    interface BranchRecordCount {
+        String getBranchCode();
+        Long getRecordCount();
+    }
+
+
+    @Query("""
+        SELECT t.branch AS branchCode, COUNT(t) AS recordCount
+        FROM Transactions t
+        WHERE t.glMaintenance.id IN :glIds
+          AND t.branch IS NOT NULL
+          AND TRIM(t.branch) <> ''
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+        GROUP BY t.branch
+    """)
+    List<BranchRecordCount> countRecordsByBranch(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
     // ─── Tracker-aware queries (historical status via outstandingTracker) ──────
     //
     // These queries return a transaction as it appeared on :date by reading its

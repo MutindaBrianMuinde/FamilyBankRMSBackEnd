@@ -2,6 +2,8 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -41,6 +43,7 @@ public class DynamicAnalyticsService {
     private GlMaintenanceRepository glMaintenanceRepository;
 
     private final ModuleTypeRepo moduleTypeRepo;
+    private final ReconBranchesRepository reconBranchesRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
 
 
@@ -119,6 +122,58 @@ public class DynamicAnalyticsService {
             response.setMessage("Error: " + e.getMessage());
         }
         return response;
+    }
+
+    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId) {
+        EntityResponse response = new EntityResponse();
+        try {
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, sessionId)
+                    .stream()
+                    .filter(row -> row.getBranchCode() != null && !row.getBranchCode().isBlank())
+                    .collect(Collectors.toMap(
+                            row -> normalizeBranchCode(row.getBranchCode()),
+                            DynamicAnalyticsRepository.BranchRecordCount::getRecordCount,
+                            Long::sum,
+                            LinkedHashMap::new
+                    ));
+
+            List<Map<String, Object>> branches = reconBranchesRepository.findByModuleTypeIdWithGls(moduleId)
+                    .stream()
+                    .map(branch -> buildBranchCountRow(branch, countsByBranch))
+                    .sorted(Comparator.comparing(row -> Objects.toString(row.get("name"), "")))
+                    .collect(Collectors.toList());
+
+            long totalCount = branches.stream()
+                    .mapToLong(row -> ((Number) row.getOrDefault("recordCount", 0L)).longValue())
+                    .sum();
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("moduleId", moduleId);
+            if (glMaintenanceId != null) payload.put("glMaintenanceId", glMaintenanceId);
+            if (sessionId != null) payload.put("sessionId", sessionId);
+            payload.put("totalCount", totalCount);
+            payload.put("branches", branches);
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(payload);
+            response.setMessage("Branch record counts retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting branch record counts: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
+
+    private Map<String, Object> buildBranchCountRow(ReconBranches branch, Map<String, Long> countsByBranch) {
+        String branchCode = normalizeBranchCode(branch.getBranchCode());
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", branch.getId());
+        row.put("name", branch.getName());
+        row.put("branchCode", branch.getBranchCode());
+        row.put("recordCount", countsByBranch.getOrDefault(branchCode, 0L));
+        return row;
     }
 
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
