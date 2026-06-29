@@ -1,10 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.branchhandler.services;
 
 
-import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.dtos.ReconBranchListItem;
-import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.dtos.ReconBranchRequest;
-import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.dtos.ReconBranchResponse;
-import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.dtos.UpdateRequest;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.dtos.*;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -18,9 +15,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -28,6 +27,62 @@ import java.util.Set;
 public class ReconBranchesService {
     private final ReconBranchesRepository reconBranchesRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
+
+
+    @Transactional
+    public BulkBranchResponse assignGlToBranches(BulkBranchRequest request) {
+        GlMaintenance gl = glMaintenanceRepository.findById(request.getGlMaintenanceId())
+                .orElseThrow(() -> new ResourceNotFoundException("GL not found with id: " + request.getGlMaintenanceId()));
+        if (!Boolean.TRUE.equals(gl.getStatus()) || gl.getApprovalStatus() != GlMaintenance.ApprovalStatus.APPROVED) {
+            throw new IllegalArgumentException("Cannot assign inactive or unapproved GL: " + gl.getId());
+        }
+
+        List<Long> uniqueBranches = request.getBranchIds().stream().distinct().toList();
+        List<ReconBranches> branches = reconBranchesRepository.findAllByIdWithGls(uniqueBranches);
+
+        if (branches.size() != uniqueBranches.size()) {
+            Set<Long> found = branches.stream()
+                    .map(ReconBranches::getId)
+                    .collect(Collectors.toSet());
+            List<Long> missing = uniqueBranches.stream()
+                    .filter(id -> !found.contains(id))
+                    .toList();
+            throw new ResourceNotFoundException(
+                    "The following branch IDs were not found: " + missing);
+        }
+
+        List<ReconBranches> alreadyLinked = new ArrayList<>();
+        List<ReconBranches> toUpdate      = new ArrayList<>();
+
+        for (ReconBranches branch : branches) {
+            boolean alreadyHasGl = branch.getGlMaintenances().stream()
+                    .anyMatch(existing -> existing.getId().equals(gl.getId()));
+            if (alreadyHasGl) {
+                alreadyLinked.add(branch);
+            } else {
+                toUpdate.add(branch);
+            }
+        }
+
+        for (ReconBranches branch : toUpdate) {
+            branch.getGlMaintenances().add(gl);
+        }
+
+        List<ReconBranches> saved = reconBranchesRepository.saveAll(toUpdate);
+
+        return BulkBranchResponse.builder()
+                .glMaintenanceId(gl.getId())
+                .glName(gl.getGlName())
+                .glNumber(gl.getGlNumber())
+                .totalRequested(uniqueBranches.size())
+                .newLinkedCount(saved.size())
+                .existingLinkedCount(alreadyLinked.size())
+                .newLinked(saved.stream().map(ReconBranchListItem::new).toList())
+                .existingLinked(alreadyLinked.stream().map(ReconBranchListItem::new).toList())
+                .build();
+
+
+    }
 
     public ReconBranchResponse createBranch(ReconBranchRequest request){
         assertNoDuplicateName(request.getName(), null);
@@ -54,9 +109,16 @@ public class ReconBranchesService {
         return new ReconBranchResponse(branch);
     }
 
+    public List<ReconBranchListItem> getByModuleTypeId(Long moduleTypeId) {
+        log.debug("Fetching ReconBranches by moduleTypeId={}", moduleTypeId);
+        return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
+                .map(ReconBranchListItem::new)
+                .toList();
+    }
+
     public Page<ReconBranchListItem> getAll(String search, Pageable pageable) {
         log.debug("Listing ReconBranches: search={}, page={}", search, pageable.getPageNumber());
-        String searchTerm = (search != null && search.isBlank()) ? null : search;
+        String searchTerm = (search == null || search.isBlank()) ? "" : search;
         return reconBranchesRepository.searchReconBranches(searchTerm, pageable)
                 .map(ReconBranchListItem::new);
     }

@@ -14,6 +14,7 @@ public class SummaryConfigUpdateRequest {
     private Boolean isActive;
     private String submissionSource;
     private String summaryScope;
+    private String branchMode;
     private Long glMaintenanceId;
     private java.util.List<Long> glMaintenanceIds;
     private java.util.List<java.util.Map<String, Object>> headerConfig;

@@ -295,46 +295,46 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                             request.getModuleTypeId(), settlementDate, "PaymentCredit");
 
             // ── 2. Load PaymentDebit Reversal settlements
-            List<Settlements> paymentDebitReversals = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumber(
-                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "Reversal");
+            List<Settlements> paymentDebitReversals = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumbers(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", List.of("REVERSAL", "RVSL", "REVERSED"));
 
             // ── 3. Load Cash withdrawl fees settlements
-            List<Settlements> cashWithdrawalFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Cash Withdrawal Fee", "PA");
+            List<Settlements> cashWithdrawalFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Cash Withdrawal Fee", "PA", "D");
 
             // ── 4 Load excise fees cash advance settlements
-            List<Settlements> exciseFeeCashAdvance = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Excise Fee Cash Advance", "PA");
+            List<Settlements> exciseFeeCashAdvance = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Excise Fee Cash Advance", "PA", "D");
 
             // ── 5. Load excise fees settlements
-            List<Settlements> exciseFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Excise Fees", "PA");
+            List<Settlements> exciseFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Excise Fees", "PA", "D");
 
             // ── 6. Load insuarance fees settlements
-            List<Settlements> insuaranceFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Insurance Fees FBLK", "PA");
+            List<Settlements> insuaranceFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Insurance Fees FBLK", "PA", "D");
 
              // ── 7. Load interest fees settlements
-            List<Settlements> interestFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Interest Fees", "PA");
+            List<Settlements> interestFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Interest Fees", "PA", "D");
 
              // ── 8. Load overdue fees settlements
-            List<Settlements> overdueFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Overdue Fees", "PA");
+            List<Settlements> overdueFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Overdue Fees", "PA", "D");
 
              // ── 9. Load overdue fees settlements
-            List<Settlements> overLimitFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "Overlimit Fees", "PA");
+            List<Settlements> overLimitFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Overlimit Fees", "PA", "D");
 
              // ── 9. Load overdue fees settlements
             List<Settlements> nonPerformingSettlements = settlementsRepository.findByModuleAndDateAndPerformance(
                             request.getModuleTypeId(), settlementDate, "NPA");
 
-            List<Settlements> cardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLike(
-                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "repla");
+            List<Settlements> cardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "repla", "D");
 
-            List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLike(
-                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex");
+            List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex", "D");
 
 
             if (paymentCreditSettlements.isEmpty()) {
@@ -1118,7 +1118,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
         if (batch.size() == 1_000) {
             settlementsRepository.saveAll(batch);
             batch.clear();
-            log.debug("Flushed 1 000-record batch");
+            log.debug("Flushed 1000-record batch");
         }
     }
 
@@ -1159,10 +1159,20 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 ? fileConfig.getFileName()
                 : "Card Holder Transaction (movement) Details FBLK DD ";
 
+        String extension = (fileConfig.getFileExtension() != null)
+                ? fileConfig.getFileExtension()
+                : ".csv";
+
+        // If file should not contain a date, return immediately
+        if (!Boolean.TRUE.equals(fileConfig.getFileHasDate())) {
+            return baseName + extension;
+        }
+
         String dateSuffix;
         try {
             Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
-            if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
+
+            if (fileConfig.getFileDateFormat() != null) {
                 dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(d);
             } else {
                 dateSuffix = new SimpleDateFormat("dd.MM.yy").format(d);
@@ -1171,20 +1181,29 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             throw new RuntimeException("Cannot format file date for: " + settlementDate, e);
         }
 
-        String extension = (fileConfig.getFileExtension() != null) ? fileConfig.getFileExtension() : ".csv";
         return baseName + dateSuffix + extension;
     }
 
 
-    private String buildFeesFileName(FileConfig fileConfig, String settlementDate) {
+   private String buildFeesFileName(FileConfig fileConfig, String settlementDate) {
         String baseName = (fileConfig.getFileName() != null && !fileConfig.getFileName().isEmpty())
                 ? fileConfig.getFileName()
                 : "Credit Card Fees FBLK DD ";
 
+        String extension = (fileConfig.getFileExtension() != null)
+                ? fileConfig.getFileExtension()
+                : ".csv";
+
+        // If file should not contain a date, return immediately
+        if (!Boolean.TRUE.equals(fileConfig.getFileHasDate())) {
+            return baseName + extension;
+        }
+
         String dateSuffix;
         try {
             Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
-            if (Boolean.TRUE.equals(fileConfig.getFileHasDate()) && fileConfig.getFileDateFormat() != null) {
+
+            if (fileConfig.getFileDateFormat() != null) {
                 dateSuffix = new SimpleDateFormat(fileConfig.getFileDateFormat()).format(d);
             } else {
                 dateSuffix = new SimpleDateFormat("dd.MM.yy").format(d);
@@ -1193,7 +1212,6 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             throw new RuntimeException("Cannot format file date for: " + settlementDate, e);
         }
 
-        String extension = (fileConfig.getFileExtension() != null) ? fileConfig.getFileExtension() : ".csv";
         return baseName + dateSuffix + extension;
     }
 
