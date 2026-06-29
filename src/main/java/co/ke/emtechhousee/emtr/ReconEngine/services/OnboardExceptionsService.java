@@ -142,6 +142,7 @@ public class OnboardExceptionsService {
             final Integer branchIdx          = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx        = columnMap.get("currency");
 
+
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
             Date processedDate = new Date();
 
