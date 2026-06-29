@@ -38,7 +38,7 @@ public class ReconBranchesService {
         }
 
         List<Long> uniqueBranches = request.getBranchIds().stream().distinct().toList();
-        List<ReconBranches> branches = reconBranchesRepository.findAllByIdWithGls(uniqueBranches);
+        List<ReconBranches> branches = new ArrayList<>(reconBranchesRepository.findAllById(uniqueBranches));
 
         if (branches.size() != uniqueBranches.size()) {
             Set<Long> found = branches.stream()
