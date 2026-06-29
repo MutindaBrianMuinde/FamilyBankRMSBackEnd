@@ -122,6 +122,11 @@ public class Transactions {
     private String status;
     private Boolean isVerified;
 
+    private BigDecimal openingBalance;
+    private BigDecimal closingBalance;
+    private String senderAccount;
+    private String receiverAccount;
+
     @Column(columnDefinition = "TEXT", length = 1000)
     private String description;
     @Column(length = 1000)
@@ -213,6 +218,7 @@ public class Transactions {
     @Column(length = 500)
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
+    private LocalDate lastFlagged;
     @Builder.Default
     private Boolean isExcludedInRecon = false;
 

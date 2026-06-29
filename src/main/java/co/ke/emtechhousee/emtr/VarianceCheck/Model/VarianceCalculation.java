@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.VarianceCheck.Model;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -82,6 +83,11 @@ public class VarianceCalculation {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", referencedColumnName = "id", nullable = false)
     private GlMaintenance glMaintenance;
+
+    @ToString.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "currency_id", referencedColumnName = "id")
+    private Currency currency;
 
 
 

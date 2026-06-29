@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
 
 production: false
 
@@ -60,8 +60,8 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/fam_recon_db
 
-    username: recon_user
-    password: StrongPassword123
+    username: root
+    password: admin
 
 
 
@@ -73,7 +73,7 @@ spring:
   #mail configs
   mail:
     host: zmail.emtechhouse.co.ke
-    port: 465
+    port: 587
     username: noreply-ib@emtechhouse.co.ke
     password: N8r!X9v#Q2z@L5m
     sender: noreply-ib@emtechhouse.co.ke
@@ -81,9 +81,9 @@ spring:
       mail:
         smtp:
           auth: true
-          ssl:
+          starttls:
             enable: true
-            trust: "*"
+            required: true
 
 
 logging:
@@ -117,10 +117,15 @@ jwt:
       keylength: 256
 
 organisation:
+  super_use_role: SUPER_USER
   enableMaker: "true"
   superUserEmail: no-reply@emtechhouse.co.ke
   superUserFirstName: Superuser
-  superUserLastName: Admin
+  superUserLastName: maker
+  super_user_checker_email: recon@emtechouse.co.ke
+  super_user_checker_first_name: superuser
+  super_user_checker_last_name: checker
+
 
 recon-files-management:
   atm:

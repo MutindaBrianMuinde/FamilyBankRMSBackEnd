@@ -34,7 +34,7 @@ public class KraMapper {
                 .taxMapping(kra.getTaxObligation())
                 .tranDate(kra.getPostingDate().toString())
                 .amount(kra.getAmount())
-                .cbkAccount(kra.getCbKAccount())
+                .cbkAccount(kra.getCbkAccount())
                 .build();
     }
     public RevenueCollection revenueCollection(TransactionRecord transactionRecord) {
@@ -64,7 +64,7 @@ public class KraMapper {
                 .taxObligation(revenueCollection.getTaxObligation())
                 .amount(revenueCollection.getAmount())
                 .kraType(KraType.INCOME)
-                .cbKAccount(revenueCollection.getCbkAccount())
+                .cbkAccount(revenueCollection.getCbkAccount())
                 .postingDate(targetDate)
                 .build();
 
@@ -76,7 +76,7 @@ public class KraMapper {
                 .taxObligation(sweepingSummary.getTaxMapping())
                 .amount(sweepingSummary.getAmount())
                 .kraType(KraType.CUSTOMS)
-                .cbKAccount(sweepingSummary.getCbkAccount())
+                .cbkAccount(sweepingSummary.getCbkAccount())
                 .postingDate(targetDate)
                 .build();
     }

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -58,26 +59,26 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     SELECT DISTINCT r FROM ReconStatus r
     JOIN FETCH r.moduleType m
     LEFT JOIN FETCH r.conditions c
-    WHERE (:status IS NULL OR CAST(r.status AS string) LIKE CONCAT(:status, '%'))
-    AND (:searchValue IS NULL OR :searchValue = ''
-        OR r.statusName LIKE CONCAT('%', :searchValue, '%')
-        OR r.reason LIKE CONCAT('%', :searchValue, '%')
-        OR CAST(r.priority AS string) LIKE CONCAT('%', :searchValue, '%')
-        OR r.createdBy LIKE CONCAT('%', :searchValue, '%')
-        OR r.updatedBy LIKE CONCAT('%', :searchValue, '%')
-        OR r.deletedBy LIKE CONCAT('%', :searchValue, '%')
-        OR r.restoredBy LIKE CONCAT('%', :searchValue, '%')
-        OR r.moduleType.moduleName LIKE CONCAT('%', :searchValue, '%')
-        OR c.fieldA LIKE CONCAT('%', :searchValue, '%')
-        OR c.operator LIKE CONCAT('%', :searchValue, '%')
-        OR c.fieldB LIKE CONCAT('%', :searchValue, '%')
-        OR c.literalValue LIKE CONCAT('%', :searchValue, '%')
-        OR CAST(c.operationType AS string) LIKE CONCAT('%', :searchValue, '%')
-        OR CAST(c.conditionCategory AS string) LIKE CONCAT('%', :searchValue, '%')
-        OR CAST(c.sequenceOrder AS string) LIKE CONCAT('%', :searchValue, '%'))
+    WHERE (:status IS NULL OR CAST(r.status AS string) LIKE CONCAT(CAST(:status AS string), '%'))
+    AND (:searchValue IS NULL OR CAST(:searchValue AS string) = ''
+        OR COALESCE(r.statusName, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.reason, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR CAST(r.priority AS string) LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.createdBy, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.updatedBy, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.deletedBy, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.restoredBy, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(r.moduleType.moduleName, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(c.fieldA, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(c.operator, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(c.fieldB, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR COALESCE(c.literalValue, '') LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR CAST(c.operationType AS string) LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR CAST(c.conditionCategory AS string) LIKE CONCAT('%', CAST(:searchValue AS string), '%')
+        OR CAST(c.sequenceOrder AS string) LIKE CONCAT('%', CAST(:searchValue AS string), '%'))
     ORDER BY r.id DESC
     """)
-    Page<ReconStatus> search(Pageable pageable, String searchValue, String status);
+    Page<ReconStatus> search(Pageable pageable, @Param("searchValue") String searchValue, @Param("status") String status);
 
     @Query("""
     SELECT DISTINCT r.id FROM ReconStatus r

@@ -8,7 +8,6 @@ import lombok.*;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class CheckerRequest extends BusinessNotificationRequest {
-    private String checkerName;
     private String makerName;
     private String actionType;
     private String entityName;

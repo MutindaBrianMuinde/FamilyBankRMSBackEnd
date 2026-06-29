@@ -60,18 +60,21 @@ public class ModuleFullExportService {
         List<Map<String, Object>> glRows = selectByModuleType("gl_maintenance", moduleTypeId);
         tables.put("gl_maintenance", glRows);
 
-        List<Long> currencyIds = extractDistinctFkIds(glRows, "currency_id");
+        List<Long> glIds = extractIds(glRows);
+        List<Map<String, Object>> glCurrencyRows = selectByForeignKeyIn("gl_maintenance_currencies", "gl_maintenance_id", glIds);
+        tables.put("gl_maintenance_currencies", glCurrencyRows);
+
+        List<Long> currencyIds = extractDistinctFkIds(glCurrencyRows, "currency_id");
         tables.put("currency", selectByIdIn("currency", currencyIds));
 
         tables.put("module_type", moduleRows);
         tables.put("preprocessing_configurations", selectByModuleType("preprocessing_configurations", moduleTypeId));
 
         // Children dependent on gl_maintenance
-        List<Long> glIds = extractIds(glRows);
         tables.put("file_config", selectByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
-        List<Long> fileConfigIds = extractIds(tables.get("file_config"));
-        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
+        List<Long> reconFileConfigIds = extractIds(tables.get("recon_file_config"));
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
         tables.put("gfr_products_config", selectByModuleType("gfr_products_config", moduleTypeId));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
@@ -134,6 +137,82 @@ public class ModuleFullExportService {
         return response;
     }
 
+    public Map<String, Object> exportGlWithChildren(Long glMaintenanceId) {
+        List<Map<String, Object>> glRows = selectByIdIn("gl_maintenance", List.of(glMaintenanceId));
+        if (glRows.isEmpty()) {
+            throw new NoSuchElementException("GL maintenance not found for id=" + glMaintenanceId);
+        }
+
+        glRows.forEach(this::nullifyRollbackFields);
+
+        Map<String, Object> glRow = glRows.get(0);
+        String glName = Objects.toString(glRow.get("gl_name"), "UNKNOWN");
+        Long moduleTypeId = asLong(glRow.get("module_type_id"));
+
+        LinkedHashMap<String, List<Map<String, Object>>> tables = new LinkedHashMap<>();
+        List<Long> currencyIds = extractDistinctFkIds(glRows, "currency_id");
+        tables.put("currency", selectByIdIn("currency", currencyIds));
+        tables.put("gl_maintenance", glRows);
+
+        List<Map<String, Object>> fileConfigRows = selectByForeignKeyIn("file_config", "gl_maintenance_id", List.of(glMaintenanceId));
+        tables.put("file_config", fileConfigRows);
+
+        List<Map<String, Object>> reconFileConfigRows = selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", List.of(glMaintenanceId));
+        tables.put("recon_file_config", reconFileConfigRows);
+
+        List<Long> reconFileConfigIds = extractIds(reconFileConfigRows);
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
+
+        List<Map<String, Object>> gfrProductsRows = selectByForeignKeyIn("gfr_products_config", "gl_maintenance_id", List.of(glMaintenanceId));
+        tables.put("gfr_products_config", gfrProductsRows);
+
+        List<Long> gfrProductConfigIds = extractIds(gfrProductsRows);
+        tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
+
+        List<Long> gfrReconTypeConfigIds = extractIds(tables.get("gfr_recontypes_config"));
+        tables.put("gfr_filetypes_config", selectByForeignKeyIn("gfr_filetypes_config", "recontype_id", gfrReconTypeConfigIds));
+
+        List<Long> gfrFiletypeConfigIds = extractIds(tables.get("gfr_filetypes_config"));
+        tables.put("gfr_columns_config", selectByForeignKeyIn("gfr_columns_config", "filetype_config_id", gfrFiletypeConfigIds));
+        tables.put("gfr_line_filter_rules", selectByForeignKeyIn("gfr_line_filter_rules", "filetype_config_id", gfrFiletypeConfigIds));
+        tables.put("gfr_trantype_filters", selectByIdIn("gfr_trantype_filters", gfrFiletypeConfigIds));
+
+        List<Long> gfrTranTypeFilterIds = extractIds(tables.get("gfr_trantype_filters"));
+        tables.put("gfr_trantype_debit_identifiers", selectByForeignKeyIn("gfr_trantype_debit_identifiers", "trantype_filter_id", gfrTranTypeFilterIds));
+        tables.put("gfr_trantype_credit_identifiers", selectByForeignKeyIn("gfr_trantype_credit_identifiers", "trantype_filter_id", gfrTranTypeFilterIds));
+        tables.put("reference_pipelines", selectByIdIn("reference_pipelines", gfrFiletypeConfigIds));
+
+        List<Long> referencePipelineIds = extractIds(tables.get("reference_pipelines"));
+        tables.put("reference_rules", selectByForeignKeyIn("reference_rules", "pipeline_id", referencePipelineIds));
+
+        List<Long> referenceRuleIds = extractIds(tables.get("reference_rules"));
+        tables.put("combine_rule_columns", selectByForeignKeyIn("combine_rule_columns", "rule_id", referenceRuleIds));
+        tables.put("combine_rule_xml_paths", selectByForeignKeyIn("combine_rule_xml_paths", "rule_id", referenceRuleIds));
+        tables.put("balance_config", selectByIdIn("balance_config", gfrFiletypeConfigIds));
+
+        List<Long> balanceRuleIds = extractDistinctFkIds(tables.get("balance_config"), "opening_balance_rule_id");
+        balanceRuleIds.addAll(extractDistinctFkIds(tables.get("balance_config"), "closing_balance_rule_id"));
+        balanceRuleIds = new ArrayList<>(new LinkedHashSet<>(balanceRuleIds));
+        tables.put("balance_rule", selectByIdIn("balance_rule", balanceRuleIds));
+        tables.put("balance_condition", selectByForeignKeyIn("balance_condition", "balance_rule_id", balanceRuleIds));
+        tables.put("balance_transaction_filter", selectByForeignKeyIn("balance_transaction_filter", "balance_rule_id", balanceRuleIds));
+        tables.put("balance_rule_calculation_columns", selectByForeignKeyIn("balance_rule_calculation_columns", "balance_rule_id", balanceRuleIds));
+
+        sanitizeExportTables(tables);
+
+        Map<String, Object> exportMeta = new LinkedHashMap<>();
+        exportMeta.put("export_type", "GL_EXPORT");
+        exportMeta.put("exported_at", LocalDateTime.now().toString());
+        exportMeta.put("gl_name", glName);
+        exportMeta.put("gl_maintenance_id", glMaintenanceId);
+        exportMeta.put("module_type_id", moduleTypeId);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("export_meta", exportMeta);
+        response.put("tables", tables);
+        return response;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importModuleWithChildren(Map<String, Object> payload) {
         Map<String, Object> tablesWrapper = asMap(payload.get("tables"));
@@ -149,6 +228,7 @@ public class ModuleFullExportService {
                 "preprocessing_configurations",
                 "module_sessions",
                 "gl_maintenance",
+                "gl_maintenance_currencies",
                 "summary_config",
                 "file_config",
                 "recon_file_config",
@@ -260,6 +340,124 @@ public class ModuleFullExportService {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("message", "Module import completed");
         response.put("inserted", insertedCounts);
+        response.put("importedAt", LocalDateTime.now().toString());
+        return response;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> importGlWithChildren(Long moduleTypeId, Map<String, Object> payload) {
+        if (moduleTypeId == null) {
+            throw new IllegalArgumentException("moduleTypeId is required");
+        }
+
+        Map<String, Object> tablesWrapper = asMap(payload.get("tables"));
+        if (tablesWrapper == null || tablesWrapper.isEmpty()) {
+            throw new IllegalArgumentException("Invalid import payload: missing 'tables'");
+        }
+
+        validateModuleTypeExists(moduleTypeId);
+        validateGlNameDoesNotExistInModule(moduleTypeId, tablesWrapper);
+
+        List<String> importOrder = List.of(
+                "currency",
+                "gl_maintenance",
+                "file_config",
+                "recon_file_config",
+                "source_location",
+                "gfr_products_config",
+                "gfr_recontypes_config",
+                "gfr_filetypes_config",
+                "gfr_columns_config",
+                "gfr_line_filter_rules",
+                "gfr_trantype_filters",
+                "gfr_trantype_debit_identifiers",
+                "gfr_trantype_credit_identifiers",
+                "reference_pipelines",
+                "reference_rules",
+                "combine_rule_columns",
+                "combine_rule_xml_paths",
+                "balance_rule",
+                "balance_config",
+                "balance_condition",
+                "balance_transaction_filter",
+                "balance_rule_calculation_columns"
+        );
+
+        Map<String, Map<Long, Long>> idMappings = new HashMap<>();
+        Map<String, Integer> insertedCounts = new LinkedHashMap<>();
+        Map<String, Set<String>> tableColumnsCache = new HashMap<>();
+        List<Long> importedGlMaintenanceIds = new ArrayList<>();
+
+        for (String logicalTable : importOrder) {
+            List<Map<String, Object>> rows = asRows(tablesWrapper.get(logicalTable));
+            if (rows.isEmpty()) {
+                insertedCounts.put(logicalTable, 0);
+                continue;
+            }
+
+            String physicalTable;
+            try {
+                physicalTable = resolveTableName(logicalTable, tableFallbacks(logicalTable));
+            } catch (IllegalStateException ex) {
+                log.warn("Skipping GL import table {}: {}", logicalTable, ex.getMessage());
+                insertedCounts.put(logicalTable, 0);
+                continue;
+            }
+
+            Set<String> validColumns = tableColumnsCache.computeIfAbsent(physicalTable, this::getTableColumns);
+            int inserted = 0;
+
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> data = new LinkedHashMap<>(row);
+                Long oldId = asLong(data.get("id"));
+                String rowRefToken = data.containsKey("__row_ref") ? Objects.toString(data.get("__row_ref"), null) : null;
+
+                data.remove("id");
+                data.remove("__row_ref");
+                applyGlImportModuleRefBinding(data, validColumns, moduleTypeId);
+                applyResolvedForeignKeysFromRefs(data, idMappings);
+                remapForeignKeys(data, idMappings);
+                normalizeLegacyPayload(logicalTable, data);
+                applyImportDefaults(logicalTable, data, validColumns);
+                applyGlImportModuleBinding(data, validColumns, moduleTypeId);
+                applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
+                applyImportAuditOverrides(data, validColumns);
+
+                data.entrySet().removeIf(entry -> !validColumns.contains(entry.getKey()));
+                if (data.isEmpty()) {
+                    continue;
+                }
+
+                Long newId = isReferenceNameTable(logicalTable)
+                        ? findOrInsertByName(logicalTable, physicalTable, data, validColumns.contains("id"))
+                        : insertRow(physicalTable, data, validColumns.contains("id"));
+
+                if (oldId != null && newId != null) {
+                    idMappings
+                            .computeIfAbsent(logicalTable, key -> new HashMap<>())
+                            .put(oldId, newId);
+                }
+                if (rowRefToken != null && newId != null) {
+                    RefToken parsed = parseRefToken(rowRefToken);
+                    if (parsed != null) {
+                        idMappings
+                                .computeIfAbsent(parsed.table(), key -> new HashMap<>())
+                                .put(parsed.oldId(), newId);
+                    }
+                }
+                if ("gl_maintenance".equals(logicalTable) && newId != null) {
+                    importedGlMaintenanceIds.add(newId);
+                }
+                inserted++;
+            }
+
+            insertedCounts.put(logicalTable, inserted);
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("message", "GL import completed");
+        response.put("inserted", insertedCounts);
+        response.put("moduleTypeId", moduleTypeId);
         response.put("importedAt", LocalDateTime.now().toString());
         return response;
     }
@@ -422,6 +620,66 @@ public class ModuleFullExportService {
         );
         if (count != null && count > 0) {
             throw new IllegalArgumentException("Module name already exists: " + incomingName);
+        }
+    }
+
+    private void validateModuleTypeExists(Long moduleTypeId) {
+        String sql = "SELECT COUNT(1) FROM module_type WHERE id = :moduleTypeId";
+        Integer count = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource("moduleTypeId", moduleTypeId),
+                Integer.class
+        );
+        if (count == null || count == 0) {
+            throw new NoSuchElementException("Module type not found for id=" + moduleTypeId);
+        }
+    }
+
+    private void validateGlNameDoesNotExistInModule(Long moduleTypeId, Map<String, Object> tablesWrapper) {
+        List<Map<String, Object>> glRows = asRows(tablesWrapper.get("gl_maintenance"));
+        if (glRows.isEmpty()) {
+            throw new IllegalArgumentException("Invalid import payload: missing gl_maintenance rows");
+        }
+        if (glRows.size() > 1) {
+            throw new IllegalArgumentException("GL import payload must contain exactly one gl_maintenance row");
+        }
+
+        String incomingName = Objects.toString(glRows.get(0).get("gl_name"), "").trim();
+        if (incomingName.isEmpty()) {
+            throw new IllegalArgumentException("Invalid import payload: gl_maintenance.gl_name is required");
+        }
+
+        String sql = """
+                SELECT COUNT(1)
+                FROM gl_maintenance
+                WHERE module_type_id = :moduleTypeId
+                  AND lower(gl_name) = lower(:glName)
+                """;
+        Integer count = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("moduleTypeId", moduleTypeId)
+                        .addValue("glName", incomingName),
+                Integer.class
+        );
+        if (count != null && count > 0) {
+            throw new IllegalArgumentException("GL name already exists under the selected module: " + incomingName);
+        }
+    }
+
+    private void applyGlImportModuleRefBinding(Map<String, Object> row, Set<String> validColumns, Long moduleTypeId) {
+        if (row == null) {
+            return;
+        }
+        row.remove("__ref_module_type_id");
+        if (validColumns.contains("module_type_id")) {
+            row.put("module_type_id", moduleTypeId);
+        }
+    }
+
+    private void applyGlImportModuleBinding(Map<String, Object> row, Set<String> validColumns, Long moduleTypeId) {
+        if (validColumns.contains("module_type_id")) {
+            row.put("module_type_id", moduleTypeId);
         }
     }
 
@@ -1155,7 +1413,7 @@ public class ModuleFullExportService {
             case "session_id" -> "module_sessions";
             case "gl_maintenance_id" -> "gl_maintenance";
             case "file_config_id" -> "file_config";
-            case "recon_file_config_id" -> "file_config";
+            case "recon_file_config_id" -> "recon_file_config";
             case "matching_config_id" -> "matching_config";
             case "matching_rule_config_id" -> "matching_rule_config";
             case "duplicate_key_id" -> "duplicate_keys_identifiers";

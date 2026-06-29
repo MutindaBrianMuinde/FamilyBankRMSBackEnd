@@ -20,7 +20,7 @@ public class NotificationEntity {
     @Column(updatable = false)
     private LocalDateTime notificationTime;
 
-    private String policyId;
+    private Long moduleId;
 //
 //    @Column(columnDefinition = "TEXT")
 //    @Lob
@@ -43,9 +43,11 @@ public class NotificationEntity {
     @Column(columnDefinition = "VARCHAR(150)")
     private NotificationType notificationType;
 
+    private String permission;
 
     @Transient
     private boolean readByThisUser;
+
     @PrePersist
     public void prePersist() {
         this.notificationTime = LocalDateTime.now();
