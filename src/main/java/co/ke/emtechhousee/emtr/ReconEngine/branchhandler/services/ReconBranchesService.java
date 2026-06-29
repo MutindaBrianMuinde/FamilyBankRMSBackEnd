@@ -109,6 +109,13 @@ public class ReconBranchesService {
         return new ReconBranchResponse(branch);
     }
 
+    public List<ReconBranchListItem> getByModuleTypeId(Long moduleTypeId) {
+        log.debug("Fetching ReconBranches by moduleTypeId={}", moduleTypeId);
+        return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
+                .map(ReconBranchListItem::new)
+                .toList();
+    }
+
     public Page<ReconBranchListItem> getAll(String search, Pageable pageable) {
         log.debug("Listing ReconBranches: search={}, page={}", search, pageable.getPageNumber());
         String searchTerm = (search == null || search.isBlank()) ? "" : search;

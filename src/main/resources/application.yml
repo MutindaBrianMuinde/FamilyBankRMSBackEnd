@@ -1,4 +1,4 @@
-project-dir: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
 
 production: false
 
@@ -43,7 +43,7 @@ spring:
     properties:
       hibernate:
         jdbc:
-          batch_size: 20000
+          batch_size: 1000
           fetch_size: 10000
           batch_versioned_data: true
         order_inserts: true
@@ -60,8 +60,8 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/famrecon
 
-    username: root
-    password: admin
+    username: recon_user
+    password: StrongPassword123
 
 
 

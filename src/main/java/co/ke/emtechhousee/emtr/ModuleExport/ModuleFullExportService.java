@@ -414,6 +414,7 @@ public class ModuleFullExportService {
 
                 data.remove("id");
                 data.remove("__row_ref");
+                applyGlImportModuleRefBinding(data, validColumns, moduleTypeId);
                 applyResolvedForeignKeysFromRefs(data, idMappings);
                 remapForeignKeys(data, idMappings);
                 normalizeLegacyPayload(logicalTable, data);
@@ -663,6 +664,16 @@ public class ModuleFullExportService {
         );
         if (count != null && count > 0) {
             throw new IllegalArgumentException("GL name already exists under the selected module: " + incomingName);
+        }
+    }
+
+    private void applyGlImportModuleRefBinding(Map<String, Object> row, Set<String> validColumns, Long moduleTypeId) {
+        if (row == null) {
+            return;
+        }
+        row.remove("__ref_module_type_id");
+        if (validColumns.contains("module_type_id")) {
+            row.put("module_type_id", moduleTypeId);
         }
     }
 

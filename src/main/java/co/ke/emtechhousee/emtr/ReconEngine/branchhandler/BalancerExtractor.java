@@ -5,9 +5,13 @@ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranche
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +19,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -24,6 +29,8 @@ import java.util.stream.Collectors;
 public class BalancerExtractor {
 
     private final ReconBranchesRepository reconBranchesRepository;
+    private final FileConfigRepository fileConfigRepository;
+    private final TransactionFilePreview transactionFilePreview;
 
     public List<GLBalance> extractBalancesPerBranch(ModuleType moduleType, List<Transactions> branchTransactions, SourceType sourceType) {
 
@@ -194,6 +201,42 @@ public class BalancerExtractor {
         return rawCurrency;
     }
 
+    private FileConfig resolveFileConfig(GlMaintenance gl, SourceType sourceType, ModuleSession session) {
+        List<FileConfig> configs = session != null
+                ? fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(gl.getId(), sourceType, session.getId(), true)
+                : fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
+
+        if (configs == null || configs.isEmpty()) {
+            configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
+        }
+
+        if (configs == null || configs.isEmpty()) {
+            configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
+        }
+
+        return configs == null || configs.isEmpty()
+                ? null
+                : configs.stream()
+                .filter(Objects::nonNull)
+                .min(Comparator.comparing(FileConfig::getId, Comparator.nullsLast(Long::compareTo)))
+                .orElse(null);
+    }
+
+    private String resolveBalanceTag(FileConfig fileConfig, Date reconDate, ModuleSession session) {
+        if (fileConfig == null || fileConfig.getFileName() == null || fileConfig.getFileName().isBlank()) {
+            return null;
+        }
+
+        String reconDateStr = reconDate == null ? null : new SimpleDateFormat("yyyy-MM-dd").format(reconDate);
+        String sessionName = session == null ? null : session.getSessionName();
+
+        if (reconDateStr == null) {
+            return fileConfig.getFileName();
+        }
+
+        return transactionFilePreview.resolveFileName(fileConfig.getFileName(), reconDateStr, sessionName);
+    }
+
     private GLBalance buildGLBalance(List<Transactions> transactions, SourceType sourceType, GlMaintenance gl, ReconBranches branch, Currency currency, ModuleType moduleType) {
 
         for (Transactions tx : transactions) {
@@ -210,13 +253,22 @@ public class BalancerExtractor {
 
         Transactions first = sorted.getFirst();
         Transactions last  = sorted.getLast();
+        ModuleSession session = first.getSession();
+        FileConfig fileConfig = resolveFileConfig(gl, sourceType, session);
+        String tag = resolveBalanceTag(fileConfig, first.getReconDate(), session);
 
-        Double openingBalance = first.getOpeningBalance() != null
-                ? first.getOpeningBalance().doubleValue()
-                : null;
+        if (first.getOpeningBalance() == null) {
+            throw new ResourceValidationException(
+                    "Opening balance is missing for GL '" + gl.getGlNumber());
+        }
 
-        Double closingBalance = last.getRunningBalance() != null
-                ? last.getRunningBalance().doubleValue() : null;
+        if (last.getRunningBalance() == null) {
+            throw new ResourceValidationException(
+                    "Running balance is missing for GL '" + gl.getGlNumber());
+        }
+
+        double openingBalance = first.getOpeningBalance().doubleValue();
+        double closingBalance = last.getRunningBalance().doubleValue();
 
         BigDecimal closingAsBigDecimal = BigDecimal.valueOf(closingBalance);
         for (Transactions tx : transactions) {
@@ -227,13 +279,16 @@ public class BalancerExtractor {
                 .glAccount(first.getGlAccount())
                 .glMaintenance(gl)
                 .moduleType(moduleType)
-                .session(first.getSession())
+                .session(session)
                 .reconDate(first.getReconDate())
                 .branch(branch)
                 .currency(currency)
                 .openingBalance(openingBalance)
                 .closingBalance(closingBalance)
                 .sourceType(sourceType)
+                .fileType(fileConfig != null && fileConfig.getFileType() != null ? fileConfig.getFileType().name() : null)
+                .tag(tag)
+                .fileConfig(fileConfig)
                 .build();
     }
 }
