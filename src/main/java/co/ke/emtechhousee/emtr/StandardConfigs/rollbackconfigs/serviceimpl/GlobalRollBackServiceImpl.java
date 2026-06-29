@@ -573,6 +573,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         cal.add(Calendar.DAY_OF_MONTH, -1);
         Date previousDate = cal.getTime();
 
+//    var reconmgt=reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId(), sessionId);
+
+
         int pageNumber = 0;
         Page<Transactions> page;
         do {
@@ -630,6 +633,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             if (transaction.getSession() != null) {
                 if (transaction.getStatus().equals("Match")) {
                     transaction.setMatchedOnSessionId(null);
+
                 }
                 handleSessionAwareTransaction(transaction, previousLocalDate, targetLocalDate, currentSessionId);
             } else {
@@ -706,7 +710,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 .map(OutstandingTracker::status)
                 .orElse(null);
     }
-
+//
 //    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
 //        boolean removed = transaction.getOutstandingTracker().removeIf(ot ->
 //                trackerLocalDate(ot).equals(targetLocalDate)

@@ -412,8 +412,18 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 FROM Transactions t
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
+                  AND t.reconDate = :reconDate
+                  AND t.source = :sourceType
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndReconDateDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
                   AND t.lastCheckedDate = :lastCheckedDate
                   AND t.source = :sourceType
+                  AND t.manualMatchAction !='MATCH'
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource(String status, GlMaintenance glMaintenance, Date lastCheckedDate, SourceType sourceType);
 
@@ -426,6 +436,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.reconDate = :reconDate
                   AND t.source = :sourceType
                   AND t.session.id = :sessionId
+               
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSourceAndSession(
             @Param("status") String status,

@@ -38,6 +38,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -211,7 +212,7 @@ public class PoliciesServiceImpl implements PoliciesService {
 //        if (policy.getNumberOfPermissions() < 1) {
 //        }
 //        policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
-        draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY, new PolicyModulePermissions(
+        var draft=draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY, new PolicyModulePermissions(
                 policy, dto.moduleIds(), dto.permissionIds()
         ));
 //        policiesRepository.save(policy);
@@ -225,10 +226,10 @@ public class PoliciesServiceImpl implements PoliciesService {
         req.setEntityType(EntityType.POLICY);
         req.setInitiatedBy(policy.getMaker());
 
-        req.setMakerName(policy.getMaker());
+        req.setMakerName(draft.getMaker());
         req.setActionType(ActionTypes.APPROVE_POLICY.toString());
         req.setEntityName(policy.getPolicyName());
-        req.setDescription("Policy Onboarding approval for " + policy.getPolicyName());
+        req.setDescription("Policy update approval for " + policy.getPolicyName());
         req.setSubmittedAt(LocalDateTime.now().toString());
         req.setAppLink("/admin/access-policies/view/" +policy.getId());
         notificationService.notifyChecker(req);
@@ -534,5 +535,9 @@ public class PoliciesServiceImpl implements PoliciesService {
     @Override
     public PoliciesCountResponse getPolicyStatusAnalytics() {
         return policiesRepository.getPoliciesStatusCount();
+    }
+
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }

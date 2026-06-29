@@ -120,10 +120,11 @@ public class KraService {
 
         var matchedSources = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
+        log.warn("Custom balance BEFORE.............{}  Itax balance  .........{}",kraResponse.totalCustoms(),kraResponse.totalItax());
 
         applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination);
-
         applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
+        log.warn("Custom balance AFTER.............{}  Itax balance  .........{}",kraResponse.totalCustoms(),kraResponse.totalItax());
 
         glBalanceService.saveGlBalances(List.of(
                 kraMapper.toGlBalance(kraResponse.totalCustoms().doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
@@ -205,36 +206,51 @@ public class KraService {
                     matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
 
             var matchingPrns = kraResponse.prnBreakDowns().stream()
+                    .filter(pb -> pb.prn() != null)
                     .filter(pb -> pb.prn().equals(matchedSource.getRrn()))
-                    .collect(Collectors.toList());
+                    .toList();
+
+            log.warn(
+                    "RRN {} matched {} PRN records",
+                    matchedSource.getRrn(),
+                    matchingPrns.size()
+            );
 
             for (var prn : matchingPrns) {
+
                 kraList.stream()
-                        .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
-                        .findFirst()
-                        .ifPresent(kra -> {
+                        .filter(kra ->
+                                kra.getTaxCode().equals(prn.taxCode()))
+                        .forEach(kra -> {
+
                             BigDecimal current = kra.getAmount();
                             BigDecimal deduction = prn.amount();
 
-                            // Safety checks
-                            if (deduction == null || deduction.compareTo(BigDecimal.ZERO) <= 0) {
-                                log.debug("Skipping invalid deduction for taxCode={}", prn.taxCode());
+                            if (deduction == null ||
+                                    deduction.compareTo(BigDecimal.ZERO) <= 0) {
+                                log.warn("deduction is {}",deduction);
                                 return;
                             }
 
                             if (current.compareTo(deduction) < 0) {
-                                log.warn("[KRA MATCH SKIP] Would go negative → skipped | taxCode={} | prn={} | rrn={} | current={} | deduction={}",
-                                        prn.taxCode(), prn.prn(), matchedSource.getRrn(),
-                                        current, deduction);
+                                log.warn(
+                                        "Would go negative: taxCode={}",
+                                        prn.taxCode()
+                                );
                                 return;
                             }
 
                             BigDecimal before = current;
+
                             kra.setAmount(current.subtract(deduction));
 
-                            log.info("[KRA MATCH DEDUCT] taxCode={} | prn={} | rrn={} | before={} | deducted={} | after={}",
-                                    prn.taxCode(), prn.prn(), matchedSource.getRrn(),
-                                    before, deduction, kra.getAmount());
+                            log.info(
+                                    "[KRA MATCH DEDUCT] taxCode={} before={} deducted={} after={}",
+                                    prn.taxCode(),
+                                    before,
+                                    deduction,
+                                    kra.getAmount()
+                            );
                         });
             }
         }
