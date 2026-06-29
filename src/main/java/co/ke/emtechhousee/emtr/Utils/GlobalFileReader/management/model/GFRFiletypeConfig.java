@@ -48,6 +48,10 @@ public class GFRFiletypeConfig {
     @JsonManagedReference("filetypeConfig-columns")
     private List<GFRFileColumnConfig> columns = new ArrayList<>();
 
+    @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
+    @JsonManagedReference("filetypeConfig-fileValueBindings")
+    private List<GFRFileValueBinding> fileValueBindings = new ArrayList<>();
+
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JsonManagedReference("filetypeConfig-lineFilters")
     private List<LineFilterRule> lineFilters = new ArrayList<>();

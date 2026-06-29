@@ -43,6 +43,8 @@ public class ProductsConfig {
         private TrantypeFilter trantypeFilter;
         private ReferencePipeline referencePipeline;
         private BalanceConfig balanceConfig;
+        /** File-level value bindings: extract once from specific file row/col, stamp on every transaction. */
+        private List<FileValueBinding> fileValueBindings;
         // XML configuration
         private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
         private String namespace;
@@ -69,6 +71,28 @@ public class ProductsConfig {
         private String extractionType;
         private String attributeName;
         private String defaultValue;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class FileValueBinding {
+        private Long id;
+        /** Target TransactionRecord field name (e.g. "columnF", "channel", "refNum") */
+        private String targetField;
+        /** Row index (0-based) in the raw file to extract the value from */
+        private Integer sourceRow;
+        /** Column index (0-based) for delimited files */
+        private Integer sourceColIndex;
+        /** Start character position for fixed-width files */
+        private Integer sourceStartPosition;
+        /** End character position for fixed-width files */
+        private Integer sourceEndPosition;
+        /** Optional regex to apply to the extracted raw value */
+        private String regexPattern;
+        /** Capture group to return (0 = full match) */
+        private Integer regexGroup;
+        private String description;
+        private Boolean enabled;
     }
 
     @Data

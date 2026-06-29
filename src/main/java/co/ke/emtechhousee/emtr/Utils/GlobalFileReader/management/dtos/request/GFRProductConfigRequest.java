@@ -54,4 +54,5 @@ public class GFRProductConfigRequest {
     private GFRTrantypeFilterRequest trantypeFilter;
     private ReferencePipelineRequest referencePipeline;
     private BalanceConfigRequest balanceConfig;
+    private List<FileValueBindingRequest> fileValueBindings;
 }

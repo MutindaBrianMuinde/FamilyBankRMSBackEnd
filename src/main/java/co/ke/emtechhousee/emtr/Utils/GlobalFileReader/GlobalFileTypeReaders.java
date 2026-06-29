@@ -59,16 +59,21 @@ public class GlobalFileTypeReaders {
                     .map(this::sanitizeLine)
                     .toList();
 
+            // Extract file-level values once before filtering
+            Map<String, String> fileValues = extractFileValues(allLines, fileInfo);
+
             List<String> filteredLines = applyLineFilter(allLines, fileInfo);
 
-            // Process filtered lines
             for (String line : filteredLines) {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
+            // Stamp file-level values onto every transaction
+            injectFileValues(transactionRecordList, fileValues);
+
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
-                    .rawFileLines(allLines)  // Return ALL lines for balance extraction
+                    .rawFileLines(allLines)
                     .build();
         }
     }
@@ -82,9 +87,6 @@ public class GlobalFileTypeReaders {
     public FileReadResult processedXLSXTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
-
-
-        // Increase the limit for large Excel files (default is 100MB, setting to 1GB)
         IOUtils.setByteArrayMaxOverride(1073741824);
 
         try (Workbook workbook = WorkbookFactory.create(new FileInputStream(file))) {
@@ -95,15 +97,21 @@ public class GlobalFileTypeReaders {
                 allLinesAsStrings.add(convertExcelRowToString(row, fileInfo.getDelimiter()));
             }
 
+            // Extract file-level values once before filtering
+            Map<String, String> fileValues = extractFileValues(allLinesAsStrings, fileInfo);
+
             List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
 
             for (String line : filteredLines) {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
+            // Stamp file-level values onto every transaction
+            injectFileValues(transactionRecordList, fileValues);
+
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
-                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
+                    .rawFileLines(allLinesAsStrings)
                     .build();
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -133,12 +141,20 @@ public class GlobalFileTypeReaders {
                     sheetLines.add(convertExcelRowToString(row, fileInfo.getDelimiter()));
                 }
                 allRawLines.addAll(sheetLines);
+
+                // Extract file-level values once per sheet (uses raw lines from this sheet)
+                Map<String, String> fileValues = extractFileValues(sheetLines, fileInfo);
+
                 List<String> filteredLines = applyLineFilter(sheetLines, fileInfo);
                 for (String line : filteredLines) {
                     TransactionRecord record = extractFileData(fileInfo, line);
                     record.setSourceSheet("Sheet" + sheetIdx);
                     transactionRecordList.add(record);
                 }
+
+                // Stamp file-level values — only onto records from this sheet
+                int fromIdx = transactionRecordList.size() - filteredLines.size();
+                injectFileValues(transactionRecordList.subList(Math.max(0, fromIdx), transactionRecordList.size()), fileValues);
             }
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
@@ -227,16 +243,23 @@ public class GlobalFileTypeReaders {
 
         List<TransactionRecord> transactionRecordList = new ArrayList<>();
         List<String> allLinesAsStrings = fileTypeReaderUtils.convertToStringLines(bestAllLines, fileInfo.getDelimiter());
+
+        // Extract file-level values once from raw lines before filtering
+        Map<String, String> fileValues = extractFileValues(allLinesAsStrings, fileInfo);
+
         List<String> filteredLines = applyLineFilter(allLinesAsStrings, fileInfo);
 
         for (String line : filteredLines) {
             transactionRecordList.add(extractFileData(fileInfo, line));
         }
 
-            return FileReadResult.builder()
-                    .transactions(transactionRecordList)
-                    .rawFileLines(allLinesAsStrings)  // Return ALL lines for balance extraction
-                    .build();
+        // Stamp file-level values onto every transaction
+        injectFileValues(transactionRecordList, fileValues);
+
+        return FileReadResult.builder()
+                .transactions(transactionRecordList)
+                .rawFileLines(allLinesAsStrings)
+                .build();
     }
     /**
      * Process XML transaction file
@@ -1139,6 +1162,93 @@ public class GlobalFileTypeReaders {
                 .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
                 .replaceAll("\\p{Cntrl}", "")
                 .trim();
+    }
+
+    /**
+     * Extracts file-level values from raw lines once per file.
+     * Returns a map of targetField → extracted value, ready to stamp onto every transaction.
+     * Called before the per-row processing loop.
+     */
+    private Map<String, String> extractFileValues(List<String> allRawLines, ReconTypeFileInfo fileInfo) {
+        if (fileInfo.getFileValueBindings() == null || fileInfo.getFileValueBindings().isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+
+        Map<String, String> extracted = new java.util.LinkedHashMap<>();
+
+        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding : fileInfo.getFileValueBindings()) {
+            if (binding.getSourceRow() == null || binding.getTargetField() == null) {
+                log.warn("FileValueBinding missing sourceRow or targetField — skipping");
+                continue;
+            }
+            if (binding.getSourceRow() >= allRawLines.size()) {
+                log.warn("FileValueBinding sourceRow {} is out of bounds (file has {} lines) — skipping '{}'",
+                        binding.getSourceRow(), allRawLines.size(), binding.getTargetField());
+                continue;
+            }
+
+            String rawLine = allRawLines.get(binding.getSourceRow());
+            String value = null;
+
+            // Extract by column index (delimited) or character position (fixed-width)
+            if (binding.getSourceColIndex() != null) {
+                String[] parts = rawLine.split(escapeDelimiterForRegex(fileInfo.getDelimiter()), -1);
+                if (binding.getSourceColIndex() < parts.length) {
+                    value = parts[binding.getSourceColIndex()].trim();
+                } else {
+                    log.warn("FileValueBinding sourceColIndex {} out of bounds for row {} — skipping '{}'",
+                            binding.getSourceColIndex(), binding.getSourceRow(), binding.getTargetField());
+                    continue;
+                }
+            } else if (binding.getSourceStartPosition() != null && binding.getSourceEndPosition() != null) {
+                int end = Math.min(binding.getSourceEndPosition(), rawLine.length());
+                if (binding.getSourceStartPosition() < rawLine.length()) {
+                    value = rawLine.substring(binding.getSourceStartPosition(), end).trim();
+                }
+            } else {
+                log.warn("FileValueBinding for '{}' has no sourceColIndex or position range — skipping", binding.getTargetField());
+                continue;
+            }
+
+            // Apply optional regex post-processing
+            if (value != null && !value.isEmpty()
+                    && binding.getRegexPattern() != null && !binding.getRegexPattern().isBlank()) {
+                try {
+                    java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                            binding.getRegexPattern(), java.util.regex.Pattern.CASE_INSENSITIVE);
+                    java.util.regex.Matcher m = p.matcher(value);
+                    if (m.find()) {
+                        int group = binding.getRegexGroup() != null ? binding.getRegexGroup() : 0;
+                        value = m.group(group);
+                    } else {
+                        value = "";
+                    }
+                } catch (Exception e) {
+                    log.error("FileValueBinding regex error for '{}': {}", binding.getTargetField(), e.getMessage());
+                }
+            }
+
+            extracted.put(binding.getTargetField(), value != null ? value : "");
+            log.debug("FileValueBinding extracted '{}' = '{}' for field '{}'",
+                    rawLine, value, binding.getTargetField());
+        }
+
+        return extracted;
+    }
+
+    /**
+     * Stamps file-level extracted values onto every transaction record.
+     * Uses the DynamicTransactionRecordBuilder's setSpecificField for consistency.
+     */
+    private void injectFileValues(List<TransactionRecord> records, Map<String, String> fileValues) {
+        if (records == null || records.isEmpty() || fileValues == null || fileValues.isEmpty()) {
+            return;
+        }
+        for (TransactionRecord record : records) {
+            for (Map.Entry<String, String> entry : fileValues.entrySet()) {
+                dynamicRecordBuilder.setSpecificField(record, entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     /**

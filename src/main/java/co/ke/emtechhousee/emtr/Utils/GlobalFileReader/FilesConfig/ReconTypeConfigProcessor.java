@@ -177,6 +177,25 @@ public class ReconTypeConfigProcessor {
                 balanceConfig = convertToEntityBalanceConfig(matchedFileTypeConfig.getBalanceConfig());
             }
 
+            // Map file value bindings to runtime info objects
+            List<FileValueBindingInfo> fileValueBindings = null;
+            if (matchedFileTypeConfig.getFileValueBindings() != null && !matchedFileTypeConfig.getFileValueBindings().isEmpty()) {
+                fileValueBindings = matchedFileTypeConfig.getFileValueBindings().stream()
+                        .filter(b -> b.getEnabled() == null || b.getEnabled())
+                        .map(b -> FileValueBindingInfo.builder()
+                                .targetField(b.getTargetField())
+                                .sourceRow(b.getSourceRow())
+                                .sourceColIndex(b.getSourceColIndex())
+                                .sourceStartPosition(b.getSourceStartPosition())
+                                .sourceEndPosition(b.getSourceEndPosition())
+                                .regexPattern(b.getRegexPattern())
+                                .regexGroup(b.getRegexGroup())
+                                .description(b.getDescription())
+                                .enabled(b.getEnabled())
+                                .build())
+                        .collect(java.util.stream.Collectors.toList());
+            }
+
             return ReconTypeFileInfo.builder()
                     .delimiter(delimiter)
                     .parsingMethod(parsingMethod)
@@ -201,6 +220,9 @@ public class ReconTypeConfigProcessor {
 
                     // Balance configuration for balance extraction
                     .balanceConfig(balanceConfig)
+
+                    // File-level value bindings
+                    .fileValueBindings(fileValueBindings)
 
                     // TrantypeFilter configuration
                     .trantypeIdentifier(trantypeIdentifier)

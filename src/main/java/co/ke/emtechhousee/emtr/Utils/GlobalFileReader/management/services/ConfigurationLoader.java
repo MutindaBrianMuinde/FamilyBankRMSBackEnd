@@ -175,6 +175,27 @@ public class ConfigurationLoader {
         }
         fileTypeConfig.setColumns(columnsMap);
 
+        // Map file value bindings from database
+        if (fileType.getFileValueBindings() != null && !fileType.getFileValueBindings().isEmpty()) {
+            List<ProductsConfig.FileValueBinding> bindings = fileType.getFileValueBindings().stream()
+                    .filter(b -> b.getEnabled() == null || b.getEnabled())
+                    .map(b -> {
+                        ProductsConfig.FileValueBinding binding = new ProductsConfig.FileValueBinding();
+                        binding.setId(b.getId());
+                        binding.setTargetField(b.getTargetField());
+                        binding.setSourceRow(b.getSourceRow());
+                        binding.setSourceColIndex(b.getSourceColIndex());
+                        binding.setSourceStartPosition(b.getSourceStartPosition());
+                        binding.setSourceEndPosition(b.getSourceEndPosition());
+                        binding.setRegexPattern(b.getRegexPattern());
+                        binding.setRegexGroup(b.getRegexGroup());
+                        binding.setDescription(b.getDescription());
+                        binding.setEnabled(b.getEnabled());
+                        return binding;
+                    }).collect(java.util.stream.Collectors.toList());
+            fileTypeConfig.setFileValueBindings(bindings);
+        }
+
         // Map RRN Reference Pipeline from database entity
         if (!ObjectUtils.isEmpty(fileType.getReferencePipeline())) {
             ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
@@ -342,6 +363,27 @@ public class ConfigurationLoader {
             columnMap.put(col.getColName(), column);
         }
         fileTypeConfig.setColumns(columnMap);
+
+        // Map file value bindings from preview request
+        if (request.getFileValueBindings() != null && !request.getFileValueBindings().isEmpty()) {
+            List<ProductsConfig.FileValueBinding> bindings = request.getFileValueBindings().stream()
+                    .filter(b -> b.getEnabled() == null || b.getEnabled())
+                    .map(b -> {
+                        ProductsConfig.FileValueBinding binding = new ProductsConfig.FileValueBinding();
+                        binding.setId(b.getId());
+                        binding.setTargetField(b.getTargetField());
+                        binding.setSourceRow(b.getSourceRow());
+                        binding.setSourceColIndex(b.getSourceColIndex());
+                        binding.setSourceStartPosition(b.getSourceStartPosition());
+                        binding.setSourceEndPosition(b.getSourceEndPosition());
+                        binding.setRegexPattern(b.getRegexPattern());
+                        binding.setRegexGroup(b.getRegexGroup());
+                        binding.setDescription(b.getDescription());
+                        binding.setEnabled(b.getEnabled());
+                        return binding;
+                    }).collect(java.util.stream.Collectors.toList());
+            fileTypeConfig.setFileValueBindings(bindings);
+        }
 
         ProductsConfig.RecontypeConfig recontypeConfig = new ProductsConfig.RecontypeConfig();
         recontypeConfig.setFileTypes(List.of(fileTypeConfig));
