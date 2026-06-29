@@ -37,6 +37,11 @@ public class GFRProductConfigRequest {
     private String parsingMethod;
     private String configName;
     private int sheetIndex;
+    @com.fasterxml.jackson.annotation.JsonSetter
+    public void setTotalColumns(Object val) {
+        if (val instanceof Number) this.totalColumns = ((Number) val).intValue();
+        else if (val instanceof String) { try { this.totalColumns = Integer.parseInt((String) val); } catch (Exception ignored) {} }
+    }
     private int totalColumns;
     private String amountFormat;
 

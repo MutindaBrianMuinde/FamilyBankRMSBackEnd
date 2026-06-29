@@ -71,9 +71,10 @@ public class GFRFileValueBinding {
     private Integer regexGroup;
 
     /**
-     * Human-readable description of what this binding does.
+     * Human-readable header/display name for this binding, shown as the column header in preview.
+     * Equivalent to the "header" field on column mappings.
      */
-    private String description;
+    private String header;
 
     /**
      * Whether this binding is active.

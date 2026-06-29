@@ -190,7 +190,7 @@ public class ReconTypeConfigProcessor {
                                 .sourceEndPosition(b.getSourceEndPosition())
                                 .regexPattern(b.getRegexPattern())
                                 .regexGroup(b.getRegexGroup())
-                                .description(b.getDescription())
+                                .header(b.getHeader())
                                 .enabled(b.getEnabled())
                                 .build())
                         .collect(java.util.stream.Collectors.toList());

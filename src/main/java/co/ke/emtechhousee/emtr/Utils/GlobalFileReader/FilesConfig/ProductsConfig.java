@@ -91,7 +91,7 @@ public class ProductsConfig {
         private String regexPattern;
         /** Capture group to return (0 = full match) */
         private Integer regexGroup;
-        private String description;
+        private String header;
         private Boolean enabled;
     }
 

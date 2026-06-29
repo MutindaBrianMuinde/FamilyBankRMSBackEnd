@@ -18,6 +18,6 @@ public class FileValueBindingRequest {
     private Integer sourceEndPosition;
     private String regexPattern;
     private Integer regexGroup;
-    private String description;
+    private String header;
     private Boolean enabled;
 }

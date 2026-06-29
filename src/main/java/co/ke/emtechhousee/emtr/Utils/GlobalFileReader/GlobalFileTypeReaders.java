@@ -1176,6 +1176,9 @@ public class GlobalFileTypeReaders {
 
         Map<String, String> extracted = new java.util.LinkedHashMap<>();
 
+        log.info("FileValueBindings: processing {} binding(s) against {} raw lines",
+                fileInfo.getFileValueBindings().size(), allRawLines.size());
+
         for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding : fileInfo.getFileValueBindings()) {
             if (binding.getSourceRow() == null || binding.getTargetField() == null) {
                 log.warn("FileValueBinding missing sourceRow or targetField — skipping");
@@ -1188,16 +1191,19 @@ public class GlobalFileTypeReaders {
             }
 
             String rawLine = allRawLines.get(binding.getSourceRow());
+            log.info("FileValueBinding: reading row {}: [{}]", binding.getSourceRow(), rawLine);
             String value = null;
 
-            // Extract by column index (delimited) or character position (fixed-width)
             if (binding.getSourceColIndex() != null) {
+                // Use -1 limit so trailing empty fields are preserved
                 String[] parts = rawLine.split(escapeDelimiterForRegex(fileInfo.getDelimiter()), -1);
+                log.info("FileValueBinding: split into {} parts, want index {}",
+                        parts.length, binding.getSourceColIndex());
                 if (binding.getSourceColIndex() < parts.length) {
                     value = parts[binding.getSourceColIndex()].trim();
                 } else {
-                    log.warn("FileValueBinding sourceColIndex {} out of bounds for row {} — skipping '{}'",
-                            binding.getSourceColIndex(), binding.getSourceRow(), binding.getTargetField());
+                    log.warn("FileValueBinding sourceColIndex {} out of bounds ({} parts) for row {} — skipping '{}'",
+                            binding.getSourceColIndex(), parts.length, binding.getSourceRow(), binding.getTargetField());
                     continue;
                 }
             } else if (binding.getSourceStartPosition() != null && binding.getSourceEndPosition() != null) {
@@ -1228,9 +1234,8 @@ public class GlobalFileTypeReaders {
                 }
             }
 
+            log.info("FileValueBinding: extracted value='{}' → targetField='{}'", value, binding.getTargetField());
             extracted.put(binding.getTargetField(), value != null ? value : "");
-            log.debug("FileValueBinding extracted '{}' = '{}' for field '{}'",
-                    rawLine, value, binding.getTargetField());
         }
 
         return extracted;
@@ -1244,9 +1249,16 @@ public class GlobalFileTypeReaders {
         if (records == null || records.isEmpty() || fileValues == null || fileValues.isEmpty()) {
             return;
         }
+        log.info("FileValueBindings: injecting {} value(s) into {} records", fileValues.size(), records.size());
         for (TransactionRecord record : records) {
             for (Map.Entry<String, String> entry : fileValues.entrySet()) {
-                dynamicRecordBuilder.setSpecificField(record, entry.getKey(), entry.getValue());
+                String targetField = entry.getKey();
+                String value = entry.getValue();
+                try {
+                    dynamicRecordBuilder.setSpecificField(record, targetField, value);
+                } catch (Exception e) {
+                    log.error("FileValueBinding: failed to inject field '{}' = '{}': {}", targetField, value, e.getMessage());
+                }
             }
         }
     }

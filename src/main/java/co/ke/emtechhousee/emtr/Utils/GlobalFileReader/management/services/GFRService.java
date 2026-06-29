@@ -157,7 +157,7 @@ public class GFRService {
                             binding.setSourceEndPosition(b.getSourceEndPosition());
                             binding.setRegexPattern(b.getRegexPattern());
                             binding.setRegexGroup(b.getRegexGroup());
-                            binding.setDescription(b.getDescription());
+                            binding.setHeader(b.getHeader());
                             binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
                             binding.setFiletypeConfig(filetypeConfig);
                             return binding;
@@ -720,7 +720,7 @@ public class GFRService {
                     binding.setSourceEndPosition(b.getSourceEndPosition());
                     binding.setRegexPattern(b.getRegexPattern());
                     binding.setRegexGroup(b.getRegexGroup());
-                    binding.setDescription(b.getDescription());
+                    binding.setHeader(b.getHeader());
                     binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
                     binding.setFiletypeConfig(filetypeConfig);
                     return binding;

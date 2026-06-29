@@ -189,7 +189,7 @@ public class ConfigurationLoader {
                         binding.setSourceEndPosition(b.getSourceEndPosition());
                         binding.setRegexPattern(b.getRegexPattern());
                         binding.setRegexGroup(b.getRegexGroup());
-                        binding.setDescription(b.getDescription());
+                        binding.setHeader(b.getHeader());
                         binding.setEnabled(b.getEnabled());
                         return binding;
                     }).collect(java.util.stream.Collectors.toList());
@@ -378,7 +378,7 @@ public class ConfigurationLoader {
                         binding.setSourceEndPosition(b.getSourceEndPosition());
                         binding.setRegexPattern(b.getRegexPattern());
                         binding.setRegexGroup(b.getRegexGroup());
-                        binding.setDescription(b.getDescription());
+                        binding.setHeader(b.getHeader());
                         binding.setEnabled(b.getEnabled());
                         return binding;
                     }).collect(java.util.stream.Collectors.toList());
