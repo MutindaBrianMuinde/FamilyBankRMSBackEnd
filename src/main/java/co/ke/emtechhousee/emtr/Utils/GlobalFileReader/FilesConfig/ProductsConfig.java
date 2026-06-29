@@ -93,6 +93,13 @@ public class ProductsConfig {
         private Integer regexGroup;
         private String header;
         private Boolean enabled;
+        private String extractionMode;
+        private Integer identifierColumn;
+        private String identifierMatchType;
+        private String identifierValue;
+        private String valueExtractionType;
+        private Integer valueColumn;
+        private String scopeMode;
     }
 
     @Data

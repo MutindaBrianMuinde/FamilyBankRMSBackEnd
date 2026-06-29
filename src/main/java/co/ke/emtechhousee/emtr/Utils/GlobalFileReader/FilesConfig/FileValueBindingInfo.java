@@ -24,4 +24,13 @@ public class FileValueBindingInfo {
     private Integer regexGroup;
     private String header;
     private Boolean enabled;
+
+    // ── Extraction mode ────────────────────────────────────────────────────
+    private String extractionMode;     // FIXED_POSITION | IDENTIFIER_ANCHORED
+    private Integer identifierColumn;  // null = entire line
+    private String identifierMatchType; // CONTAINS | STARTS_WITH | EQUALS | REGEX
+    private String identifierValue;
+    private String valueExtractionType; // SAME_CELL_AFTER_MARKER | COLUMN_ON_SAME_ROW
+    private Integer valueColumn;
+    private String scopeMode;          // GLOBAL | BLOCK_SCOPED
 }

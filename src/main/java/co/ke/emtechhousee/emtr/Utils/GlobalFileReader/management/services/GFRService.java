@@ -158,6 +158,13 @@ public class GFRService {
                             binding.setRegexPattern(b.getRegexPattern());
                             binding.setRegexGroup(b.getRegexGroup());
                             binding.setHeader(b.getHeader());
+                            binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                            binding.setIdentifierColumn(b.getIdentifierColumn());
+                            binding.setIdentifierMatchType(b.getIdentifierMatchType() != null ? b.getIdentifierMatchType() : "CONTAINS");
+                            binding.setIdentifierValue(b.getIdentifierValue());
+                            binding.setValueExtractionType(b.getValueExtractionType() != null ? b.getValueExtractionType() : "SAME_CELL_AFTER_MARKER");
+                            binding.setValueColumn(b.getValueColumn());
+                            binding.setScopeMode(b.getScopeMode() != null ? b.getScopeMode() : "GLOBAL");
                             binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
                             binding.setFiletypeConfig(filetypeConfig);
                             return binding;
@@ -721,6 +728,13 @@ public class GFRService {
                     binding.setRegexPattern(b.getRegexPattern());
                     binding.setRegexGroup(b.getRegexGroup());
                     binding.setHeader(b.getHeader());
+                    binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                    binding.setIdentifierColumn(b.getIdentifierColumn());
+                    binding.setIdentifierMatchType(b.getIdentifierMatchType() != null ? b.getIdentifierMatchType() : "CONTAINS");
+                    binding.setIdentifierValue(b.getIdentifierValue());
+                    binding.setValueExtractionType(b.getValueExtractionType() != null ? b.getValueExtractionType() : "SAME_CELL_AFTER_MARKER");
+                    binding.setValueColumn(b.getValueColumn());
+                    binding.setScopeMode(b.getScopeMode() != null ? b.getScopeMode() : "GLOBAL");
                     binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
                     binding.setFiletypeConfig(filetypeConfig);
                     return binding;

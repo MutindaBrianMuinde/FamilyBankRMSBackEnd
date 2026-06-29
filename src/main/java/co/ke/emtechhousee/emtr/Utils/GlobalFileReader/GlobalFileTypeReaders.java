@@ -68,8 +68,10 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            // Stamp file-level values onto every transaction
+            // Stamp file-level values onto every transaction (FIXED_POSITION + IDENTIFIER_ANCHORED GLOBAL)
             injectFileValues(transactionRecordList, fileValues);
+            // IDENTIFIER_ANCHORED BLOCK_SCOPED — must run after transaction list is built
+            applyBlockScopedBindings(allLines, transactionRecordList, fileInfo);
 
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
@@ -106,8 +108,9 @@ public class GlobalFileTypeReaders {
                 transactionRecordList.add(extractFileData(fileInfo, line));
             }
 
-            // Stamp file-level values onto every transaction
+            // Stamp file-level values (FIXED_POSITION + IDENTIFIER_ANCHORED GLOBAL)
             injectFileValues(transactionRecordList, fileValues);
+            applyBlockScopedBindings(allLinesAsStrings, transactionRecordList, fileInfo);
 
             return FileReadResult.builder()
                     .transactions(transactionRecordList)
@@ -152,8 +155,9 @@ public class GlobalFileTypeReaders {
                     transactionRecordList.add(record);
                 }
 
-                // Stamp file-level values — only onto records from this sheet
                 int fromIdx = transactionRecordList.size() - filteredLines.size();
+                injectFileValues(transactionRecordList.subList(Math.max(0, fromIdx), transactionRecordList.size()), fileValues);
+                applyBlockScopedBindings(sheetLines, transactionRecordList.subList(Math.max(0, fromIdx), transactionRecordList.size()), fileInfo);
                 injectFileValues(transactionRecordList.subList(Math.max(0, fromIdx), transactionRecordList.size()), fileValues);
             }
             return FileReadResult.builder()
@@ -255,6 +259,7 @@ public class GlobalFileTypeReaders {
 
         // Stamp file-level values onto every transaction
         injectFileValues(transactionRecordList, fileValues);
+        applyBlockScopedBindings(allLinesAsStrings, transactionRecordList, fileInfo);
 
         return FileReadResult.builder()
                 .transactions(transactionRecordList)
@@ -1169,99 +1174,306 @@ public class GlobalFileTypeReaders {
      * Returns a map of targetField → extracted value, ready to stamp onto every transaction.
      * Called before the per-row processing loop.
      */
-    private Map<String, String> extractFileValues(List<String> allRawLines, ReconTypeFileInfo fileInfo) {
+
+    // =========================================================================
+    // FILE VALUE BINDING EXTRACTION ENGINE
+    // Supports three modes:
+    //   FIXED_POSITION      — extract from a known row+column (original behaviour)
+    //   IDENTIFIER_ANCHORED / GLOBAL       — search all lines for a marker, extract value once, stamp all transactions
+    //   IDENTIFIER_ANCHORED / BLOCK_SCOPED — scan for marker rows; each match starts a new block; transactions in each block get that block's value
+    // =========================================================================
+
+    /**
+     * Entry point. Splits bindings by mode and applies each strategy.
+     * Call sites remain unchanged — they still call extractFileValues + injectFileValues
+     * for FIXED_POSITION, and this method additionally handles IDENTIFIER_ANCHORED.
+     */
+    private Map<String, String> extractFileValues(List<String> allRawLines,
+                                                   ReconTypeFileInfo fileInfo) {
         if (fileInfo.getFileValueBindings() == null || fileInfo.getFileValueBindings().isEmpty()) {
             return java.util.Collections.emptyMap();
         }
 
         Map<String, String> extracted = new java.util.LinkedHashMap<>();
 
-        log.info("FileValueBindings: processing {} binding(s) against {} raw lines",
-                fileInfo.getFileValueBindings().size(), allRawLines.size());
+        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding
+                : fileInfo.getFileValueBindings()) {
 
-        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding : fileInfo.getFileValueBindings()) {
-            if (binding.getSourceRow() == null || binding.getTargetField() == null) {
-                log.warn("FileValueBinding missing sourceRow or targetField — skipping");
-                continue;
-            }
-            if (binding.getSourceRow() >= allRawLines.size()) {
-                log.warn("FileValueBinding sourceRow {} is out of bounds (file has {} lines) — skipping '{}'",
-                        binding.getSourceRow(), allRawLines.size(), binding.getTargetField());
-                continue;
-            }
+            String mode = binding.getExtractionMode() != null ? binding.getExtractionMode() : "FIXED_POSITION";
 
-            String rawLine = allRawLines.get(binding.getSourceRow());
-            log.info("FileValueBinding: reading row {}: [{}]", binding.getSourceRow(), rawLine);
-            String value = null;
-
-            if (binding.getSourceColIndex() != null) {
-                // Use -1 limit so trailing empty fields are preserved
-                String[] parts = rawLine.split(escapeDelimiterForRegex(fileInfo.getDelimiter()), -1);
-                log.info("FileValueBinding: split into {} parts, want index {}",
-                        parts.length, binding.getSourceColIndex());
-                if (binding.getSourceColIndex() < parts.length) {
-                    value = parts[binding.getSourceColIndex()].trim();
-                } else {
-                    log.warn("FileValueBinding sourceColIndex {} out of bounds ({} parts) for row {} — skipping '{}'",
-                            binding.getSourceColIndex(), parts.length, binding.getSourceRow(), binding.getTargetField());
-                    continue;
+            if ("FIXED_POSITION".equalsIgnoreCase(mode)) {
+                String value = extractFixedPosition(allRawLines, binding, fileInfo.getDelimiter());
+                if (value != null) {
+                    extracted.put(binding.getTargetField(), value);
                 }
-            } else if (binding.getSourceStartPosition() != null && binding.getSourceEndPosition() != null) {
-                int end = Math.min(binding.getSourceEndPosition(), rawLine.length());
-                if (binding.getSourceStartPosition() < rawLine.length()) {
-                    value = rawLine.substring(binding.getSourceStartPosition(), end).trim();
-                }
-            } else {
-                log.warn("FileValueBinding for '{}' has no sourceColIndex or position range — skipping", binding.getTargetField());
-                continue;
-            }
-
-            // Apply optional regex post-processing
-            if (value != null && !value.isEmpty()
-                    && binding.getRegexPattern() != null && !binding.getRegexPattern().isBlank()) {
-                try {
-                    java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-                            binding.getRegexPattern(), java.util.regex.Pattern.CASE_INSENSITIVE);
-                    java.util.regex.Matcher m = p.matcher(value);
-                    if (m.find()) {
-                        int group = binding.getRegexGroup() != null ? binding.getRegexGroup() : 0;
-                        value = m.group(group);
-                    } else {
-                        value = "";
+            } else if ("IDENTIFIER_ANCHORED".equalsIgnoreCase(mode)) {
+                String scopeMode = binding.getScopeMode() != null ? binding.getScopeMode() : "GLOBAL";
+                if ("GLOBAL".equalsIgnoreCase(scopeMode)) {
+                    // First match only — same as fixed but located by identifier
+                    String value = extractIdentifierAnchored(allRawLines, binding, fileInfo.getDelimiter(), true);
+                    if (value != null) {
+                        extracted.put(binding.getTargetField(), value);
                     }
-                } catch (Exception e) {
-                    log.error("FileValueBinding regex error for '{}': {}", binding.getTargetField(), e.getMessage());
                 }
+                // BLOCK_SCOPED is handled separately in applyBlockScopedBindings (needs transaction list)
             }
-
-            log.info("FileValueBinding: extracted value='{}' → targetField='{}'", value, binding.getTargetField());
-            extracted.put(binding.getTargetField(), value != null ? value : "");
         }
 
         return extracted;
     }
 
     /**
-     * Stamps file-level extracted values onto every transaction record.
-     * Uses the DynamicTransactionRecordBuilder's setSpecificField for consistency.
+     * Extract from a fixed row+column position (original logic, now isolated).
      */
-    private void injectFileValues(List<TransactionRecord> records, Map<String, String> fileValues) {
-        if (records == null || records.isEmpty() || fileValues == null || fileValues.isEmpty()) {
-            return;
+    private String extractFixedPosition(List<String> allRawLines,
+                                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+                                         String delimiter) {
+        if (binding.getSourceRow() == null || binding.getTargetField() == null) {
+            log.warn("FileValueBinding FIXED_POSITION: missing sourceRow or targetField — skipping");
+            return null;
         }
-        log.info("FileValueBindings: injecting {} value(s) into {} records", fileValues.size(), records.size());
-        for (TransactionRecord record : records) {
-            for (Map.Entry<String, String> entry : fileValues.entrySet()) {
-                String targetField = entry.getKey();
-                String value = entry.getValue();
+        if (binding.getSourceRow() >= allRawLines.size()) {
+            log.warn("FileValueBinding FIXED_POSITION: sourceRow {} out of bounds ({} lines) — skipping '{}'",
+                    binding.getSourceRow(), allRawLines.size(), binding.getTargetField());
+            return null;
+        }
+
+        String rawLine = allRawLines.get(binding.getSourceRow());
+        String value = extractValueFromLine(rawLine, binding, delimiter);
+        if (value != null) {
+            value = applyRegex(value, binding);
+        }
+        log.debug("FileValueBinding FIXED_POSITION: '{}' = '{}'", binding.getTargetField(), value);
+        return value;
+    }
+
+    /**
+     * Scan all lines for the first (or all) occurrences of an identifier marker,
+     * then extract the associated value.
+     *
+     * @param firstMatchOnly true → GLOBAL mode (stop after first match)
+     */
+    private String extractIdentifierAnchored(List<String> allRawLines,
+                                              co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+                                              String delimiter,
+                                              boolean firstMatchOnly) {
+        if (binding.getIdentifierValue() == null || binding.getTargetField() == null) {
+            log.warn("FileValueBinding IDENTIFIER_ANCHORED: missing identifierValue or targetField — skipping");
+            return null;
+        }
+
+        for (String rawLine : allRawLines) {
+            if (lineMatchesIdentifier(rawLine, binding, delimiter)) {
+                String value = extractValueFromIdentifierLine(rawLine, binding, delimiter);
+                if (value != null) {
+                    value = applyRegex(value, binding);
+                }
+                log.debug("FileValueBinding IDENTIFIER_ANCHORED (GLOBAL): '{}' = '{}'", binding.getTargetField(), value);
+                if (firstMatchOnly) return value;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * BLOCK_SCOPED extraction.
+     * Scans raw lines (pre-filter) to find identifier rows and records their line positions.
+     * Then for each TransactionRecord (which carries its rawLine), determines which block
+     * it belongs to and injects the block's extracted value.
+     *
+     * Called AFTER the transaction list is built, separately from injectFileValues.
+     */
+    private void applyBlockScopedBindings(List<String> allRawLines,
+                                           List<TransactionRecord> records,
+                                           ReconTypeFileInfo fileInfo) {
+        if (fileInfo.getFileValueBindings() == null || records == null || records.isEmpty()) return;
+
+        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding
+                : fileInfo.getFileValueBindings()) {
+
+            String mode = binding.getExtractionMode() != null ? binding.getExtractionMode() : "FIXED_POSITION";
+            String scopeMode = binding.getScopeMode() != null ? binding.getScopeMode() : "GLOBAL";
+
+            if (!"IDENTIFIER_ANCHORED".equalsIgnoreCase(mode) || !"BLOCK_SCOPED".equalsIgnoreCase(scopeMode)) {
+                continue;
+            }
+
+            // Build ordered list of (lineIndex, extractedValue) for each identifier match
+            String delimiter = fileInfo.getDelimiter();
+            java.util.List<int[]> blockBoundaries = new java.util.ArrayList<>();  // [lineIndex]
+            java.util.List<String> blockValues = new java.util.ArrayList<>();
+
+            for (int i = 0; i < allRawLines.size(); i++) {
+                String line = allRawLines.get(i);
+                if (lineMatchesIdentifier(line, binding, delimiter)) {
+                    String value = extractValueFromIdentifierLine(line, binding, delimiter);
+                    if (value != null) value = applyRegex(value, binding);
+                    blockBoundaries.add(new int[]{i});
+                    blockValues.add(value != null ? value : "");
+                    log.debug("FileValueBinding BLOCK_SCOPED: found block at line {}, value='{}'", i, value);
+                }
+            }
+
+            if (blockBoundaries.isEmpty()) {
+                log.warn("FileValueBinding BLOCK_SCOPED: no identifier matches for '{}' with value '{}'",
+                        binding.getTargetField(), binding.getIdentifierValue());
+                continue;
+            }
+
+            log.info("FileValueBinding BLOCK_SCOPED: {} block(s) found for '{}'",
+                    blockBoundaries.size(), binding.getTargetField());
+
+            // Build a line-index → rawLine lookup for each transaction
+            // Match each TransactionRecord to its block by comparing rawLine text to allRawLines
+            // Since rawLine is the original unfiltered line, find it in allRawLines
+            java.util.Map<String, Integer> lineToIndex = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < allRawLines.size(); i++) {
+                lineToIndex.putIfAbsent(allRawLines.get(i), i);
+            }
+
+            for (TransactionRecord record : records) {
+                String rawLine = record.getRawLine();
+                if (rawLine == null) continue;
+
+                Integer recordLineIdx = lineToIndex.get(rawLine);
+                if (recordLineIdx == null) continue;
+
+                // Find which block this line falls into:
+                // The block is the last boundary whose lineIndex <= recordLineIdx
+                String assignedValue = blockValues.get(0); // default: first block
+                for (int b = blockBoundaries.size() - 1; b >= 0; b--) {
+                    if (blockBoundaries.get(b)[0] <= recordLineIdx) {
+                        assignedValue = blockValues.get(b);
+                        break;
+                    }
+                }
+
                 try {
-                    dynamicRecordBuilder.setSpecificField(record, targetField, value);
+                    dynamicRecordBuilder.setSpecificField(record, binding.getTargetField(), assignedValue);
                 } catch (Exception e) {
-                    log.error("FileValueBinding: failed to inject field '{}' = '{}': {}", targetField, value, e.getMessage());
+                    log.error("FileValueBinding BLOCK_SCOPED: failed to inject '{}' = '{}': {}",
+                            binding.getTargetField(), assignedValue, e.getMessage());
                 }
             }
         }
     }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** Check if a raw line matches the identifier criteria. */
+    private boolean lineMatchesIdentifier(String rawLine,
+                                           co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+                                           String delimiter) {
+        String text;
+        if (binding.getIdentifierColumn() != null) {
+            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            if (binding.getIdentifierColumn() >= parts.length) return false;
+            text = parts[binding.getIdentifierColumn()].trim();
+        } else {
+            text = rawLine;
+        }
+
+        String marker = binding.getIdentifierValue();
+        String matchType = binding.getIdentifierMatchType() != null ? binding.getIdentifierMatchType() : "CONTAINS";
+
+        switch (matchType.toUpperCase()) {
+            case "STARTS_WITH": return text.startsWith(marker);
+            case "EQUALS":      return text.equals(marker);
+            case "REGEX":       try { return java.util.regex.Pattern.compile(marker).matcher(text).find(); } catch (Exception e) { return false; }
+            case "CONTAINS":
+            default:            return text.contains(marker);
+        }
+    }
+
+    /** Extract the target value from a line known to match the identifier. */
+    private String extractValueFromIdentifierLine(String rawLine,
+                                                   co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+                                                   String delimiter) {
+        String extractionType = binding.getValueExtractionType() != null
+                ? binding.getValueExtractionType() : "SAME_CELL_AFTER_MARKER";
+
+        if ("COLUMN_ON_SAME_ROW".equalsIgnoreCase(extractionType)) {
+            if (binding.getValueColumn() == null) return null;
+            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            if (binding.getValueColumn() >= parts.length) return null;
+            return parts[binding.getValueColumn()].trim();
+        } else {
+            // SAME_CELL_AFTER_MARKER — strip the identifier prefix from the matching cell
+            String text;
+            if (binding.getIdentifierColumn() != null) {
+                String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+                if (binding.getIdentifierColumn() >= parts.length) return null;
+                text = parts[binding.getIdentifierColumn()].trim();
+            } else {
+                text = rawLine;
+            }
+            // Strip the marker prefix and trim
+            String marker = binding.getIdentifierValue();
+            if (text.contains(marker)) {
+                return text.substring(text.indexOf(marker) + marker.length()).trim();
+            }
+            return text.trim();
+        }
+    }
+
+    /** Extract a value from a line at a fixed position (column index or character range). */
+    private String extractValueFromLine(String rawLine,
+                                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+                                         String delimiter) {
+        if (binding.getSourceColIndex() != null) {
+            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            if (binding.getSourceColIndex() < parts.length) {
+                return parts[binding.getSourceColIndex()].trim();
+            }
+            return null;
+        } else if (binding.getSourceStartPosition() != null && binding.getSourceEndPosition() != null) {
+            int end = Math.min(binding.getSourceEndPosition(), rawLine.length());
+            if (binding.getSourceStartPosition() < rawLine.length()) {
+                return rawLine.substring(binding.getSourceStartPosition(), end).trim();
+            }
+        }
+        return null;
+    }
+
+    /** Apply optional regex post-processing to an extracted value. */
+    private String applyRegex(String value,
+                               co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding) {
+        if (value == null || value.isEmpty()
+                || binding.getRegexPattern() == null || binding.getRegexPattern().isBlank()) {
+            return value;
+        }
+        try {
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                    binding.getRegexPattern(), java.util.regex.Pattern.CASE_INSENSITIVE);
+            java.util.regex.Matcher m = p.matcher(value);
+            if (m.find()) {
+                int group = binding.getRegexGroup() != null ? binding.getRegexGroup() : 0;
+                return m.group(group);
+            }
+            return "";
+        } catch (Exception e) {
+            log.error("FileValueBinding regex error for '{}': {}", binding.getTargetField(), e.getMessage());
+            return value;
+        }
+    }
+
+    /**
+     * Stamps FIXED_POSITION / IDENTIFIER_ANCHORED GLOBAL extracted values onto every transaction record.
+     */
+    private void injectFileValues(List<TransactionRecord> records, Map<String, String> fileValues) {
+        if (records == null || records.isEmpty() || fileValues == null || fileValues.isEmpty()) return;
+        log.info("FileValueBindings: injecting {} value(s) into {} records", fileValues.size(), records.size());
+        for (TransactionRecord record : records) {
+            for (Map.Entry<String, String> entry : fileValues.entrySet()) {
+                try {
+                    dynamicRecordBuilder.setSpecificField(record, entry.getKey(), entry.getValue());
+                } catch (Exception e) {
+                    log.error("FileValueBinding: failed to inject '{}' = '{}': {}", entry.getKey(), entry.getValue(), e.getMessage());
+                }
+            }
+        }
+    }
+
 
     /**
      * Sanitizes a line read from file by removing problematic/invisible characters

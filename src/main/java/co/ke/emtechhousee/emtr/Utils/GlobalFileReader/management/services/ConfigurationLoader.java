@@ -190,6 +190,13 @@ public class ConfigurationLoader {
                         binding.setRegexPattern(b.getRegexPattern());
                         binding.setRegexGroup(b.getRegexGroup());
                         binding.setHeader(b.getHeader());
+                        binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                        binding.setIdentifierColumn(b.getIdentifierColumn());
+                        binding.setIdentifierMatchType(b.getIdentifierMatchType());
+                        binding.setIdentifierValue(b.getIdentifierValue());
+                        binding.setValueExtractionType(b.getValueExtractionType());
+                        binding.setValueColumn(b.getValueColumn());
+                        binding.setScopeMode(b.getScopeMode());
                         binding.setEnabled(b.getEnabled());
                         return binding;
                     }).collect(java.util.stream.Collectors.toList());
@@ -379,6 +386,13 @@ public class ConfigurationLoader {
                         binding.setRegexPattern(b.getRegexPattern());
                         binding.setRegexGroup(b.getRegexGroup());
                         binding.setHeader(b.getHeader());
+                        binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                        binding.setIdentifierColumn(b.getIdentifierColumn());
+                        binding.setIdentifierMatchType(b.getIdentifierMatchType());
+                        binding.setIdentifierValue(b.getIdentifierValue());
+                        binding.setValueExtractionType(b.getValueExtractionType());
+                        binding.setValueColumn(b.getValueColumn());
+                        binding.setScopeMode(b.getScopeMode());
                         binding.setEnabled(b.getEnabled());
                         return binding;
                     }).collect(java.util.stream.Collectors.toList());

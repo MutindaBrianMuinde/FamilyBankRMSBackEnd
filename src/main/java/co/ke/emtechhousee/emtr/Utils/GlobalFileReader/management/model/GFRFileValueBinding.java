@@ -38,7 +38,7 @@ public class GFRFileValueBinding {
      * The row index (0-based) in the raw file from which to extract the value.
      * e.g., 0 = first row (often a header), 1 = second row, etc.
      */
-    @Column(nullable = false)
+    @Column(nullable = true)
     private Integer sourceRow;
 
     /**
@@ -75,6 +75,45 @@ public class GFRFileValueBinding {
      * Equivalent to the "header" field on column mappings.
      */
     private String header;
+
+    /**
+     * Extraction mode: FIXED_POSITION (row+col) or IDENTIFIER_ANCHORED (search by marker).
+     * Default is FIXED_POSITION for backward compatibility.
+     */
+    @Column(length = 30)
+    private String extractionMode = "FIXED_POSITION";
+
+    // ── IDENTIFIER_ANCHORED fields ────────────────────────────────────────
+
+    /** Column to search for the identifier marker. Null = search entire line. */
+    private Integer identifierColumn;
+
+    /** Match type: CONTAINS | STARTS_WITH | EQUALS | REGEX */
+    @Column(length = 20)
+    private String identifierMatchType;
+
+    /** The marker text (e.g. "File Name::") to locate the row. */
+    @Column(length = 500)
+    private String identifierValue;
+
+    /**
+     * How to extract the value once the identifier row is found:
+     * SAME_CELL_AFTER_MARKER — strip the identifier prefix from the same cell.
+     * COLUMN_ON_SAME_ROW     — read valueColumn on the same row.
+     */
+    @Column(length = 30)
+    private String valueExtractionType;
+
+    /** Column index to read when valueExtractionType = COLUMN_ON_SAME_ROW. */
+    private Integer valueColumn;
+
+    /**
+     * Scope for IDENTIFIER_ANCHORED mode:
+     * GLOBAL       — first match stamps all transactions.
+     * BLOCK_SCOPED — each match stamps subsequent transactions until the next match.
+     */
+    @Column(length = 20)
+    private String scopeMode;
 
     /**
      * Whether this binding is active.

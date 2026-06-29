@@ -191,6 +191,13 @@ public class ReconTypeConfigProcessor {
                                 .regexPattern(b.getRegexPattern())
                                 .regexGroup(b.getRegexGroup())
                                 .header(b.getHeader())
+                                .extractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION")
+                                .identifierColumn(b.getIdentifierColumn())
+                                .identifierMatchType(b.getIdentifierMatchType())
+                                .identifierValue(b.getIdentifierValue())
+                                .valueExtractionType(b.getValueExtractionType())
+                                .valueColumn(b.getValueColumn())
+                                .scopeMode(b.getScopeMode())
                                 .enabled(b.getEnabled())
                                 .build())
                         .collect(java.util.stream.Collectors.toList());
