@@ -49,7 +49,7 @@ public class ReferenceRule {
     @Enumerated(EnumType.STRING)
     private ConditionLogic conditionLogic = ConditionLogic.AND;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private Integer colIndex;
 
     // Position-based extraction (for fixed-width files)
