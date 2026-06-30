@@ -75,13 +75,13 @@ public class ReferenceRule {
     private Boolean trimResult = true;
 
     //combine rule
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "combine_rule_columns", joinColumns = @JoinColumn(name = "rule_id"))
     @Column(name = "col_index")
     private List<Integer> cols = new ArrayList<>();
 
     // XML combine paths
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "combine_rule_xml_paths", joinColumns = @JoinColumn(name = "rule_id"))
     @Column(name = "xml_path", length = 500)
     private List<String> xmlPaths = new ArrayList<>();
