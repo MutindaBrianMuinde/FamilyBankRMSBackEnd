@@ -764,7 +764,7 @@ public class SummaryService {
             Map<Long, Map<String, Double>> computedValuesByGl,
             Map<Long, Map<String, OutputCellRef>> outputCellsByGl
     ) {
-        List<BranchRenderContext> branches = resolveBranchRenderContexts(activeGls);
+        List<BranchRenderContext> branches = sortBranchRenderContexts(resolveBranchRenderContexts(activeGls));
         if (branches.isEmpty()) {
             for (WorksheetOrderedItem item : groupedItems) {
                 rowIdx = renderWorksheetOrderedItem(
@@ -789,7 +789,13 @@ public class SummaryService {
             return rowIdx;
         }
 
+        boolean firstBranch = true;
         for (BranchRenderContext branchContext : branches) {
+            if (!firstBranch) {
+                rowIdx = renderBranchSeparatorRow(sheet, rowIdx, activeGls.size(), styles);
+            }
+            firstBranch = false;
+
             Map<Long, Map<String, Double>> localComputedValues = cloneComputedValuesByGl(computedValuesByGl);
             Map<Long, Map<String, OutputCellRef>> localOutputCells = cloneOutputCellsByGl(outputCellsByGl);
             for (WorksheetOrderedItem item : groupedItems) {
@@ -912,6 +918,17 @@ public class SummaryService {
         return rowIdx + 1;
     }
 
+    private int renderBranchSeparatorRow(Sheet sheet, int rowIdx, int glCount, SummaryExcelStyles styles) {
+        Row row = sheet.createRow(rowIdx);
+        row.setHeightInPoints(4);
+        int lastColumn = Math.max(0, SUMMARY_DATA_START_COLUMN + Math.max(0, glCount - 1));
+        for (int col = 0; col <= lastColumn; col++) {
+            Cell cell = row.createCell(col);
+            cell.setCellStyle(styles.branchSeparator);
+        }
+        return rowIdx + 1;
+    }
+
     private Map<Long, Map<String, Double>> cloneComputedValuesByGl(Map<Long, Map<String, Double>> source) {
         Map<Long, Map<String, Double>> clone = new HashMap<>();
         for (Map.Entry<Long, Map<String, Double>> entry : source.entrySet()) {
@@ -979,7 +996,22 @@ public class SummaryService {
 
         return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
                 .map(branch -> new BranchRenderContext(branch.getBranchCode(), branch.getName(), branch.getId()))
-                .sorted(Comparator.comparing(BranchRenderContext::displayLabel, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private List<BranchRenderContext> sortBranchRenderContexts(List<BranchRenderContext> branchContexts) {
+        if (branchContexts == null || branchContexts.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return branchContexts.stream()
+                .sorted(Comparator.comparing(
+                        BranchRenderContext::branchCode,
+                        Comparator.nullsLast(new BranchCodeComparator())
+                ).thenComparing(
+                        BranchRenderContext::branchName,
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)
+                ))
                 .toList();
     }
 
@@ -3345,9 +3377,10 @@ public class SummaryService {
     private BalanceSourceSelection applyBranchSelection(BalanceSourceSelection selection, BranchRenderContext branchContext) {
         BalanceSourceSelection baseSelection = selection == null ? BalanceSourceSelection.empty() : selection;
         BranchRenderContext effectiveBranchContext = resolveEffectiveBranchContext(branchContext);
-        if (effectiveBranchContext == null || baseSelection.hasBranchCode()) {
+        if (effectiveBranchContext == null) {
             return baseSelection;
         }
+
         return new BalanceSourceSelection(
                 baseSelection.tag(),
                 baseSelection.type(),
@@ -4253,6 +4286,31 @@ public class SummaryService {
                 return branchName;
             }
             return branchCode == null ? "Unknown Branch" : branchCode;
+        }
+    }
+
+    private static class BranchCodeComparator implements Comparator<String> {
+        @Override
+        public int compare(String left, String right) {
+            String normalizedLeft = left == null ? "" : left.trim();
+            String normalizedRight = right == null ? "" : right.trim();
+            if (normalizedLeft.isBlank() && normalizedRight.isBlank()) {
+                return 0;
+            }
+            if (normalizedLeft.isBlank()) {
+                return 1;
+            }
+            if (normalizedRight.isBlank()) {
+                return -1;
+            }
+
+            try {
+                long leftNumber = Long.parseLong(normalizedLeft);
+                long rightNumber = Long.parseLong(normalizedRight);
+                return Long.compare(leftNumber, rightNumber);
+            } catch (NumberFormatException ex) {
+                return normalizedLeft.toUpperCase(Locale.ROOT).compareTo(normalizedRight.toUpperCase(Locale.ROOT));
+            }
         }
     }
 
