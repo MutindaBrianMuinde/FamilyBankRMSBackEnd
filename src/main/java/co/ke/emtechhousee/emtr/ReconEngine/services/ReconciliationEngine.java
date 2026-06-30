@@ -229,6 +229,8 @@ public class ReconciliationEngine {
                     .collect(Collectors.toList());
 
             boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
+
             if (isControlledGl) {
                 List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
                 allRecords.addAll(allCoreRecords);
@@ -350,21 +352,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            coreDuplicates = coreGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                coreDuplicates = new ArrayList<>();
+                coreGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            } else {
+                coreDuplicates = coreGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            coreGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert coreKeyFn != null;
-                        String dupKey = coreKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueCore.put(dupKey, t);
-                        }
-                    });
+                coreGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            }
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -397,21 +412,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            thirdPartyDuplicates = tpGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                thirdPartyDuplicates = new ArrayList<>();
+                tpGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            } else {
+                thirdPartyDuplicates = tpGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            tpGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert tpKeyFn != null;
-                        String dupKey = tpKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueThirdParty.put(dupKey, t);
-                        }
-                    });
+                tpGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            }
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
