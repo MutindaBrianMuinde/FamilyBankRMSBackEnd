@@ -324,6 +324,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setAccessFee(entity.getAccessFee());
         dto.setStatus(entity.getStatus());
         dto.setReason(entity.getReason());
+        dto.setBranchIds(reconBranchesRepository.findBranchIdsByGlId(entity.getId()));
         dto.setApprovalStatus(entity.getApprovalStatus());
         dto.setCreatedBy(entity.getCreatedBy());
         dto.setVerifiedBy(entity.getVerifiedBy());

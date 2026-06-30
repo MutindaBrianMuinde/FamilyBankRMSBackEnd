@@ -510,6 +510,7 @@ public class ConfigurationLoader {
             rule.setTrimResult(entityRule.getTrimResult());
 
             // Combine fields
+            log.info("***  cols indices {}", entityRule.getCols());
             rule.setCols(entityRule.getCols());
             rule.setValueSeparator(entityRule.getValueSeparator());
             rule.setPrefix(entityRule.getPrefix());
