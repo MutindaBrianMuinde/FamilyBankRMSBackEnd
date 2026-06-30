@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfig
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeConfigProcessor;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
@@ -60,17 +61,6 @@ public class GlobalFileReader {
         return Pair.of(fileInfo, transactionRecords);
     }
 
-    /**
-     * Read transactions file and extract balances if configured.
-     * This method processes files and optionally extracts opening and closing balances.
-     *
-     * @param glMaintenanceId The GL maintenance ID
-     * @param mgtType Management type
-     * @param files List of files to process
-     * @param action Processing action (Process, Preview, etc.)
-     * @param request The GFR product config request
-     * @return FileProcessingResult containing transactions and balances
-     */
     public FileProcessingResult readTransactionsFileWithBalances(
             @NonNull Long glMaintenanceId, @NonNull String mgtType, @NonNull List<File> files,
             @NonNull String action, GFRProductConfigRequest request, String reconDate) {
@@ -95,8 +85,6 @@ public class GlobalFileReader {
                 .orElseThrow(() -> new FileReaderException(
                         "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
-        // Re-run balance extraction with resolved params so DATABASE_QUERY rules can bind :glAccount / :reconDate
-        // fileInfo.getRawFileLines() / getXmlElements() were populated by processTransactionsFilesWithBalances above
         List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
         List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
         Balances balancesWithParams = extractBalancesIfConfigured(
@@ -145,8 +133,6 @@ public class GlobalFileReader {
                 }
                 case "xlsx" -> {
                     if (shouldExtractBalances) {
-                        // Use multi-sheet reader when dataSheetIndexes is configured (even 1 sheet)
-                        // so the exact configured sheet index is honoured, not the legacy sheetIndex field
                         FileReadResult result = (fileInfo.getDataSheetIndexes() != null && !fileInfo.getDataSheetIndexes().isEmpty())
                                 ? fileTypeReaders.processedXLSXMultiSheetTransactionsFileWithRawLines(fileInfo, file)
                                 : fileTypeReaders.processedXLSXTransactionsFileWithRawLines(fileInfo, file);
@@ -205,16 +191,13 @@ public class GlobalFileReader {
                 log.info("Captured {} XML elements for {}", allXmlElements.size(), action);
             }
 
-            // If a separate balance sheet is configured, read its raw lines now.
-            // Use fileInfo.getBalanceSheetIndex() — a plain Integer field — to avoid any
-            // JPA-entity-proxy indirection that can occur with fileInfo.getBalanceConfig().getBalanceSheetIndex().
             String fileExt = reconFileConfig.getFileExtension().toLowerCase().replace(".", "");
             Integer configuredBalanceSheetIndex = fileInfo.getBalanceSheetIndex();
 
             if ((fileExt.equals("xlsx") || fileExt.equals("xls"))
                     && configuredBalanceSheetIndex != null) {
                 if (configuredBalanceSheetIndex < 0) {
-                    throw new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException(
+                    throw new FileReaderException(
                             "Balance sheet index must be 0 or greater, but got: " + configuredBalanceSheetIndex +
                             ". Please enter a valid sheet index (0 = first sheet, 1 = second sheet, etc.).");
                 }
@@ -240,15 +223,6 @@ public class GlobalFileReader {
                  .build();
     }
 
-    /**
-     * Extract balances from file data if balance configuration is present and enabled.
-     *
-     * @param fileInfo File configuration info containing balance config
-     * @param transactions Processed transaction records
-     * @param rawFileLines Raw file lines (for text-based balance extraction)
-     * @param xmlElements XML elements (for XML-based balance extraction)
-     * @return Balances object, or a default Balances(0,0) if extraction is disabled/not configured
-     */
     private Balances extractBalancesIfConfigured(
             ReconTypeFileInfo fileInfo,
             List<TransactionRecord> transactions,
@@ -291,7 +265,7 @@ public class GlobalFileReader {
             String account = fileInfo.getTrantypeColName() != null ? 
                     fileInfo.getTrantypeColName() : "default";
             String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : ";";
-            List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> lineFilters = 
+            List<LineFilterRuleInfo> lineFilters =
                     fileInfo.getLineFilters() != null ? fileInfo.getLineFilters() : new ArrayList<>();
 
             // Determine extraction method based on file type
@@ -308,19 +282,13 @@ public class GlobalFileReader {
                 log.info("Extracting balances from raw file lines using configured rules (Opening: {}, Closing: {})", 
                         hasOpeningRule, hasClosingRule);
                 log.info("Line filters count: {}", lineFilters.size());
-                // Use dedicated balance sheet lines when configured, otherwise use transaction data lines.
-                // When reading from a dedicated balance sheet, do NOT apply transaction line filters —
-                // those are designed for the transaction sheet layout, not the balance sheet.
                 boolean usingDedicatedBalanceSheet = fileInfo.getBalanceSheetRawLines() != null
                         && !fileInfo.getBalanceSheetRawLines().isEmpty();
                 List<String> linesForBalance = usingDedicatedBalanceSheet
                         ? fileInfo.getBalanceSheetRawLines()
                         : rawFileLines;
-                // Always pass lineFilters — BalanceBuilderService.applyLineFilters calls
-                // applyPreProcessingFiltersOnly which only applies skip_header/skip_footer.
-                // This correctly strips any header row from both the transaction sheet and
-                // the dedicated balance sheet.
-                List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> balanceLineFilters = lineFilters;
+
+                List<LineFilterRuleInfo> balanceLineFilters = lineFilters;
                 log.info("Balance extraction: using {} ({} lines, balanceSheetIndex={}), filters count: {}",
                         usingDedicatedBalanceSheet ? "dedicated balance sheet" : "transaction raw lines",
                         linesForBalance.size(), fileInfo.getBalanceSheetIndex(), balanceLineFilters.size());

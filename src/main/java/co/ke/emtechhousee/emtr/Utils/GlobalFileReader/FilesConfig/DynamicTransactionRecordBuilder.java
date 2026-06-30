@@ -237,16 +237,20 @@ public class DynamicTransactionRecordBuilder {
             // Resolve field name (handles aliases)
             String resolvedFieldName = columnMapper.resolveColumnName(fieldName);
             if (resolvedFieldName == null) {
+                log.debug("setFieldValue: could not resolve field name '{}' — skipping", fieldName);
                 return;
             }
 
             Field field = TransactionRecord.class.getDeclaredField(resolvedFieldName);
             field.setAccessible(true);
             field.set(record, value);
-            
+
         } catch (NoSuchFieldException e) {
+            log.debug("setFieldValue: field '{}' not found on TransactionRecord", fieldName);
         } catch (IllegalAccessException e) {
+            log.debug("setFieldValue: cannot access field '{}'", fieldName);
         } catch (Exception e) {
+            log.error("setFieldValue: unexpected error setting field '{}': {}", fieldName, e.getMessage());
         }
     }
 

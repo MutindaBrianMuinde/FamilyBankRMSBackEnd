@@ -52,6 +52,9 @@ public class ModuleType {
     @Column(name = "variance_check", nullable = false)
     private Boolean hasVarianceCheck = true;
 
+    @Column(name = "auto_balance_matching", nullable = false)
+    private Boolean autoBalanceMatching = false;
+
     @Column(name = "has_source_balance", nullable = false)
     private Boolean hasSourceBalance = true;
 
