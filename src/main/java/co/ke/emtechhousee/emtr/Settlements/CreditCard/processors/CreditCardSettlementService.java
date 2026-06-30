@@ -51,6 +51,12 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
 
 
 
@@ -215,19 +221,22 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             String basePath   = normaliseTrailingSlash(sourceLocation.getLocalPath());
             String folderName = buildFolderName(request.getSettlementDate());
             String folderPath = basePath + folderName + "/";
+            
+            String movementsFileName = buildMovementsFileName(movementFileConfig, request.getSettlementDate());
+            String feesFileName      = buildFeesFileName(feeMovementFileConfig, request.getSettlementDate());
 
-            movementsPath = folderPath + buildMovementsFileName(movementFileConfig, request.getSettlementDate());
-            feesPath = folderPath + buildFeesFileName(feeMovementFileConfig, request.getSettlementDate());
-
-            log.info("Movements file : {}", movementsPath);
-            log.info("Fees file      : {}", feesPath);
-
-            parseMovementsFile(movementsPath, moduleType, glMaintenance,
+            // folderPath already ends with "/"  e.g. /base/05.05.2026-Afternoon/
+            parseMovementsFile(folderPath, movementsFileName, moduleType, glMaintenance,
                     request.getSettlementDate(), batch, c);
 
-            parseFeesFile(feesPath, moduleType, glMaintenance,
+            parseFeesFile(folderPath, feesFileName, moduleType, glMaintenance,
                     request.getSettlementDate(), batch, c);
 
+           
+            log.info("Looking for movements file: {}/{}", folderPath, movementsFileName);
+            log.info("Looking for fees file     : {}/{}", folderPath, feesFileName);
+
+            
             if (!batch.isEmpty()) {
                 settlementsRepository.saveAll(batch);
                 batch.clear();
@@ -278,6 +287,59 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                     .totalSkipped(c.skipped)
                     .build();
         }
+    }
+
+
+
+    /**
+     * Resolves a file as an InputStream, transparently handling both:
+     *  - Plain directories:  /path/to/folder/filename.csv
+     *  - Zip archives:       /path/to/folder.zip  (file sits at folderName/filename inside the zip)
+     *
+     * @param folderPath  the folder path (may or may not exist — zip sibling is checked too)
+     * @param fileName    the target file name inside the folder
+     * @return            InputStream pointing at the file content
+     */
+    private InputStream resolveFileStream(String folderPath, String fileName) throws IOException {
+        // ── 1. Try plain file first
+        File plainFile = new File(folderPath + fileName);
+        if (plainFile.exists()) {
+            log.info("Resolved plain file: {}", plainFile.getAbsolutePath());
+            return new FileInputStream(plainFile);
+        }
+
+        // ── 2. Try zip archive alongside the folder 
+        //       Convention: if folderPath = /base/05.05.2026-Afternoon/
+        //       the zip is expected at  /base/05.05.2026-Afternoon.zip
+        String zipPath = folderPath.endsWith("/") ? folderPath.substring(0, folderPath.length() - 1) + ".zip" : folderPath + ".zip";
+
+        File zipFile = new File(zipPath);
+        if (!zipFile.exists()) {
+            throw new RuntimeException("File not found as plain file (" + plainFile.getAbsolutePath() + ") or inside zip (" + zipPath + ")");
+        }
+
+        // ── 3. Stream the entry from the zip without extracting 
+        //       Entry path inside zip mirrors the folder structure:
+        //       e.g.  05.05.2026-Afternoon/Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv
+        String folderName = new File(folderPath.endsWith("/") ? folderPath.substring(0, folderPath.length() - 1) : folderPath).getName();
+
+        String entryName = folderName + "/" + fileName;
+
+        ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
+        ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            // Normalize separators for cross-platform safety
+            String normalizedEntry = entry.getName().replace("\\", "/");
+            if (normalizedEntry.equals(entryName) || normalizedEntry.endsWith("/" + fileName)) {
+                log.info("Resolved zip entry '{}' inside {}", entry.getName(), zipPath);
+                return zis;   // caller reads from here; zis closed by caller
+            }
+            zis.closeEntry();
+        }
+
+        zis.close();
+
+        throw new RuntimeException("Entry '" + entryName + "' not found inside zip: " + zipPath);
     }
 
 
@@ -444,7 +506,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             int rowNum = 1;
             int currNo = 1;
 
-
+            // Non perfoming accounts.
             for (Settlements s : nonPerformingSettlements) {
                 String non_perfoming_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
@@ -602,7 +664,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 log.warn("Aggregated debit amount is zero — skipping aggregated debit row");
             }
 
-              //  BLOCK 10 — Card replacement fee 
+              //   — Card replacement fee 
             for (Settlements s : cardReplacementFees) {
                 String card_replacemnt_fee_details = s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
@@ -898,123 +960,116 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
     }
 
 
-    private void parseMovementsFile(String path,
-                                    ModuleType moduleType,
-                                    GlMaintenance glMaintenance,
-                                    String settlementDate,
-                                    List<Settlements> batch,
-                                    Counters c) throws IOException {
-
-        File file = new File(path);
-        if (!file.exists()) {
-            throw new RuntimeException("Movements file not found at: " + path);
-        }
-
-        try (CSVParser csv = buildCsvParser(file)) {
-            for (CSVRecord record : csv) {
-                c.read++;
-                try {
-                    if (record.size() < 18) {
-                        log.warn("Movements row {}: too few columns ({}), skipping", c.read, record.size());
-                        c.skipped++;
-                        continue;
-                    }
-
-                    String entry = safeGet(record, MOV_ENTRY);
-                    if (!isPaymentEntry(entry)) {
-                        log.debug("Movements row {}: entry '{}' not in scope, skipping", c.read, entry);
-                        c.skipped++;
-                        continue;
-                    }
-
-                    BigDecimal credits = parseAmount(safeGet(record, MOV_CREDITS));
-                    BigDecimal debits  = parseAmount(safeGet(record, MOV_DEBITS));
-
-                    boolean hasCredit = credits != null && credits.compareTo(BigDecimal.ZERO) != 0;
-                    boolean hasDebit  = debits  != null && debits.compareTo(BigDecimal.ZERO)  != 0;
-
-                    BigDecimal amount;
-                    String partTranType;
-                    if (hasCredit) {
-                        amount = credits;
-                        partTranType = "C";
-                    } else if (hasDebit) {
-                        amount = debits.abs();
-                        partTranType = "D";
-                    } else {
-                        log.debug("Movements row {}: both debit and credit are zero, skipping", c.read);
-                        c.skipped++;
-                        continue;
-                    }
-
-                    String reference = safeGet(record, MOV_REFERENCE);
-                    String effectiveRef = reference.isEmpty()
-                            ? "" : reference.trim().split("\\s+")[0];
-
-                    String cardNumber  = safeGet(record, MOV_CARDNO);
-                    String embName     = safeGet(record, MOV_EMBNAME);
-                    String regTime     = safeGet(record, MOV_REG_TIME);
-                    String terminalRid = safeGet(record, MOV_TERMINAL_RID);
-                    String accountFull = normalizeAccountNumber(safeGet(record, MOV_ACCOUNT_FULL));
-                    String contractId  = safeGet(record, MOV_CONTRACT_ID);
-                    String authCode    = safeGet(record, MOV_AUTHCODE);
-                    String nationalId  = safeGet(record, MOV_NATIONAL_ID);
-
-                    Settlements s = Settlements.builder()
-                            .transactionType(entry)
-                            .cardNumber(cardNumber)
-                            .accountNumber(accountFull)
-                            .settlementDate(parseDate(settlementDate))
-                            .settlementTimeStamp(regTime)
-                            .referenceNumber(effectiveRef)
-                            .settlementAmount(amount)
-                            .subsidiary("KEN")
-                            .currency("KES")
-                            .partTranType(partTranType)
-                            .transParticular(buildTransParticular(
-                                    regTime, embName, entry, cardNumber, effectiveRef, amount, terminalRid))
-                            .terminalNumber(terminalRid)
-                            .customerName(embName)
-                            .nationalId(nationalId)
-                            .contractId(contractId)
-                            .authCode(authCode)
-                            .moduleType(moduleType)
-                            .glMaintenance(glMaintenance)
-                            .build();
-
-                    batch.add(s);
-                    c.inserted++;
-                    flushIfFull(batch);
-
-                } catch (Exception rowEx) {
-                    log.error("Movements row {} error: {}", c.read, rowEx.getMessage(), rowEx);
-                    c.skipped++;
-                }
-            }
-        }
-        log.info("Movements file done — read: {}, inserted: {}, skipped: {}",
-                c.read, c.inserted, c.skipped);
-    }
-
-    
-    private void parseFeesFile(String path,
+    private void parseMovementsFile(String folderPath,
+                                String fileName,
                                 ModuleType moduleType,
                                 GlMaintenance glMaintenance,
                                 String settlementDate,
                                 List<Settlements> batch,
                                 Counters c) throws IOException {
 
-        File file = new File(path);
-        if (!file.exists()) {
-            log.warn("Fees file not found at: {} — skipping fees processing", path);
-            return;
-        }
+        try (InputStream is = resolveFileStream(folderPath, fileName);
+             CSVParser csv = buildCsvParser(is)) {          // ← updated signature below
+            for (CSVRecord record : csv) {
+                    c.read++;
+                    try {
+                        if (record.size() < 18) {
+                            log.warn("Movements row {}: too few columns ({}), skipping", c.read, record.size());
+                            c.skipped++;
+                            continue;
+                        }
+
+                        String entry = safeGet(record, MOV_ENTRY);
+                        if (!isPaymentEntry(entry)) {
+                            log.debug("Movements row {}: entry '{}' not in scope, skipping", c.read, entry);
+                            c.skipped++;
+                            continue;
+                        }
+
+                        BigDecimal credits = parseAmount(safeGet(record, MOV_CREDITS));
+                        BigDecimal debits  = parseAmount(safeGet(record, MOV_DEBITS));
+
+                        boolean hasCredit = credits != null && credits.compareTo(BigDecimal.ZERO) != 0;
+                        boolean hasDebit  = debits  != null && debits.compareTo(BigDecimal.ZERO)  != 0;
+
+                        BigDecimal amount;
+                        String partTranType;
+                        if (hasCredit) {
+                            amount = credits;
+                            partTranType = "C";
+                        } else if (hasDebit) {
+                            amount = debits.abs();
+                            partTranType = "D";
+                        } else {
+                            log.debug("Movements row {}: both debit and credit are zero, skipping", c.read);
+                            c.skipped++;
+                            continue;
+                        }
+
+                        String reference = safeGet(record, MOV_REFERENCE);
+                        String effectiveRef = reference.isEmpty()
+                                ? "" : reference.trim().split("\\s+")[0];
+
+                        String cardNumber  = safeGet(record, MOV_CARDNO);
+                        String embName     = safeGet(record, MOV_EMBNAME);
+                        String regTime     = safeGet(record, MOV_REG_TIME);
+                        String terminalRid = safeGet(record, MOV_TERMINAL_RID);
+                        String accountFull = normalizeAccountNumber(safeGet(record, MOV_ACCOUNT_FULL));
+                        String contractId  = safeGet(record, MOV_CONTRACT_ID);
+                        String authCode    = safeGet(record, MOV_AUTHCODE);
+                        String nationalId  = safeGet(record, MOV_NATIONAL_ID);
+
+                        Settlements s = Settlements.builder()
+                                .transactionType(entry)
+                                .cardNumber(cardNumber)
+                                .accountNumber(accountFull)
+                                .settlementDate(parseDate(settlementDate))
+                                .settlementTimeStamp(regTime)
+                                .referenceNumber(effectiveRef)
+                                .settlementAmount(amount)
+                                .subsidiary("KEN")
+                                .currency("KES")
+                                .partTranType(partTranType)
+                                .transParticular(buildTransParticular(
+                                        regTime, embName, entry, cardNumber, effectiveRef, amount, terminalRid))
+                                .terminalNumber(terminalRid)
+                                .customerName(embName)
+                                .nationalId(nationalId)
+                                .contractId(contractId)
+                                .authCode(authCode)
+                                .moduleType(moduleType)
+                                .glMaintenance(glMaintenance)
+                                .build();
+
+                        batch.add(s);
+                        c.inserted++;
+                        flushIfFull(batch);
+
+                    } catch (Exception rowEx) {
+                        log.error("Movements row {} error: {}", c.read, rowEx.getMessage(), rowEx);
+                        c.skipped++;
+                    }
+                }
+            }
+            log.info("Movements file done — read: {}, inserted: {}, skipped: {}",
+                    c.read, c.inserted, c.skipped);
+    }
+
+    
+    private void parseFeesFile(String folderPath,
+                                String fileName,
+                                ModuleType moduleType,
+                                GlMaintenance glMaintenance,
+                                String settlementDate,
+                                List<Settlements> batch,
+                                Counters c) throws IOException {
 
         int readBefore     = c.read;
         int insertedBefore = c.inserted;
         int skippedBefore  = c.skipped;
 
-        try (CSVParser csv = buildCsvParser(file)) {
+         try (InputStream is = resolveFileStream(folderPath, fileName);
+             CSVParser csv = buildCsvParser(is)) {
             for (CSVRecord record : csv) {
                 c.read++;
                 try {
@@ -1099,19 +1154,18 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 c.read - readBefore, c.inserted - insertedBefore, c.skipped - skippedBefore);
     }
 
-
-
-
     
-    private CSVParser buildCsvParser(File file) throws IOException {
+
+    private CSVParser buildCsvParser(InputStream is) throws IOException {
         return CSVFormat.DEFAULT.builder()
                 .setHeader()
                 .setSkipHeaderRecord(true)
                 .setTrim(true)
                 .setIgnoreEmptyLines(true)
                 .build()
-                .parse(new FileReader(file));
+                .parse(new InputStreamReader(is, StandardCharsets.UTF_8));
     }
+
 
     /** Flush the batch to the DB every 1 000 records. */
     private void flushIfFull(List<Settlements> batch) {
