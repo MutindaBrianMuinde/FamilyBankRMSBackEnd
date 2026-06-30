@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -22,6 +23,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -303,18 +305,15 @@ public class GlobalFileTypeReaders {
     }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
-        // NEW DYNAMIC APPROACH: Use DynamicTransactionRecordBuilder for flexible field population
         if (fileInfo.getColumnConfigs() != null && !fileInfo.getColumnConfigs().isEmpty()) {
             return extractFileDataDynamic(fileInfo, line);
         }
 
-        // LEGACY: Fall back to old manual extraction
         return extractFileDataLegacy(fileInfo, line);
     }
 
     /**
      * DYNAMIC: Extract file data using reflection-based dynamic builder
-     * This is the new preferred method - automatically handles all TransactionRecord fields
      * No need to manually update this method when adding new columns to TransactionRecord
      */
     private TransactionRecord extractFileDataDynamic(ReconTypeFileInfo fileInfo, String line) {
@@ -325,34 +324,22 @@ public class GlobalFileTypeReaders {
             values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
         }
 
-        // Build base record using dynamic builder (handles most fields automatically)
         TransactionRecord record = dynamicRecordBuilder.buildFromColumnConfigs(line, values, fileInfo);
-
-        // Extract raw amount (may be negative)
         BigDecimal rawAmount = extractRawAmountWithColumnConfig(line, values, fileInfo, fileInfo.getColumnConfigs());
-
-        // Extract base transaction type (before negative handling)
         String baseTranType = extractBaseTranType(line, values, fileInfo, fileInfo.getColumnConfigs());
 
-        // Apply negative amount handling to determine final tranType and absolute amount
         String finalTranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
         BigDecimal finalAmount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
 
         dynamicRecordBuilder.setSpecificField(record, "tranAmount", finalAmount);
         dynamicRecordBuilder.setSpecificField(record, "tranType", finalTranType);
 
-        // RRN extraction (uses reference pipeline)
         String rrn = extractRRN(fileInfo, values, line);
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
 
         return record;
     }
 
-    /**
-     * LEGACY: Extraction method for index-based configs
-     *
-     * @deprecated Use extractFileDataDynamic for new implementations
-     */
     @Deprecated
     private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
         String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
@@ -393,9 +380,6 @@ public class GlobalFileTypeReaders {
                 .build();
     }
 
-    /**
-     * Extract string value using ColumnConfig (supports both index and position-based)
-     */
     private String extractValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
@@ -403,9 +387,6 @@ public class GlobalFileTypeReaders {
         return fileReaderUtilities.extractStringValue(line, values, columnConfig);
     }
 
-    /**
-     * Extract BigDecimal value using ColumnConfig (supports both index and position-based)
-     */
     private BigDecimal extractBigDecimalValue(String line, String[] values, ColumnConfig columnConfig) {
         if (columnConfig == null) {
             return null;
@@ -413,10 +394,6 @@ public class GlobalFileTypeReaders {
         return fileReaderUtilities.extractBigDecimalValue(line, values, columnConfig);
     }
 
-    /**
-     * Extract and standardize date from legacy index-based extraction
-     * Tries to parse with common formats and convert to yyyy-MM-dd
-     */
     private String extractDateValueLegacy(String rawValue, String format) {
         if (rawValue == null || rawValue.trim().isEmpty()) {
             return null;
@@ -424,9 +401,6 @@ public class GlobalFileTypeReaders {
         return standardizeDateFormat(rawValue.trim(), format);
     }
 
-    /**
-     * Parse date string to Date object using configured format
-     */
     private String standardizeDateFormat(String value, String userFormat) {
         if (value == null || value.trim().isEmpty()) {
             return null;
@@ -448,13 +422,7 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract raw amount with ColumnConfig support (supports both index and position-based).
-     * Returns the RAW amount from the file (may be negative). Callers must apply abs() after negative handling.
-     */
-    private BigDecimal extractRawAmountWithColumnConfig(String line, String[] values,
-                                                        ReconTypeFileInfo fileInfo,
-                                                        Map<String, ColumnConfig> columnConfigs) {
+    private BigDecimal extractRawAmountWithColumnConfig(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {
         if (fileInfo.isColumnBasedParsing()) {
             switch (fileInfo.getAmountFormat()) {
                 case "split_columns": {
@@ -547,17 +515,14 @@ public class GlobalFileTypeReaders {
         List<String> debitIds = getEffectiveDebitIdentifiers(fileInfo);
         List<String> creditIds = getEffectiveCreditIdentifiers(fileInfo);
 
-        // Check debit identifiers using debit-side method
         if (!debitIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, debitIds, debitMethod)) {
             return "D";
         }
 
-        // Check credit identifiers using credit-side method
         if (!creditIds.isEmpty() && matchIdentifiersWithMethod(line, values, fileInfo, columnConfigs, creditIds, creditMethod)) {
             return "C";
         }
 
-        // No match — apply unmatched fallback
         return resolveUnmatchedTranType(fileInfo);
     }
 
@@ -679,7 +644,7 @@ public class GlobalFileTypeReaders {
                 // Flip D↔C
                 if ("D".equalsIgnoreCase(baseTranType)) return "C";
                 if ("C".equalsIgnoreCase(baseTranType)) return "D";
-                return baseTranType; // N/A or other stays as-is
+                return baseTranType;
 
             case "negatives_as_debit":
                 return "D";
@@ -693,30 +658,22 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Get effective debit identifiers list. Prefers array-based, falls back to legacy single.
-     */
     private List<String> getEffectiveDebitIdentifiers(ReconTypeFileInfo fileInfo) {
         List<String> ids = fileInfo.getDebitIdentifiers();
         if (ids != null && !ids.isEmpty()) {
             return ids;
         }
-        // Fallback to legacy single identifier
         if (fileInfo.getDebitIdentifier() != null && !fileInfo.getDebitIdentifier().isEmpty()) {
             return List.of(fileInfo.getDebitIdentifier());
         }
         return Collections.emptyList();
     }
 
-    /**
-     * Get effective credit identifiers list. Prefers array-based, falls back to legacy single.
-     */
     private List<String> getEffectiveCreditIdentifiers(ReconTypeFileInfo fileInfo) {
         List<String> ids = fileInfo.getCreditIdentifiers();
         if (ids != null && !ids.isEmpty()) {
             return ids;
         }
-        // Fallback to legacy single identifier
         if (fileInfo.getCreditIdentifier() != null && !fileInfo.getCreditIdentifier().isEmpty()) {
             return List.of(fileInfo.getCreditIdentifier());
         }
@@ -858,7 +815,6 @@ public class GlobalFileTypeReaders {
                 }
                 return plain;
             } catch (NumberFormatException e) {
-                // Shouldn't happen since regex matched, but return as-is
             }
         }
         return value;
@@ -884,7 +840,6 @@ public class GlobalFileTypeReaders {
 
         CellType cellType = cell.getCellType();
 
-        // Handle formula cells by getting their cached result type
         if (cellType == CellType.FORMULA) {
             cellType = cell.getCachedFormulaResultType();
         }
@@ -950,16 +905,14 @@ public class GlobalFileTypeReaders {
      * Call sites remain unchanged — they still call extractFileValues + injectFileValues
      * for FIXED_POSITION, and this method additionally handles IDENTIFIER_ANCHORED.
      */
-    private Map<String, String> extractFileValues(List<String> allRawLines,
-                                                  ReconTypeFileInfo fileInfo) {
+    private Map<String, String> extractFileValues(List<String> allRawLines, ReconTypeFileInfo fileInfo) {
         if (fileInfo.getFileValueBindings() == null || fileInfo.getFileValueBindings().isEmpty()) {
             return java.util.Collections.emptyMap();
         }
 
         Map<String, String> extracted = new java.util.LinkedHashMap<>();
 
-        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding
-                : fileInfo.getFileValueBindings()) {
+        for (FileValueBindingInfo binding : fileInfo.getFileValueBindings()) {
 
             String mode = binding.getExtractionMode() != null ? binding.getExtractionMode() : "FIXED_POSITION";
 
@@ -984,12 +937,7 @@ public class GlobalFileTypeReaders {
         return extracted;
     }
 
-    /**
-     * Extract from a fixed row+column position (original logic, now isolated).
-     */
-    private String extractFixedPosition(List<String> allRawLines,
-                                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
-                                        String delimiter) {
+    private String extractFixedPosition(List<String> allRawLines, FileValueBindingInfo binding, String delimiter) {
         if (binding.getSourceRow() == null || binding.getTargetField() == null) {
             log.warn("FileValueBinding FIXED_POSITION: missing sourceRow or targetField — skipping");
             return null;
@@ -1015,8 +963,7 @@ public class GlobalFileTypeReaders {
      *
      * @param firstMatchOnly true → GLOBAL mode (stop after first match)
      */
-    private String extractIdentifierAnchored(List<String> allRawLines,
-                                             co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
+    private String extractIdentifierAnchored(List<String> allRawLines, FileValueBindingInfo binding,
                                              String delimiter,
                                              boolean firstMatchOnly) {
         if (binding.getIdentifierValue() == null || binding.getTargetField() == null) {
@@ -1045,12 +992,10 @@ public class GlobalFileTypeReaders {
      * <p>
      * Called AFTER the transaction list is built, separately from injectFileValues.
      */
-    private void applyBlockScopedBindings(List<String> allRawLines,
-                                          List<TransactionRecord> records,
-                                          ReconTypeFileInfo fileInfo) {
+    private void applyBlockScopedBindings(List<String> allRawLines, List<TransactionRecord> records, ReconTypeFileInfo fileInfo) {
         if (fileInfo.getFileValueBindings() == null || records == null || records.isEmpty()) return;
 
-        for (co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding
+        for (FileValueBindingInfo binding
                 : fileInfo.getFileValueBindings()) {
 
             String mode = binding.getExtractionMode() != null ? binding.getExtractionMode() : "FIXED_POSITION";
@@ -1062,8 +1007,8 @@ public class GlobalFileTypeReaders {
 
             // Build ordered list of (lineIndex, extractedValue) for each identifier match
             String delimiter = fileInfo.getDelimiter();
-            java.util.List<int[]> blockBoundaries = new java.util.ArrayList<>();  // [lineIndex]
-            java.util.List<String> blockValues = new java.util.ArrayList<>();
+            List<int[]> blockBoundaries = new ArrayList<>();  // [lineIndex]
+            List<String> blockValues = new ArrayList<>();
 
             for (int i = 0; i < allRawLines.size(); i++) {
                 String line = allRawLines.get(i);
@@ -1127,14 +1072,7 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    /**
-     * Check if a raw line matches the identifier criteria.
-     */
-    private boolean lineMatchesIdentifier(String rawLine,
-                                          co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
-                                          String delimiter) {
+    private boolean lineMatchesIdentifier(String rawLine, FileValueBindingInfo binding, String delimiter) {
         String text;
         if (binding.getIdentifierColumn() != null) {
             String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
@@ -1164,12 +1102,7 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract the target value from a line known to match the identifier.
-     */
-    private String extractValueFromIdentifierLine(String rawLine,
-                                                  co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
-                                                  String delimiter) {
+    private String extractValueFromIdentifierLine(String rawLine, FileValueBindingInfo binding, String delimiter) {
         String extractionType = binding.getValueExtractionType() != null
                 ? binding.getValueExtractionType() : "SAME_CELL_AFTER_MARKER";
 
@@ -1197,12 +1130,7 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    /**
-     * Extract a value from a line at a fixed position (column index or character range).
-     */
-    private String extractValueFromLine(String rawLine,
-                                        co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding,
-                                        String delimiter) {
+    private String extractValueFromLine(String rawLine, FileValueBindingInfo binding, String delimiter) {
         if (binding.getSourceColIndex() != null) {
             String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
             if (binding.getSourceColIndex() < parts.length) {
@@ -1218,19 +1146,15 @@ public class GlobalFileTypeReaders {
         return null;
     }
 
-    /**
-     * Apply optional regex post-processing to an extracted value.
-     */
-    private String applyRegex(String value,
-                              co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo binding) {
+    private String applyRegex(String value, FileValueBindingInfo binding) {
         if (value == null || value.isEmpty()
             || binding.getRegexPattern() == null || binding.getRegexPattern().isBlank()) {
             return value;
         }
         try {
-            java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-                    binding.getRegexPattern(), java.util.regex.Pattern.CASE_INSENSITIVE);
-            java.util.regex.Matcher m = p.matcher(value);
+            Pattern p = Pattern.compile(
+                    binding.getRegexPattern(), Pattern.CASE_INSENSITIVE);
+            Matcher m = p.matcher(value);
             if (m.find()) {
                 int group = binding.getRegexGroup() != null ? binding.getRegexGroup() : 0;
                 return m.group(group);
