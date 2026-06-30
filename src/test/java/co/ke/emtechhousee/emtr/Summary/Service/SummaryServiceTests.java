@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -52,5 +53,43 @@ class SummaryServiceTest {
         assertEquals("CORE", typeAccessor.invoke(result));
         assertEquals("BR-B", branchCodeAccessor.invoke(result));
         assertEquals("Branch B", branchNameAccessor.invoke(result));
+    }
+
+    @Test
+    void resolveBranchRenderContextsSortsBranchesByCodeAscending() throws Exception {
+        SummaryService service = new SummaryService(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+
+        Method method = SummaryService.class.getDeclaredMethod("sortBranchRenderContexts", List.class);
+        method.setAccessible(true);
+
+        Class<?> branchContextType = Arrays.stream(SummaryService.class.getDeclaredClasses())
+                .filter(clazz -> "BranchRenderContext".equals(clazz.getSimpleName()))
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+        Constructor<?> branchContextConstructor = branchContextType.getDeclaredConstructor(String.class, String.class, Long.class);
+        branchContextConstructor.setAccessible(true);
+
+        List<Object> unsortedContexts = List.of(
+                branchContextConstructor.newInstance("BR-B", "Branch B", 2L),
+                branchContextConstructor.newInstance("BR-A", "Branch A", 1L),
+                branchContextConstructor.newInstance("BR-C", "Branch C", 3L)
+        );
+
+        @SuppressWarnings("unchecked")
+        List<Object> sortedContexts = (List<Object>) method.invoke(service, unsortedContexts);
+
+        Method branchCodeAccessor = branchContextType.getMethod("branchCode");
+        assertEquals("BR-A", branchCodeAccessor.invoke(sortedContexts.get(0)));
+        assertEquals("BR-B", branchCodeAccessor.invoke(sortedContexts.get(1)));
+        assertEquals("BR-C", branchCodeAccessor.invoke(sortedContexts.get(2)));
     }
 }
