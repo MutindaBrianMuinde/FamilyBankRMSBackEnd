@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Settlements.kra;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.Settlements.kra.enums.KraType;
 import co.ke.emtechhousee.emtr.Settlements.kra.records.*;
 import co.ke.emtechhousee.emtr.Settlements.kra.mapper.KraMapper;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.SettlementProcessor;
@@ -110,13 +111,16 @@ public class KraService {
 
         KraResponse kraResponse = preprocessKraFiles(glMaintenanceId, targetDate);
 
+        BigDecimal totalCustoms=kraResponse.totalCustoms();
+        BigDecimal totalItax = kraResponse.totalItax();
+
         List<Kra> kraList = buildInitialKraList(kraResponse, targetDate);
 
         var glBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(
                 glMaintenanceId, targetDate, SourceType.SOURCE);
 
         var exceptionsDestination = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
+                .findByStatusIgnoreCaseAndGlAndDateAndSource("Match", glMaintenance, reconDate, SourceType.DESTINATION);
 
         var matchedSources = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
@@ -159,17 +163,23 @@ public class KraService {
 
     private void applyManualMatchesAdditions(List<Kra> kraList, KraResponse kraResponse,
                                              List<Transactions> exceptionsDestination) {
-        if (exceptionsDestination.isEmpty()) return;
 
+
+        if (exceptionsDestination.isEmpty()) return;
         for (var exception : exceptionsDestination) {
             if (exception.getManualMatchAction() != ManualMatchAction.MATCH) continue;
-
+log.warn("exceptions is {}", exception);
             var matchingPrns = kraResponse.prnBreakDowns().stream()
-                    .filter(pb -> pb.prn().equals(exception.getRrn()))
+                    .filter(pb->pb.prn()!=null)
+
+                    .filter(pb ->exception.getRrn().equals( pb.prn()))
                     .collect(Collectors.toList());
+
+log.warn("matchiing prns ... {}", matchingPrns);
 
             for (var prn : matchingPrns) {
                 Optional<Kra> existing = kraList.stream()
+                        .filter(kra->kra.getKraType()!= KraType.INCOME)
                         .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
                         .findFirst();
 
@@ -253,6 +263,8 @@ public class KraService {
                             );
                         });
             }
+
+
         }
     }
 
