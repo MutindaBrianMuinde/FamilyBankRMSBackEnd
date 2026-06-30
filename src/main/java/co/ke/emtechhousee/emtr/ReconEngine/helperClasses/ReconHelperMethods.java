@@ -3,7 +3,8 @@ package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
-import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.BalanceExtractor;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.BalancerExtractor;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
@@ -13,7 +14,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
-import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -87,7 +87,7 @@ public class ReconHelperMethods {
     private final VarianceCalculationRepo varianceCalculationRepo;
     private final GLBalanceRepository gLBalanceRepository;
     private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
-    private final BalanceExtractor balanceExtractor;
+    private final BalancerExtractor balanceExtractor;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -210,7 +210,7 @@ public class ReconHelperMethods {
         List<PreprocessingConfigurations> tpConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleTypeId, SourceType.DESTINATION);
         List<PreprocessingConfigurations> bridgeConfigs = preprocessingConfigurationsRepository.findByModuleType_IdAndSourceTypeAndActiveTrue(moduleTypeId, SourceType.BRIDGE);
 
-        boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId) || ReconType.BRANCH.equals(moduleType.getReconType());
+        boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
 
         log.info("===============GET RECORDS==========");
         Map<Long, ReconData> cachedReconData = transactionsCacheService.getReconData(moduleTypeId);
@@ -1421,64 +1421,72 @@ public class ReconHelperMethods {
 
     private List<GLBalance> resolveMissingBranchBalances(List<GLBalance> extractedBranchBalances, GlMaintenance gl, SourceType sourceType, Date reconDate, ModuleType moduleType, ModuleSession session) {
 
-        List<GLBalance> carried = new ArrayList<>();
-
-        Set<String> branchCodesAndCurrenciesWithBalanceToday = extractedBranchBalances.stream()
-                .map(b -> b.getBranchCode() + "-" + (b.getCurrency() != null ? b.getCurrency().getId() : "null"))
+        Set<String> transactedTodayKeys = extractedBranchBalances.stream()
+                .filter(b -> b.getBranch() != null && b.getCurrency() != null)
+                .map(b -> b.getBranch().getId() + "-" + b.getCurrency().getId())
                 .collect(Collectors.toSet());
 
-        List<Object[]> allKnownBranchCodesAndCurrencies = gLBalanceRepository.findDistinctBranchCodesAndCurrenciesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(gl.getId(), sourceType, reconDate);
-        
-        List<Currency> linkedCurrencies = gl.getCurrencies();
-        Set<Long> linkedCurrencyIds = linkedCurrencies != null 
-                ? linkedCurrencies.stream().map(Currency::getId).collect(Collectors.toSet())
+        Set<Long> linkedCurrencyIds = gl.getCurrencies() != null
+                ? gl.getCurrencies().stream()
+                .map(Currency::getId)
+                .collect(Collectors.toSet())
                 : Collections.emptySet();
 
-        for (Object[] row : allKnownBranchCodesAndCurrencies) {
-            String branchCode = (String) row[0];
-            Currency currency = (Currency) row[1];
+        List<GLBalance> mostRecentPerCombination = gLBalanceRepository.findMostRecentBalancePerBranchCurrencyBeforeDate(gl.getId(), sourceType, reconDate);
+
+        if (mostRecentPerCombination.isEmpty()) {
+            log.info("BRANCH carry-forward: no historical balances found for GL={} sourceType={} before {}. Nothing to carry forward.",
+                    gl.getGlName(), sourceType, reconDate);
+            return Collections.emptyList();
+        }
+
+        List<GLBalance> carried = new ArrayList<>(mostRecentPerCombination.size());
+
+        for (GLBalance prev : mostRecentPerCombination) {
+            ReconBranches prevBranch = prev.getBranch();
+            Currency currency = prev.getCurrency();
+
+            if (prevBranch == null || currency == null) {
+                log.warn("BRANCH carry-forward: skipping record id={} — branch or currency is null.", prev.getId());
+                continue;
+            }
             Long currencyId = currency.getId();
-
+            String key = prevBranch.getId() + "-" + currencyId;
             if (!linkedCurrencyIds.contains(currencyId)) {
+                log.debug("BRANCH carry-forward: skipping branch={} currency={} — " +
+                                "currency no longer linked to GL={}.",
+                        prevBranch.getBranchCode(), currency.getCurrencyName(), gl.getGlName());
                 continue;
             }
 
-            String key = branchCode + "-" + currencyId;
-
-            if (branchCodesAndCurrenciesWithBalanceToday.contains(key)) {
+            if (transactedTodayKeys.contains(key)) {
                 continue;
             }
 
-            Optional<GLBalance> previous = gLBalanceRepository.findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndCurrency_IdAndReconDateLessThanOrderByReconDateDesc(gl.getId(), sourceType, branchCode, currencyId, reconDate);
-
-            if (previous.isEmpty()) {
-                log.warn("BRANCH recon: No previous balance found for branchCode={} currencyId={} GL={}, cannot carry forward.",
-                        branchCode, currencyId, gl.getGlName());
-                continue;
-            }
-
-            GLBalance prev = previous.get();
             Double prevClosing = prev.getClosingBalance();
 
-            log.info("BRANCH recon: branchCode={} currency={} had no transactions on {}. " +
-                            "Carrying forward previous closing={} from {}",
-                    branchCode, currency.getCurrencyName(), reconDate, prevClosing, prev.getReconDate());
+            log.info("BRANCH carry-forward: GL={} branch={} currency={} — " +
+                            "no transactions on {}. Carrying forward closing={} from {}.",
+                    gl.getGlName(), prevBranch.getBranchCode(),
+                    currency.getCurrencyName(), reconDate, prevClosing, prev.getReconDate());
 
-            GLBalance carriedBalance = GLBalance.builder()
+
+            carried.add(GLBalance.builder()
                     .glAccount(prev.getGlAccount())
                     .glMaintenance(gl)
                     .moduleType(moduleType)
                     .session(session)
                     .reconDate(reconDate)
                     .sourceType(sourceType)
-                    .branchCode(branchCode)
+                    .branch(prevBranch)
                     .currency(currency)
                     .openingBalance(prevClosing)
                     .closingBalance(prevClosing)
-                    .build();
-
-            carried.add(carriedBalance);
+                    .build());
         }
+
+        log.info("BRANCH carry-forward: GL={} sourceType={} — carried forward {} balance(s) for date={}.",
+                gl.getGlName(), sourceType, carried.size(), reconDate);
 
         return carried;
     }

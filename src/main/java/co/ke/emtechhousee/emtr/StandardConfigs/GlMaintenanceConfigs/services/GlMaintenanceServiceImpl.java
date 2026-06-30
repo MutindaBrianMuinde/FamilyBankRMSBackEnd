@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
@@ -31,11 +33,11 @@ import java.util.stream.Collectors;
 public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
     private final GlMaintenanceRepository glMaintenanceRepository;
-    private final SubsidiaryConfigRepo subsidiaryRepository;
     private final CurrencyRepository currencyRepository;
     private final ModuleTypeRepo moduleTypeRepository;
     private final UserRepository userRepo;
     private final AuditTrailProvider audit;
+    private final ReconBranchesRepository reconBranchesRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -134,6 +136,32 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setUpdatedBy(getFullNameOrEmail());
 
         GlMaintenance updated = glMaintenanceRepository.save(existing);
+
+        if (dto.getBranchIds() != null && !dto.getBranchIds().isEmpty()) {
+          List<Long> uniqueBranchIds = dto.getBranchIds().stream().distinct().toList();
+
+            List<ReconBranches> branches = reconBranchesRepository.findAllByIdWithGls(new HashSet<>(uniqueBranchIds));
+
+            if (branches.size() != uniqueBranchIds.size()) {
+                Set<Long> foundIds = branches.stream()
+                        .map(ReconBranches::getId)
+                        .collect(Collectors.toSet());
+                List<Long> missing = uniqueBranchIds.stream()
+                        .filter(bid -> !foundIds.contains(bid))
+                        .toList();
+                throw new ResourceNotFoundException("The following branch IDs were not found: " + missing);
+            }
+
+            List<ReconBranches> toUpdate = branches.stream().filter(b -> b.getGlMaintenances().stream().noneMatch(g -> g.getId().equals(updated.getId()))).toList();
+            if (!toUpdate.isEmpty()) {
+                for (ReconBranches branch : toUpdate) {
+                    branch.getGlMaintenances().add(updated);
+                }
+                reconBranchesRepository.saveAll(toUpdate);
+            } else {
+
+            }
+        }
 
         audit.log("GL Maintenance", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating GL Account number ID " + id + " to:", dto), "Updated By " + getFullNameOrEmail());
 
@@ -296,6 +324,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setAccessFee(entity.getAccessFee());
         dto.setStatus(entity.getStatus());
         dto.setReason(entity.getReason());
+        dto.setBranchIds(reconBranchesRepository.findBranchIdsByGlId(entity.getId()));
         dto.setApprovalStatus(entity.getApprovalStatus());
         dto.setCreatedBy(entity.getCreatedBy());
         dto.setVerifiedBy(entity.getVerifiedBy());

@@ -16,6 +16,40 @@ import java.util.List;
 @Repository
 public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, Long> {
 
+    interface BranchRecordCount {
+        String getBranchCode();
+        Long getRecordCount();
+    }
+
+
+    @Query("""
+        SELECT t.branch AS branchCode, COUNT(t) AS recordCount
+        FROM Transactions t
+        WHERE t.glMaintenance.id IN :glIds
+          AND t.branch IS NOT NULL
+          AND TRIM(t.branch) <> ''
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+        GROUP BY t.branch
+    """)
+    List<BranchRecordCount> countRecordsByBranch(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
     // ─── Tracker-aware queries (historical status via outstandingTracker) ──────
     //
     // These queries return a transaction as it appeared on :date by reading its
@@ -817,5 +851,424 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId")  Long sessionId,
             @Param("searchTerm") String searchTerm,
             Pageable pageable
+    );
+
+
+    @Query("""
+        SELECT DISTINCT ot.status
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+    """)
+    List<String> findDistinctTrackerStatusesByDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+    """)
+    long countTrackerByStatusAndDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+    """)
+    java.math.BigDecimal sumTrackerAmountByStatusAndDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+    """)
+    long countMatchesByDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+    """)
+    java.math.BigDecimal sumMatchAmountByDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:source IS NULL OR t.source = :source)
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+        ORDER BY t.tranAmount DESC
+    """)
+    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
+            @Param("source") SourceType source,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND (:status = 'ALL' OR :status = '*' OR ot.status = :status)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
+            @Param("source") SourceType source,
+            @Param("search") String search,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findMatchesByDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:source IS NULL OR t.source = :source)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findMatchesByDateAndGlIdsAndSourceAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("source") SourceType source,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchMatchesByDateAndGlIdsAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("source") SourceType source,
+            @Param("search") String search,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findAllByDateAndGlIdsAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("source") SourceType source,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:source IS NULL OR t.source = :source)
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+          AND (
+               :search IS NULL OR :search = ''
+               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("source") SourceType source,
+            @Param("search") String search,
+            @Param("branchCode") String branchCode,
+            @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTracker ot
+        WHERE t.reconDate <= :date
+          AND t.lastCheckedDate >= :date
+          AND (t.matchDate IS NULL OR t.matchDate > :date
+               OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND ot.reconDate = :date
+          AND ot.status = :status
+          AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
+            @Param("sessionId") Long sessionId,
+            @Param("branchCode") String branchCode
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findMatchesByDateAndGlIdsForExcelAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId,
+            @Param("branchCode") String branchCode
+    );
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (
+            (t.matchDate = :date AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+            OR (
+              t.reconDate <= :date
+              AND t.lastCheckedDate >= :date
+              AND (t.matchDate IS NULL OR t.matchDate > :date
+                   OR (:sessionId IS NOT NULL AND t.matchDate = :date AND t.matchedOnSessionId > :sessionId))
+              AND EXISTS (
+                SELECT 1 FROM t.outstandingTracker ot
+                WHERE ot.reconDate = :date
+                  AND (:sessionId IS NULL OR ot.sessionId = :sessionId)
+              )
+            )
+          )
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId,
+            @Param("branchCode") String branchCode
     );
 }

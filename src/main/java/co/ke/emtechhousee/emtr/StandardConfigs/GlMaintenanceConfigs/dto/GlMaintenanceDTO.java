@@ -34,6 +34,8 @@ public class GlMaintenanceDTO {
 
     private List<String> currencyNames;
 
+    private List<Long> branchIds;
+
     private BigDecimal tolerance;
 
     private Integer accessFee = 0;
