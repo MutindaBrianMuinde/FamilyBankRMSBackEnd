@@ -3345,9 +3345,10 @@ public class SummaryService {
     private BalanceSourceSelection applyBranchSelection(BalanceSourceSelection selection, BranchRenderContext branchContext) {
         BalanceSourceSelection baseSelection = selection == null ? BalanceSourceSelection.empty() : selection;
         BranchRenderContext effectiveBranchContext = resolveEffectiveBranchContext(branchContext);
-        if (effectiveBranchContext == null || baseSelection.hasBranchCode()) {
+        if (effectiveBranchContext == null) {
             return baseSelection;
         }
+
         return new BalanceSourceSelection(
                 baseSelection.tag(),
                 baseSelection.type(),
