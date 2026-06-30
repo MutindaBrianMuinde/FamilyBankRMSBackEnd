@@ -309,10 +309,11 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
                     moduleTypeId,
                     ReconMgtStatus.COMPLETED);
         }
-
-//        if (results.size() < 2) {
+log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
+        if (results.size() < 2) {
 //            throw new ResourceNotFoundException("Second latest successful recon management record not found");
-//        }
+            return results.get(0);
+        }
 
         return results.get(1);
     }

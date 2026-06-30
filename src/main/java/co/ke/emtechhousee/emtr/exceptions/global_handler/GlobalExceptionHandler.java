@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 
+import java.time.OffsetDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -163,13 +164,23 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, "A record with these details already exists", "DUPLICATE_TRANSACTION");
     }
 
-//    @ExceptionHandler(SQLException.class)
-    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
-        return buildResponse(
-                HttpStatus.CONFLICT,
-                "Error occured when processing your request",
-                "DUPLICATE_TRANSACTION"
-        );}
+////    @ExceptionHandler(SQLException.class)
+//    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
+//        return buildResponse(
+//                HttpStatus.CONFLICT,
+//                "Error occured when processing your request",
+//                "DUPLICATE_TRANSACTION"
+//        );}
 
+private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
+    ErrorResponse error = ErrorResponse.builder()
+            .timestamp(OffsetDateTime.now().toString())
+            .status(status.value())
+            .message(message)
+            .errorCode(errorCode)
+            .build();
+
+    return ResponseEntity.status(status).body(error);
+}
 
 }
