@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.lang.reflect.Field;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -22,6 +23,9 @@ public class TransactionUtils {
 
         for (Field field : fields) {
             field.setAccessible(true);
+            if (field.isAnnotationPresent(JsonIgnore.class)) {
+                continue;
+            }
             boolean hasNonNull = transactions.stream().anyMatch(tr -> {
                 try {
                     return field.get(tr) != null;
@@ -35,9 +39,7 @@ public class TransactionUtils {
         }
 
         List<List<Object>> output = new ArrayList<>();
-        List<Object> headers = validFields.stream()
-                .map(Field::getName)
-                .collect(Collectors.toList());
+        List<Object> headers = validFields.stream().map(Field::getName).collect(Collectors.toList());
         output.add(headers);
 
         for (TransactionRecord tr : transactions) {
@@ -60,7 +62,6 @@ public class TransactionUtils {
                 output.add(row);
             }
         }
-
         return output;
     }
 }
