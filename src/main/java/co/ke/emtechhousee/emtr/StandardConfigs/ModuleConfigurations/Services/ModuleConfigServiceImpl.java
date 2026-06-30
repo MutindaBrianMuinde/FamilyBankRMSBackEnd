@@ -241,6 +241,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setHasManyToManyManualMatching(moduleType.getHasManyToManyManualMatching());
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
         dto.setAutoBalanceMatching(moduleType.getAutoBalanceMatching());
+        dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
         dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
@@ -252,6 +253,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setHasSessions(moduleType.getHasSessions());
         dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setAutoBalanceMatching(moduleType.getAutoBalanceMatching());
+        dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
         dto.setPostVarianceCheck(moduleType.getPostVarianceCheck());
 
         if (moduleType.getSessions() != null) {
