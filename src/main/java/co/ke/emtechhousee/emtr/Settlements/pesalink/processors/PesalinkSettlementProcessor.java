@@ -194,7 +194,9 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
         Date          parsedDate = parseSettlementDate(request.getSettlementDate());
         ModuleSession session    = resolveSession(request.getSessionId());
         GlMaintenance gl         = moduleType.getGlMaintenances().getFirst();
-        String        currency   = gl.getCurrency().getCurrencyName();
+        String        currency   = (gl.getCurrencies() != null && !gl.getCurrencies().isEmpty()) 
+                                    ? gl.getCurrencies().get(0).getCurrencyName() 
+                                    : "KES";
 
         List<Settlements> shells = rawRecords.stream()
                 .filter(Objects::nonNull)
@@ -491,7 +493,7 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
         String narrationDate = LocalDate.parse(settlementDate, INPUT_FMT).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
         String vatDatePart   = LocalDate.parse(settlementDate, INPUT_FMT)
                 .format(DateTimeFormatter.ofPattern("ddMMyyyy"));
-        String currency      = moduleType.getGlMaintenances().getFirst().getCurrency().getCurrencyName();
+        String currency      = moduleType.getGlMaintenances().getFirst().getCurrencies().getFirst().getCurrencyName();
         String sessionName   = session.getSessionName();
 
         Branch pic70Branch = resolveBranchFromLookup(PRIMARY_PIC, branchLookup, moduleType);
@@ -885,7 +887,9 @@ public class PesalinkSettlementProcessor implements PostingFileGenerator {
                                                 GlMaintenance glMaintenance,
                                                 ModuleSession session) {
         if (rawRecords == null || rawRecords.isEmpty()) return Collections.emptyList();
-        String currency = glMaintenance.getCurrency().getCurrencyName();
+        String currency = (glMaintenance.getCurrencies() != null && !glMaintenance.getCurrencies().isEmpty()) 
+                            ? glMaintenance.getCurrencies().get(0).getCurrencyName() 
+                            : "KES";
 
         return rawRecords.stream()
                 .filter(Objects::nonNull)

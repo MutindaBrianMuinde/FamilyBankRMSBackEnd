@@ -1,5 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
@@ -31,11 +33,11 @@ import java.util.stream.Collectors;
 public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
     private final GlMaintenanceRepository glMaintenanceRepository;
-    private final SubsidiaryConfigRepo subsidiaryRepository;
     private final CurrencyRepository currencyRepository;
     private final ModuleTypeRepo moduleTypeRepository;
     private final UserRepository userRepo;
     private final AuditTrailProvider audit;
+    private final ReconBranchesRepository reconBranchesRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -46,11 +48,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
     @Override
     @Transactional
     public GlMaintenanceDTO createGlMaintenance(GlMaintenanceDTO dto) {
-        // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
-        //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
-
-        Currency currency = currencyRepository.findById(dto.getCurrencyId())
-                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+        List<Currency> currencies = new ArrayList<>();
+        if (dto.getCurrencyIds() != null && !dto.getCurrencyIds().isEmpty()) {
+            currencies = currencyRepository.findAllById(dto.getCurrencyIds());
+            if (currencies.size() != dto.getCurrencyIds().size()) {
+                throw new ResourceNotFoundException("Some currencies were not found");
+            }
+        }
 
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
@@ -72,7 +76,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         }
 
 
-        GlMaintenance entity = mapToEntity(dto, currency, moduleType);
+        GlMaintenance entity = mapToEntity(dto, currencies, moduleType);
         entity.setApprovalStatus(ApprovalStatus.PENDING);
         entity.setStatus(false);
         entity.setRequestedBy(getFullNameOrEmail());
@@ -89,11 +93,13 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         GlMaintenance existing = glMaintenanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + id));
 
-        // Subsidiary subsidiary = subsidiaryRepository.findById(dto.getSubsidiaryId())
-        //         .orElseThrow(() -> new ResourceNotFoundException("Subsidiary not found with id: " + dto.getSubsidiaryId()));
-
-        Currency currency = currencyRepository.findById(dto.getCurrencyId())
-                .orElseThrow(() -> new ResourceNotFoundException("Currency not found with id: " + dto.getCurrencyId()));
+        List<Currency> currencies = new ArrayList<>();
+        if (dto.getCurrencyIds() != null && !dto.getCurrencyIds().isEmpty()) {
+            currencies = currencyRepository.findAllById(dto.getCurrencyIds());
+            if (currencies.size() != dto.getCurrencyIds().size()) {
+                throw new ResourceNotFoundException("Some currencies were not found");
+            }
+        }
 
         ModuleType moduleType = moduleTypeRepository.findById(dto.getModuleTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found with id: " + dto.getModuleTypeId()));
@@ -120,7 +126,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
         existing.setModuleType(moduleType);
         existing.setAllowFileMiss(dto.getAllowFileMiss());
-        existing.setCurrency(currency);
+        existing.setCurrencies(currencies);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
         existing.setApprovalStatus(ApprovalStatus.PENDING);
@@ -130,6 +136,32 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setUpdatedBy(getFullNameOrEmail());
 
         GlMaintenance updated = glMaintenanceRepository.save(existing);
+
+        if (dto.getBranchIds() != null && !dto.getBranchIds().isEmpty()) {
+          List<Long> uniqueBranchIds = dto.getBranchIds().stream().distinct().toList();
+
+            List<ReconBranches> branches = reconBranchesRepository.findAllByIdWithGls(new HashSet<>(uniqueBranchIds));
+
+            if (branches.size() != uniqueBranchIds.size()) {
+                Set<Long> foundIds = branches.stream()
+                        .map(ReconBranches::getId)
+                        .collect(Collectors.toSet());
+                List<Long> missing = uniqueBranchIds.stream()
+                        .filter(bid -> !foundIds.contains(bid))
+                        .toList();
+                throw new ResourceNotFoundException("The following branch IDs were not found: " + missing);
+            }
+
+            List<ReconBranches> toUpdate = branches.stream().filter(b -> b.getGlMaintenances().stream().noneMatch(g -> g.getId().equals(updated.getId()))).toList();
+            if (!toUpdate.isEmpty()) {
+                for (ReconBranches branch : toUpdate) {
+                    branch.getGlMaintenances().add(updated);
+                }
+                reconBranchesRepository.saveAll(toUpdate);
+            } else {
+
+            }
+        }
 
         audit.log("GL Maintenance", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("Updating GL Account number ID " + id + " to:", dto), "Updated By " + getFullNameOrEmail());
 
@@ -282,14 +314,17 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         dto.setGlNumber(entity.getGlNumber());
         dto.setStatementAccountNumber(entity.getStatementAccountNumber());
         dto.setModuleTypeId(entity.getModuleType().getId());
-        dto.setCurrencyId(entity.getCurrency().getId());
+        if (entity.getCurrencies() != null) {
+            dto.setCurrencyIds(entity.getCurrencies().stream().map(Currency::getId).collect(Collectors.toList()));
+            dto.setCurrencyNames(entity.getCurrencies().stream().map(Currency::getCurrencyName).collect(Collectors.toList()));
+        }
         dto.setAllowFileMiss(entity.getAllowFileMiss());
-        dto.setCurrencyName(entity.getCurrency().getCurrencyName());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());
         dto.setStatus(entity.getStatus());
         dto.setReason(entity.getReason());
+        dto.setBranchIds(reconBranchesRepository.findBranchIdsByGlId(entity.getId()));
         dto.setApprovalStatus(entity.getApprovalStatus());
         dto.setCreatedBy(entity.getCreatedBy());
         dto.setVerifiedBy(entity.getVerifiedBy());
@@ -297,14 +332,14 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         return dto;
     }
 
-    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, Currency currency, ModuleType moduleType) {
+    private GlMaintenance mapToEntity(GlMaintenanceDTO dto, List<Currency> currencies, ModuleType moduleType) {
         GlMaintenance entity = new GlMaintenance();
         entity.setGlName(dto.getGlName());
         entity.setGlNumber(dto.getGlNumber());
         entity.setAllowFileMiss(dto.getAllowFileMiss());
         entity.setStatementAccountNumber(dto.getStatementAccountNumber());
         entity.setModuleType(moduleType);
-        entity.setCurrency(currency);
+        entity.setCurrencies(currencies);
         entity.setTolerance(dto.getTolerance());
         entity.setAccessFee(dto.getAccessFee());
         entity.setCreatedBy(getFullNameOrEmail());

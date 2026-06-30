@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
+import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public interface PoliciesService {
     void createPolicy(PoliciesRequestDTO policiesRequestDTO);
@@ -47,6 +49,11 @@ public interface PoliciesService {
     void approvePolicies(ApprovalConfigRequest approvalConfigRequest, UpdateRecordsType updateRecordsType);
 
     void deletePolicies(Long policyId);
+
+    Set<PoliciesConfig> findByModuleIdAndPermissionName(Long moduleId, String permissionName);
+
+    Set<String> getSetOfEmailsFromPolicIes(Set<PoliciesConfig> policiesConfigs);
+
     List<Permissions> getPermissionsByPolicyId(Long  policyId);
 
     List<Permissions> getPermissionsByPoliciesIds(List<Long>  policiesIds);

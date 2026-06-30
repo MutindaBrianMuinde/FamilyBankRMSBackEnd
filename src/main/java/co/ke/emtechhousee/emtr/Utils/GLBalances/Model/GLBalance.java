@@ -1,7 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Model;
 
 
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.Settlements.configurations.branches.Branch;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
@@ -54,8 +56,16 @@ public class GLBalance implements Serializable {
     @JoinColumn(name = "module_type_id", foreignKey = @ForeignKey(name = "fk_gl_balance_module_type"), nullable = false)
     private ModuleType moduleType;
 
-    private String branchCode;
-//
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "currency_id", foreignKey = @ForeignKey(name = "fk_gl_balance_currency"))
+    private Currency currency;
+
+//    private String branchCode;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "branch_id", foreignKey = @ForeignKey(name = "fk_gl_balance_to_branch"))
+    private ReconBranches branch;
+
     private Double openingBalance;
     private Double closingBalance;
     @Enumerated(EnumType.STRING)

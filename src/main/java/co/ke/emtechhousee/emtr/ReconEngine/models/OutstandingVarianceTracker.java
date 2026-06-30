@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
 
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
 import lombok.*;
@@ -31,6 +32,10 @@ public class OutstandingVarianceTracker {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_ovt"))
     private GlMaintenance glMaintenance;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "branch_id", foreignKey = @ForeignKey(name = "fk_branch_ovt"))
+    private ReconBranches branch;
 
     @Temporal(TemporalType.DATE)
     private Date reconDate;

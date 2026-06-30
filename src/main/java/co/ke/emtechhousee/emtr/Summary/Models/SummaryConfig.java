@@ -31,6 +31,8 @@ public class SummaryConfig {
     private String submissionSource;
     @Column(name = "summary_scope")
     private String summaryScope;
+    @Column(name = "branch_mode")
+    private String branchMode;
     @Column(name = "gl_maintenance_id")
     private Long glMaintenanceId;
     @Column(name = "gl_maintenance_ids", columnDefinition = "TEXT")

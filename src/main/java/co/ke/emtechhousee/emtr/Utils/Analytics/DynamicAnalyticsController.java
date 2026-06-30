@@ -51,6 +51,43 @@ public class DynamicAnalyticsController {
      * - glMaintenanceId (optional): if provided → per-GL breakdown (overrides moduleId aggregation).
      * - sessionId (optional): if provided → filter by that module session; otherwise all sessions.
      */
+    @GetMapping("/branch/counts")
+    public ResponseEntity<?> getBranchRecordCounts(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId) {
+        try {
+            EntityResponse response = analyticsService.getBranchRecordCounts(date, moduleId, glMaintenanceId, sessionId);
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Error getting branch record counts: {}", e.getMessage(), e);
+            EntityResponse errorResponse = new EntityResponse();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving branch record counts: " + e.getMessage());
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @GetMapping("/branch/summary")
+    public ResponseEntity<?> getBranchAnalyticsSummary(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam String branchCode) {
+        try {
+            EntityResponse response = analyticsService.getBranchAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode);
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Error getting branch analytics summary: {}", e.getMessage(), e);
+            EntityResponse errorResponse = new EntityResponse();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving branch analytics: " + e.getMessage());
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
     @GetMapping("/summary")
     public ResponseEntity<?> getAnalyticsSummary(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
@@ -81,6 +118,29 @@ public class DynamicAnalyticsController {
      * - glMaintenanceId (optional): if provided → filter to that specific GL only.
      * - sessionId (optional): if provided → filter by session.
      */
+    @GetMapping("/branch/transactions")
+    public ResponseEntity<?> getBranchTransactionsByStatus(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam String branchCode,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            EntityResponse response = analyticsService.getBranchTransactionsByStatus(date, moduleId, glMaintenanceId, sessionId, status, branchCode, pageable);
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Error getting branch transactions: {}", e.getMessage(), e);
+            EntityResponse errorResponse = new EntityResponse();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving branch transactions: " + e.getMessage());
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
     @GetMapping("/transactions")
     public ResponseEntity<?> getTransactionsByStatus(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
@@ -115,6 +175,30 @@ public class DynamicAnalyticsController {
      * - glMaintenanceId (optional): if provided → only that GL.
      * - sessionId (optional): if provided → filter by session.
      */
+    @GetMapping("/branch/transactions/by-source")
+    public ResponseEntity<?> getBranchTransactionsByStatusAndSource(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam String branchCode,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam SourceType sourceType,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            EntityResponse response = analyticsService.getBranchTransactionsByStatusAndSource(date, moduleId, glMaintenanceId, sessionId, status, sourceType, branchCode, pageable);
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Error getting branch transactions by source: {}", e.getMessage(), e);
+            EntityResponse errorResponse = new EntityResponse();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving branch transactions: " + e.getMessage());
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
     @GetMapping("/transactions/by-source")
     public ResponseEntity<?> getTransactionsByStatusAndSource(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
@@ -155,6 +239,7 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) String branchCode,
             @RequestParam String status) {
         try {
             if (isFloatModule(moduleId)) {
@@ -167,7 +252,7 @@ public class DynamicAnalyticsController {
                 headers.setContentDispositionFormData("attachment", filename);
                 return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
             }
-            byte[] excelData = analyticsService.generateExcelReport(date, moduleId, glMaintenanceId, sessionId, status);
+            byte[] excelData = analyticsService.generateExcelReport(date, moduleId, glMaintenanceId, sessionId, status, branchCode);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             headers.setContentDispositionFormData("attachment",
@@ -189,6 +274,33 @@ public class DynamicAnalyticsController {
      * - glMaintenanceId (optional): if provided → only that GL.
      * - sessionId (optional): if provided → filter by session.
      */
+    @GetMapping("/branch/transactions/search")
+    public ResponseEntity<EntityResponse<?>> searchBranchTransactions(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long glMaintenanceId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam String branchCode,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(required = false) SourceType source,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            EntityResponse<?> response = analyticsService.searchBranchTransactions(
+                    date, moduleId, glMaintenanceId, sessionId, status, source, branchCode, search, pageable);
+            return ResponseEntity.status(HttpStatus.valueOf(response.getStatusCode())).body(response);
+        } catch (Exception e) {
+            log.error("Error searching branch transactions", e);
+            EntityResponse<Object> errorResponse = new EntityResponse<>();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error searching branch transactions.");
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
     @GetMapping("/transactions/search")
     public ResponseEntity<EntityResponse<?>> searchTransactions(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,

@@ -2,6 +2,9 @@ package co.ke.emtechhousee.emtr.Settlements.shared.service;
 
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtPostingFileService;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
+import co.ke.emtechhousee.emtr.Settlements.kra.KraPdfGenerator;
+import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
+import co.ke.emtechhousee.emtr.Settlements.kra.records.KraPostingFile;
 import co.ke.emtechhousee.emtr.Settlements.shared.Interface.PostingFileGenerator;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
 import co.ke.emtechhousee.emtr.Settlements.pesalink.dtos.ParticipantResponse;
@@ -15,6 +18,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.model.Settlements;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.CodeUtils;
@@ -33,7 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -48,6 +55,8 @@ public class SettlementService {
     private final ImtSettlementService imtSettlementService;
     private final ImtPostingFileService imtPostingFileService;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final KraService kraService;
+    private final KraPdfGenerator kraPdfGenerator;
 
     public Object process(SettlementProcessRequest request) throws ParseException {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
@@ -78,7 +87,13 @@ public class SettlementService {
             }
             return Map.of("status", "SUCCESS", "message", message, "module", moduleType.getModuleName());
         }
-
+        if (moduleType.getReconType().equals(ReconType.UTILITIES)) {
+            var glMaintenanceIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet());
+            for (Long glMaintenanceId : glMaintenanceIds) {
+                kraService.settlement(glMaintenanceId, fromStringToDate(request.getSettlementDate()));
+            }
+            return null;
+        }
         SettlementProcessor processor = processors.get(moduleType.getModuleName().toUpperCase());
         if (processor == null) {
             throw new RuntimeException("No processor found for module: " + moduleType.getModuleName());
@@ -96,7 +111,6 @@ public class SettlementService {
         throw new ResourceValidationException(
                 "Preview is only supported for PESALINK modules.");
     }
-
 
 
     @Transactional(readOnly = true)
@@ -175,7 +189,7 @@ public class SettlementService {
 
 
     @Transactional(readOnly = true)
-    public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search,  Pageable pageable) {
+    public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search, Pageable pageable) {
 
         try {
             ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId()).orElse(null);
@@ -254,6 +268,22 @@ public class SettlementService {
         if (ReconType.IMTS.equals(moduleType.getReconType())) {
             return imtPostingFileService.generate(request, moduleType);
         }
+        if(ReconType.UTILITIES.equals(moduleType.getReconType())) {
+
+           for ( Long glId:moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet())){
+               KraPostingFile postingFile = kraService.generateKRApostingFile(glId, fromStringToDate(request.getSettlementDate()));
+
+               PostingFileResult   pdfBytes = null ;
+               try {
+                   pdfBytes = new PostingFileResult( kraPdfGenerator.generate(postingFile, fromStringToLocalDate(request.getSettlementDate())),"kra_posting.pdf",
+                           "application/pdf");
+               } catch (Exception e) {
+                   throw new RuntimeException(e);
+               };
+
+               return pdfBytes;
+           }
+        }
 
         PostingFileGenerator generator = postingGenerators.get(
                 moduleType.getModuleName().toUpperCase());
@@ -279,9 +309,15 @@ public class SettlementService {
         if (!Boolean.TRUE.equals(moduleType.getStatus())) {
             throw new ResourceValidationException("Module must be active");
         }
-        if (!ModuleType.ProcessType.SETTLEMENT.equals(moduleType.getProcessType())) {
-            throw new ResourceValidationException(
-                    "Feature only available for modules maintained for SETTLEMENTS");
+        if (moduleType.getReconType() != ReconType.UTILITIES) {
+
+
+            if (!ModuleType.ProcessType.SETTLEMENT.equals(moduleType.getProcessType())) {
+                throw new ResourceValidationException(
+                        "Feature only available for modules maintained for SETTLEMENTS");
+            }
+
+
         }
         return moduleType;
     }
@@ -364,4 +400,22 @@ public class SettlementService {
         return pesalinkSettlementProcessor.generateForParticipant(request, picCode);
     }
 
+    private Date fromStringToDate(String date) {
+        try {
+            SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
+            formatter.setLenient(false);
+            return formatter.parse(date);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid date format. Expected format: yyyy-MM-dd", e);
+        }
+    }
+
+    private LocalDate fromStringToLocalDate(String date) {
+        try {
+            return LocalDate.parse(date);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    "Invalid date format. Expected format: yyyy-MM-dd", e);
+        }
+    }
 }

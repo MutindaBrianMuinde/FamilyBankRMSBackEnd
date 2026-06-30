@@ -116,6 +116,12 @@ public class ReconTypeFileInfo {
     private BalanceConfig balanceConfig;
     
     /**
+     * File-level value bindings: extract a value once from a specific row/column of the raw file
+     * and stamp it onto every TransactionRecord produced from that file.
+     */
+    private java.util.List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.FileValueBindingInfo> fileValueBindings;
+
+    /**
      * Raw file lines captured during preview operations.
      * Used for balance extraction and other operations that need raw file data.
      */

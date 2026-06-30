@@ -22,12 +22,12 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
             "LOWER(s.updatedBy) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     Page<ModuleType> findBySearch(String keyword, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"glMaintenances", "glMaintenances.currency"})
+    @EntityGraph(attributePaths = {"glMaintenances", "glMaintenances.currencies"})
     @NonNull
     @Override
     Optional<ModuleType> findById(@NonNull Long id);
 
-    @EntityGraph(attributePaths = {"glMaintenances", "glMaintenances.currency"})
+    @EntityGraph(attributePaths = {"glMaintenances", "glMaintenances.currencies"})
     @NonNull
     @Override
     Page<ModuleType> findAll(@NonNull Pageable pageable);

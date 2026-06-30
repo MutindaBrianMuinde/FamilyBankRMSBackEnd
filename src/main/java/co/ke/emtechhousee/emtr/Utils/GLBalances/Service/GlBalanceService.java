@@ -76,11 +76,11 @@ public class GlBalanceService {
 
     private Optional<GLBalance> findExisting(GLBalance incoming) {
 
-        if (incoming.getBranchCode() != null && !incoming.getBranchCode().isBlank()) {
+        if (incoming.getBranch() != null) {
             if (incoming.getSession() != null) {
-                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode(), incoming.getSession().getId());
+                return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSession_Id(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranch().getId(), incoming.getCurrency().getId(), incoming.getSession().getId());
             }
-            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranchCode());
+            return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSessionIsNull(incoming.getGlMaintenance().getId(), incoming.getReconDate(), incoming.getSourceType(), incoming.getBranch().getId(), incoming.getCurrency().getId());
         }
 
         if (incoming.getSourceType() == SourceType.OTHER) {
