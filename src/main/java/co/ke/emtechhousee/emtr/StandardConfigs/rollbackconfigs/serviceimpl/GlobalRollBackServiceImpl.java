@@ -258,7 +258,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
                 if (requestSession.getSessionOrder().compareTo(expectedSessionOrder) < 0) {
-                    throw new IllegalArgumentException("RollBack for " + requestSession.getSessionName() + " not allowed");
+                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed");
                 }
             }
             log.warn("starting roll back ");
@@ -502,21 +502,28 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                     glMaintance.getId(), startOfDay, endOfDay, batchSize);
             log.info("Deleted batch of {} records for GL Number: {}", deletedCount, glMaintance.getGlNumber());
         } while (deletedCount == batchSize);
-
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(targetDate);
-        cal.add(Calendar.DAY_OF_MONTH, -1);
-        Date previousDate = cal.getTime();
+//
+//        Calendar cal = Calendar.getInstance();
+//
+//
+//
+//        cal.setTime(targetDate);
+//        cal.add(Calendar.DAY_OF_MONTH, -1);
+//        Date previousDate = cal.getTime();
+        var rmgt=reconMgtService.fetchSecondLatestSuccessRmgtByModule(glMaintance.getModuleType().getId(),null);
+        Date previousDate=rmgt.getReconDate();
 
         int pageNumber = 0;
         Page<Transactions> page;
         do {
             Pageable pageable = PageRequest.of(pageNumber, batchSize);
 //        page = transactionsRepository.findByGlMaintenance(glMaintance, pageable);
+
             page = transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
 
 
             List<Transactions> batch = page.getContent();
+            log.warn("transactions with last checked date eqqual  to recondate  trans{} outstanding variance tracker",batch);
             updateTransactionStatuses(batch, previousDate, targetDate, null);
 
             transactionsRepository.saveAll(batch);
@@ -568,13 +575,13 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             log.info("Deleted batch of {} records for GL Number: {} and Session: {}", deletedCount, glMaintance.getGlNumber(), sessionId);
         } while (deletedCount == batchSize);
 
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(targetDate);
-        cal.add(Calendar.DAY_OF_MONTH, -1);
-        Date previousDate = cal.getTime();
+//        Calendar cal = Calendar.getInstance();
+//        cal.setTime(targetDate);
+//        cal.add(Calendar.DAY_OF_MONTH, -1);
+//        Date previousDate = cal.getTime();
 
-//    var reconmgt=reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId(), sessionId);
-
+        var rmgt=reconMgtService.fetchSecondLatestSuccessRmgtByModule(glMaintance.getModuleType().getId(),sessionId);
+        Date previousDate=rmgt.getReconDate();
 
         int pageNumber = 0;
         Page<Transactions> page;
@@ -626,11 +633,15 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         LocalDate targetLocalDate = toLocalDate(targetDate);
 
         for (Transactions transaction : transactions) {
-            resetMatchDateIfMatched(transaction);
-            transaction.setLastCheckedDate(previousDate);
+            if (currentSessionId == null || currentSessionId == 1) {
+                transaction.setLastCheckedDate(previousDate);
+            }
+//
+//            resetMatchDateIfMatched(transaction);
+//            transaction.setLastCheckedDate(previousDate);
             if (transaction.getOutstandingTracker() == null) continue;
 
-            if (transaction.getSession() != null) {
+            if (transaction.getSession() != null ) {
                 if (transaction.getStatus().equals("Match")) {
                     transaction.setMatchedOnSessionId(null);
 
@@ -687,6 +698,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 
     private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
+        log.warn(" current outstanding variance tracker  {}  ", transaction.getOutstandingTracker());
         log.warn("transaction {} previouse local date {}", transaction.getId(), previousLocalDate);
         var prevOutstandingTracker = transaction.getOutstandingTracker().stream()
                 .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
@@ -741,15 +753,16 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
+
+    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
         boolean removed = transaction.getOutstandingTracker().removeIf(ot -> {
             boolean dateMatches = trackerLocalDate(ot).equals(targetLocalDate);
             boolean sessionMatches = sessionId == null || ot.sessionId().equals(sessionId);
             return dateMatches && sessionMatches;
         });
 
-//        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
-//                transaction.getId(), targetLocalDate, sessionId, removed);
+        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
+                transaction.getId(), targetLocalDate, sessionId, removed);
     }
 
     /// ////////
