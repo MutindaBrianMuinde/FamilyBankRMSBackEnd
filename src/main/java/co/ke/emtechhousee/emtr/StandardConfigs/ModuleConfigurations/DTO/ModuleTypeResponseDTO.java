@@ -21,6 +21,7 @@ public class ModuleTypeResponseDTO {
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean varianceCheck;
     private Boolean autoBalanceMatching;
+    private Boolean autoCleanDuplicates;
     private Boolean hasSourceBalance;
     private Boolean hasDestBalance;
     private Boolean hasBridgeFile;

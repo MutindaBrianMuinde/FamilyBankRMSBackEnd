@@ -100,8 +100,8 @@ public class OnboardExceptionsService {
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found: " + moduleTypeId));
 
         try (Workbook workbook = StreamingReader.builder()
-                    .rowCacheSize(500)     
-                    .bufferSize(65536)      
+                    .rowCacheSize(500)
+                    .bufferSize(65536)
                     .open(file.getInputStream())) {
 
             Sheet sheet = workbook.getSheetAt(0);
@@ -118,22 +118,27 @@ public class OnboardExceptionsService {
                 Row candidate = rowIterator.next();
                 currentRowNum++;
                 Map<String, Integer> candidateMap = buildColumnIndexMap(candidate);
-                if (candidateMap.containsKey("date") && candidateMap.containsKey("amount")) {
+                boolean hasAmountColumns = candidateMap.containsKey("amount")
+                        || candidateMap.containsKey("dr amount")
+                        || candidateMap.containsKey("cr amount");
+                if (candidateMap.containsKey("date") && hasAmountColumns) {
                     columnMap = candidateMap;
                     break;
                 }
             }
 
             if (columnMap == null) {
-                return emptyResult("Could not locate header row in the uploaded file");
+                return emptyResult("Could not locate valid header(AMOUNT and DATE) rows in the uploaded file");
             }
 
             final Integer valueDateIdx       = columnMap.get("value date");
             final Integer dateIdx            = columnMap.get("date");
             final Integer amountIdx          = columnMap.get("amount");
+            final Integer drAmountIdx        = getColumnIndex(columnMap, "dr amount", "dr_amount", "debit", "debit amount");
+            final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
             final Integer sourceIdx          = columnMap.get("source");
-            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.");
+            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code");
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
@@ -141,7 +146,6 @@ public class OnboardExceptionsService {
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx          = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx        = columnMap.get("currency");
-
 
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
             Date processedDate = new Date();
@@ -151,20 +155,63 @@ public class OnboardExceptionsService {
                 currentRowNum++;
 
                 String rawDate   = dateIdx       != null ? getCellRawString(row.getCell(dateIdx))   : null;
-                String rawAmount = amountIdx     != null ? getCellRawString(row.getCell(amountIdx)) : null;
                 String rawNarr   = particularIdx != null ? getString(row.getCell(particularIdx))    : null;
                 String rawRef    = refIdx        != null ? getString(row.getCell(refIdx))           : null;
 
-                // ── GATE 1: Amount ──
-                BigDecimal parsedAmount = amountIdx != null ? getDecimal(row.getCell(amountIdx)) : null;
-                if (parsedAmount == null || parsedAmount.compareTo(BigDecimal.ZERO) == 0) {
+                String rawDrAmount = drAmountIdx != null ? getCellRawString(row.getCell(drAmountIdx)) : null;
+                String rawCrAmount = crAmountIdx != null ? getCellRawString(row.getCell(crAmountIdx)) : null;
+                String rawAmount   = amountIdx   != null ? getCellRawString(row.getCell(amountIdx))
+                                                           : (rawDrAmount != null ? rawDrAmount : rawCrAmount);
+
+                // ── GATE 1: Amount (DR/CR split columns, falling back to single AMOUNT column) ──
+                BigDecimal drAmount = drAmountIdx != null ? getDecimal(row.getCell(drAmountIdx)) : null;
+                BigDecimal crAmount = crAmountIdx != null ? getDecimal(row.getCell(crAmountIdx)) : null;
+
+                boolean hasDr = drAmount != null && drAmount.compareTo(BigDecimal.ZERO) != 0;
+                boolean hasCr = crAmount != null && crAmount.compareTo(BigDecimal.ZERO) != 0;
+
+                BigDecimal parsedAmount;
+                String derivedTranType;
+
+                if (hasDr && hasCr) {
+                    skippedRows.add(new SkippedRow(
+                            currentRowNum, SkipReason.AMBIGUOUS_DR_CR,
+                            rawDate, rawAmount, rawNarr, rawRef,
+                            "Both DR AMOUNT (" + drAmount.toPlainString() + ") and CR AMOUNT (" + crAmount.toPlainString() + ") populated — MUST INVESTIGATE"));
+                    log.warn("Row {} skipped [AMBIGUOUS_DR_CR] dr='{}' cr='{}' raw_date='{}' narration='{}' ref='{}' — INVESTIGATE",
+                            currentRowNum, drAmount, crAmount, rawDate, rawNarr, rawRef);
+                    continue;
+                } else if (hasDr) {
+                    parsedAmount = drAmount.abs();
+                    derivedTranType = "D";
+                } else if (hasCr) {
+                    parsedAmount = crAmount.abs();
+                    derivedTranType = "C";
+                } else if (amountIdx != null) {
+                    // Fallback: single AMOUNT column + DR/CR flag (legacy format)
+                    BigDecimal fallbackAmount = getDecimal(row.getCell(amountIdx));
+                    if (fallbackAmount == null || fallbackAmount.compareTo(BigDecimal.ZERO) == 0) {
+                        if (!isRowBlank(row)) {
+                            skippedRows.add(new SkippedRow(
+                                    currentRowNum, SkipReason.NULL_OR_ZERO_AMOUNT,
+                                    rawDate, rawAmount, rawNarr, rawRef,
+                                    "No valid amount — nothing to insert"));
+                            log.warn("Row {} skipped [NO_AMOUNT] raw_date='{}' raw_amount='{}' narration='{}' ref='{}'",
+                                    currentRowNum, rawDate, rawAmount, rawNarr, rawRef);
+                        }
+                        continue;
+                    }
+                    String drCrFlag = drCrIdx != null ? getString(row.getCell(drCrIdx)) : null;
+                    parsedAmount = fallbackAmount.abs();
+                    derivedTranType = ("D".equalsIgnoreCase(drCrFlag) || fallbackAmount.signum() < 0) ? "D" : "C";
+                } else {
                     if (!isRowBlank(row)) {
                         skippedRows.add(new SkippedRow(
                                 currentRowNum, SkipReason.NULL_OR_ZERO_AMOUNT,
                                 rawDate, rawAmount, rawNarr, rawRef,
-                                "No valid amount — nothing to insert"));
-                        log.warn("Row {} skipped [NO_AMOUNT] raw_date='{}' raw_amount='{}' narration='{}' ref='{}'",
-                                currentRowNum, rawDate, rawAmount, rawNarr, rawRef);
+                                "No valid DR/CR amount — nothing to insert"));
+                        log.warn("Row {} skipped [NO_AMOUNT] raw_date='{}' dr='{}' cr='{}' narration='{}' ref='{}'",
+                                currentRowNum, rawDate, drAmount, crAmount, rawNarr, rawRef);
                     }
                     continue;
                 }
@@ -182,7 +229,6 @@ public class OnboardExceptionsService {
                 }
 
                 Date   valueDate         = valueDateIdx    != null ? getDate(row.getCell(valueDateIdx))                    : null;
-                String drCr              = drCrIdx         != null ? getString(row.getCell(drCrIdx))                       : null;
                 String sourceVal         = sourceIdx       != null ? getString(row.getCell(sourceIdx))                     : null;
                 String cardNo            = cardNoIdx       != null ? getString(row.getCell(cardNoIdx))                     : null;
                 String extraDetails      = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))               : null;
@@ -208,18 +254,14 @@ public class OnboardExceptionsService {
                 tx.setBranch(branch);
                 tx.setTransactionCurrency(currency);
 
-                if ("D".equalsIgnoreCase(drCr) || parsedAmount.signum() < 0) {
-                    BigDecimal amount = parsedAmount.abs();
-                    tx.setTranType("D");
-                    tx.setTranAmount(amount);
-                    tx.setTotalAmount(amount);
-                    totalDebit = totalDebit.add(amount);          
+                tx.setTranType(derivedTranType);
+                tx.setTranAmount(parsedAmount);
+                tx.setTotalAmount(parsedAmount);
+
+                if ("D".equals(derivedTranType)) {
+                    totalDebit = totalDebit.add(parsedAmount);
                 } else {
-                    BigDecimal amount = parsedAmount.abs();
-                    tx.setTranType("C");
-                    tx.setTranAmount(amount);
-                    tx.setTotalAmount(amount);
-                    totalCredit = totalCredit.add(amount);        
+                    totalCredit = totalCredit.add(parsedAmount);
                 }
 
                 tx.setSource(resolveSource(sourceVal, tx.getTranType()));
@@ -230,8 +272,8 @@ public class OnboardExceptionsService {
                 // ── BATCH FLUSH — evicts session cache, keeps heap flat across 300k rows ──
                 if (saveToDb && batch.size() >= BATCH_SIZE) {
                     transactionsRepository.saveAll(batch);
-                    entityManager.flush();   // push SQL to DB immediately
-                    entityManager.clear();   // evict from 1st-level cache — critical for large imports
+                    entityManager.flush();
+                    entityManager.clear();
                     batch.clear();
                     log.debug("Flushed batch, total so far: {}", totalCount);
                 }
@@ -309,15 +351,16 @@ public class OnboardExceptionsService {
     }
 
 
+   
     private SourceType resolveSource(String sourceVal, String tranType) {
-        if (sourceVal == null) {
-            return "D".equals(tranType) ? SourceType.SOURCE : SourceType.DESTINATION;
+        if (sourceVal == null || sourceVal.isBlank()) {
+            return "C".equalsIgnoreCase(tranType) ? SourceType.SOURCE : SourceType.DESTINATION;
         }
 
         return switch (sourceVal.toLowerCase()) {
             case "core", "source", "core banking" -> SourceType.SOURCE;
             case "statement", "destination"       -> SourceType.DESTINATION;
-            default -> "D".equals(tranType) ? SourceType.DESTINATION : SourceType.SOURCE;
+            default -> "C".equalsIgnoreCase(tranType) ? SourceType.SOURCE : SourceType.DESTINATION;
         };
     }
 

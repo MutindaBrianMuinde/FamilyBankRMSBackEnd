@@ -26,6 +26,8 @@ public class ModuleRequestDTO {
     private Boolean isCoreCombinedFiles = false;
     private Boolean hasManyToManyMatching = false;
     private Boolean hasManyToManyManualMatching = false;
+    private Boolean autoBalanceMatching = false;
+    private Boolean autoCleanDuplicates = false;
     private Boolean glNumberMatchWithStatementAccount = false;
     private Boolean hasVarianceCheck = false;
     private Boolean hasSourceBalance = false;
