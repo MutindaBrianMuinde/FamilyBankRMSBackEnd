@@ -101,9 +101,9 @@ public class DraftsService {
     public <T> T getDraft(Long entityId, Class<T> clazz) {
         DraftTable draftTable = draftsRepository.findByEntityId(entityId)
                 .orElseThrow(() -> new ResourceNotFoundException("Draft does not exist"));
-//        if(draftTable.getMaker().equals(getCurrentUser())) {
-//            throw new IllegalStateException("You cannot review your own request");
-//        }
+        if(draftTable.getMaker().equals(getCurrentUser())) {
+            throw new IllegalStateException("You cannot review your own request");
+        }
         try {
             return objectMapper.readValue(draftTable.getUpdatedData(), clazz);
         } catch (JsonProcessingException e) {
