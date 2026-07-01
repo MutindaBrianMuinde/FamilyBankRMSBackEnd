@@ -73,8 +73,8 @@ public class ModuleFullExportService {
         // Children dependent on gl_maintenance
         tables.put("file_config", selectByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
-        List<Long> reconFileConfigIds = extractIds(tables.get("recon_file_config"));
-        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
+        List<Long> fileConfigIds =  extractIds(tables.get("file_config"));
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
         tables.put("gfr_products_config", selectByModuleType("gfr_products_config", moduleTypeId));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
@@ -160,8 +160,8 @@ public class ModuleFullExportService {
         List<Map<String, Object>> reconFileConfigRows = selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", List.of(glMaintenanceId));
         tables.put("recon_file_config", reconFileConfigRows);
 
-        List<Long> reconFileConfigIds = extractIds(reconFileConfigRows);
-        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
+        List<Long> fileConfigIds = extractIds(fileConfigRows);
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
 
         List<Map<String, Object>> gfrProductsRows = selectByForeignKeyIn("gfr_products_config", "gl_maintenance_id", List.of(glMaintenanceId));
         tables.put("gfr_products_config", gfrProductsRows);
