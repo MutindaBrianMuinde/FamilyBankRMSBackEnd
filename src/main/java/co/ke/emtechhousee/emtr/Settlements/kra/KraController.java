@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Settlements.kra.records.KraRequest;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -24,24 +25,27 @@ public class KraController {
     private final KraExcelGenerator kraExcelGenerator;
     private final KraPdfGenerator kraPdfGenerator;
 
-    @PostMapping("/kra/settlement")
+    @PostMapping("/settlement")
     public ResponseEntity<ApiResponse> kraSettlement(@RequestBody KraRequest kraRequest) {
      var kraSettlement=   kraService.settlement(kraRequest.glMaintenanceId(),kraRequest.reconDate());
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
     }
 
-    @PostMapping("/kra/settlement/test")
+    @PostMapping("/settlement/test")
     public ResponseEntity<ApiResponse> kraSettlementTest(@RequestBody KraRequest kraRequest) {
         var kraSettlement=   kraService.preprocessKraFiles(kraRequest.glMaintenanceId(),kraRequest.reconDate());
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
     }
 
-    @GetMapping("/kra/summarry")
+    @GetMapping("/summary")
     public ResponseEntity<ApiResponse> kraSummarry(@RequestParam Long glMaintenanceId,
                                                    @RequestParam
                                                    @DateTimeFormat(pattern = "yyyy-MM-dd")
-                                                   Date reconDate) {
-        var kraSmmary=kraService.generateKRApostingFile(glMaintenanceId,reconDate);
+                                                   Date settlementDate,
+                                                   @RequestParam(defaultValue = "10") int pageSize,
+                                                   @RequestParam(defaultValue = "0") int pageNumber,
+                                                   @RequestParam(defaultValue = "settlementDate") String SortBy) {
+        var kraSmmary=kraService.generateKRApostingFile(glMaintenanceId,settlementDate);
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,kraSmmary,201,"Success", LocalDateTime.now().toString()));
     }
 
@@ -70,6 +74,13 @@ public class KraController {
                 .contentLength(excelBytes.length)
                 .body(excelBytes);
     }
+//    @GetMapping("/get-kra-records")
+//    public ResponseEntity<ApiResponse> getKraRecords(@RequestParam Long glMaintenanceId,@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date targetDate,
+//                                                     @RequestParam(defaultValue = "10") int pageSize,@RequestParam(defaultValue = "0") int pageNumber) {
+//
+//        var kra=kraService.getAllKraRecords(glMaintenanceId,targetDate, PageRequest.of(pageSize,pageNumber));
+//        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,kra,201,"Success", LocalDateTime.now().toString()));
+//    }
 
     @GetMapping("/posting-file/pdf")
     public ResponseEntity<byte[]> downloadPostingPdf(

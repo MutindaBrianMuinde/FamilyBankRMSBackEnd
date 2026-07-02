@@ -17,6 +17,9 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +32,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
+//@RequiredArgsConstructor
 @Slf4j
 public class KraService {
 
@@ -40,6 +43,18 @@ public class KraService {
     private final GlMaintenanceRepository glMaintenanceRepository;
 
     private final GlBalanceService glBalanceService;
+    public KraService( TransactionFilePreview transactionFilePreview,KraMapper kraMapper,KraRepository kraRepository,TransactionsRepository transactionsRepository,
+                       GlMaintenanceRepository glMaintenanceRepository, GlBalanceService glBalanceServic){
+        this.transactionFilePreview = transactionFilePreview;
+        this.kraMapper = kraMapper;
+        this.kraRepository = kraRepository;
+        this.transactionsRepository = transactionsRepository;
+        this.glMaintenanceRepository = glMaintenanceRepository;
+        this.glBalanceService=glBalanceServic;
+
+    }
+
+
 
     public KraResponse preprocessKraFiles(Long glMaintenanceId, Date targetDate) {
         try {
@@ -164,6 +179,12 @@ public class KraService {
 //                        recomputedItax, BigDecimal.valueOf(glBalance.getClosingBalance()), targetDate));
 
         return kraList;
+    }
+
+
+
+    public Page<Kra> getAllKraRecords(Long glMaintenanceId, Date reconDate, Pageable pageable) {
+        return kraRepository.findAllByPostingDateAndGlId(reconDate,glMaintenanceId,pageable);
     }
 //    @Transactional
 public void deleteKra(Date reconDate,Long glId) {

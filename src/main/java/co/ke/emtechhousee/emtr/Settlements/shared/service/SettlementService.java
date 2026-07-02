@@ -58,6 +58,7 @@ public class SettlementService {
     private final KraService kraService;
     private final KraPdfGenerator kraPdfGenerator;
 
+
     public Object process(SettlementProcessRequest request) throws ParseException {
         ModuleType moduleType = resolveAndValidateModule(request.getModuleTypeId());
 
@@ -116,10 +117,15 @@ public class SettlementService {
     @Transactional(readOnly = true)
     public Page<SettlementTransactionsDTO> fetchSettlementsPaged(
             SettlementProcessRequest request, Pageable pageable) {
+
+
         try {
             ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId())
                     .orElse(null);
 
+            if(moduleType.getReconType().equals(ReconType.UTILITIES)) {
+
+            }
             boolean isPesalink = moduleType != null
                     && ReconType.PESALINK.equals(moduleType.getReconType());
 
