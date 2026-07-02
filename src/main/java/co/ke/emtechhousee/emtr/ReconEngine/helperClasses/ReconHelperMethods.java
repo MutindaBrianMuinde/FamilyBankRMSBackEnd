@@ -644,7 +644,7 @@ public class ReconHelperMethods {
                             .customerAccount(txn.getCustomerAccount())
                             .accountNumber(txn.getAccountNumber())
                             .tranId(txn.getTranId())
-                            .branch(txn.getBranch() != null ? txn.getBranch() : txn.getBranchCode())
+                            .branch(formatBranch(txn.getBranch() != null ? txn.getBranch() : txn.getBranchCode()))
                             .tranDate(stringToDate(txn.getTranDate()))
                             .valueDate(stringToDate(txn.getValueDate()))
                             .commissionAmount(txn.getCommissionAmount())
@@ -726,6 +726,18 @@ public class ReconHelperMethods {
                     return transaction;
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
+    }
+    private String formatBranch(String branch) {
+        if (branch == null || branch.trim().isEmpty()) {
+            return branch;
+        }
+        branch = branch.trim();
+
+        if (branch.length() < 3) {
+            return String.format("%03d", Integer.parseInt(branch));
+        }
+
+        return branch;
     }
 
 
