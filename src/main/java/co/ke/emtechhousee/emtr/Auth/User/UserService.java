@@ -625,7 +625,7 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("Invalid session");
         }
 
-        String otpEmail = otp.getEmail();
+        String otpEmail = otp.getEmail().toLowerCase();
         UserData userData = getUserDetails(otpEmail).getUser();
 
 

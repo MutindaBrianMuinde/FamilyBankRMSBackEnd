@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -16,7 +17,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+
 import java.time.OffsetDateTime;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -122,28 +126,61 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
 
-        String message = ex.getConstraintViolations()
-                .stream()
-                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
-                .collect(Collectors.joining(", "));
+//        String message = ex.getConstraintViolations()
+//                .stream()
+//                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+//                .collect(Collectors.joining(", "));
+        String message = ex.getLocalizedMessage();
 
+        Pattern pattern = Pattern.compile("Key \\(.*\\)=(.*) already exists\\.");
+        Matcher matcher = pattern.matcher(message);
+
+        if (matcher.find()) {
+            message = matcher.group(0);
+        }
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                message,
+                "Error occured when processing your request",
                 "VALIDATION_ERROR"
         );
     }
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex) {
 
-    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
-        ErrorResponse error = ErrorResponse.builder()
-                .timestamp(OffsetDateTime.now().toString())
-                .status(status.value())
-                .message(message)
-                .errorCode(errorCode)
-                .build();
+        log.error("Database error", ex);
 
-        return ResponseEntity.status(status).body(error);
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Error occured when processing your request",
+                "DUPLICATE_TRANSACTION"
+        );
     }
 
+    @ExceptionHandler(org.hibernate.exception.ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleHibernateConstraintViolation(
+            org.hibernate.exception.ConstraintViolationException ex) {
+        log.error("Constraint violation", ex);
+        return buildResponse(HttpStatus.CONFLICT, "A record with these details already exists", "DUPLICATE_TRANSACTION");
+    }
+
+////    @ExceptionHandler(SQLException.class)
+//    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
+//        return buildResponse(
+//                HttpStatus.CONFLICT,
+//                "Error occured when processing your request",
+//                "DUPLICATE_TRANSACTION"
+//        );}
+
+private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message, String errorCode) {
+    ErrorResponse error = ErrorResponse.builder()
+            .timestamp(OffsetDateTime.now().toString())
+            .status(status.value())
+            .message(message)
+            .errorCode(errorCode)
+            .build();
+
+    return ResponseEntity.status(status).body(error);
+}
 
 }

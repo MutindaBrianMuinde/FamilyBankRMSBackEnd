@@ -184,6 +184,6 @@ public class KraPdfGenerator {
     }
 
     private String formatAmount(BigDecimal amt) {
-        return amt != null ? amt.toPlainString() : "0.00"; // You can improve formatting if needed
+        return amt != null ? amt.toPlainString() : "0.00";
     }
 }

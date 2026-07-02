@@ -198,6 +198,7 @@ public class NotificationServiceImpl implements NotificationService {
                         .entityId(request.getEntityId())
                         .initiatedBy(request.getInitiatedBy())
                         .permission(request.getPermissionName())
+//                        .actionType(request)
                         .build()
         );
     }

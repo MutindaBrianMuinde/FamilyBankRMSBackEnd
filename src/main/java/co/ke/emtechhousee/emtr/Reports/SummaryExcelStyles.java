@@ -13,6 +13,7 @@ public class SummaryExcelStyles {
     public final CellStyle sectionHeader;
     public final CellStyle tableHeader;
     public final CellStyle variance;
+    public final CellStyle branchSeparator;
 
     public SummaryExcelStyles(Workbook wb) {
 
@@ -69,5 +70,11 @@ public class SummaryExcelStyles {
         variance.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
         variance.setFillForegroundColor(IndexedColors.LIGHT_ORANGE.getIndex());
         variance.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+        branchSeparator = wb.createCellStyle();
+        branchSeparator.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
+        branchSeparator.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        branchSeparator.setBorderTop(BorderStyle.THIN);
+        branchSeparator.setBorderBottom(BorderStyle.THIN);
     }
 }

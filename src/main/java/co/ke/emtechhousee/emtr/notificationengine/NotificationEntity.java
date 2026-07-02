@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -44,6 +45,10 @@ public class NotificationEntity {
     private NotificationType notificationType;
 
     private String permission;
+
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "VARCHAR(150)")
+    private ActionTypes actionType;
 
     @Transient
     private boolean readByThisUser;

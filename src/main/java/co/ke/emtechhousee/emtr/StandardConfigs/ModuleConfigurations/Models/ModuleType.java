@@ -52,7 +52,10 @@ public class ModuleType {
     @Column(name = "variance_check", nullable = false)
     private Boolean hasVarianceCheck = true;
 
-    @Column(name = "auto_balance_matching", nullable = false)
+    @Column(name = "auto_clean_duplicates", nullable = false, columnDefinition = "boolean default false")
+    private Boolean autoCleanDuplicates = false;
+
+    @Column(name = "auto_balance_matching", nullable = false, columnDefinition = "boolean default false")
     private Boolean autoBalanceMatching = false;
 
     @Column(name = "has_source_balance", nullable = false)
