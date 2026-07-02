@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.enums.SkipReason;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.SkippedRow;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionUploadSummary;
 
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -53,6 +54,7 @@ public class OnboardExceptionsService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private static final int BATCH_SIZE = 1000;
+    private final ReconHelperMethods helperMethods;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -236,6 +238,8 @@ public class OnboardExceptionsService {
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
                 String branch            = branchIdx       != null ? getString(row.getCell(branchIdx))                     : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
+
+                branch = helperMethods.formatBranch(branch);
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
