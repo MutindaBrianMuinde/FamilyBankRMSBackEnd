@@ -253,7 +253,11 @@ public class GlBalanceService {
                 formatReconDate(balance.getReconDate()),
                 balance.getSourceType());
     }
-
+    public Optional<GLBalance> findByGlMaintenanceIdAndReconDateAndSourceTypeOptionl(Long glId,Date reconDate,SourceType sourceType) {
+              return glBalanceRepository.findByGlMaintenance_IdAndReconDateAndSourceType(
+                glId,reconDate,sourceType
+        );
+    }
 
     public GLBalance findByGlMaintenanceIdAndReconDateAndSourceType(Long glId,Date reconDate,SourceType sourceType) {
         log.warn("glbalance request :::glid-->{}  reconDate--> {}  sourceType-->{}", glId, reconDate, sourceType);

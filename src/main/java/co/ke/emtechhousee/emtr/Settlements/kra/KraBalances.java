@@ -1,35 +1,26 @@
 package co.ke.emtechhousee.emtr.Settlements.kra;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+
 import lombok.*;
 
 import java.math.BigDecimal;
 import java.util.Date;
 
-@Getter
-@Setter
-@AllArgsConstructor
-@NoArgsConstructor
-@Entity
 @Builder
-public class KraBalances {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+public record KraBalances (
+        BigDecimal fblBalance,
 
-    private BigDecimal fblBalance;
+         BigDecimal customsBalance,
 
-    private BigDecimal customsBalance;
+         BigDecimal incomeBalance,
 
-    private BigDecimal incomeBalance;
+         BigDecimal variance,
 
-    private BigDecimal variance;
+         Date tranDate,
 
-    private Date tranDate;
+         Date createdAt){
 
-    private Date createdAt;
+
+
 
 }

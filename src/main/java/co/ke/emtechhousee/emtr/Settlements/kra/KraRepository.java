@@ -9,4 +9,8 @@ import java.util.List;
 @Repository
 public interface KraRepository extends JpaRepository<Kra, Long> {
     List<Kra> findAllByPostingDate(Date tranDate);
+
+    void deleteByPostingDate(Date postingDate);
+
+    void deleteByPostingDateAndGlId(Date postingDate, Long glId);
 }
