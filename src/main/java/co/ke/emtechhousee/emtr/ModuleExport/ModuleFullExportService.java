@@ -1344,6 +1344,7 @@ public class ModuleFullExportService {
         Long id = asLong(row.get("id"));
         if (id != null) {
             row.put("__row_ref", logicalTable + ":" + id);
+
             if ("gfr_trantype_filters".equals(logicalTable)
                     || "reference_pipelines".equals(logicalTable)
                     || "balance_config".equals(logicalTable)) {
@@ -1352,6 +1353,7 @@ public class ModuleFullExportService {
                 row.put("__ref_filetype_config_id", "gfr_filetypes_config:" + id);
             }
         }
+
         row.remove("id");
 
         if ("matching_config".equals(logicalTable)) {
@@ -1361,25 +1363,41 @@ public class ModuleFullExportService {
         }
 
         List<String> keys = new ArrayList<>(row.keySet());
+
         for (String key : keys) {
             if (!key.endsWith("_id")) {
                 continue;
             }
-            if ("matching_config".equals(logicalTable) && "module_type_id".equals(key)) {
+
+            if ("matching_config".equals(logicalTable)
+                    && "module_type_id".equals(key)) {
                 row.remove(key);
                 continue;
             }
+
             String fkTarget = fkTargetTableForColumn(key);
             if (fkTarget == null) {
                 // Keep non-FK *_id business columns (e.g. column_id) as-is.
                 continue;
             }
+
+            // =========================================================================
+            // Special case:
+            // source_location.recon_file_config_id actually references file_config.id
+            // despite the misleading column name.
+            // =========================================================================
+            if ("source_location".equals(logicalTable)
+                    && "recon_file_config_id".equals(key)) {
+                fkTarget = "file_config";
+            }
+
             Object rawValue = row.get(key);
             Long fkId = asLong(rawValue);
 
             if (fkId != null) {
                 row.put("__ref_" + key, fkTarget + ":" + fkId);
             }
+
             row.remove(key);
         }
     }
