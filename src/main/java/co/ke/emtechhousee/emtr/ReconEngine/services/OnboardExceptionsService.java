@@ -236,10 +236,9 @@ public class OnboardExceptionsService {
                 String extraDetails      = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))               : null;
                 String tranId            = tranIdx         != null ? getString(row.getCell(tranIdx))                       : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
-                String branch            = branchIdx       != null ? getString(row.getCell(branchIdx))                     : null;
+                String branch            = branchIdx       != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
 
-                branch = helperMethods.formatBranch(branch);
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
