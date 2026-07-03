@@ -43,17 +43,17 @@ public class KraService {
     private final GlMaintenanceRepository glMaintenanceRepository;
 
     private final GlBalanceService glBalanceService;
-    public KraService( TransactionFilePreview transactionFilePreview,KraMapper kraMapper,KraRepository kraRepository,TransactionsRepository transactionsRepository,
-                       GlMaintenanceRepository glMaintenanceRepository, GlBalanceService glBalanceServic){
+
+    public KraService(TransactionFilePreview transactionFilePreview, KraMapper kraMapper, KraRepository kraRepository, TransactionsRepository transactionsRepository,
+                      GlMaintenanceRepository glMaintenanceRepository, GlBalanceService glBalanceServic) {
         this.transactionFilePreview = transactionFilePreview;
         this.kraMapper = kraMapper;
         this.kraRepository = kraRepository;
         this.transactionsRepository = transactionsRepository;
         this.glMaintenanceRepository = glMaintenanceRepository;
-        this.glBalanceService=glBalanceServic;
+        this.glBalanceService = glBalanceServic;
 
     }
-
 
 
     public KraResponse preprocessKraFiles(Long glMaintenanceId, Date targetDate) {
@@ -124,14 +124,13 @@ public class KraService {
     }
 
 
-@Transactional
+    @Transactional
     public List<Kra> settlement(Long glMaintenanceId, Date reconDate) {
         Date targetDate = normalizeToMidnight(reconDate);
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new RuntimeException("gl not found"));
-        deleteKra(reconDate,glMaintenanceId);
+        deleteKra(reconDate, glMaintenanceId);
         KraResponse kraResponse = preprocessKraFiles(glMaintenanceId, targetDate);
-
 
 
 //    glBalanceService
@@ -143,10 +142,10 @@ public class KraService {
 //                throw new ResourceValidationException("Settlement for the date has already been done.");
 //            });
 
-    List<Kra> kraList = buildInitialKraList(kraResponse, targetDate,glMaintenanceId);
+        List<Kra> kraList = buildInitialKraList(kraResponse, targetDate, glMaintenanceId);
 
-        var glBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(
-                glMaintenanceId, targetDate, SourceType.SOURCE);
+//        var glBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(
+//                glMaintenanceId, targetDate, SourceType.SOURCE);
 
         var exceptionsDestination = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndDateAndSource("Match", glMaintenance, reconDate, SourceType.DESTINATION);
@@ -155,7 +154,7 @@ public class KraService {
                 .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
         log.warn("Custom balance BEFORE.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
 
-        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate,glMaintenanceId);
+        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate, glMaintenanceId);
         applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
 
         log.warn("Custom balance AFTER.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
@@ -182,22 +181,23 @@ public class KraService {
     }
 
 
-
-    public Page<Kra> getAllKraRecords(Long glMaintenanceId, Date reconDate, Pageable pageable) {
-        return kraRepository.findAllByPostingDateAndGlId(reconDate,glMaintenanceId,pageable);
+    public Page<Kra> getAllKraRecords(Long glMaintenanceId, Date reconDate, KraType kraType,Pageable pageable) {
+        return kraRepository.findAllByPostingDateAndGlId(reconDate, glMaintenanceId, pageable);
     }
-//    @Transactional
-public void deleteKra(Date reconDate,Long glId) {
+
+    //    @Transactional
+    public void deleteKra(Date reconDate, Long glId) {
         log.warn("deleting kra table");
-        kraRepository.deleteByPostingDateAndGlId(reconDate,glId);
-}
-    private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate,Long glId) {
+        kraRepository.deleteByPostingDateAndGlId(reconDate, glId);
+    }
+
+    private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
         List<Kra> kraList = new ArrayList<>(kraResponse.revenueCollectionList().stream()
-                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate,glId))
+                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId))
                 .toList());
 
         kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
-                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate,glId))
+                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
                 .toList());
 
         log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
@@ -212,9 +212,8 @@ public void deleteKra(Date reconDate,Long glId) {
     }
 
 
-
     private void applyManualMatchesAdditions(List<Kra> kraList, KraResponse kraResponse,
-                                             List<Transactions> exceptionsDestination, Date reconDate,Long glId) {
+                                             List<Transactions> exceptionsDestination, Date reconDate, Long glId) {
 
         if (exceptionsDestination.isEmpty()) return;
 
@@ -234,44 +233,56 @@ public void deleteKra(Date reconDate,Long glId) {
 
             for (var prn : matchingPrns) {
                 Optional<Kra> existing = kraList.stream()
-                        .filter(kra -> kra.getKraType() != KraType.INCOME)
+                        .filter(kra -> kra.getKraType() == KraType.CUSTOMS)
                         .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
                         .findFirst();
 
                 existing.ifPresentOrElse(
                         kra -> {
+
+                            String currentDescription = kra.getDescription();
+                            String amount = prn.amount().toPlainString();
+
                             BigDecimal before = kra.getAmount();
                             kra.setAmount(kra.getAmount().add(prn.amount()));
-                            kra.setDescription("Manual Match Amaount added");
+                            if (currentDescription == null || currentDescription.isBlank()) {
+                                kra.setDescription("Manual Match Amounts added: " + amount);
+                            } else {
+                                kra.setDescription(currentDescription + ", " + amount);
+                            }
+
+
                             log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
                                     prn.taxCode(), prn.prn(), exception.getRrn(),
                                     before, prn.amount(), kra.getAmount());
                         },
                         () -> {
                             CbkAccount cbk = cbkByTaxCode.get(prn.taxCode());
-
+                            if (cbk != null && !"ITAX".equals(cbk.getSystem())) {
                             Kra newKra = new Kra();
+
+
                             newKra.setTaxCode(prn.taxCode());
                             newKra.setAmount(prn.amount());
 
-                            if (cbk != null && !"ITAX".equals(cbk.getSystem())) {
                                 boolean isItax = "ITAX".equals(cbk.getSystem());
+
                                 newKra.setKraType(isItax ? KraType.INCOME : KraType.CUSTOMS);
                                 newKra.setCbkAccount(cbk.getCbkAccountNumber());
                                 newKra.setTaxObligation(cbk.getObligationName());
                                 newKra.setPostingDate(normalizeToMidnight(reconDate));
-                                newKra.setDescription("Manual Matched transaction added");
+                                newKra.setDescription("New TaxCode. Manual Match Amounts added: " + prn.amount().toPlainString());
                                 newKra.setGlId(glId);
-                            } else {
-                                log.warn("[KRA MANUAL MATCH] No CbkAccount found for taxCode={} — type/account/obligation left unset",
-                                        prn.taxCode());
-                            }
+//                            } else {
+//                                log.warn("[KRA MANUAL MATCH] No CbkAccount found for taxCode={} — type/account/obligation left unset",
+//                                        prn.taxCode());
+//                            }
 
                             kraList.add(newKra);
                             log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
                                     prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
                                     newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
-                        }
+                        }}
                 );
             }
         }
@@ -326,7 +337,7 @@ public void deleteKra(Date reconDate,Long glId) {
                             BigDecimal before = current;
 
                             kra.setAmount(current.subtract(deduction));
-                            kra.setDescription("Matched Transaction Deducted");
+                            kra.setDescription("Matched Transaction from KRA Deducted, Amount "+prn.amount());
 
                             log.info(
                                     "[KRA MATCH DEDUCT] taxCode={} before={} deducted={} after={}",
@@ -343,7 +354,7 @@ public void deleteKra(Date reconDate,Long glId) {
     }
 
 
-    public KraPostingFile generateKRApostingFile(Long glMaintenanceId, Date targetDate) {
+    public KraPostingFile generateKRApostingFile(Long glMaintenanceId, Date targetDate, KraType kraType) {
         var reconDate = normalizeToMidnight(targetDate);
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new RuntimeException("gl not found"));
@@ -352,7 +363,14 @@ public void deleteKra(Date reconDate,Long glId) {
                 .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.SOURCE);
         var exceptionsDestination = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
-        var kraPosting = kraRepository.findAllByPostingDate(reconDate);
+        List<Kra> kraPosting = null;
+        if (kraType == null) {
+            kraPosting = kraRepository.findAllByPostingDate(reconDate);
+
+        } else {
+            kraPosting = kraRepository.findAllByPostingDateAndKraType(reconDate, kraType);
+        }
+
 
         log.warn("exception source___>{}", exceptionsSource);
         log.warn("exception Destination___>{}", exceptionsDestination);
@@ -361,7 +379,7 @@ public void deleteKra(Date reconDate,Long glId) {
         var totalFblBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(glMaintenanceId, reconDate, SourceType.SOURCE).getClosingBalance();
         var totalCustoms = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(glMaintenanceId, reconDate, SourceType.SWEEPING_SUMMARY).getClosingBalance();
         var totalItax = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(glMaintenanceId, reconDate, SourceType.REVENUE_COLLECTION).getClosingBalance();
-       var kraBalances=kraMapper.toKraBalances(BigDecimal.valueOf(totalCustoms),BigDecimal.valueOf(totalItax),BigDecimal.valueOf(totalFblBalance),reconDate);
+        var kraBalances = kraMapper.toKraBalances(BigDecimal.valueOf(totalCustoms), BigDecimal.valueOf(totalItax), BigDecimal.valueOf(totalFblBalance), reconDate);
         return KraPostingFile.builder()
                 .kraPosting(kraPosting)
                 .kraBalances(kraBalances)

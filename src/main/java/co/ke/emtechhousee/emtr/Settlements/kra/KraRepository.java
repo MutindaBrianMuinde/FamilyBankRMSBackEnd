@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.kra;
 
+import co.ke.emtechhousee.emtr.Settlements.kra.enums.KraType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,4 +18,6 @@ public interface KraRepository extends JpaRepository<Kra, Long> {
     void deleteByPostingDateAndGlId(Date postingDate, Long glId);
 
     Page<Kra> findAllByPostingDateAndGlId(Date postingDate, Long glId, Pageable pageable);
+
+    List<Kra> findAllByPostingDateAndKraType(Date postingDate, KraType kraType);
 }

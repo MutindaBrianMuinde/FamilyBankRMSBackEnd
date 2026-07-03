@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Settlements.kra;
 
+import co.ke.emtechhousee.emtr.Settlements.kra.enums.KraType;
 import co.ke.emtechhousee.emtr.Settlements.kra.records.KraPostingFile;
 import co.ke.emtechhousee.emtr.Settlements.kra.records.KraRequest;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
@@ -42,10 +43,11 @@ public class KraController {
                                                    @RequestParam
                                                    @DateTimeFormat(pattern = "yyyy-MM-dd")
                                                    Date settlementDate,
+                                                   @RequestParam(required = false) KraType kraType,
                                                    @RequestParam(defaultValue = "10") int pageSize,
                                                    @RequestParam(defaultValue = "0") int pageNumber,
                                                    @RequestParam(defaultValue = "settlementDate") String SortBy) {
-        var kraSmmary=kraService.generateKRApostingFile(glMaintenanceId,settlementDate);
+        var kraSmmary=kraService.generateKRApostingFile(glMaintenanceId,settlementDate,kraType);
         return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,kraSmmary,201,"Success", LocalDateTime.now().toString()));
     }
 
@@ -60,7 +62,7 @@ public class KraController {
 
         Date reconDate = Date.from(targetDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
 
-        KraPostingFile postingFile = kraService.generateKRApostingFile(glMaintenanceId, reconDate);
+        KraPostingFile postingFile = kraService.generateKRApostingFile(glMaintenanceId, reconDate,null);
 
         byte[] excelBytes = kraExcelGenerator.generate(postingFile, targetDate);
 
@@ -74,13 +76,20 @@ public class KraController {
                 .contentLength(excelBytes.length)
                 .body(excelBytes);
     }
-//    @GetMapping("/get-kra-records")
-//    public ResponseEntity<ApiResponse> getKraRecords(@RequestParam Long glMaintenanceId,@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date targetDate,
-//                                                     @RequestParam(defaultValue = "10") int pageSize,@RequestParam(defaultValue = "0") int pageNumber) {
-//
-//        var kra=kraService.getAllKraRecords(glMaintenanceId,targetDate, PageRequest.of(pageSize,pageNumber));
-//        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,kra,201,"Success", LocalDateTime.now().toString()));
-//    }
+    @GetMapping("/get-kra-records")
+    public ResponseEntity<ApiResponse> getKraRecords(
+            @RequestParam Long glMaintenanceId,
+            @RequestParam
+            @DateTimeFormat(pattern = "yyyy-MM-dd")
+            Date settlementDate,
+            @RequestParam(required = false) KraType kraType,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "settlementDate") String SortBy){
+
+        var kra=kraService.getAllKraRecords(glMaintenanceId,settlementDate, kraType,PageRequest.of(pageNumber,pageSize));
+        return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(true,kra,201,"Success", LocalDateTime.now().toString()));
+    }
 
     @GetMapping("/posting-file/pdf")
     public ResponseEntity<byte[]> downloadPostingPdf(
@@ -89,7 +98,7 @@ public class KraController {
     ) throws Exception {
 
         Date reconDate = Date.from(targetDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
-        KraPostingFile postingFile = kraService.generateKRApostingFile(glMaintenanceId, reconDate);
+        KraPostingFile postingFile = kraService.generateKRApostingFile(glMaintenanceId, reconDate,null);
         byte[] pdfBytes = kraPdfGenerator.generate(postingFile, targetDate);
 
         String filename = "KRA_Posting_" + targetDate.format(DateTimeFormatter.ofPattern("ddMMyyyy")) + ".pdf";
