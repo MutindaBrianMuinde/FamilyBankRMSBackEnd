@@ -1,6 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -42,6 +44,7 @@ public class GlBalanceService {
     private final ModuleSessionRepository moduleSessionRepository;
     private final UserRepository userRepository;
     private final FileConfigRepository fileConfigRepository;
+    private final ReconBranchesRepository reconBranchesRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -157,6 +160,7 @@ public class GlBalanceService {
         existing.setReconDate(incoming.getReconDate());
         existing.setSourceType(incoming.getSourceType());
         existing.setSession(incoming.getSession());
+        existing.setBranch(incoming.getBranch());
         existing.setCustomSource(incoming.getCustomSource());
         existing.setTag(incoming.getTag());
         existing.setOpeningBalance(incoming.getOpeningBalance());
@@ -279,7 +283,13 @@ public class GlBalanceService {
     }
 
     private Optional<GLBalance> findExistingForManualSource(GLBalance incoming) {
+
         if (incoming.getSourceType() == SourceType.OTHER) {
+
+            if (incoming.getBranch() != null) {
+                return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndNormalizedCustomSource(incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), normalizeCustomSourceValue(incoming.getCustomSource())).stream().findFirst();
+            }
+
             return glBalanceRepository.findByGlAccountAndSourceTypeAndNormalizedCustomSource(
                             incoming.getGlAccount(),
                             incoming.getSourceType(),
@@ -287,6 +297,14 @@ public class GlBalanceService {
                     )
                     .stream()
                     .findFirst();
+        }
+
+        if (incoming.getBranch() != null) {
+            return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranch(
+                    incoming.getGlAccount(),
+                    incoming.getSourceType(),
+                    incoming.getBranch()
+            );
         }
 
         return glBalanceRepository.findFirstByGlAccountAndSourceType(
@@ -347,14 +365,23 @@ public class GlBalanceService {
         }
 
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(request.getGlMaintenanceId())
-                .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found with id: " + request.getGlMaintenanceId()));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "GL Maintenance not found with id: " + request.getGlMaintenanceId()));
 
-        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), request.getSourceType());
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(
+                glMaintenance.getId(), request.getSourceType());
 
         FileConfig fileConfig = matchFileConfig(configs, request.getFileTag());
 
         Date reconDate = parseReconDate(request.getReconDate());
         ModuleSession session = resolveSession(request.getSessionId(), glMaintenance);
+
+        ReconBranches branch = null;
+        if (request.getBranchId() != null) {
+            branch = reconBranchesRepository.findById(request.getBranchId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Branch not found with id: " + request.getBranchId()));
+        }
 
         return GLBalance.builder()
                 .glAccount(glMaintenance.getGlNumber())
@@ -363,6 +390,7 @@ public class GlBalanceService {
                 .sourceType(request.getSourceType())
                 .reconDate(reconDate)
                 .session(session)
+                .branch(branch)
                 .customSource(customSource)
                 .tag(fileTag)
                 .fileConfig(fileConfig)
@@ -390,6 +418,8 @@ public class GlBalanceService {
                 .reconDate(formatReconDate(balance.getReconDate()))
                 .sessionId(balance.getSession() != null ? balance.getSession().getId() : null)
                 .sessionName(balance.getSession() != null ? balance.getSession().getSessionName() : null)
+                .branchId(balance.getBranch() != null ? balance.getBranch().getId() : null)
+                .branchName(balance.getBranch() != null ? balance.getBranch().getName() : null)
                 .customSource(balance.getCustomSource())
                 .fileTag(balance.getTag())
                 .manuallyInserted(Boolean.TRUE.equals(balance.getManuallyInserted()))

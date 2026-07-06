@@ -84,6 +84,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
@@ -127,7 +135,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -150,7 +159,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -257,6 +267,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
+
 
         log.info("GL Maintenance {}", glMaintenanceId);
 
@@ -298,7 +316,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -321,7 +340,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -456,7 +476,8 @@ public class SummaryService {
             String headerOrientation,
             String customBalances,
             Long sessionId,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<SummaryColumnData> summaryColumns = new ArrayList<>();
 
@@ -498,7 +519,7 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, columnData.glName(), styles.headerValue);
         }
 
-        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         int metricCount = summaryColumns.stream()
                 .map(SummaryColumnData::metrics)
                 .mapToInt(List::size)
@@ -646,7 +667,8 @@ public class SummaryService {
             Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             long[] totalRenderedRecords,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, List<WorksheetOrderedItem>> externalSheetItems = extractExternalSheetItems(orderedItems);
@@ -691,7 +713,7 @@ public class SummaryService {
             );
             orderedItems = orderedItems.subList(prefaceItems.size(), orderedItems.size());
         } else {
-            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         }
 
         Set<String> renderedBranchGroups = new HashSet<>();
@@ -2251,18 +2273,27 @@ public class SummaryService {
             Date reconDate,
             SummaryExcelStyles styles,
             String headerConfigJson,
-            String headerOrientation
+            String headerOrientation,
+            String branchNameHeaderLabel
     ) {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
         createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
+
+        if(branchNameHeaderLabel != null){
+            Row branchRow = sheet.createRow(1);
+            branchRow.setHeightInPoints(26);
+            createCell(branchRow, 0, "BRANCH", styles.headerLabel);
+            createCell(branchRow, SUMMARY_DATA_START_COLUMN, branchNameHeaderLabel, styles.headerValue);
+        }
+
         String orientation = headerOrientation == null ? "HORIZONTAL" : headerOrientation.trim().toUpperCase(Locale.ROOT);
         if ("VERTICAL".equals(orientation)) {
-            return renderVerticalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+            return renderVerticalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
         }
-        return renderHorizontalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+        return renderHorizontalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
     }
 
     private boolean isVerticalHeader(String headerOrientation) {
