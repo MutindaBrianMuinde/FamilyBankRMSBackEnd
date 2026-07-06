@@ -405,12 +405,19 @@ public class ReconHelperMethods {
             } else {
                     FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                     List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
-                    mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
+                    if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                        List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, txns, SourceType.DESTINATION);
+                        allGlBalances.addAll(branchBalances);
+                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session));
+                    } else {
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                    }
 
-                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
                     if (proceedOnFileMiss) {
                         allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                     }
+
+                    mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
 
                     List<ChargeIdentifier> allCharges = validatedGls.stream()
                             .flatMap(gl -> chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION).stream())
@@ -439,8 +446,13 @@ public class ReconHelperMethods {
                         FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
-
-                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, txns, SourceType.DESTINATION);
+                            allGlBalances.addAll(branchBalances);
+                            allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.DESTINATION, processingDate, moduleType, session));
+                        } else {
+                            allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        }
                         if (proceedOnFileMiss) {
                             allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                         }
