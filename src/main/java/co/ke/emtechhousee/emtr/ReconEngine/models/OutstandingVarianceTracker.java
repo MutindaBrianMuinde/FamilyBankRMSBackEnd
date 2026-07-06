@@ -15,8 +15,8 @@ import java.util.Date;
         name = "outstanding_variance_tracker",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        name = "uk_recon_date_gl_id",
-                        columnNames = {"recon_date", "gl_maintenance_id"}
+                        name = "uk_recon_date_gl_id_branch_currency",
+                        columnNames = {"recon_date", "gl_maintenance_id", "branch", "currency"}
                 )
         }
 )
@@ -33,9 +33,8 @@ public class OutstandingVarianceTracker {
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_ovt"))
     private GlMaintenance glMaintenance;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "branch_id", foreignKey = @ForeignKey(name = "fk_branch_ovt"))
-    private ReconBranches branch;
+    private String branch;
+    private String currency;
 
     @Temporal(TemporalType.DATE)
     private Date reconDate;

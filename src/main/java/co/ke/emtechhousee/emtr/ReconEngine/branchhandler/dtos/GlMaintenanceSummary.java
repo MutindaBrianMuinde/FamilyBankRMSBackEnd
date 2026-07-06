@@ -10,7 +10,7 @@ public class GlMaintenanceSummary {
     private final String glName;
     private final String glNumber;
     private final String statementAccountNumber;
-    private final String moduleTypeName;   // flattened — no nested ModuleType object
+    private final String moduleTypeName;
     private final Boolean status;
     private final GlMaintenance.ApprovalStatus approvalStatus;
 

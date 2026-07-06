@@ -37,6 +37,12 @@ public class ReconBranches {
             inverseJoinColumns = @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_branch") )
     )
     private List<GlMaintenance> glMaintenances;
+    
+    private String firstName;
+
+    private String lastName;
+
+    private String branchEmail;
 
     @CreationTimestamp
     private LocalDateTime creationTimeStamp;
