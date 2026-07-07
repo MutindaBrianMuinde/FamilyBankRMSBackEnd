@@ -11,6 +11,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionFailure;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionResult;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceSkippedRow;
@@ -44,11 +46,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -258,6 +263,42 @@ public class GlBalanceService {
 
         log.info("Manual balance rejected for id={} by={}", balance.getId(), checker);
         return toManualBalanceResponse(glBalanceRepository.save(balance));
+    }
+
+    @Transactional
+    public ManualBalanceBulkActionResult bulkApproveManualBalances(List<Long> ids) {
+        return processBulkManualBalanceAction(ids, this::approveManualBalance);
+    }
+
+    @Transactional
+    public ManualBalanceBulkActionResult bulkRejectManualBalances(List<Long> ids, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required and cannot be empty");
+        }
+        return processBulkManualBalanceAction(ids, id -> rejectManualBalance(id, reason));
+    }
+
+    private ManualBalanceBulkActionResult processBulkManualBalanceAction(
+            List<Long> ids, Function<Long, ManualBalanceResponseDTO> action
+    ) {
+        Set<Long> processed = new LinkedHashSet<>();
+        List<ManualBalanceBulkActionFailure> failures = new ArrayList<>();
+        int succeeded = 0;
+
+        for (Long id : ids) {
+            if (id == null || !processed.add(id)) {
+                continue;
+            }
+            try {
+                action.apply(id);
+                succeeded++;
+            } catch (Exception e) {
+                failures.add(new ManualBalanceBulkActionFailure(id, e.getMessage()));
+            }
+        }
+
+        String message = String.format("%d of %d balances processed successfully", succeeded, processed.size());
+        return new ManualBalanceBulkActionResult(processed.size(), succeeded, failures.size(), message, failures);
     }
 
     @Transactional
