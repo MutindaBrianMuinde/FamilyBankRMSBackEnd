@@ -18,4 +18,6 @@ public interface ModuleSessionRepository extends JpaRepository<ModuleSession, Lo
 
     List<ModuleSession> findByModuleType_IdOrderBySessionOrderAsc(Long moduleTypeId);
 
+    Optional<ModuleSession> findFirstByModuleType_IdAndSessionNameIgnoreCase(Long moduleTypeId, String sessionName);
+
 }
