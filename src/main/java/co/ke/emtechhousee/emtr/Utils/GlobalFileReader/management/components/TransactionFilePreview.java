@@ -170,7 +170,7 @@ public class TransactionFilePreview {
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
-                    .orElseThrow(() -> new RuntimeException(sourceType + " file configuration not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException(sourceType + " file configuration not found"));
 
             String localPath = sourceLocation.getLocalPath();
 
