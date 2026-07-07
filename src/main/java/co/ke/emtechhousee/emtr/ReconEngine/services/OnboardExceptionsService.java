@@ -140,7 +140,7 @@ public class OnboardExceptionsService {
             final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
             final Integer sourceIdx          = columnMap.get("source");
-            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code");
+            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code", "LOAN ACC");
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
@@ -236,10 +236,9 @@ public class OnboardExceptionsService {
                 String extraDetails      = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))               : null;
                 String tranId            = tranIdx         != null ? getString(row.getCell(tranIdx))                       : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
-                String branch            = branchIdx       != null ? getString(row.getCell(branchIdx))                     : null;
+                String branch            = branchIdx       != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
 
-                branch = helperMethods.formatBranch(branch);
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);

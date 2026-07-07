@@ -24,6 +24,8 @@ public class ManualBalanceResponseDTO {
     private String reconDate;
     private Long sessionId;
     private String sessionName;
+    private Long branchId;
+    private String branchName;
     private String customSource;
     private String fileTag;
     private Boolean manuallyInserted;
