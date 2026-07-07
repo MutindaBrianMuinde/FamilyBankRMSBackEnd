@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -428,7 +429,8 @@ public class GlBalanceService {
 
                 ReconBranches branch = null;
                 if (branchCode != null && !branchCode.isBlank()) {
-                    branch = reconBranchesRepository.findByBranchCode(branchCode.trim()).orElse(null);
+                    String formattedBranchCode = ReconHelperMethods.formatBranch(branchCode.trim());
+                    branch = reconBranchesRepository.findByBranchCode(formattedBranchCode).orElse(null);
                     if (branch == null) {
                         skippedRows.add(new ManualBalanceSkippedRow(rowNumber, glMaintenance.getGlNumber(), reconDateRaw,
                                 "Branch '" + branchCode + "' not found"));
