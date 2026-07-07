@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.OutstandingVarianceTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Date;
@@ -19,7 +20,9 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
             SELECT new co.ke.emtechhousee.emtr.ReconEngine.dtos.VarianceDetailsDTO(
             o.sourceClosingBalance,
             o.destinationClosingBalance,
-            o.netVariance
+            o.netVariance,
+            o.branch,
+            o.currency
             )
             FROM OutstandingVarianceTracker o
             WHERE o.reconDate = :reconDate
@@ -27,5 +30,22 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
             """)
     Optional<VarianceDetailsDTO> findByReconDateAndGlId(Date reconDate, Long glId);
 
+    @Query("""
+    SELECT new co.ke.emtechhousee.emtr.ReconEngine.dtos.VarianceDetailsDTO(
+        o.sourceClosingBalance,
+        o.destinationClosingBalance,
+        o.netVariance,
+        o.branch,
+        o.currency
+    )
+    FROM OutstandingVarianceTracker o
+    WHERE o.reconDate = :reconDate
+      AND o.glMaintenance.id = :glId
+      AND (:branchCode IS NULL OR o.branch = :branchCode)
+      AND (:currencyCode IS NULL OR o.currency = :currencyCode)
+    """)
+    List<VarianceDetailsDTO> findVarianceDetails(@Param("reconDate") Date reconDate, @Param("glId") Long glId, @Param("branchCode") String branchCode, @Param("currencyCode") String currencyCode);
     void deleteAllByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
+
+    void deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(Date reconDate, GlMaintenance glMaintenance, String branch, String currency);
 }
