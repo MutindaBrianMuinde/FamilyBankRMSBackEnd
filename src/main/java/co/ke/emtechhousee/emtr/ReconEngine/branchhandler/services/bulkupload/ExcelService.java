@@ -29,6 +29,9 @@ public class ExcelService {
     private static final int    DATA_START_ROW   = 1;
     private static final int    COL_NAME         = 0;
     private static final int    COL_CODE         = 1;
+    private static final int    COL_FIRST_NAME   = 2;
+    private static final int    COL_LAST_NAME    = 3;
+    private static final int    COL_EMAIL        = 4;
     private static final int    MAX_NAME_LEN     = 150;
     private static final int    MAX_CODE_LEN     = 50;
 
@@ -80,19 +83,32 @@ public class ExcelService {
 
                 String name = extractString(row, COL_NAME);
                 String code = extractString(row, COL_CODE);
+                String firstName = extractString(row, COL_FIRST_NAME);
+                String lastName = extractString(row, COL_LAST_NAME);
+                String email = extractString(row, COL_EMAIL);
 
-                Optional<String> rowError = validateRow(excelRow, name, code);
+                Optional<String> rowError = validateRow(excelRow, name, code, firstName, lastName, email);
                 if (rowError.isPresent()) {
                     errors.add(BranchImportResult.RowError.builder()
                             .rowNumber(excelRow)
                             .branchName(name)
                             .branchCode(code)
+                            .firstName(firstName)
+                            .lastName(lastName)
+                            .branchEmail(email)
                             .reason(rowError.get())
                             .build());
                     continue;
                 }
 
-                parsedRows.add(new BranchImportRow(excelRow, name.trim(), code.trim().toUpperCase()));
+                parsedRows.add(new BranchImportRow(
+                        excelRow,
+                        name.trim(),
+                        code.trim().toUpperCase(),
+                        firstName.trim(),
+                        lastName.trim(),
+                        email.trim().toLowerCase()
+                ));
             }
 
             errors.addAll(detectIntraFileDuplicates(parsedRows));
@@ -143,6 +159,9 @@ public class ExcelService {
                             .rowNumber(row.getRowNumber())
                             .branchName(row.getName())
                             .branchCode(row.getBranchCode())
+                            .firstName(row.getFirstName())
+                            .lastName(row.getLastName())
+                            .branchEmail(row.getBranchEmail())
                             .reason("Branch code '" + row.getBranchCode() + "' already exists in the system")
                             .build());
                     errorRows.add(row.getRowNumber());
@@ -153,6 +172,9 @@ public class ExcelService {
                             .rowNumber(row.getRowNumber())
                             .branchName(row.getName())
                             .branchCode(row.getBranchCode())
+                            .firstName(row.getFirstName())
+                            .lastName(row.getLastName())
+                            .branchEmail(row.getBranchEmail())
                             .reason("Branch name '" + row.getName() + "' already exists in the system")
                             .build());
                     errorRows.add(row.getRowNumber());
@@ -162,6 +184,9 @@ public class ExcelService {
                 ReconBranches branch = new ReconBranches();
                 branch.setName(row.getName());
                 branch.setBranchCode(row.getBranchCode());
+                branch.setFirstName(row.getFirstName());
+                branch.setLastName(row.getLastName());
+                branch.setBranchEmail(row.getBranchEmail());
                 branch.setGlMaintenances(new ArrayList<>());
 
                 saved.add(reconBranchesRepository.save(branch));
@@ -172,6 +197,9 @@ public class ExcelService {
                         .rowNumber(row.getRowNumber())
                         .branchName(row.getName())
                         .branchCode(row.getBranchCode())
+                        .firstName(row.getFirstName())
+                        .lastName(row.getLastName())
+                        .branchEmail(row.getBranchEmail())
                         .reason("Database error: " + e.getMessage())
                         .build());
             }
@@ -191,12 +219,21 @@ public class ExcelService {
         }
     }
 
-    private Optional<String> validateRow(int rowNum, String name, String code) {
+    private Optional<String> validateRow(int rowNum, String name, String code, String firstName, String lastName, String email) {
         if (name == null || name.isBlank()) {
             return Optional.of("Branch Name is required");
         }
         if (code == null || code.isBlank()) {
             return Optional.of("Branch Code is required");
+        }
+        if (firstName == null || firstName.isBlank()) {
+            return Optional.of("First Name is required");
+        }
+        if (lastName == null || lastName.isBlank()) {
+            return Optional.of("Last Name is required");
+        }
+        if (email == null || email.isBlank()) {
+            return Optional.of("Branch Email is required");
         }
         if (name.length() > MAX_NAME_LEN) {
             return Optional.of("Branch Name exceeds " + MAX_NAME_LEN + " characters");
@@ -221,6 +258,9 @@ public class ExcelService {
                         .rowNumber(row.getRowNumber())
                         .branchName(row.getName())
                         .branchCode(row.getBranchCode())
+                        .firstName(row.getFirstName())
+                        .lastName(row.getLastName())
+                        .branchEmail(row.getBranchEmail())
                         .reason("Duplicate Branch Name in this file — first seen at row " + seenNames.get(normName))
                         .build());
             } else {
@@ -232,6 +272,9 @@ public class ExcelService {
                         .rowNumber(row.getRowNumber())
                         .branchName(row.getName())
                         .branchCode(row.getBranchCode())
+                        .firstName(row.getFirstName())
+                        .lastName(row.getLastName())
+                        .branchEmail(row.getBranchEmail())
                         .reason("Duplicate Branch Code in this file — first seen at row " + seenCodes.get(normCode))
                         .build());
             } else {
@@ -245,7 +288,7 @@ public class ExcelService {
 
     private boolean isBlankRow(Row row) {
         if (row == null) return true;
-        for (int c = COL_NAME; c <= COL_CODE; c++) {
+        for (int c = COL_NAME; c <= COL_EMAIL; c++) {
             Cell cell = row.getCell(c);
             if (cell != null && cell.getCellType() != CellType.BLANK) {
                 String val = getCellString(cell);
@@ -300,7 +343,7 @@ public class ExcelService {
         String[][] instructions = {
                 {"HOW TO USE THIS TEMPLATE", "header"},
                 {"1. Switch to the 'Branch Data' sheet.", "body"},
-                {"2. Fill in Branch Name and Branch Code for each branch (one per row).", "body"},
+                {"2. Fill in Branch Name, Branch Code, First Name, Last Name and Branch Email for each branch.", "body"},
                 {"3. Do NOT modify the header row or column order.", "warn"},
                 {"4. Branch Code must be unique — it will be stored in UPPERCASE if alphanumeric", "body"},
                 {"5. GL assignments are done AFTER upload via the branch management UI.", "body"},
@@ -309,6 +352,9 @@ public class ExcelService {
                 {"FIELD RULES", "header"},
                 {"Branch Name  ·  Required  ·  Max 150 characters", "body"},
                 {"Branch Code  ·  Required  ·  Max 50 characters  ·  Must be unique  ·  Stored as UPPERCASE", "body"},
+                {"First Name   ·  Required", "body"},
+                {"Last Name    ·  Required", "body"},
+                {"Branch Email ·  Required", "body"},
         };
 
         int rowNum = 3;
@@ -341,31 +387,47 @@ public class ExcelService {
 
         XSSFRow header = sheet.createRow(0);
         header.setHeightInPoints(28);
-        setCell(header, 0, "Branch Name", colHeaderStyle);
-        setCell(header, 1, "Branch Code", colHeaderStyle);
-        String[][] samples = {{"KIKUYU", "0123"}, {"MLOLONGO", "0080"}};
+        setCell(header, COL_NAME, "Branch Name", colHeaderStyle);
+        setCell(header, COL_CODE, "Branch Code", colHeaderStyle);
+        setCell(header, COL_FIRST_NAME, "First Name", colHeaderStyle);
+        setCell(header, COL_LAST_NAME, "Last Name", colHeaderStyle);
+        setCell(header, COL_EMAIL, "Branch Email", colHeaderStyle);
+
+        String[][] samples = {
+                {"KIKUYU", "0123", "John", "Doe", "kikuyu@familybank.co.ke"},
+                {"MLOLONGO", "0080", "Jane", "Smith", "mlolongo@familybank.co.ke"}
+        };
         for (int i = 0; i < samples.length; i++) {
             XSSFRow r = sheet.createRow(i + 1);
             r.setHeightInPoints(18);
-            setCell(r, 0, samples[i][0], sampleStyle);
-            setCell(r, 1, samples[i][1], sampleStyle);
+            setCell(r, COL_NAME, samples[i][0], sampleStyle);
+            setCell(r, COL_CODE, samples[i][1], sampleStyle);
+            setCell(r, COL_FIRST_NAME, samples[i][2], sampleStyle);
+            setCell(r, COL_LAST_NAME, samples[i][3], sampleStyle);
+            setCell(r, COL_EMAIL, samples[i][4], sampleStyle);
         }
 
         for (int i = 3; i < 103; i++) {
             XSSFRow r = sheet.createRow(i);
             r.setHeightInPoints(18);
-            setCell(r, 0, "", inputStyle);
-            setCell(r, 1, "", inputStyle);
+            setCell(r, COL_NAME, "", inputStyle);
+            setCell(r, COL_CODE, "", inputStyle);
+            setCell(r, COL_FIRST_NAME, "", inputStyle);
+            setCell(r, COL_LAST_NAME, "", inputStyle);
+            setCell(r, COL_EMAIL, "", inputStyle);
         }
 
-        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(104, 104, 0, 1));
+        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(104, 104, 0, 4));
         XSSFRow noteRow = sheet.createRow(104);
         setCell(noteRow, 0,
                 "⚠ Rows 2–3 are sample rows — clear or overwrite them. Blank rows are ignored on upload.",
                 noteStyle);
 
-        sheet.setColumnWidth(0, 38 * 256);
-        sheet.setColumnWidth(1, 25 * 256);
+        sheet.setColumnWidth(COL_NAME, 38 * 256);
+        sheet.setColumnWidth(COL_CODE, 20 * 256);
+        sheet.setColumnWidth(COL_FIRST_NAME, 25 * 256);
+        sheet.setColumnWidth(COL_LAST_NAME, 25 * 256);
+        sheet.setColumnWidth(COL_EMAIL, 35 * 256);
     }
 
 

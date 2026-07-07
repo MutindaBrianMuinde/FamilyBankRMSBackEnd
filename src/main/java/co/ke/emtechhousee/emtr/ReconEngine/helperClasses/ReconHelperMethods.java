@@ -405,12 +405,19 @@ public class ReconHelperMethods {
             } else {
                     FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, firstGlId, reconDateStr, sessionId, moduleType, validatedGls.getFirst(), proceedOnFileMiss);
                     List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
-                    mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
+                    if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                        List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, txns, SourceType.DESTINATION);
+                        allGlBalances.addAll(branchBalances);
+                        allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session));
+                    } else {
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                    }
 
-                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
                     if (proceedOnFileMiss) {
                         allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                     }
+
+                    mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
 
                     List<ChargeIdentifier> allCharges = validatedGls.stream()
                             .flatMap(gl -> chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.DESTINATION).stream())
@@ -439,8 +446,13 @@ public class ReconHelperMethods {
                         FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.DESTINATION, gl.getId(), reconDateStr, sessionId, moduleType, gl, proceedOnFileMiss);
                         List<Transactions> txns = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
-
-                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        if (ReconType.BRANCH.equals(moduleType.getReconType())) {
+                            List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, txns, SourceType.DESTINATION);
+                            allGlBalances.addAll(branchBalances);
+                            allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.DESTINATION, processingDate, moduleType, session));
+                        } else {
+                            allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        }
                         if (proceedOnFileMiss) {
                             allGlBalances.addAll(resolveMissingFileBalances(gl, SourceType.DESTINATION, processingDate, moduleType, session, allGlBalances, reconDateStr));
                         }
@@ -644,7 +656,7 @@ public class ReconHelperMethods {
                             .customerAccount(txn.getCustomerAccount())
                             .accountNumber(txn.getAccountNumber())
                             .tranId(txn.getTranId())
-                            .branch(txn.getBranch() != null ? txn.getBranch() : txn.getBranchCode())
+                            .branch(formatBranch(txn.getBranch() != null ? txn.getBranch() : txn.getBranchCode()))
                             .tranDate(stringToDate(txn.getTranDate()))
                             .valueDate(stringToDate(txn.getValueDate()))
                             .commissionAmount(txn.getCommissionAmount())
@@ -726,6 +738,18 @@ public class ReconHelperMethods {
                     return transaction;
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
+    }
+    public String formatBranch(String branch) {
+        if (branch == null || branch.trim().isEmpty()) {
+            return branch;
+        }
+        branch = branch.trim();
+
+        if (branch.length() < 3) {
+            return String.format("%03d", Integer.parseInt(branch));
+        }
+
+        return branch;
     }
 
 

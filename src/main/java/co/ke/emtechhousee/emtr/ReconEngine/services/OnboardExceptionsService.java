@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.enums.SkipReason;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.SkippedRow;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionUploadSummary;
 
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -53,6 +54,7 @@ public class OnboardExceptionsService {
     private final ModuleTypeRepo moduleTypeRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private static final int BATCH_SIZE = 1000;
+    private final ReconHelperMethods helperMethods;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -138,7 +140,7 @@ public class OnboardExceptionsService {
             final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
             final Integer sourceIdx          = columnMap.get("source");
-            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code");
+            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code", "LOAN ACC");
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
@@ -234,8 +236,9 @@ public class OnboardExceptionsService {
                 String extraDetails      = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))               : null;
                 String tranId            = tranIdx         != null ? getString(row.getCell(tranIdx))                       : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
-                String branch            = branchIdx       != null ? getString(row.getCell(branchIdx))                     : null;
+                String branch            = branchIdx       != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
+
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);

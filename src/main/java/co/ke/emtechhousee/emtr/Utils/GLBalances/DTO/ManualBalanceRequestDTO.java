@@ -21,4 +21,5 @@ public class ManualBalanceRequestDTO {
     private Long sessionId;
     private String customSource;
     private String fileTag;
+    private Long branchId;
 }

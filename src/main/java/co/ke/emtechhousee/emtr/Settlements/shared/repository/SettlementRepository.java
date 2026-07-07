@@ -107,7 +107,29 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 	      AND s.partTranType = :partTranType
 		""")
 		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber, @Param("partTranType") String partTranType);
+   
 
+    @Query("""
+    SELECT s FROM Settlements s
+    WHERE s.moduleType.id = :moduleTypeId
+      AND s.settlementDate = :date
+      AND s.transactionType = :transactionType
+      AND LOWER(s.referenceNumber) LIKE '%replac%'
+      AND LOWER(s.referenceNumber) NOT LIKE '%ex%'
+      AND s.partTranType = :partTranType
+    """)
+		List<Settlements> findCardReplacementFees(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber, @Param("partTranType") String partTranType);
+    
+
+    @Query("""
+		    SELECT s FROM Settlements s
+		    WHERE s.moduleType.id = :moduleTypeId
+		      AND s.settlementDate = :date
+		      AND s.transactionType = :transactionType
+		      AND LOWER(s.referenceNumber) LIKE '%ex%'
+		      AND s.partTranType = :partTranType
+		    """)
+		List<Settlements> findExciseCardReplacementFees(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumber") String referenceNumber, @Param("partTranType") String partTranType);
 
 		@Query("SELECT s FROM Settlements s WHERE s.moduleType.id = :moduleTypeId " +
        "AND s.settlementDate = :date " +

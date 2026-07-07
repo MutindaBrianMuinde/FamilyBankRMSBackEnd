@@ -75,7 +75,7 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
-            @RequestParam String branchCode) {
+            @RequestParam(required = false) String branchCode) {
         try {
             EntityResponse response = analyticsService.getBranchAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
@@ -93,11 +93,13 @@ public class DynamicAnalyticsController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
-            @RequestParam(required = false) Long sessionId) {
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) String branchCode,
+            @RequestParam(required = false) String currencyCode) {
         try {
             EntityResponse response = isFloatModule(moduleId)
                     ? floatReconService.getFloatAnalyticsSummary(moduleId, date)
-                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId);
+                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode, currencyCode);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);
