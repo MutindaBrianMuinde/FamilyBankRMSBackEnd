@@ -1562,7 +1562,9 @@ public class ReconHelperMethods {
                     .reconDate(reconDate)
                     .sourceType(sourceType)
                     .branch(prevBranch)
+                    .tag(prev.getTag())
                     .currency(currency)
+                    .fileType(prev.getFileType())
                     .openingBalance(prevClosing)
                     .closingBalance(prevClosing)
                     .build());

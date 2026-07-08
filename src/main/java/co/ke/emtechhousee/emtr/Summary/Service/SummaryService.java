@@ -927,7 +927,7 @@ public class SummaryService {
                     cell.setCellFormula(excelFormula);
                 }
                 cell.setCellValue(normalizeSummaryValue(value));
-                cell.setCellStyle(styles.variance);
+                cell.setCellStyle(resolveCalculationCellStyle(item.kind, value, branchContext, styles));
             } else {
                 cell.setCellValue(normalizeSummaryValue(value));
                 cell.setCellStyle(styles.amount);
@@ -1564,12 +1564,7 @@ public class SummaryService {
         }
     }
 
-    /**
-     * Sizes columns from actual cell content instead of POI's {@code Sheet#autoSizeColumn}, which
-     * re-renders every cell via AWT font metrics (and rescans merged regions with useMergedCells=true) —
-     * one of the slowest calls in POI and redundant here since we already compute the longest string
-     * per column ourselves.
-     */
+
     private void autoSizeContentColumns(Sheet sheet) {
         int maxColumnIndex = -1;
         Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
@@ -1617,11 +1612,7 @@ public class SummaryService {
         };
     }
 
-    /**
-     * Evaluates the formula to measure the width of its actual result (e.g. a SUM total), rather than
-     * the formula text itself — a cell holding "=SUM(C2:C500)" must be sized for the resulting number
-     * (which can be large), not for the 13-character formula string.
-     */
+
     private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         try {
             CellValue value = evaluator.evaluate(cell);
@@ -1924,6 +1915,30 @@ public class SummaryService {
 
     private boolean isCalculatedWorksheetKind(String kind) {
         return "formula".equalsIgnoreCase(kind) || "derived".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Governs the variance/calculation cell highlight only. "derived" items are computed the same way
+     * as "formula" items but must render like a plain value — only true "formula" items get the
+     * calculation background.
+     */
+    private boolean isCalculationHighlightWorksheetKind(String kind) {
+        return "formula".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Branch-split calculations flip to a red alert style once their magnitude reaches 1 (>= 1 or <= -1) —
+     * signalling a variance worth investigating for that branch. Non-branch calculations and
+     * "derived" items keep their existing look.
+     */
+    private CellStyle resolveCalculationCellStyle(String kind, double value, BranchRenderContext branchContext, SummaryExcelStyles styles) {
+        if (!isCalculationHighlightWorksheetKind(kind)) {
+            return styles.amount;
+        }
+        if (branchContext != null && Math.abs(value) >= 1) {
+            return styles.varianceAlert;
+        }
+        return styles.variance;
     }
 
     private double evaluateDerivedSourceValue(
@@ -2412,7 +2427,7 @@ public class SummaryService {
                         cell.setCellFormula(excelFormula);
                     }
                     cell.setCellValue(normalizeSummaryValue(value));
-                    cell.setCellStyle(styles.variance);
+                    cell.setCellStyle(isCalculationHighlightWorksheetKind(item.kind) ? styles.variance : styles.amount);
                 } else {
                     cell.setCellValue(normalizeSummaryValue(value));
                     cell.setCellStyle(styles.amount);
