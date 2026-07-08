@@ -334,6 +334,7 @@ public class GlBalanceService {
     private static final List<String> BULK_HEADER_BRANCH = List.of("branch", "branch code");
     private static final List<String> BULK_HEADER_CURRENCY = List.of("currency", "currency name");
     private static final List<String> BULK_HEADER_FILE_TAG = List.of("file tag", "filetag");
+    private static final List<String> BULK_HEADER_FILE_TYPE = List.of("file type", "filetype");
 
     @Transactional
     public ManualBalanceUploadSummary bulkUploadManualBalances(
@@ -372,6 +373,7 @@ public class GlBalanceService {
             Integer branchIdx = findBulkColumn(columnMap, BULK_HEADER_BRANCH);
             Integer currencyIdx = findBulkColumn(columnMap, BULK_HEADER_CURRENCY);
             Integer fileTagIdx = findBulkColumn(columnMap, BULK_HEADER_FILE_TAG);
+            Integer fileTypeIdx = findBulkColumn(columnMap, BULK_HEADER_FILE_TYPE);
 
             if (reconDateIdx == null || sourceTypeIdx == null) {
                 return new ManualBalanceUploadSummary(0, 0, 0, 0d, 0d,
@@ -396,6 +398,7 @@ public class GlBalanceService {
                 String branchCode = branchIdx != null ? getBulkCellString(row.getCell(branchIdx)) : null;
                 String currencyName = currencyIdx != null ? getBulkCellString(row.getCell(currencyIdx)) : null;
                 String fileTag = fileTagIdx != null ? getBulkCellString(row.getCell(fileTagIdx)) : null;
+                String fileType = fileTypeIdx != null ? getBulkCellString(row.getCell(fileTypeIdx)): null;
 
                 Date reconDate = parseBulkReconDate(row.getCell(reconDateIdx));
                 if (reconDate == null) {
@@ -489,6 +492,7 @@ public class GlBalanceService {
                         .closingBalance(closingBalance)
                         .manuallyInserted(true)
                         .status(false)
+                        .fileType(fileType)
                         .approvalStatus(GLBalance.ApprovalStatus.PENDING)
                         .requestedBy(getFullNameOrEmail())
                         .createdBy(getFullNameOrEmail())
