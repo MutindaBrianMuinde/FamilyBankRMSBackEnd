@@ -54,7 +54,8 @@ public class SummaryService {
     private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
     private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
     private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 80 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 100 * 256;
+    private static final int SUMMARY_LONG_TEXT_THRESHOLD = 28;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -1563,9 +1564,17 @@ public class SummaryService {
         }
     }
 
+    /**
+     * Sizes columns from actual cell content instead of POI's {@code Sheet#autoSizeColumn}, which
+     * re-renders every cell via AWT font metrics (and rescans merged regions with useMergedCells=true) —
+     * one of the slowest calls in POI and redundant here since we already compute the longest string
+     * per column ourselves.
+     */
     private void autoSizeContentColumns(Sheet sheet) {
         int maxColumnIndex = -1;
         Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
+        FormulaEvaluator evaluator = sheet.getWorkbook().getCreationHelper().createFormulaEvaluator();
+
         for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
             Row row = sheet.getRow(rowIndex);
             if (row == null || row.getLastCellNum() < 0) {
@@ -1577,7 +1586,7 @@ public class SummaryService {
                 if (cell == null) {
                     continue;
                 }
-                int textLength = getCellDisplayLength(cell);
+                int textLength = getCellDisplayLength(cell, evaluator);
                 longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
             }
         }
@@ -1587,38 +1596,42 @@ public class SummaryService {
         }
 
         for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            sheet.autoSizeColumn(colIdx, true);
-            int width = sheet.getColumnWidth(colIdx);
             int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int desiredWidth = Math.min(SUMMARY_LONG_TEXT_COLUMN_WIDTH, Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256));
-            int maxWidth = longestTextLength > 28 ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(width, desiredWidth);
+            int maxWidth = longestTextLength > SUMMARY_LONG_TEXT_THRESHOLD ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
+            int finalWidth = Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256);
 
-            if (finalWidth < SUMMARY_MIN_COLUMN_WIDTH) {
-                finalWidth = SUMMARY_MIN_COLUMN_WIDTH;
-            } else if (finalWidth > maxWidth) {
+            if (finalWidth > maxWidth) {
                 finalWidth = maxWidth;
             }
             sheet.setColumnWidth(colIdx, finalWidth);
         }
     }
 
-    private int getCellDisplayLength(Cell cell) {
+    private int getCellDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         return switch (cell.getCellType()) {
             case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
             case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell);
+            case FORMULA -> getFormulaDisplayLength(cell, evaluator);
             case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
             default -> 0;
         };
     }
 
-    private int getFormulaDisplayLength(Cell cell) {
+    /**
+     * Evaluates the formula to measure the width of its actual result (e.g. a SUM total), rather than
+     * the formula text itself — a cell holding "=SUM(C2:C500)" must be sized for the resulting number
+     * (which can be large), not for the 13-character formula string.
+     */
+    private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         try {
-            return switch (cell.getCachedFormulaResultType()) {
-                case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-                case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-                case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
+            CellValue value = evaluator.evaluate(cell);
+            if (value == null) {
+                return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+            }
+            return switch (value.getCellType()) {
+                case NUMERIC -> estimateNumericDisplayLength(value.getNumberValue());
+                case STRING -> value.getStringValue() == null ? 0 : value.getStringValue().length();
+                case BOOLEAN -> Boolean.toString(value.getBooleanValue()).length();
                 default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
             };
         } catch (Exception ignored) {

@@ -22,4 +22,5 @@ public class ManualBalanceRequestDTO {
     private String customSource;
     private String fileTag;
     private Long branchId;
+    private Long currencyId;
 }

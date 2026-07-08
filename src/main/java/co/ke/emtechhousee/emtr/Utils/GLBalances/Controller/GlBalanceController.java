@@ -1,6 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Controller;
 
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionResult;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkApproveRequest;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkRejectRequest;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceUploadSummary;
@@ -149,5 +152,21 @@ public class GlBalanceController {
     ) {
         ManualBalanceResponseDTO response = glBalanceService.rejectManualBalance(id, reason);
         return ResponseEntity.ok(ResponseBuilder.success(response, "Balance rejected successfully"));
+    }
+
+    @PostMapping("/manual/bulk-approve")
+    public ResponseEntity<ApiResponse<ManualBalanceBulkActionResult>> bulkApproveManualBalances(
+            @Valid @RequestBody ManualBalanceBulkApproveRequest request
+    ) {
+        ManualBalanceBulkActionResult result = glBalanceService.bulkApproveManualBalances(request.getIds());
+        return ResponseEntity.ok(ResponseBuilder.success(result, result.getMessage()));
+    }
+
+    @PostMapping("/manual/bulk-reject")
+    public ResponseEntity<ApiResponse<ManualBalanceBulkActionResult>> bulkRejectManualBalances(
+            @Valid @RequestBody ManualBalanceBulkRejectRequest request
+    ) {
+        ManualBalanceBulkActionResult result = glBalanceService.bulkRejectManualBalances(request.getIds(), request.getReason());
+        return ResponseEntity.ok(ResponseBuilder.success(result, result.getMessage()));
     }
 }

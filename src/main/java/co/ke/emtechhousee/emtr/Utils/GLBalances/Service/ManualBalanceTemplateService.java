@@ -14,7 +14,7 @@ public class ManualBalanceTemplateService {
 
     private static final String[] HEADERS = {
             "Recon Date", "Source Type", "Custom Source",
-            "Opening Balance", "Closing Balance", "Session", "Branch", "File Tag"
+            "Opening Balance", "Closing Balance", "Session", "Branch", "Currency", "File Tag"
     };
 
     public byte[] generateTemplate() throws IOException {
