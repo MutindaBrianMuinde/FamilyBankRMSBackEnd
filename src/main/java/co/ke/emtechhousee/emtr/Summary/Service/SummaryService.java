@@ -54,7 +54,8 @@ public class SummaryService {
     private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
     private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
     private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 80 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 100 * 256;
+    private static final int SUMMARY_LONG_TEXT_THRESHOLD = 28;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -84,6 +85,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
@@ -127,7 +136,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -150,7 +160,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -257,6 +268,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
+
 
         log.info("GL Maintenance {}", glMaintenanceId);
 
@@ -298,7 +317,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -321,7 +341,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -456,7 +477,8 @@ public class SummaryService {
             String headerOrientation,
             String customBalances,
             Long sessionId,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<SummaryColumnData> summaryColumns = new ArrayList<>();
 
@@ -498,7 +520,7 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, columnData.glName(), styles.headerValue);
         }
 
-        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         int metricCount = summaryColumns.stream()
                 .map(SummaryColumnData::metrics)
                 .mapToInt(List::size)
@@ -646,7 +668,8 @@ public class SummaryService {
             Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             long[] totalRenderedRecords,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, List<WorksheetOrderedItem>> externalSheetItems = extractExternalSheetItems(orderedItems);
@@ -691,7 +714,7 @@ public class SummaryService {
             );
             orderedItems = orderedItems.subList(prefaceItems.size(), orderedItems.size());
         } else {
-            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         }
 
         Set<String> renderedBranchGroups = new HashSet<>();
@@ -1541,9 +1564,17 @@ public class SummaryService {
         }
     }
 
+    /**
+     * Sizes columns from actual cell content instead of POI's {@code Sheet#autoSizeColumn}, which
+     * re-renders every cell via AWT font metrics (and rescans merged regions with useMergedCells=true) —
+     * one of the slowest calls in POI and redundant here since we already compute the longest string
+     * per column ourselves.
+     */
     private void autoSizeContentColumns(Sheet sheet) {
         int maxColumnIndex = -1;
         Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
+        FormulaEvaluator evaluator = sheet.getWorkbook().getCreationHelper().createFormulaEvaluator();
+
         for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
             Row row = sheet.getRow(rowIndex);
             if (row == null || row.getLastCellNum() < 0) {
@@ -1555,7 +1586,7 @@ public class SummaryService {
                 if (cell == null) {
                     continue;
                 }
-                int textLength = getCellDisplayLength(cell);
+                int textLength = getCellDisplayLength(cell, evaluator);
                 longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
             }
         }
@@ -1565,38 +1596,42 @@ public class SummaryService {
         }
 
         for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            sheet.autoSizeColumn(colIdx, true);
-            int width = sheet.getColumnWidth(colIdx);
             int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int desiredWidth = Math.min(SUMMARY_LONG_TEXT_COLUMN_WIDTH, Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256));
-            int maxWidth = longestTextLength > 28 ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(width, desiredWidth);
+            int maxWidth = longestTextLength > SUMMARY_LONG_TEXT_THRESHOLD ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
+            int finalWidth = Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256);
 
-            if (finalWidth < SUMMARY_MIN_COLUMN_WIDTH) {
-                finalWidth = SUMMARY_MIN_COLUMN_WIDTH;
-            } else if (finalWidth > maxWidth) {
+            if (finalWidth > maxWidth) {
                 finalWidth = maxWidth;
             }
             sheet.setColumnWidth(colIdx, finalWidth);
         }
     }
 
-    private int getCellDisplayLength(Cell cell) {
+    private int getCellDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         return switch (cell.getCellType()) {
             case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
             case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell);
+            case FORMULA -> getFormulaDisplayLength(cell, evaluator);
             case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
             default -> 0;
         };
     }
 
-    private int getFormulaDisplayLength(Cell cell) {
+    /**
+     * Evaluates the formula to measure the width of its actual result (e.g. a SUM total), rather than
+     * the formula text itself — a cell holding "=SUM(C2:C500)" must be sized for the resulting number
+     * (which can be large), not for the 13-character formula string.
+     */
+    private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         try {
-            return switch (cell.getCachedFormulaResultType()) {
-                case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-                case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-                case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
+            CellValue value = evaluator.evaluate(cell);
+            if (value == null) {
+                return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+            }
+            return switch (value.getCellType()) {
+                case NUMERIC -> estimateNumericDisplayLength(value.getNumberValue());
+                case STRING -> value.getStringValue() == null ? 0 : value.getStringValue().length();
+                case BOOLEAN -> Boolean.toString(value.getBooleanValue()).length();
                 default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
             };
         } catch (Exception ignored) {
@@ -2251,18 +2286,27 @@ public class SummaryService {
             Date reconDate,
             SummaryExcelStyles styles,
             String headerConfigJson,
-            String headerOrientation
+            String headerOrientation,
+            String branchNameHeaderLabel
     ) {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
         createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
+
+        if(branchNameHeaderLabel != null){
+            Row branchRow = sheet.createRow(1);
+            branchRow.setHeightInPoints(26);
+            createCell(branchRow, 0, "BRANCH", styles.headerLabel);
+            createCell(branchRow, SUMMARY_DATA_START_COLUMN, branchNameHeaderLabel, styles.headerValue);
+        }
+
         String orientation = headerOrientation == null ? "HORIZONTAL" : headerOrientation.trim().toUpperCase(Locale.ROOT);
         if ("VERTICAL".equals(orientation)) {
-            return renderVerticalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+            return renderVerticalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
         }
-        return renderHorizontalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+        return renderHorizontalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
     }
 
     private boolean isVerticalHeader(String headerOrientation) {

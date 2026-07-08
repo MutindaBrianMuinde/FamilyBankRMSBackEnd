@@ -140,7 +140,7 @@ public class OnboardExceptionsService {
             final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
             final Integer sourceIdx          = columnMap.get("source");
-            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code");
+            final Integer refIdx             = getColumnIndex(columnMap, "ref", "ref.no.", "ref no", "reference", "flex ref no", "flex ref.no.", "instrument_code", "instrument code", "LOAN ACC");
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
@@ -148,6 +148,9 @@ public class OnboardExceptionsService {
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx          = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx        = columnMap.get("currency");
+
+            // Rows with no parseable date fall back to the first valid date found in the file instead of being skipped.
+            final Date fallbackReconDate = findFallbackReconDate(file, dateIdx);
 
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
             Date processedDate = new Date();
@@ -218,16 +221,21 @@ public class OnboardExceptionsService {
                     continue;
                 }
 
-                // ── GATE 2: Date ──
+                // ── GATE 2: Date — fall back to the file's first valid date rather than skipping ──
                 Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
                 if (reconDate == null) {
-                    skippedRows.add(new SkippedRow(
-                            currentRowNum, SkipReason.NULL_DATE,
-                            rawDate, rawAmount, rawNarr, rawRef,
-                            "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() + " present but date unparseable"));
-                    log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}' — INVESTIGATE",
-                            currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
-                    continue;
+                    if (fallbackReconDate == null) {
+                        skippedRows.add(new SkippedRow(
+                                currentRowNum, SkipReason.NULL_DATE,
+                                rawDate, rawAmount, rawNarr, rawRef,
+                                "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() + " present but no date could be parsed or found anywhere in the file"));
+                        log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}' — no fallback date available in file",
+                                currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
+                        continue;
+                    }
+                    reconDate = fallbackReconDate;
+                    log.warn("Row {} has no valid date — defaulted to first record's date '{}'. raw_date='{}' narration='{}' ref='{}'",
+                            currentRowNum, fallbackReconDate, rawDate, rawNarr, rawRef);
                 }
 
                 Date   valueDate         = valueDateIdx    != null ? getDate(row.getCell(valueDateIdx))                    : null;
@@ -236,10 +244,9 @@ public class OnboardExceptionsService {
                 String extraDetails      = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx))               : null;
                 String tranId            = tranIdx         != null ? getString(row.getCell(tranIdx))                       : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
-                String branch            = branchIdx       != null ? getString(row.getCell(branchIdx))                     : null;
+                String branch            = branchIdx       != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
 
-                branch = helperMethods.formatBranch(branch);
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
@@ -322,6 +329,37 @@ public class OnboardExceptionsService {
 
     private TransactionUploadSummary emptyResult(String message) {
         return new TransactionUploadSummary(0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, message, List.of());
+    }
+
+    /**
+     * Scans the file for the first row with a parseable date, so rows missing a date can default to it
+     * instead of being skipped. Re-opens its own stream since the main import loop consumes the file's
+     * iterator forward-only and can't be rewound.
+     */
+    private Date findFallbackReconDate(MultipartFile file, Integer dateIdx) {
+        if (dateIdx == null) {
+            return null;
+        }
+
+        try (Workbook workbook = StreamingReader.builder()
+                .rowCacheSize(500)
+                .bufferSize(65536)
+                .open(file.getInputStream())) {
+
+            Sheet sheet = workbook.getSheetAt(0);
+            for (Row row : sheet) {
+                if (isRowBlank(row)) {
+                    continue;
+                }
+                Date candidate = getDate(row.getCell(dateIdx));
+                if (candidate != null) {
+                    return candidate;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to pre-scan file for a fallback recon date", e);
+        }
+        return null;
     }
 
    

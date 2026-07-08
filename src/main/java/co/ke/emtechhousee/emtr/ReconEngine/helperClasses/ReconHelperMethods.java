@@ -739,7 +739,7 @@ public class ReconHelperMethods {
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
     }
-    public String formatBranch(String branch) {
+    public static String formatBranch(String branch) {
         if (branch == null || branch.trim().isEmpty()) {
             return branch;
         }
