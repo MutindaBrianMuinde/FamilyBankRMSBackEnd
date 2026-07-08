@@ -13,6 +13,8 @@ public class ReconRequestDto {
     private Long moduleTypeId;
     private String reconDate;
     private Long sessionId;
+    private String startDate;
+    private String endDate;
 
     @Builder.Default
     private Boolean proceedOnFileMiss = false;
