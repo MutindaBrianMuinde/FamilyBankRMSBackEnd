@@ -54,7 +54,8 @@ public class SummaryService {
     private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
     private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
     private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 80 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 100 * 256;
+    private static final int SUMMARY_LONG_TEXT_THRESHOLD = 28;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -926,7 +927,7 @@ public class SummaryService {
                     cell.setCellFormula(excelFormula);
                 }
                 cell.setCellValue(normalizeSummaryValue(value));
-                cell.setCellStyle(styles.variance);
+                cell.setCellStyle(resolveCalculationCellStyle(item.kind, value, branchContext, styles));
             } else {
                 cell.setCellValue(normalizeSummaryValue(value));
                 cell.setCellStyle(styles.amount);
@@ -1563,9 +1564,12 @@ public class SummaryService {
         }
     }
 
+
     private void autoSizeContentColumns(Sheet sheet) {
         int maxColumnIndex = -1;
         Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
+        FormulaEvaluator evaluator = sheet.getWorkbook().getCreationHelper().createFormulaEvaluator();
+
         for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
             Row row = sheet.getRow(rowIndex);
             if (row == null || row.getLastCellNum() < 0) {
@@ -1577,7 +1581,7 @@ public class SummaryService {
                 if (cell == null) {
                     continue;
                 }
-                int textLength = getCellDisplayLength(cell);
+                int textLength = getCellDisplayLength(cell, evaluator);
                 longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
             }
         }
@@ -1587,38 +1591,38 @@ public class SummaryService {
         }
 
         for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            sheet.autoSizeColumn(colIdx, true);
-            int width = sheet.getColumnWidth(colIdx);
             int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int desiredWidth = Math.min(SUMMARY_LONG_TEXT_COLUMN_WIDTH, Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256));
-            int maxWidth = longestTextLength > 28 ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(width, desiredWidth);
+            int maxWidth = longestTextLength > SUMMARY_LONG_TEXT_THRESHOLD ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
+            int finalWidth = Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256);
 
-            if (finalWidth < SUMMARY_MIN_COLUMN_WIDTH) {
-                finalWidth = SUMMARY_MIN_COLUMN_WIDTH;
-            } else if (finalWidth > maxWidth) {
+            if (finalWidth > maxWidth) {
                 finalWidth = maxWidth;
             }
             sheet.setColumnWidth(colIdx, finalWidth);
         }
     }
 
-    private int getCellDisplayLength(Cell cell) {
+    private int getCellDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         return switch (cell.getCellType()) {
             case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
             case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell);
+            case FORMULA -> getFormulaDisplayLength(cell, evaluator);
             case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
             default -> 0;
         };
     }
 
-    private int getFormulaDisplayLength(Cell cell) {
+
+    private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
         try {
-            return switch (cell.getCachedFormulaResultType()) {
-                case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-                case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-                case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
+            CellValue value = evaluator.evaluate(cell);
+            if (value == null) {
+                return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+            }
+            return switch (value.getCellType()) {
+                case NUMERIC -> estimateNumericDisplayLength(value.getNumberValue());
+                case STRING -> value.getStringValue() == null ? 0 : value.getStringValue().length();
+                case BOOLEAN -> Boolean.toString(value.getBooleanValue()).length();
                 default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
             };
         } catch (Exception ignored) {
@@ -1911,6 +1915,30 @@ public class SummaryService {
 
     private boolean isCalculatedWorksheetKind(String kind) {
         return "formula".equalsIgnoreCase(kind) || "derived".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Governs the variance/calculation cell highlight only. "derived" items are computed the same way
+     * as "formula" items but must render like a plain value — only true "formula" items get the
+     * calculation background.
+     */
+    private boolean isCalculationHighlightWorksheetKind(String kind) {
+        return "formula".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Branch-split calculations flip to a red alert style once their magnitude reaches 1 (>= 1 or <= -1) —
+     * signalling a variance worth investigating for that branch. Non-branch calculations and
+     * "derived" items keep their existing look.
+     */
+    private CellStyle resolveCalculationCellStyle(String kind, double value, BranchRenderContext branchContext, SummaryExcelStyles styles) {
+        if (!isCalculationHighlightWorksheetKind(kind)) {
+            return styles.amount;
+        }
+        if (branchContext != null && Math.abs(value) >= 1) {
+            return styles.varianceAlert;
+        }
+        return styles.variance;
     }
 
     private double evaluateDerivedSourceValue(
@@ -2399,7 +2427,7 @@ public class SummaryService {
                         cell.setCellFormula(excelFormula);
                     }
                     cell.setCellValue(normalizeSummaryValue(value));
-                    cell.setCellStyle(styles.variance);
+                    cell.setCellStyle(isCalculationHighlightWorksheetKind(item.kind) ? styles.variance : styles.amount);
                 } else {
                     cell.setCellValue(normalizeSummaryValue(value));
                     cell.setCellStyle(styles.amount);

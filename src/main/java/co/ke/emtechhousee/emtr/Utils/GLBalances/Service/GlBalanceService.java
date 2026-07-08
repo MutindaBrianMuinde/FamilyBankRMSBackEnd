@@ -3,6 +3,9 @@ package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
+import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Repository.CurrencyRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -11,6 +14,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.G
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionFailure;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionResult;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceSkippedRow;
@@ -44,11 +49,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -61,6 +69,7 @@ public class GlBalanceService {
     private final UserRepository userRepository;
     private final FileConfigRepository fileConfigRepository;
     private final ReconBranchesRepository reconBranchesRepository;
+    private final CurrencyRepository currencyRepository;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -177,6 +186,7 @@ public class GlBalanceService {
         existing.setSourceType(incoming.getSourceType());
         existing.setSession(incoming.getSession());
         existing.setBranch(incoming.getBranch());
+        existing.setCurrency(incoming.getCurrency());
         existing.setCustomSource(incoming.getCustomSource());
         existing.setTag(incoming.getTag());
         existing.setOpeningBalance(incoming.getOpeningBalance());
@@ -261,6 +271,42 @@ public class GlBalanceService {
     }
 
     @Transactional
+    public ManualBalanceBulkActionResult bulkApproveManualBalances(List<Long> ids) {
+        return processBulkManualBalanceAction(ids, this::approveManualBalance);
+    }
+
+    @Transactional
+    public ManualBalanceBulkActionResult bulkRejectManualBalances(List<Long> ids, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required and cannot be empty");
+        }
+        return processBulkManualBalanceAction(ids, id -> rejectManualBalance(id, reason));
+    }
+
+    private ManualBalanceBulkActionResult processBulkManualBalanceAction(
+            List<Long> ids, Function<Long, ManualBalanceResponseDTO> action
+    ) {
+        Set<Long> processed = new LinkedHashSet<>();
+        List<ManualBalanceBulkActionFailure> failures = new ArrayList<>();
+        int succeeded = 0;
+
+        for (Long id : ids) {
+            if (id == null || !processed.add(id)) {
+                continue;
+            }
+            try {
+                action.apply(id);
+                succeeded++;
+            } catch (Exception e) {
+                failures.add(new ManualBalanceBulkActionFailure(id, e.getMessage()));
+            }
+        }
+
+        String message = String.format("%d of %d balances processed successfully", succeeded, processed.size());
+        return new ManualBalanceBulkActionResult(processed.size(), succeeded, failures.size(), message, failures);
+    }
+
+    @Transactional
     public void deleteManualBalance(Long id) {
         GLBalance balance = glBalanceRepository.findByIdAndManuallyInsertedTrue(id)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Balance not found with id: " + id));
@@ -286,6 +332,7 @@ public class GlBalanceService {
     private static final List<String> BULK_HEADER_CLOSING_BALANCE = List.of("closing balance");
     private static final List<String> BULK_HEADER_SESSION = List.of("session", "session name");
     private static final List<String> BULK_HEADER_BRANCH = List.of("branch", "branch code");
+    private static final List<String> BULK_HEADER_CURRENCY = List.of("currency", "currency name");
     private static final List<String> BULK_HEADER_FILE_TAG = List.of("file tag", "filetag");
 
     @Transactional
@@ -323,6 +370,7 @@ public class GlBalanceService {
             Integer closingIdx = findBulkColumn(columnMap, BULK_HEADER_CLOSING_BALANCE);
             Integer sessionIdx = findBulkColumn(columnMap, BULK_HEADER_SESSION);
             Integer branchIdx = findBulkColumn(columnMap, BULK_HEADER_BRANCH);
+            Integer currencyIdx = findBulkColumn(columnMap, BULK_HEADER_CURRENCY);
             Integer fileTagIdx = findBulkColumn(columnMap, BULK_HEADER_FILE_TAG);
 
             if (reconDateIdx == null || sourceTypeIdx == null) {
@@ -346,6 +394,7 @@ public class GlBalanceService {
                 Double closingBalance = closingIdx != null ? getBulkCellDecimal(row.getCell(closingIdx)) : null;
                 String sessionName = sessionIdx != null ? getBulkCellString(row.getCell(sessionIdx)) : null;
                 String branchCode = branchIdx != null ? getBulkCellString(row.getCell(branchIdx)) : null;
+                String currencyName = currencyIdx != null ? getBulkCellString(row.getCell(currencyIdx)) : null;
                 String fileTag = fileTagIdx != null ? getBulkCellString(row.getCell(fileTagIdx)) : null;
 
                 Date reconDate = parseBulkReconDate(row.getCell(reconDateIdx));
@@ -391,10 +440,21 @@ public class GlBalanceService {
 
                 ReconBranches branch = null;
                 if (branchCode != null && !branchCode.isBlank()) {
-                    branch = reconBranchesRepository.findByBranchCode(branchCode.trim()).orElse(null);
+                    String formattedBranchCode = ReconHelperMethods.formatBranch(branchCode.trim());
+                    branch = reconBranchesRepository.findByBranchCode(formattedBranchCode).orElse(null);
                     if (branch == null) {
                         skippedRows.add(new ManualBalanceSkippedRow(rowNumber, glMaintenance.getGlNumber(), reconDateRaw,
                                 "Branch '" + branchCode + "' not found"));
+                        continue;
+                    }
+                }
+
+                Currency currency = null;
+                if (currencyName != null && !currencyName.isBlank()) {
+                    currency = currencyRepository.findFirstByCurrencyNameIgnoreCase(currencyName.trim()).orElse(null);
+                    if (currency == null) {
+                        skippedRows.add(new ManualBalanceSkippedRow(rowNumber, glMaintenance.getGlNumber(), reconDateRaw,
+                                "Currency '" + currencyName + "' not found"));
                         continue;
                     }
                 }
@@ -421,6 +481,7 @@ public class GlBalanceService {
                         .reconDate(reconDate)
                         .session(session)
                         .branch(branch)
+                        .currency(currency)
                         .customSource(normalizedCustomSource)
                         .tag(resolvedFileTag)
                         .fileConfig(resolvedFileConfig)
@@ -577,6 +638,11 @@ public class GlBalanceService {
         if (incoming.getSourceType() == SourceType.OTHER) {
 
             if (incoming.getBranch() != null) {
+                if (incoming.getCurrency() != null) {
+                    return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndCurrencyAndNormalizedCustomSource(
+                            incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), incoming.getCurrency(),
+                            normalizeCustomSourceValue(incoming.getCustomSource())).stream().findFirst();
+                }
                 return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndNormalizedCustomSource(incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), normalizeCustomSourceValue(incoming.getCustomSource())).stream().findFirst();
             }
 
@@ -590,6 +656,14 @@ public class GlBalanceService {
         }
 
         if (incoming.getBranch() != null) {
+            if (incoming.getCurrency() != null) {
+                return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranchAndCurrency(
+                        incoming.getGlAccount(),
+                        incoming.getSourceType(),
+                        incoming.getBranch(),
+                        incoming.getCurrency()
+                );
+            }
             return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranch(
                     incoming.getGlAccount(),
                     incoming.getSourceType(),
@@ -673,6 +747,13 @@ public class GlBalanceService {
                             "Branch not found with id: " + request.getBranchId()));
         }
 
+        Currency currency = null;
+        if (request.getCurrencyId() != null) {
+            currency = currencyRepository.findById(request.getCurrencyId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Currency not found with id: " + request.getCurrencyId()));
+        }
+
         return GLBalance.builder()
                 .glAccount(glMaintenance.getGlNumber())
                 .glMaintenance(glMaintenance)
@@ -681,6 +762,7 @@ public class GlBalanceService {
                 .reconDate(reconDate)
                 .session(session)
                 .branch(branch)
+                .currency(currency)
                 .customSource(customSource)
                 .tag(fileTag)
                 .fileConfig(fileConfig)
@@ -710,6 +792,8 @@ public class GlBalanceService {
                 .sessionName(balance.getSession() != null ? balance.getSession().getSessionName() : null)
                 .branchId(balance.getBranch() != null ? balance.getBranch().getId() : null)
                 .branchName(balance.getBranch() != null ? balance.getBranch().getName() : null)
+                .currencyId(balance.getCurrency() != null ? balance.getCurrency().getId() : null)
+                .currencyName(balance.getCurrency() != null ? balance.getCurrency().getCurrencyName() : null)
                 .customSource(balance.getCustomSource())
                 .fileTag(balance.getTag())
                 .manuallyInserted(Boolean.TRUE.equals(balance.getManuallyInserted()))

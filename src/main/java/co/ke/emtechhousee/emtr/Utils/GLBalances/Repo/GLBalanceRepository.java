@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 
  import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+ import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
  import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
  import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
  import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -144,6 +145,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSessionIsNull(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long branchId, Long currencyId);
     Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranch(String glAccount, SourceType sourceType, ReconBranches branch);
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranchAndCurrency(String glAccount, SourceType sourceType, ReconBranches branch, Currency currency);
     @Query("""
     SELECT g FROM GLBalance g
     WHERE g.glAccount = :glAccount
@@ -156,6 +158,23 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("glAccount") String glAccount,
             @Param("sourceType") SourceType sourceType,
             @Param("branch") ReconBranches branch,
+            @Param("customSource") String customSource
+    );
+
+    @Query("""
+    SELECT g FROM GLBalance g
+    WHERE g.glAccount = :glAccount
+      AND g.sourceType = :sourceType
+      AND g.branch = :branch
+      AND g.currency = :currency
+      AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+    ORDER BY g.reconDate DESC
+    """)
+    List<GLBalance> findByGlAccountAndSourceTypeAndBranchAndCurrencyAndNormalizedCustomSource(
+            @Param("glAccount") String glAccount,
+            @Param("sourceType") SourceType sourceType,
+            @Param("branch") ReconBranches branch,
+            @Param("currency") Currency currency,
             @Param("customSource") String customSource
     );
 

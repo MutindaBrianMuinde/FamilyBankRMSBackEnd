@@ -228,6 +228,7 @@ public class ReconHelperMethods {
                     if (SourceType.SOURCE.equals(t.getSource())) allCoreRecords.add(t);
                     else if (SourceType.DESTINATION.equals(t.getSource())) allThirdPartyRecords.add(t);
                 }
+                rd.getTransactionData().getCarriedForwardTransactions().clear();
             }
 
         } else {
@@ -258,12 +259,16 @@ public class ReconHelperMethods {
             if (cachedFirst != null && cachedFirst.getTransactionData() != null) {
                 List<Transactions> cachedCoreTxns = transactionsMapper(cachedFirst.getTransactionData().getSourceTransactions(), processingDate, SourceType.SOURCE, moduleType, null, coreConfigs, session);
                 mapTransactionsToGl(cachedCoreTxns, glNoStatementAccMap, allCoreRecords);
+                if (cachedFirst.getTransactionData() != null && cachedFirst.getTransactionData().getSourceTransactions() != null) {
+                    cachedFirst.getTransactionData().getSourceTransactions().clear();
+                }
                 if (ReconType.BRANCH.equals(moduleType.getReconType())) {
                     List<GLBalance> branchBalances = balanceExtractor.extractBalancesPerBranch(moduleType, cachedCoreTxns, SourceType.SOURCE);
                     allGlBalances.addAll(branchBalances);
                     allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
                 } else if (cachedFirst.getBalanceData() != null && cachedFirst.getBalanceData().getSourceBalances() != null) {
                     allGlBalances.addAll(balancesMapper(cachedFirst.getBalanceData().getSourceBalances(), processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
+                    cachedFirst.getBalanceData().setSourceBalances(null);
                 }
 
             } else {
@@ -280,6 +285,14 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
                 }
                 mapTransactionsToGl(combinedCoreRecords, glNoStatementAccMap, allCoreRecords);
+
+                if (fp.getTransactions() != null) {
+                    fp.getTransactions().clear();
+                }
+                fp.setBalances(null);
+                if (fp.getBalancesList() != null) {
+                    fp.getBalancesList().clear();
+                }
 
                 List<ChargeIdentifier> allCoreChargeIdentifiers = validatedGls.stream().flatMap(gl -> chargeIdentifierRepo.findByGlMaintenance_IdAndSourceType(gl.getId(), SourceType.SOURCE).stream()).toList();
                 if (!allCoreChargeIdentifiers.isEmpty()) {
@@ -298,9 +311,13 @@ public class ReconHelperMethods {
                         allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                     }
                     allCoreRecords.addAll(cachedCoreTxns);
+                    if (cachedGl.getTransactionData() != null && cachedGl.getTransactionData().getSourceTransactions() != null) {
+                        cachedGl.getTransactionData().getSourceTransactions().clear();
+                    }
                     if (!ReconType.BRANCH.equals(moduleType.getReconType()) && cachedGl.getBalanceData() != null && cachedGl.getBalanceData().getSourceBalances() != null) {
                         allGlBalances.addAll(balancesMapper(cachedGl.getBalanceData().getSourceBalances(),
                                 processingDate, SourceType.SOURCE, moduleType, gl, session));
+                        cachedGl.getBalanceData().setSourceBalances(null);
                     }
 
                 } else {
@@ -336,6 +353,13 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(coreRecords, chargeIdentifiers);
                         }
                         allCoreRecords.addAll(coreRecords);
+                        if (fp.getTransactions() != null) {
+                            fp.getTransactions().clear();
+                        }
+                        fp.setBalances(null);
+                        if (fp.getBalancesList() != null) {
+                            fp.getBalancesList().clear();
+                        }
                     }
                 }
             }
@@ -356,9 +380,13 @@ public class ReconHelperMethods {
                     GlMaintenance gl = glMap.get(glId);
                     List<Transactions> txns = transactionsMapper(cached.getTransactionData().getDestTransactions(), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                     tempTxns.addAll(txns);
+                    if (cached.getTransactionData().getDestTransactions() != null) {
+                        cached.getTransactionData().getDestTransactions().clear();
+                    }
 
                     if (cached.getBalanceData() != null && cached.getBalanceData().getDestBalances() != null) {
                         tempBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                        cached.getBalanceData().setDestBalances(null);
                     }
 
                 } else {
@@ -397,9 +425,13 @@ public class ReconHelperMethods {
             if (cached != null && cached.getTransactionData() != null) {
                 List<Transactions> txns = transactionsMapper(cached.getTransactionData().getDestTransactions(), processingDate, SourceType.DESTINATION, moduleType, null, tpConfigs, session);
                 mapTransactionsToGl(txns, glNoStatementAccMap, allThirdPartyRecords);
+                if (cached.getTransactionData().getDestTransactions() != null) {
+                    cached.getTransactionData().getDestTransactions().clear();
+                }
 
                 if (cached.getBalanceData() != null && cached.getBalanceData().getDestBalances() != null) {
                     allGlBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                    cached.getBalanceData().setDestBalances(null);
                 }
 
             } else {
@@ -426,6 +458,14 @@ public class ReconHelperMethods {
                     if (!allCharges.isEmpty()) {
                         chargeIdentificationService.identifyCharges(txns, allCharges);
                     }
+
+                    if (fp.getTransactions() != null) {
+                        fp.getTransactions().clear();
+                    }
+                    fp.setBalances(null);
+                    if (fp.getBalancesList() != null) {
+                        fp.getBalancesList().clear();
+                    }
             }
 
         } else {
@@ -436,9 +476,13 @@ public class ReconHelperMethods {
 
                         List<Transactions> txns = transactionsMapper(cached.getTransactionData().getDestTransactions(), processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session);
                         allThirdPartyRecords.addAll(txns);
+                        if (cached.getTransactionData().getDestTransactions() != null) {
+                            cached.getTransactionData().getDestTransactions().clear();
+                        }
 
                         if (cached.getBalanceData() != null && cached.getBalanceData().getDestBalances() != null) {
                             allGlBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
+                            cached.getBalanceData().setDestBalances(null);
                         }
                         continue;
                     }
@@ -463,6 +507,13 @@ public class ReconHelperMethods {
                             chargeIdentificationService.identifyCharges(txns, charges);
                         }
 
+                        if (fp.getTransactions() != null) {
+                            fp.getTransactions().clear();
+                        }
+                        fp.setBalances(null);
+                        if (fp.getBalancesList() != null) {
+                            fp.getBalancesList().clear();
+                        }
                 }
             }
         }
@@ -488,6 +539,14 @@ public class ReconHelperMethods {
                     bridgeRecords.add(t);
                 });
                 bridgeRecords.addAll(unusedBridgeByGl.getOrDefault(gl.getId(), Collections.emptyList()));
+
+                if (fp.getTransactions() != null) {
+                    fp.getTransactions().clear();
+                }
+                fp.setBalances(null);
+                if (fp.getBalancesList() != null) {
+                    fp.getBalancesList().clear();
+                }
             }
 
             if (!bridgeRecords.isEmpty()) {
@@ -739,7 +798,7 @@ public class ReconHelperMethods {
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
     }
-    public String formatBranch(String branch) {
+    public static String formatBranch(String branch) {
         if (branch == null || branch.trim().isEmpty()) {
             return branch;
         }
@@ -1503,7 +1562,9 @@ public class ReconHelperMethods {
                     .reconDate(reconDate)
                     .sourceType(sourceType)
                     .branch(prevBranch)
+                    .tag(prev.getTag())
                     .currency(currency)
+                    .fileType(prev.getFileType())
                     .openingBalance(prevClosing)
                     .closingBalance(prevClosing)
                     .build());
