@@ -28,7 +28,7 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
             WHERE o.reconDate = :reconDate
             AND o.glMaintenance.id = :glId
             """)
-    Optional<VarianceDetailsDTO> findByReconDateAndGlId(Date reconDate, Long glId);
+    List<VarianceDetailsDTO> findByReconDateAndGlId(Date reconDate, Long glId);
 
     @Query("""
     SELECT new co.ke.emtechhousee.emtr.ReconEngine.dtos.VarianceDetailsDTO(

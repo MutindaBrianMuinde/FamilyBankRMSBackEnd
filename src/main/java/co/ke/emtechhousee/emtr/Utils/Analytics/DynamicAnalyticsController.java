@@ -75,9 +75,10 @@ public class DynamicAnalyticsController {
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
-            @RequestParam(required = false) String branchCode) {
+            @RequestParam(required = false) String branchCode,
+            @RequestParam(required = false) String currencyCode) {
         try {
-            EntityResponse response = analyticsService.getBranchAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode);
+            EntityResponse response = analyticsService.getBranchAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode, currencyCode);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting branch analytics summary: {}", e.getMessage(), e);
