@@ -191,6 +191,7 @@ public class VarianceTracking {
 
         for (OutstandingVarianceTracker tracker : trackers) {
             outstandingVarianceTrackerRepository.deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(tracker.getReconDate(), tracker.getGlMaintenance(), tracker.getBranch(), tracker.getCurrency());
+            outstandingVarianceTrackerRepository.flush();
             outstandingVarianceTrackerRepository.save(tracker);
 
         }
