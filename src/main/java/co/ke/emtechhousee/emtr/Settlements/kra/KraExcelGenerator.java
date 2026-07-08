@@ -134,9 +134,9 @@ public class KraExcelGenerator {
         if (bal != null) {
             r++;
             r = secHdr(ws, s, r, "KRA BALANCE RECONCILIATION");
-            r = kvRow(ws, s, r, "Total ITAX (Revenue Collection)",  bal.getIncomeBalance());
-            r = kvRow(ws, s, r, "Total Customs (Sweeping Summary)", bal.getCustomsBalance());
-            r = kvRow(ws, s, r, "GL Closing Balance",               bal.getFblBalance());
+            r = kvRow(ws, s, r, "Total ITAX (Revenue Collection)",  bal.incomeBalance());
+            r = kvRow(ws, s, r, "Total Customs (Sweeping Summary)", bal.customsBalance());
+            r = kvRow(ws, s, r, "GL Closing Balance",               bal.fblBalance());
         }
     }
 

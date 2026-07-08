@@ -92,6 +92,9 @@ public class ReconBranchesService {
         ReconBranches branch = new ReconBranches();
         branch.setName(request.getName().trim());
         branch.setBranchCode(request.getBranchCode().trim().toUpperCase());
+        branch.setFirstName(request.getFirstName().trim());
+        branch.setLastName(request.getLastName().trim());
+        branch.setBranchEmail(request.getBranchEmail().trim());
         branch.setGlMaintenances(gls);
 
         ReconBranches saved = reconBranchesRepository.save(branch);
@@ -135,6 +138,9 @@ public class ReconBranchesService {
 
         branch.setName(request.getName().trim());
         branch.setBranchCode(request.getBranchCode().trim().toUpperCase());
+        branch.setFirstName(request.getFirstName().trim());
+        branch.setLastName(request.getLastName().trim());
+        branch.setBranchEmail(request.getBranchEmail().trim());
 
         if (request.getGlMaintenanceIds() != null) {
             List<GlMaintenance> gls = request.getGlMaintenanceIds().isEmpty()

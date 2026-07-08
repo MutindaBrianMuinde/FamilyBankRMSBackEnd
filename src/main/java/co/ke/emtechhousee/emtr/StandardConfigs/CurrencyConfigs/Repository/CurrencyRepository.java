@@ -14,6 +14,8 @@ public interface CurrencyRepository extends JpaRepository<Currency, Long> {
 
     Optional<Currency> findByCurrencyName(String currencyName);
 
+    Optional<Currency> findFirstByCurrencyNameIgnoreCase(String currencyName);
+
     boolean existsByCurrencyName(String currencyName);
 
     Page<Currency> findAll(Pageable pageable);

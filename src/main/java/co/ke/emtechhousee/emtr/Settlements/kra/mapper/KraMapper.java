@@ -58,7 +58,7 @@ public class KraMapper {
                 .build();
     }
 
-    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection,Date targetDate) {
+    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection,Date targetDate,Long glId) {
         return Kra.builder()
                 .taxCode(revenueCollection.getTaxCode())
                 .taxObligation(revenueCollection.getTaxObligation())
@@ -66,11 +66,12 @@ public class KraMapper {
                 .kraType(KraType.INCOME)
                 .cbkAccount(revenueCollection.getCbkAccount())
                 .postingDate(targetDate)
+                .glId(glId)
                 .build();
 
     }
 
-    public Kra fromSweepingSummaryToKra(SweepingSummary sweepingSummary,Date targetDate) {
+    public Kra fromSweepingSummaryToKra(SweepingSummary sweepingSummary,Date targetDate,Long glId) {
         return Kra.builder()
                 .taxCode(sweepingSummary.getTaxCode())
                 .taxObligation(sweepingSummary.getTaxMapping())
@@ -78,6 +79,7 @@ public class KraMapper {
                 .kraType(KraType.CUSTOMS)
                 .cbkAccount(sweepingSummary.getCbkAccount())
                 .postingDate(targetDate)
+                .glId(glId)
                 .build();
     }
 

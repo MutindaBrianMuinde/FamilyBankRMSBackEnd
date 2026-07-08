@@ -35,5 +35,7 @@ public class Kra {
 
     private String  description;
 
+    private Long glId;
+
 
 }

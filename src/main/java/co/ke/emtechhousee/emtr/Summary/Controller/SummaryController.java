@@ -11,7 +11,6 @@ import co.ke.emtechhousee.emtr.Summary.Service.SummaryConfigService;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -42,6 +41,7 @@ public class SummaryController {
             @RequestParam(value = "sessionId", required = false) Long sessionId,
             @RequestParam(value = "branchCode", required = false) String branchCode) {
         try {
+
             Long resolvedModuleTypeId = moduleTypeId;
             String moduleName = "UnknownModule";
 
@@ -59,41 +59,36 @@ public class SummaryController {
             byte[] excelData = glMaintenanceId != null
                     ? summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode)
                     : summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
-            HttpHeaders headers = getHttpHeaders(reconDate, branchCode, moduleName);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            String fileName;
+            log.info("BRANCH {}",branchCode);
+
+            if (branchCode != null && !branchCode.trim().isEmpty()) {
+                fileName = String.format(
+                        "branch_%s_Summary_%tF_Module_%s.xlsx",
+                        branchCode,
+                        reconDate,
+                        moduleName
+                );
+            } else {
+                fileName = String.format(
+                        "Summary_%tF_Module_%s.xlsx",
+                        reconDate,
+                        moduleName
+                );
+            }
+            headers.setContentDispositionFormData("attachment", fileName);
 
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
 
         } catch (Exception e) {
-            log.error("Error generating summary file", e);
+            log.info("Error generating summary file: {}", e);
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(null);
         }
     }
-
-    private static @NotNull HttpHeaders getHttpHeaders(Date reconDate, String branchCode, String moduleName) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-        String fileName;
-
-        if (branchCode != null && !branchCode.trim().isEmpty()) {
-            fileName = String.format(
-                    "branch_%s_Summary_%tF_Module_%s.xlsx",
-                    branchCode,
-                    reconDate,
-                    moduleName
-            );
-        } else {
-            fileName = String.format(
-                    "Summary_%tF_Module_%s.xlsx",
-                    reconDate,
-                    moduleName
-            );
-        }
-        headers.setContentDispositionFormData("attachment", fileName);
-        return headers;
-    }
-
 
     @PostMapping("/config")
     public ResponseEntity<?> create(@RequestBody SummaryConfigCreateRequest request) {

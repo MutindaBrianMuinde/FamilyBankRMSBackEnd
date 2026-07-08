@@ -22,6 +22,9 @@ public class BranchImportResult {
         private final int rowNumber;
         private final String branchName;
         private final String branchCode;
+        private final String firstName;
+        private final String lastName;
+        private final String branchEmail;
         private final String reason;
     }
 }
