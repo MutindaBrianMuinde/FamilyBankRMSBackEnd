@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -60,6 +61,11 @@ public class TransactionRecord {
     private String serialNumber;
     private BigDecimal runningBal;
 
+    private BigDecimal openingBalance;
+    private BigDecimal closingBalance;
+    private String senderAccount;
+    private String receiverAccount;
+
     private BigDecimal columnA;
     private BigDecimal columnB;
     private BigDecimal columnC;
@@ -91,14 +97,12 @@ public class TransactionRecord {
      * The original raw line from the source file that produced this transaction.
      * Set during file parsing so transaction filters can access the correct raw columns
      * using zero-based columnIndex without misalignment caused by line-filter skipping.
-     * Not persisted — used only at runtime for CALCULATED balance transaction filtering.
+     * Not persisted — used only at runtime for CALCULATED balance transaction filtering and dynamic global value bindings
      */
+    @JsonIgnore
     private String rawLine;
 
-    /**
-     * The source sheet index this record was read from (Excel multi-sheet only).
-     * Not persisted — runtime only.
-     */
+    @JsonIgnore
     private String sourceSheet;
 
 }

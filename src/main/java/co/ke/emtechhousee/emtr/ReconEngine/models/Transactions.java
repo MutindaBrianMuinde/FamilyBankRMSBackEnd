@@ -48,6 +48,7 @@ public class Transactions {
     private String rrn;
     private String solId;
     private String customerAccount;
+    private String accountNumber;
     @Column(length = 500)
     private String tranId;
     private String branch;
@@ -89,6 +90,9 @@ public class Transactions {
     private BigDecimal runningBalance;
     @Transient
     private Integer sequenceNumber;
+    @Transient
+    @Builder.Default
+    private boolean isCarriedForward = false;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = true,
@@ -117,6 +121,11 @@ public class Transactions {
     private SourceType source;
     private String status;
     private Boolean isVerified;
+
+    private BigDecimal openingBalance;
+    private BigDecimal closingBalance;
+    private String senderAccount;
+    private String receiverAccount;
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -193,7 +202,7 @@ public class Transactions {
 
     @Enumerated(EnumType.STRING)
     private ManualMatchStatus manualMatchStatus;
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 1000, columnDefinition = "TEXT")
     private String manualMatchReason;
     @Enumerated(EnumType.STRING)
     private ManualMatchAction manualMatchAction;
@@ -209,6 +218,7 @@ public class Transactions {
     @Column(length = 500)
     private String correspondingRef;
     private Boolean bridgeUsedFlag;
+    private LocalDate lastFlagged;
     @Builder.Default
     private Boolean isExcludedInRecon = false;
 

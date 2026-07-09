@@ -13,6 +13,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 
 import java.util.*;
@@ -27,6 +28,7 @@ public class ConfigurationLoader {
     private final GFRFileColumnConfigRepo columnRepository;
     private final GFRTrantypeFilterRepo trantypeFilterRepository;
 
+    @Transactional(readOnly = true)
     public ProductsConfig loadFromDatabase(Long glMaintenanceId, String mgtType, Long configId) {
         try {
             String configName =  String.format("%d~%d%s", glMaintenanceId, configId, mgtType).toUpperCase();
@@ -172,6 +174,34 @@ public class ConfigurationLoader {
             columnsMap.put(columnEntity.getColName(), column);
         }
         fileTypeConfig.setColumns(columnsMap);
+
+        // Map file value bindings from database
+        if (fileType.getFileValueBindings() != null && !fileType.getFileValueBindings().isEmpty()) {
+            List<ProductsConfig.FileValueBinding> bindings = fileType.getFileValueBindings().stream()
+                    .filter(b -> b.getEnabled() == null || b.getEnabled())
+                    .map(b -> {
+                        ProductsConfig.FileValueBinding binding = new ProductsConfig.FileValueBinding();
+                        binding.setId(b.getId());
+                        binding.setTargetField(b.getTargetField());
+                        binding.setSourceRow(b.getSourceRow());
+                        binding.setSourceColIndex(b.getSourceColIndex());
+                        binding.setSourceStartPosition(b.getSourceStartPosition());
+                        binding.setSourceEndPosition(b.getSourceEndPosition());
+                        binding.setRegexPattern(b.getRegexPattern());
+                        binding.setRegexGroup(b.getRegexGroup());
+                        binding.setHeader(b.getHeader());
+                        binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                        binding.setIdentifierColumn(b.getIdentifierColumn());
+                        binding.setIdentifierMatchType(b.getIdentifierMatchType());
+                        binding.setIdentifierValue(b.getIdentifierValue());
+                        binding.setValueExtractionType(b.getValueExtractionType());
+                        binding.setValueColumn(b.getValueColumn());
+                        binding.setScopeMode(b.getScopeMode());
+                        binding.setEnabled(b.getEnabled());
+                        return binding;
+                    }).collect(java.util.stream.Collectors.toList());
+            fileTypeConfig.setFileValueBindings(bindings);
+        }
 
         // Map RRN Reference Pipeline from database entity
         if (!ObjectUtils.isEmpty(fileType.getReferencePipeline())) {
@@ -341,6 +371,34 @@ public class ConfigurationLoader {
         }
         fileTypeConfig.setColumns(columnMap);
 
+        // Map file value bindings from preview request
+        if (request.getFileValueBindings() != null && !request.getFileValueBindings().isEmpty()) {
+            List<ProductsConfig.FileValueBinding> bindings = request.getFileValueBindings().stream()
+                    .filter(b -> b.getEnabled() == null || b.getEnabled())
+                    .map(b -> {
+                        ProductsConfig.FileValueBinding binding = new ProductsConfig.FileValueBinding();
+                        binding.setId(b.getId());
+                        binding.setTargetField(b.getTargetField());
+                        binding.setSourceRow(b.getSourceRow());
+                        binding.setSourceColIndex(b.getSourceColIndex());
+                        binding.setSourceStartPosition(b.getSourceStartPosition());
+                        binding.setSourceEndPosition(b.getSourceEndPosition());
+                        binding.setRegexPattern(b.getRegexPattern());
+                        binding.setRegexGroup(b.getRegexGroup());
+                        binding.setHeader(b.getHeader());
+                        binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                        binding.setIdentifierColumn(b.getIdentifierColumn());
+                        binding.setIdentifierMatchType(b.getIdentifierMatchType());
+                        binding.setIdentifierValue(b.getIdentifierValue());
+                        binding.setValueExtractionType(b.getValueExtractionType());
+                        binding.setValueColumn(b.getValueColumn());
+                        binding.setScopeMode(b.getScopeMode());
+                        binding.setEnabled(b.getEnabled());
+                        return binding;
+                    }).collect(java.util.stream.Collectors.toList());
+            fileTypeConfig.setFileValueBindings(bindings);
+        }
+
         ProductsConfig.RecontypeConfig recontypeConfig = new ProductsConfig.RecontypeConfig();
         recontypeConfig.setFileTypes(List.of(fileTypeConfig));
 
@@ -508,6 +566,7 @@ public class ConfigurationLoader {
             rule.setTrimResult(entityRule.getTrimResult());
 
             // Combine fields
+            log.info("***  cols indices {}", entityRule.getCols());
             rule.setCols(entityRule.getCols());
             rule.setValueSeparator(entityRule.getValueSeparator());
             rule.setPrefix(entityRule.getPrefix());

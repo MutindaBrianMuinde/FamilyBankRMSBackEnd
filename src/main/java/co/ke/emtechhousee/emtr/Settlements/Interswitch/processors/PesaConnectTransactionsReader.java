@@ -106,16 +106,17 @@ public class PesaConnectTransactionsReader {
                     // ── Step 7: terminal is everything before the PAN
                     String terminal = panStart > 0 ? line.substring(0, panStart).trim() : "";
 
-                    // ── Build settlement object
+                    // ── Build settlement object                 
+
                     String transactionType = resolveTransactionType(trnType);
                     String partTranType    = resolvePartTranType(bin);
                     String transParticular = dateTimeStr + " " + pan + " " + refNum
                             + " Amount " + amountStr + " TID " + terminal;
                     BigDecimal settlementAmount = new BigDecimal(amountStr.replace(",", ""));
 
-                    String glAccount = transactionType.equals(TX_TYPE_POS) 
-                            ? GL_POS 
-                            : GL_DEFAULT;
+                    String glAccount = "C".equals(partTranType)
+                            ? GL_DEFAULT
+                            : (transactionType.equals(TX_TYPE_POS) ? GL_POS : GL_DEFAULT);
 
 
                     settlements.add(Settlements.builder()
@@ -132,7 +133,7 @@ public class PesaConnectTransactionsReader {
                             .currency("KES")
                             .partTranType(partTranType)
                             .transParticular(transParticular)
-                            .build());
+                            .build()); 
                 }
             }
 

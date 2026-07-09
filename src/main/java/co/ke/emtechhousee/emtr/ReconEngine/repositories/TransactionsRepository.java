@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -162,7 +163,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     @Query("""
             SELECT t
             FROM Transactions t
-            JOIN t.glMaintenance gm
+            JOIN FETCH t.glMaintenance gm
+            JOIN FETCH t.moduleType mt
             WHERE t.manualMatchStatus = :status
               AND t.manualMatchBatchId IS NOT NULL
               AND (
@@ -181,13 +183,34 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds
     );
 
-    List<Transactions> findByManualMatchBatchIdOrderByTranAmountAsc(String manualMatchBatchId);
+    @Query("""
+            SELECT t
+            FROM Transactions t
+            JOIN FETCH t.glMaintenance gm
+            LEFT JOIN FETCH t.moduleType mt
+            WHERE t.manualMatchBatchId = :manualMatchBatchId
+            ORDER BY t.tranAmount ASC
+            """)
+    List<Transactions> findByManualMatchBatchIdOrderByTranAmountAsc(@Param("manualMatchBatchId") String manualMatchBatchId);
 
     @Query("""
                 SELECT t
                 FROM Transactions t
                 WHERE t.uniqueRef IS NOT NULL
+                  AND t.uniqueRef <> ''
                   AND t.correspondingRef IS NOT NULL
+                  AND t.correspondingRef <> ''
+                  AND EXISTS (
+                      SELECT c.id
+                      FROM Transactions c
+                      WHERE c.id <> t.id
+                        AND c.uniqueRef = t.correspondingRef
+                        AND c.correspondingRef = t.uniqueRef
+                  )
+                ORDER BY
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.uniqueRef ELSE t.correspondingRef END,
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.correspondingRef ELSE t.uniqueRef END,
+                  t.id
             """)
     Page<Transactions> findMatchesWithRefs(Pageable pageable);
 
@@ -195,8 +218,21 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 SELECT t
                 FROM Transactions t
                 WHERE t.uniqueRef IS NOT NULL
+                  AND t.uniqueRef <> ''
                   AND t.correspondingRef IS NOT NULL
+                  AND t.correspondingRef <> ''
                   AND FUNCTION('DATE', t.reconDate) = :reconDate
+                  AND EXISTS (
+                      SELECT c.id
+                      FROM Transactions c
+                      WHERE c.id <> t.id
+                        AND c.uniqueRef = t.correspondingRef
+                        AND c.correspondingRef = t.uniqueRef
+                  )
+                ORDER BY
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.uniqueRef ELSE t.correspondingRef END,
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.correspondingRef ELSE t.uniqueRef END,
+                  t.id
             """)
     Page<Transactions> findMatchesWithRefsByReconDate(
             @Param("reconDate") Date reconDate,
@@ -208,8 +244,21 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 FROM Transactions t
                 JOIN t.glMaintenance gm
                 WHERE t.uniqueRef IS NOT NULL
+                  AND t.uniqueRef <> ''
                   AND t.correspondingRef IS NOT NULL
+                  AND t.correspondingRef <> ''
                   AND gm.id IN :glMaintenanceIds
+                  AND EXISTS (
+                      SELECT c.id
+                      FROM Transactions c
+                      WHERE c.id <> t.id
+                        AND c.uniqueRef = t.correspondingRef
+                        AND c.correspondingRef = t.uniqueRef
+                  )
+                ORDER BY
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.uniqueRef ELSE t.correspondingRef END,
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.correspondingRef ELSE t.uniqueRef END,
+                  t.id
             """)
     Page<Transactions> findMatchesWithRefsByGlMaintenanceIds(
             @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
@@ -221,9 +270,22 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 FROM Transactions t
                 JOIN t.glMaintenance gm
                 WHERE t.uniqueRef IS NOT NULL
+                  AND t.uniqueRef <> ''
                   AND t.correspondingRef IS NOT NULL
+                  AND t.correspondingRef <> ''
                   AND FUNCTION('DATE', t.reconDate) = :reconDate
                   AND gm.id IN :glMaintenanceIds
+                  AND EXISTS (
+                      SELECT c.id
+                      FROM Transactions c
+                      WHERE c.id <> t.id
+                        AND c.uniqueRef = t.correspondingRef
+                        AND c.correspondingRef = t.uniqueRef
+                  )
+                ORDER BY
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.uniqueRef ELSE t.correspondingRef END,
+                  CASE WHEN t.uniqueRef < t.correspondingRef THEN t.correspondingRef ELSE t.uniqueRef END,
+                  t.id
             """)
     Page<Transactions> findMatchesWithRefsByReconDateAndGlMaintenanceIds(
             @Param("reconDate") Date reconDate,
@@ -346,6 +408,37 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.source = :sourceType
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.reconDate = :reconDate
+                  AND t.source = :sourceType
+                  AND t.manualMatchAction='MATCH'
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndReconDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.reconDate = :reconDate
+                  AND t.source = :sourceType
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndReconDateDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.lastCheckedDate = :lastCheckedDate
+                  AND t.source = :sourceType
+                  AND t.manualMatchAction !='MATCH'
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource(String status, GlMaintenance glMaintenance, Date lastCheckedDate, SourceType sourceType);
+
 
     @Query("""
                 SELECT t
@@ -355,6 +448,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.reconDate = :reconDate
                   AND t.source = :sourceType
                   AND t.session.id = :sessionId
+               
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSourceAndSession(
             @Param("status") String status,
@@ -362,6 +456,19 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("reconDate") Date reconDate,
             @Param("sourceType") SourceType sourceType,
             @Param("sessionId") Long sessionId
+    );
+
+    List<Transactions> findByGlMaintenanceAndReconDateAndSource(
+            GlMaintenance glMaintenance,
+            Date reconDate,
+            SourceType sourceType
+    );
+
+    List<Transactions> findByGlMaintenanceAndReconDateAndSourceAndSessionId(
+            GlMaintenance glMaintenance,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId
     );
 
     @Query("""
@@ -413,15 +520,15 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             SELECT t
             FROM Transactions t
             WHERE t.glMaintenance.id IN :glIds
-            AND  t.source = :sourceType
-            AND t.reconDate = :reconDate
-            AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
+              AND t.source = 'BRIDGE'
+              AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
+              AND t.reconDate <= :previousReconDate
+              AND t.reconDate >= :startDate
             """)
-    List<Transactions> findUnusedBridgeRecordsByDateAndGls(
+    List<Transactions> findUnusedBridgeRecordsByGlId(
             @Param("glIds") List<Long> glIds,
-            @Param("reconDate") Date reconDate,
-            @Param("sourceType") SourceType sourceType
-    );
+            @Param("previousReconDate") Date previousReconDate,
+            @Param("startDate") Date startDate);
 
     @Query("""
                 SELECT t.rrn
@@ -787,4 +894,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
 
     Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
+
+    List<Transactions> findAllByLastFlagged(LocalDate lastFlagged);
 }

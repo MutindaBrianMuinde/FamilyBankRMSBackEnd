@@ -160,7 +160,7 @@ public enum NotificationType {
             return wrap(
                     "Action Pending Your Approval",
                     paragraph(
-                            "Hello <strong>" + safe(vars.get("checkerName")) + "</strong>, " +
+                            "Hello <strong>" + "Checker" + "</strong>, " +
                                     "<strong>" + safe(vars.get("makerName")) + "</strong> has submitted an action that requires your approval."
                     ),
                     checkerActionBlock(vars) + actionButton,
@@ -206,6 +206,44 @@ public enum NotificationType {
                     "Reconciliation Result",
                     paragraph(
                             "The reconciliation job for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed. Below is the summary."
+                    ),
+                    reconciliationBlock(vars),
+                    supportFooter(false)
+            );
+        }
+    },
+    ROLLBACK {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - Reconciliation Result";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "Reconciliation Result",
+                    paragraph(
+                            "The rollback  request for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
+                                    "has completed. Below is the summary."
+                    ),
+                    reconciliationBlock(vars),
+                    supportFooter(false)
+            );
+        }
+    },
+    REPORTS {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - Reconciliation Result";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "Reconciliation Result",
+                    paragraph(
+                            "The "+safe(vars.get("reportName"))+ " report request for <strong>" + safe(vars.get("resourceName")) + "</strong> " +
                                     "has completed. Below is the summary."
                     ),
                     reconciliationBlock(vars),

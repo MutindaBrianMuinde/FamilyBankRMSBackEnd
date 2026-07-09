@@ -12,6 +12,8 @@ public enum ReconType {
     VISASETTLEMENTS,
     UTILITIES,
     CLEARING,
-    BRANCH
+    BRANCH,
+    FINANCE,
+    HR
 
 }

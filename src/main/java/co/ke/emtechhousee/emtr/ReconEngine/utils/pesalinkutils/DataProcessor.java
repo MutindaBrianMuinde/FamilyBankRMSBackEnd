@@ -59,8 +59,9 @@ public class DataProcessor {
         int sliceStart = anchorIndex + 1;
 
         if (sliceStart >= newCoreRecords.size()) {
-            throw new RuntimeException("Anchor record [" + anchorTranId + "] is the last record in the file. " +
-                    "Verify the correct file was uploaded for this session and date.");
+            log.info("Pesalink: anchor [{}] is the last record in the file — zero new transactions for session [{}]",
+                    anchorTranId, session.getSessionName());
+            return new ArrayList<>();
         }
 
         List<Transactions> workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
@@ -68,12 +69,13 @@ public class DataProcessor {
 
         int upperBoundIndex = findLastSettlementBatchEnd(workingSlice, session);
 
+        boolean useFallBack = false;
+
         if (upperBoundIndex < 0) {
             log.warn("No valid settlement batch end found for session {}. Returning full working slice.",
                     session.getSessionName());
-
-            throw new ResourceValidationException("No valid settlement batch end found for session " + session.getSessionName() + ".");
-//            return new ArrayList<>(workingSlice);
+            upperBoundIndex = workingSlice.size() - 1;
+            useFallBack = true;
         }
 
         Transactions detectedBoundary = workingSlice.get(upperBoundIndex);
@@ -83,14 +85,26 @@ public class DataProcessor {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Transactions confirmedBoundary = serialService.findBoundary(
-                workingSlice, detectedBoundary, processingDate, session, moduleType.getId(), validTranIds);
+        Transactions confirmedBoundary;
+        if (useFallBack) {
+            log.info("Pesalink: fallback boundary — skipping serialService.findBoundary(), using last transaction tranId=[{}]",
+                    detectedBoundary.getTranId());
+            confirmedBoundary = detectedBoundary;
+        } else {
+            confirmedBoundary = serialService.findBoundary(
+                    workingSlice, detectedBoundary, processingDate, session, moduleType.getId(), validTranIds);
 
-        if (confirmedBoundary == null) {
-            return new ArrayList<>(workingSlice);
+            if (confirmedBoundary == null) {
+                return new ArrayList<>(workingSlice);
+            }
         }
 
         final Transactions finalBoundary = resolveFullBoundaryRecord(confirmedBoundary, workingSlice);
+        if (finalBoundary.getTranId().equals(anchorTranId)) {
+            log.info("Pesalink: finalBoundary [{}] equals anchor — zero new transactions for session [{}]",
+                    anchorTranId, session.getSessionName());
+            return new ArrayList<>();
+        }
 
         serialTrackerRepository
                 .findByModuleTypeAndSessionOrderAndReconDate(

@@ -5,10 +5,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.PreprocessingConfigs;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
-import co.ke.emtechhousee.emtr.ReconEngine.services.OnboardExceptionsService;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ExceptionTemplateService;
+import co.ke.emtechhousee.emtr.ReconEngine.services.*;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -54,30 +51,30 @@ public class ReconEngineController {
     private final ExceptionTemplateService exceptionTemplateService;
     private final PreprocessingConfigs preprocessingConfigs;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
+    private final RangeHandler rangeHandler;
 
 
-//    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
+    //    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
-            return  reconciliationEngine.executeReconciliation(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
+            boolean hasSingleDate = reconRequest.getReconDate() != null && !reconRequest.getReconDate().isBlank();
+            boolean hasRangeDate  = reconRequest.getStartDate() != null && !reconRequest.getStartDate().isBlank() && reconRequest.getEndDate()   != null && !reconRequest.getEndDate().isBlank();
+
+            if (hasSingleDate && hasRangeDate) {
+                return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or startDate/endDate range — not both.").statusCode(HttpStatus.BAD_REQUEST.value()).reconStatus(false).build());
+            }
+            if (!hasSingleDate && !hasRangeDate) {
+                return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or a startDate/endDate range.").statusCode(400).reconStatus(false).build());
+            }
+
+            if (hasSingleDate) {
+                return rangeHandler.executeDate(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
+            }
+            return  rangeHandler.executeRange(reconRequest);
         } catch (FileMissChoiceException fmce) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("status",        "FILE_MISSING_ACTION_REQUIRED");
-            body.put("missingCount",  fmce.getMissingFiles().size());
-            body.put("missingFiles",  fmce.getMissingFiles().stream()
-                    .map(m -> Map.of(
-                            "missingFile", m.fileName()
-                    ))
-                    .toList());
-            body.put("message", fmce.getMessage());
-            body.put("actions", Map.of(
-                    "investigate", "Cancel and investigate the missing files listed above.",
-                    "proceed",     "Re-submit with proceedOnFileMiss=true to continue without the missing files."
-            ));
-            return ResponseEntity.accepted().body(body);
-        }
-        catch (Exception e) {
+            return rangeHandler.buildFileMissResponse(fmce);
+        } catch (Exception e) {
             log.error("Error during reconciliation init: {}", e.getMessage(), e);
 
             EntityResponse<Object> errorResponse = EntityResponse.builder()
@@ -191,32 +188,7 @@ public class ReconEngineController {
 
         return ResponseEntity.ok(summary);
     }
-    @PostMapping(value = "/onboard-exception-template", consumes = "multipart/form-data")
-    public ResponseEntity<TransactionUploadSummary> OnboardExceptions(@RequestParam("file") MultipartFile file, @RequestParam("moduleTypeId") Long moduleTypeId, @RequestParam("glMaintenanceId") Long glMaintenanceId, @RequestParam("saveToDb") Boolean saveToDb,
-                                                                       @Parameter(
-                                                                               description = "Date format of the file's date column. Common values: dd/MM/yyyy, MM/dd/yyyy, dd-MM-yyyy, yyyy-MM-dd",
-                                                                               example = "dd/MM/yyyy",
-                                                                               required = true
-                                                                       )
-                                                                       @RequestParam(value = "dateFormat",required = false)String dateFormat) {
-        TransactionUploadSummary summary = onboardingExceptionService.onboardExceptionsFromTemplate(file, moduleTypeId, glMaintenanceId, saveToDb,dateFormat);
-
-        return ResponseEntity.ok(summary);
-    }
-
-
-    @GetMapping("/onboard-exceptions/template")
-    public ResponseEntity<Resource> downloadTemplateSessionstat() throws IOException {
-        byte[] bytes = onboardingExceptionService.buildTemplate();
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=exception_onboarding_template.xlsx")
-                .contentType(MediaType.parseMediaType(
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .contentLength(bytes.length)
-                .body(new ByteArrayResource(bytes));
-    }
-
+    
 
     @GetMapping("/onboarding-template")
     public ResponseEntity<byte[]> downloadTemplate() throws Exception {

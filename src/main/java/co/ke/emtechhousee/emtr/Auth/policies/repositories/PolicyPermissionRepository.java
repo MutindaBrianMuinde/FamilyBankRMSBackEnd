@@ -14,5 +14,7 @@ public interface PolicyPermissionRepository extends JpaRepository<PolicyPermissi
     void deleteByPoliciesConfig_Id(Long policyId);
 
     void deleteByPoliciesConfig_IdAndPermission_IdIn(Long policyId, Set<Long> ids);
+
+    List<PolicyPermission> findAllByPermissionPermissionName(String permissionPermissionName);
 }
 

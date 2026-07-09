@@ -89,7 +89,6 @@ public class MailServiceImpl implements MailService {
         inbox.open(Folder.READ_ONLY);
 
         try {
-            // Calculate time threshold - FIXED: convert seconds to milliseconds properly
             long timeThresholdSeconds = configurable ?
                     scheduledTimeInterval :
                     mailConfig.getIntervals();
@@ -223,7 +222,7 @@ public class MailServiceImpl implements MailService {
 
             Multipart multipart = (Multipart) content;
 
-            // Recursively process all parts including nested multipart
+
             List<BodyPart> attachments = findAllAttachments(multipart);
 
             if (attachments.isEmpty()) {
@@ -273,11 +272,10 @@ public class MailServiceImpl implements MailService {
         for (int i = 0; i < multipart.getCount(); i++) {
             BodyPart bodyPart = multipart.getBodyPart(i);
 
-            // Check if this part itself is an attachment
             if (isAttachmentPart(bodyPart)) {
                 attachments.add(bodyPart);
             }
-            // If it's nested multipart, recurse into it
+
             else if (bodyPart.getContent() instanceof Multipart) {
                 Multipart nestedMultipart = (Multipart) bodyPart.getContent();
                 attachments.addAll(findAllAttachments(nestedMultipart));

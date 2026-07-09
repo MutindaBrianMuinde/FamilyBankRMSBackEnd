@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.Tran
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRColumnConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRTrantypeFilterRequest;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.FileValueBindingRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.LineFilterRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.balancebuilder.BalanceRuleRequest;
@@ -46,6 +47,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRReconT
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.TransactionUtils;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -142,6 +144,33 @@ public class GFRService {
             }
 
             filetypeConfig.setColumns(columnConfigs);
+
+            // Map file value bindings
+            if (req.getFileValueBindings() != null && !req.getFileValueBindings().isEmpty()) {
+                List<GFRFileValueBinding> valueBindings = req.getFileValueBindings().stream()
+                        .map(b -> {
+                            GFRFileValueBinding binding = new GFRFileValueBinding();
+                            binding.setTargetField(b.getTargetField());
+                            binding.setSourceRow(b.getSourceRow());
+                            binding.setSourceColIndex(b.getSourceColIndex());
+                            binding.setSourceStartPosition(b.getSourceStartPosition());
+                            binding.setSourceEndPosition(b.getSourceEndPosition());
+                            binding.setRegexPattern(b.getRegexPattern());
+                            binding.setRegexGroup(b.getRegexGroup());
+                            binding.setHeader(b.getHeader());
+                            binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                            binding.setIdentifierColumn(b.getIdentifierColumn());
+                            binding.setIdentifierMatchType(b.getIdentifierMatchType() != null ? b.getIdentifierMatchType() : "CONTAINS");
+                            binding.setIdentifierValue(b.getIdentifierValue());
+                            binding.setValueExtractionType(b.getValueExtractionType() != null ? b.getValueExtractionType() : "SAME_CELL_AFTER_MARKER");
+                            binding.setValueColumn(b.getValueColumn());
+                            binding.setScopeMode(b.getScopeMode() != null ? b.getScopeMode() : "GLOBAL");
+                            binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
+                            binding.setFiletypeConfig(filetypeConfig);
+                            return binding;
+                        }).collect(Collectors.toList());
+                filetypeConfig.setFileValueBindings(valueBindings);
+            }
 
             // Map multi-filter rules directly to filetypeConfig
             if (req.getLineFilters() != null && !req.getLineFilters().isEmpty()) {
@@ -591,6 +620,7 @@ public class GFRService {
                 updateTranTypeFilterConfig(existingFiletype, req.getTrantypeFilter());
                 createReferencePipeline(req, existingFiletype);
                 updateBalanceConfig(existingFiletype, req.getBalanceConfig());
+                updateFileValueBindings(existingFiletype, req.getFileValueBindings());
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -680,6 +710,36 @@ public class GFRService {
 
         filetypeConfig.getColumns().clear();
         filetypeConfig.getColumns().addAll(updatedColumns);
+    }
+
+    private void updateFileValueBindings(GFRFiletypeConfig filetypeConfig, List<FileValueBindingRequest> bindingRequests) {
+        filetypeConfig.getFileValueBindings().clear();
+        if (bindingRequests == null || bindingRequests.isEmpty()) {
+            return;
+        }
+        List<GFRFileValueBinding> updated = bindingRequests.stream()
+                .map(b -> {
+                    GFRFileValueBinding binding = new GFRFileValueBinding();
+                    binding.setTargetField(b.getTargetField());
+                    binding.setSourceRow(b.getSourceRow());
+                    binding.setSourceColIndex(b.getSourceColIndex());
+                    binding.setSourceStartPosition(b.getSourceStartPosition());
+                    binding.setSourceEndPosition(b.getSourceEndPosition());
+                    binding.setRegexPattern(b.getRegexPattern());
+                    binding.setRegexGroup(b.getRegexGroup());
+                    binding.setHeader(b.getHeader());
+                    binding.setExtractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION");
+                    binding.setIdentifierColumn(b.getIdentifierColumn());
+                    binding.setIdentifierMatchType(b.getIdentifierMatchType() != null ? b.getIdentifierMatchType() : "CONTAINS");
+                    binding.setIdentifierValue(b.getIdentifierValue());
+                    binding.setValueExtractionType(b.getValueExtractionType() != null ? b.getValueExtractionType() : "SAME_CELL_AFTER_MARKER");
+                    binding.setValueColumn(b.getValueColumn());
+                    binding.setScopeMode(b.getScopeMode() != null ? b.getScopeMode() : "GLOBAL");
+                    binding.setEnabled(b.getEnabled() != null ? b.getEnabled() : true);
+                    binding.setFiletypeConfig(filetypeConfig);
+                    return binding;
+                }).collect(Collectors.toList());
+        filetypeConfig.getFileValueBindings().addAll(updated);
     }
 
     private void updateLinesFilterConfig(GFRFiletypeConfig existingFiletype, List<LineFilterRuleRequest> lineFilterRules) {
@@ -1031,7 +1091,7 @@ public class GFRService {
                     transactionFilePreview.checkReconciliationFile(reconDate, previewRequest, optionalReconType);
 
             if (transactions == null || ObjectUtils.isEmpty(transactions.getSecond())) {
-                throw new PreviewTransactionsNotFoundException("Transactions not found");
+                throw new ResourceNotFoundException("Transactions not found");
             }
 
             List<TransactionRecord> fileTransactions = transactions.getSecond();

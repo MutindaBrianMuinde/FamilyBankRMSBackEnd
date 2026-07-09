@@ -42,9 +42,33 @@ public class ModuleFullExportController {
         }
     }
 
+    @GetMapping("/gl/{glMaintenanceId}")
+    public ResponseEntity<EntityResponse<?>> exportGl(@PathVariable Long glMaintenanceId) {
+        try {
+            Map<String, Object> data = moduleFullExportService.exportGlWithChildren(glMaintenanceId);
+
+            return ResponseEntity.ok(EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("GL export generated successfully")
+                    .entity(data)
+                    .build());
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.NOT_FOUND.value())
+                    .message(e.getMessage())
+                    .build());
+        } catch (Exception e) {
+            log.error("Error exporting gl {}: {}", glMaintenanceId, e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                    .message("Error generating GL export")
+                    .build());
+        }
+    }
+
     @PostMapping("/import")
     public ResponseEntity<EntityResponse<?>> importModule(@RequestBody Map<String, Object> payload) {
-        try {
+//        try {
             Map<String, Object> data = moduleFullExportService.importModuleWithChildren(payload);
 
             return ResponseEntity.ok(EntityResponse.builder()
@@ -52,16 +76,49 @@ public class ModuleFullExportController {
                     .message("Module import completed successfully")
                     .entity(data)
                     .build());
+//        }
+//        catch (IllegalArgumentException e) {
+//            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
+//                    .statusCode(HttpStatus.BAD_REQUEST.value())
+//                    .message(e.getMessage())
+//                    .build());
+//        } catch (Exception e) {
+//            log.error("Error importing module export payload: {}", e.getMessage(), e);
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
+//                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+//                    .message("Error importing module export payload")
+//                    .build());
+//        }
+    }
+
+    @PostMapping("/gl/import")
+    public ResponseEntity<EntityResponse<?>> importGl(
+            @RequestParam Long moduleTypeId,
+            @RequestBody Map<String, Object> payload
+    ) {
+        try {
+            Map<String, Object> data = moduleFullExportService.importGlWithChildren(moduleTypeId, payload);
+
+            return ResponseEntity.ok(EntityResponse.builder()
+                    .statusCode(HttpStatus.OK.value())
+                    .message("GL import completed successfully")
+                    .entity(data)
+                    .build());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
                     .statusCode(HttpStatus.BAD_REQUEST.value())
                     .message(e.getMessage())
                     .build());
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(EntityResponse.builder()
+                    .statusCode(HttpStatus.NOT_FOUND.value())
+                    .message(e.getMessage())
+                    .build());
         } catch (Exception e) {
-            log.error("Error importing module export payload: {}", e.getMessage(), e);
+            log.error("Error importing gl export payload into module {}: {}", moduleTypeId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
                     .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
-                    .message("Error importing module export payload")
+                    .message("Error importing GL export payload")
                     .build());
         }
     }

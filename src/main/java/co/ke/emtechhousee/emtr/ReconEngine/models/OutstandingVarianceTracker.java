@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.models;
 
 
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import jakarta.persistence.*;
 import lombok.*;
@@ -14,8 +15,8 @@ import java.util.Date;
         name = "outstanding_variance_tracker",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        name = "uk_recon_date_gl_id",
-                        columnNames = {"recon_date", "gl_maintenance_id"}
+                        name = "uk_recon_date_gl_id_branch_currency",
+                        columnNames = {"recon_date", "gl_maintenance_id", "branch", "currency"}
                 )
         }
 )
@@ -31,6 +32,9 @@ public class OutstandingVarianceTracker {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance_ovt"))
     private GlMaintenance glMaintenance;
+
+    private String branch;
+    private String currency;
 
     @Temporal(TemporalType.DATE)
     private Date reconDate;

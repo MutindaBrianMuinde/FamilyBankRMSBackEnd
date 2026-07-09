@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.services.BalanceMatcher;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
@@ -91,6 +92,7 @@ public class ReconciliationEngine {
     private final FloatReconService floatReconService;
     private final VarianceCalculationService varianceCalculationService;
     private final GlobalRollbackRequestService globalRollbackRequestService;
+    private final BalanceMatcher balanceMatcher;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -228,7 +230,9 @@ public class ReconciliationEngine {
                     })
                     .collect(Collectors.toList());
 
-            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId) || ReconType.BRANCH.equals(moduleType.getReconType());
+            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
+
             if (isControlledGl) {
                 List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
                 allRecords.addAll(allCoreRecords);
@@ -297,6 +301,23 @@ public class ReconciliationEngine {
                             first = false;
                         }
                         if (!atLeastOneNonNull) {
+                            log.error("Transaction with all null/empty key columns detected. " +
+                                      "Columns configured: {} | " +
+                                      "RRN={} | TranId={} | Branch={} | TranAmount={} | ccy={} | " +
+                                      "TranDate={} | TranType={} | RefNum={} | " +
+                                      "GlAccount={} | StatementAccount={} | Source={}",
+                                    tpColumns,
+                                    txn.getRrn(),
+                                    txn.getTranId(),
+                                    txn.getBranch(),
+                                    txn.getTranAmount(),
+                                    txn.getTransactionCurrency(),
+                                    txn.getTranDate(),
+                                    txn.getTranType(),
+                                    txn.getRefNum(),
+                                    txn.getGlAccount(),
+                                    txn.getStatementAccount(),
+                                    txn.getSource());
                             throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
                         return sb.isEmpty() ? null : sb.toString();
@@ -333,21 +354,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            coreDuplicates = coreGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                coreDuplicates = new ArrayList<>();
+                coreGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            } else {
+                coreDuplicates = coreGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            coreGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert coreKeyFn != null;
-                        String dupKey = coreKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueCore.put(dupKey, t);
-                        }
-                    });
+                coreGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            }
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -380,21 +414,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            thirdPartyDuplicates = tpGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                thirdPartyDuplicates = new ArrayList<>();
+                tpGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            } else {
+                thirdPartyDuplicates = tpGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            tpGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert tpKeyFn != null;
-                        String dupKey = tpKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueThirdParty.put(dupKey, t);
-                        }
-                    });
+                tpGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            }
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
@@ -506,14 +553,47 @@ public class ReconciliationEngine {
         boolean isStreamEnabled = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageValueStreamingTrue(moduleType.getId());
         boolean isMultiPairerResolution = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(moduleType.getId());
         boolean applyVarianceCheck = Boolean.TRUE.equals(moduleType.getPostVarianceCheck());
+        boolean autoBalanceMatching = Boolean.TRUE.equals(moduleType.getAutoBalanceMatching());
 
         MatchResult matchResult;
         List<Transactions> unmatchedCore = new ArrayList<>();
         List<Transactions> unmatchedThirdParty = new ArrayList<>();
         Map<String, Transactions> allCoreTransactionsByDupKey;
         Map<String, Transactions> allThirdPartyTransactionsByDupKey;
+        Map<String, Map<String, Transactions>> autoBalanceCoreGroups = null;
+        Map<String, Map<String, Transactions>> autoBalanceThirdPartyGroups = null;
 
-        if (hasManyToManyMatching) {
+        if (autoBalanceMatching) {
+            if (tpis.size() > 1) {
+                throw new InvalidConfigException(
+                        "AutoBalanceMatching requires exactly one TPI to be configured, but found " + tpis.size() +
+                                ". Please deactivate all but one TPI for this module.");
+            }
+            TransactionPairIdentifier autoBalanceTpi = tpis.getFirst();
+
+            Map<String, Map<String, Transactions>> coreRrnGroups = buildAllRrnGroupMap(uniqueCoreTransactions, coreDuplicates, autoBalanceTpi, true);
+            Map<String, Map<String, Transactions>> thirdPartyRrnGroups = buildAllRrnGroupMap(uniqueThirdPartyTransactions, thirdPartyDuplicates, autoBalanceTpi, false);
+
+            log.info("AutoBalanceMatching: core groups={}, thirdParty groups={}", coreRrnGroups.size(), thirdPartyRrnGroups.size());
+
+            autoBalanceCoreGroups = coreRrnGroups;
+            autoBalanceThirdPartyGroups = thirdPartyRrnGroups;
+            matchResult = balanceMatcher.confirmBalances(processingDate, moduleType, coreRrnGroups, thirdPartyRrnGroups);
+
+            Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
+            Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
+
+            coreRrnGroups.forEach((groupKey, dupKeyToTxn) ->
+                    dupKeyToTxn.forEach((dupKey, txn) -> {
+                        if (!matchedCoreKeys.contains(dupKey)) unmatchedCore.add(txn);
+                    }));
+            thirdPartyRrnGroups.forEach((groupKey, dupKeyToTxn) ->
+                    dupKeyToTxn.forEach((dupKey, txn) -> {
+                        if (!matchedThirdPartyKeys.contains(dupKey)) unmatchedThirdParty.add(txn);
+                    }));
+
+
+        } else if (hasManyToManyMatching) {
             allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
             Map<String, Transactions> finalAllCoreTransactionsByDupKey = allCoreTransactionsByDupKey;
             coreDuplicates.forEach(txn -> {
@@ -559,7 +639,7 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
-        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty())) {
+        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) && !moduleType.getReconType().equals(ReconType.BRANCH)) {
             for (Transactions txn : unmatchedCore) {
                     varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
             }
@@ -585,6 +665,11 @@ public class ReconciliationEngine {
         varianceTracking.persistAllVariances(gls, processingDate);
         if (applyVarianceCheck) {
             try {
+                if (autoBalanceMatching) {
+                    varianceTracking.persistAutoBalanceVariances(gls, processingDate, autoBalanceCoreGroups, autoBalanceThirdPartyGroups);
+                    return;
+                }
+
                 Map<Long, UnmatchedTotals> unmatchedPerGl = varianceTracking.getUnmatchedTotalsPerGl();
                 Map<Long, List<GLBalance>> balancesByGl = allGlBalances.stream().collect(Collectors.groupingBy(b -> b.getGlMaintenance().getId()));
                 Map<Long, BigDecimal> sourceClosingByGl = new HashMap<>();
@@ -721,17 +806,11 @@ public class ReconciliationEngine {
             String thirdKey = thirdToKey.get(candidate);
             if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
 
-            Optional<String> failedField = ruleCheck(coreTxn, candidate, rules);
-            if (failedField.isPresent()) {
-                failureReason = "RULE MISMATCH";
-                failureDescription = "Rule mismatch on field: " + failedField.get();
-                continue;
-            }
-
             GlMaintenance coreGl = coreTxn.getGlMaintenance();
-            if (checkAllTolerances(coreTxn, candidate, rules, coreGl)) {
-                failureReason = "AMOUNT MISMATCH";
-                failureDescription = "Amount tolerance exceeded on column";
+            String ruleFailure = evaluateRules(coreTxn, candidate, rules, coreGl);
+            if (ruleFailure != null) {
+                failureReason = ruleFailure;
+                failureDescription = ruleFailure;
                 continue;
             }
 
@@ -746,12 +825,37 @@ public class ReconciliationEngine {
                 }
             }
 
-            String conditionFailure = conditionChecker(coreTxn, candidate, rules);
-            if (conditionFailure != null) {
-                failureReason = conditionFailure;
-                failureDescription = conditionFailure;
-                continue;
-            }
+//            Optional<String> failedField = ruleCheck(coreTxn, candidate, rules);
+//            if (failedField.isPresent()) {
+//                failureReason = "RULE MISMATCH";
+//                failureDescription = "Rule mismatch on field: " + failedField.get();
+//                continue;
+//            }
+//
+//            GlMaintenance coreGl = coreTxn.getGlMaintenance();
+//            if (checkAllTolerances(coreTxn, candidate, rules, coreGl)) {
+//                failureReason = "AMOUNT MISMATCH";
+//                failureDescription = "Amount tolerance exceeded on column";
+//                continue;
+//            }
+//
+//            GlMaintenance thirdPartyGl = candidate.getGlMaintenance();
+//            if (glNumberMatchWithStatementAccount) {
+//                ReconHelperMethods.Validator validator =
+//                        helperMethods.validator(coreTxn, candidate, coreGl, thirdPartyGl);
+//                if (!validator.isValid()) {
+//                    failureReason = "WRONG_ACCOUNT: " + validator.errorDescription();
+//                    failureDescription = null;
+//                    continue;
+//                }
+//            }
+//
+//            String conditionFailure = conditionChecker(coreTxn, candidate, rules);
+//            if (conditionFailure != null) {
+//                failureReason = conditionFailure;
+//                failureDescription = conditionFailure;
+//                continue;
+//            }
 
             matchedPairer = candidate;
             break; //unblock
@@ -1814,6 +1918,9 @@ public class ReconciliationEngine {
 
     private void normalizeAmount(Transactions txn) {
         BigDecimal amt = txn.getTranAmount();
+        if (txn.getTranType() == null || txn.getTranType().isEmpty()) {
+            throw new ResourceValidationException("System is not configured to handle unknown TranTypes, must be either Cr of Dr");
+        }
         if (amt != null) {
             txn.setTranAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
         }
@@ -1893,9 +2000,9 @@ public class ReconciliationEngine {
     }
 
 
-    private static class MatchResult {
-        final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
-        final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
+    public static class MatchResult {
+        public final Map<String, String> coreToThirdParty = new ConcurrentHashMap<>();
+        public final Map<String, String> matchedByRule = new ConcurrentHashMap<>();
     }
 
     private String conditionChecker(Transactions core, Transactions thirdParty, List<MatchingRuleConfig> rules) {
@@ -1955,6 +2062,76 @@ public class ReconciliationEngine {
                         "  3. Alternatively, enrich the file before upload.",
                 side, fieldName, rrn, tranId, refNum, narration, remarks, amount, tranDate, fieldName
         );
+    }
+
+
+    private String evaluateRules(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules, GlMaintenance coreGl) {
+        for (MatchingRuleConfig rule: rules) {
+            if (rule.getMatchConditions() != null && !rule.getMatchConditions().isEmpty()) {
+                boolean hasActiveConditions = rule.getMatchConditions().stream()
+                        .anyMatch(c -> Boolean.TRUE.equals(c.getStatus()));
+                if (hasActiveConditions) {
+                    String conditionNotMet = conditionEvaluator.evaluate(coreTxn, thirdPartyTxn, rule);
+                    if (conditionNotMet != null) {
+                        continue;
+                    }
+                }
+            }
+
+            Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
+            Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
+
+            boolean isAmountColumn = helperMethods.isAmountColumn(rule.getSourceColumn()) && coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal;
+
+            if (!isAmountColumn) {
+                if (!applyOperator(rule.getOperator(), coreValue, thirdPartyValue, rule.getValue(), rule.getPairGroup())) {
+                    return "RULE MISMATCH: Rule mismatch on field: " + rule.getSourceColumn();
+                }
+            }
+
+            if (coreValue instanceof BigDecimal amount1 && thirdPartyValue instanceof BigDecimal amount2) {
+                BigDecimal tolerance;
+                if (coreGl != null && coreGl.getTolerance() != null && coreGl.getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                    tolerance = coreGl.getTolerance();
+                } else {
+                    tolerance = rule.getTolerance() != null ? rule.getTolerance() : BigDecimal.ZERO;
+                }
+                BigDecimal diff = amount1.subtract(amount2).abs();
+                if (diff.compareTo(tolerance) > 0) {
+                    return "AMOUNT TOLERANCE EXCEEDED: Difference of " + diff + " exceeds tolerance of " + tolerance;
+                }
+            }
+        }
+        return null;
+    }
+
+
+    private Map<String, Map<String, Transactions>>buildAllRrnGroupMap(Map<String, Transactions> uniqueMap, List<Transactions> duplicates, TransactionPairIdentifier tpi, boolean isCoreSide) {
+
+        String column = isCoreSide ? tpi.getSourceColumn() : tpi.getDestinationColumn();
+        Map<String, Map<String, Transactions>> groupMap = new HashMap<>();
+
+        for (Map.Entry<String, Transactions> entry : uniqueMap.entrySet()) {
+            String dupKey = entry.getKey();
+            Transactions txn = entry.getValue();
+            Object raw = getFieldValue(txn, column);
+            if (raw == null || raw.toString().isBlank()) {
+                throw new ResourceValidationException("Ensure every transaction has a non-blank value in the configured TPI column.");
+            }
+            String groupKey = raw.toString().trim();
+            groupMap.computeIfAbsent(groupKey, k -> new LinkedHashMap<>()).put(dupKey, txn);
+        }
+
+        for (Transactions txn : duplicates) {
+            Object raw = getFieldValue(txn, column);
+            if (raw == null || raw.toString().isBlank()) {
+                throw new ResourceValidationException("Ensure every transaction has a non-blank value in the configured TPI column.");
+            }
+            String groupKey = raw.toString().trim();
+            groupMap.computeIfAbsent(groupKey, k -> new LinkedHashMap<>()).put(groupKey + "_dup_" + txn.getId(), txn);
+        }
+
+        return groupMap;
     }
 
 }

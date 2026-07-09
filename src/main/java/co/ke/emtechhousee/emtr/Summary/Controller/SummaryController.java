@@ -38,8 +38,10 @@ public class SummaryController {
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
             @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
             @RequestParam(value = "glMaintenanceId", required = false) Long glMaintenanceId,
-            @RequestParam(value = "sessionId", required = false) Long sessionId) {
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
+            @RequestParam(value = "branchCode", required = false) String branchCode) {
         try {
+
             Long resolvedModuleTypeId = moduleTypeId;
             String moduleName = "UnknownModule";
 
@@ -55,12 +57,28 @@ public class SummaryController {
                 moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
             }
             byte[] excelData = glMaintenanceId != null
-                    ? summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId)
-                    : summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId);
+                    ? summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode)
+                    : summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-            headers.setContentDispositionFormData("attachment",
-                    String.format("Summary_%tF_Module_%s.xlsx", reconDate, moduleName));
+            String fileName;
+            log.info("BRANCH {}",branchCode);
+
+            if (branchCode != null && !branchCode.trim().isEmpty()) {
+                fileName = String.format(
+                        "branch_%s_Summary_%tF_Module_%s.xlsx",
+                        branchCode,
+                        reconDate,
+                        moduleName
+                );
+            } else {
+                fileName = String.format(
+                        "Summary_%tF_Module_%s.xlsx",
+                        reconDate,
+                        moduleName
+                );
+            }
+            headers.setContentDispositionFormData("attachment", fileName);
 
             return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
 

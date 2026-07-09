@@ -26,6 +26,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
@@ -101,9 +102,9 @@ public class DraftsService {
     public <T> T getDraft(Long entityId, Class<T> clazz) {
         DraftTable draftTable = draftsRepository.findByEntityId(entityId)
                 .orElseThrow(() -> new ResourceNotFoundException("Draft does not exist"));
-        if(draftTable.getMaker().equals(getCurrentUser())) {
-            throw new IllegalStateException("You cannot review your own request");
-        }
+//        if(draftTable.getMaker().equals(getCurrentUser())) {
+//            throw new MakerCheckerFailException();
+//        }
         try {
             return objectMapper.readValue(draftTable.getUpdatedData(), clazz);
         } catch (JsonProcessingException e) {
@@ -217,6 +218,7 @@ public class DraftsService {
 
             user.setFirstName(userDraft.getFirstName());
             user.setLastName(userDraft.getLastName());
+            user.setEmail(userDraft.getEmail());
             user.setApprovalRemarks(userDraft.getApprovalRemarks());
             user.setRoleConfig(roleConfig);
         }

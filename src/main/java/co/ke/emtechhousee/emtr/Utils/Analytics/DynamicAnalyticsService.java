@@ -1,7 +1,10 @@
 package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.VarianceDetailsDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -41,6 +44,7 @@ public class DynamicAnalyticsService {
     private GlMaintenanceRepository glMaintenanceRepository;
 
     private final ModuleTypeRepo moduleTypeRepo;
+    private final ReconBranchesRepository reconBranchesRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
 
 
@@ -77,8 +81,104 @@ public class DynamicAnalyticsService {
     // SUMMARY  /api/v1/analytics/summary
     // ─────────────────────────────────────────────────────────────────────────
 
+    public EntityResponse getBranchAnalyticsSummary(Date date, Long moduleId,
+                                                    Long glMaintenanceId, Long sessionId,
+                                                    String branchCode, String currencyCode) {
+        EntityResponse response = new EntityResponse();
+        try {
+            String normalizedBranchCode = normalizeBranchCode(branchCode);
+//            if (normalizedBranchCode == null) {
+//                throw new IllegalArgumentException("branchCode is required");
+//            }
+
+            String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+
+            List<Map<String, Object>> perGlSummaries = new ArrayList<>();
+            for (Long glId : glIds) {
+                perGlSummaries.add(calculateBranchSummary(dateStr, glId, sessionId, moduleId, date, normalizedBranchCode, currencyCode));
+            }
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            if (glMaintenanceId != null) {
+                payload.put("mode", "per_gl");
+                payload.put("glBreakdown", perGlSummaries);
+            } else {
+                payload.put("mode", "module_aggregate");
+                payload.put("aggregate", buildCombinedSummary(perGlSummaries));
+                payload.put("glBreakdown", perGlSummaries);
+            }
+
+            payload.put("moduleId", moduleId);
+            payload.put("branchCode", normalizedBranchCode);
+            if (glMaintenanceId != null) payload.put("glMaintenanceId", glMaintenanceId);
+            if (sessionId != null) payload.put("sessionId", sessionId);
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(payload);
+            response.setMessage("Branch analytics summary retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting branch analytics summary: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
+
+    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId) {
+        EntityResponse response = new EntityResponse();
+        try {
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, sessionId)
+                    .stream()
+                    .filter(row -> row.getBranchCode() != null && !row.getBranchCode().isBlank())
+                    .collect(Collectors.toMap(
+                            row -> normalizeBranchCode(row.getBranchCode()),
+                            DynamicAnalyticsRepository.BranchRecordCount::getRecordCount,
+                            Long::sum,
+                            LinkedHashMap::new
+                    ));
+
+            List<Map<String, Object>> branches = reconBranchesRepository.findByModuleTypeIdWithGls(moduleId)
+                    .stream()
+                    .map(branch -> buildBranchCountRow(branch, countsByBranch))
+                    .sorted(Comparator.comparing(row -> Objects.toString(row.get("name"), "")))
+                    .collect(Collectors.toList());
+
+            long totalCount = branches.stream()
+                    .mapToLong(row -> ((Number) row.getOrDefault("recordCount", 0L)).longValue())
+                    .sum();
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("moduleId", moduleId);
+            if (glMaintenanceId != null) payload.put("glMaintenanceId", glMaintenanceId);
+            if (sessionId != null) payload.put("sessionId", sessionId);
+            payload.put("totalCount", totalCount);
+            payload.put("branches", branches);
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(payload);
+            response.setMessage("Branch record counts retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting branch record counts: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
+
+    private Map<String, Object> buildBranchCountRow(ReconBranches branch, Map<String, Long> countsByBranch) {
+        String branchCode = normalizeBranchCode(branch.getBranchCode());
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", branch.getId());
+        row.put("name", branch.getName());
+        row.put("branchCode", branch.getBranchCode());
+        row.put("recordCount", countsByBranch.getOrDefault(branchCode, 0L));
+        return row;
+    }
+
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
-                                              Long glMaintenanceId, Long sessionId) {
+                                              Long glMaintenanceId, Long sessionId, String branchCode, String currencyCode) {
         EntityResponse response = new EntityResponse();
         try {
             String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
@@ -158,6 +258,128 @@ public class DynamicAnalyticsService {
         return combined;
     }
 
+    private Map<String, Object> calculateBranchSummary(String reconDate,
+                                                       Long glMaintenanceId,
+                                                       Long sessionId,
+                                                       Long moduleId,
+                                                       Date date,
+                                                       String branchCode,
+                                                       String currencyCode) {
+        Query glQuery = entityManager.createNativeQuery(
+                """
+                        SELECT g.gl_name, g.gl_number, g.statement_account_number,
+                               (SELECT STRING_AGG(c.currency_name, ', ')
+                                FROM currency c
+                                JOIN gl_maintenance_currencies gmc ON c.id = gmc.currency_id
+                                WHERE gmc.gl_maintenance_id = g.id) as currency_names
+                        FROM gl_maintenance g
+                        WHERE g.id = ?1
+                        """
+        );
+        glQuery.setParameter(1, glMaintenanceId);
+        Object[] glResult = (Object[]) glQuery.getSingleResult();
+
+        List<Long> glIds = List.of(glMaintenanceId);
+        List<String> distinctStatuses = null;
+        if(branchCode != null){
+            distinctStatuses = analyticsRepository
+                    .findDistinctTrackerStatusesByDateAndGlIdsAndBranchCode(date, glIds, branchCode, sessionId);
+
+        }else {
+            distinctStatuses = analyticsRepository
+                    .findDistinctTrackerStatusesByDateAndGlIds(date, glIds, sessionId);
+        }
+
+        long totalCount = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
+
+        for (String status : distinctStatuses) {
+            long count= 0;
+            BigDecimal amount = null;
+            if(branchCode != null){
+                count = analyticsRepository
+                        .countTrackerByStatusAndDateAndGlIdsAndBranchCode(date, status, glIds, branchCode, sessionId);
+                amount = analyticsRepository
+                        .sumTrackerAmountByStatusAndDateAndGlIdsAndBranchCode(date, status, glIds, branchCode, sessionId);
+            }else {
+                count = analyticsRepository
+                        .countTrackerByStatusAndDateAndGlIds(date, status, glIds, sessionId);
+                amount = analyticsRepository
+                        .sumTrackerAmountByStatusAndDateAndGlIds(date, status, glIds, sessionId);
+            }
+
+
+
+
+            if (amount == null) amount = BigDecimal.ZERO;
+            totalCount += count;
+            totalAmount = totalAmount.add(amount);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count", count);
+            d.put("amount", amount);
+            statusDetails.put(status, d);
+        }
+
+        long matchCount = analyticsRepository.countMatchesByDateAndGlIdsAndBranchCode(date, glIds, branchCode, sessionId);
+        if (matchCount > 0) {
+            BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateAndGlIdsAndBranchCode(date, glIds, branchCode, sessionId);
+            if (matchAmount == null) matchAmount = BigDecimal.ZERO;
+            totalCount += matchCount;
+            totalAmount = totalAmount.add(matchAmount);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count", matchCount);
+            d.put("amount", matchAmount);
+            statusDetails.put("Match", d);
+        }
+
+        final long finalTotal = totalCount;
+        Map<String, Map<String, Object>> statusSummary = new LinkedHashMap<>();
+        statusDetails.forEach((status, data) -> {
+            long cnt = (Long) data.get("count");
+            BigDecimal amt = (BigDecimal) data.get("amount");
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count", cnt);
+            info.put("amount", amt);
+            info.put("percentage", finalTotal > 0
+                    ? BigDecimal.valueOf((cnt * 100.0) / finalTotal).setScale(2, RoundingMode.HALF_UP) + "%"
+                    : "0%");
+            statusSummary.put(status, info);
+        });
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("glMaintenanceId", glMaintenanceId);
+        summary.put("glName", glResult[0]);
+        summary.put("glNumber", glResult[1]);
+        summary.put("stmtAcctNumber", glResult[2]);
+        summary.put("currency", glResult[3]);
+        summary.put("reconDate", reconDate);
+        summary.put("branchCode", branchCode);
+        summary.put("totalCount", totalCount);
+        summary.put("totalAmount", totalAmount);
+        summary.put("statusBreakdown", statusSummary);
+        summary.put("distinctStatuses", statusDetails.keySet());
+        moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
+            if (Boolean.TRUE.equals(moduleType.getPostVarianceCheck())) {
+                List<VarianceDetailsDTO> varianceDetailsList = outstandingVarianceTrackerRepository.findVarianceDetails(date, glMaintenanceId, branchCode, currencyCode);
+                List<Map<String, Object>> varianceBreakdown = varianceDetailsList.stream()
+                        .map(v -> {
+                            Map<String, Object> entry = new LinkedHashMap<>();
+                            entry.put("branch", v.getBranchCode());
+                            entry.put("currency", v.getCurrencyCode());
+                            entry.put("sourceClosingBal", v.getSourceClosingBalance());
+                            entry.put("destinationClosingBal", v.getDestinationClosingBalance());
+                            entry.put("netVariance", v.getNetVariance());
+                            return entry;
+                        })
+                        .collect(Collectors.toList());
+                summary.put("varianceBreakdown", varianceBreakdown);
+            }
+        });
+
+        return summary;
+    }
+
     private Map<String, Object> calculateSummary(String reconDate,
                                                  Long glMaintenanceId,
                                                  Long sessionId,
@@ -165,12 +387,16 @@ public class DynamicAnalyticsService {
                                                  Date date) {
         Query glQuery = entityManager.createNativeQuery(
                 """
-                        SELECT g.gl_name, g.gl_number, g.statement_account_number, c.currency_name
-                        FROM gl_maintenance g JOIN currency c ON g.currency_id = c.id
-                        WHERE g.id = :id
+                        SELECT g.gl_name, g.gl_number, g.statement_account_number, 
+                               (SELECT STRING_AGG(c.currency_name, ', ') 
+                                FROM currency c 
+                                JOIN gl_maintenance_currencies gmc ON c.id = gmc.currency_id 
+                                WHERE gmc.gl_maintenance_id = g.id) as currency_names
+                        FROM gl_maintenance g
+                        WHERE g.id = ?1
                         """
         );
-        glQuery.setParameter("id", glMaintenanceId);
+        glQuery.setParameter(1, glMaintenanceId);
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
         List<Long> glIds = List.of(glMaintenanceId);
@@ -238,18 +464,34 @@ public class DynamicAnalyticsService {
         summary.put("distinctStatuses", statusDetails.keySet());
 
 
-        //For GLs with Variance Tracking
+        //For GLs with Variance Trackingi
+
         moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
             if (Boolean.TRUE.equals(moduleType.getPostVarianceCheck())) {
-                outstandingVarianceTrackerRepository
-                        .findByReconDateAndGlId(date, glMaintenanceId)
-                        .ifPresent(varianceDetailsDTO -> {
-                            summary.put("sourceClosingBal",        varianceDetailsDTO.getSourceClosingBalance());
-                            summary.put("destinationClosingBal",   varianceDetailsDTO.getDestinationClosingBalance());
-                            summary.put("netVariance",             varianceDetailsDTO.getNetVariance());
-                        });
+                List<VarianceDetailsDTO> varianceDetailsDTOList = outstandingVarianceTrackerRepository.findByReconDateAndGlId(date, glMaintenanceId);
+                List<Map<String, Object>> varianceBreakdown = varianceDetailsDTOList.stream()
+                        .map(v -> {
+                            Map<String, Object> entry = new LinkedHashMap<>();
+                            entry.put("branch", v.getBranchCode());
+                            entry.put("currency", v.getCurrencyCode());
+                            entry.put("sourceClosingBal", v.getSourceClosingBalance());
+                            entry.put("destinationClosingBal", v.getDestinationClosingBalance());
+                            entry.put("netVariance", v.getNetVariance());
+                            return entry;
+                        })
+                        .collect(Collectors.toList());
+                summary.put("varianceBreakdown", varianceBreakdown);
             }
         });
+//                outstandingVarianceTrackerRepository
+//                        .findByReconDateAndGlId(date, glMaintenanceId)
+//                        .ifPresent(varianceDetailsDTO -> {
+//                            summary.put("sourceClosingBal", varianceDetailsDTO.getSourceClosingBalance());
+//                            summary.put("destinationClosingBal", varianceDetailsDTO.getDestinationClosingBalance());
+//                            summary.put("netVariance", varianceDetailsDTO.getNetVariance());
+//                        });
+//            }
+
 
         return summary;
     }
@@ -257,6 +499,47 @@ public class DynamicAnalyticsService {
     // ─────────────────────────────────────────────────────────────────────────
     // TRANSACTIONS  /api/v1/analytics/transactions
     // ─────────────────────────────────────────────────────────────────────────
+
+    public EntityResponse getBranchTransactionsByStatus(Date date, Long moduleId,
+                                                        Long glMaintenanceId, Long sessionId,
+                                                        String status, String branchCode,
+                                                        Pageable pageable) {
+        EntityResponse response = new EntityResponse();
+        try {
+            String normalizedBranchCode = normalizeBranchCode(branchCode);
+            if (normalizedBranchCode == null) {
+                throw new IllegalArgumentException("branchCode is required");
+            }
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+
+            String upperStatus = status.toUpperCase();
+            Page<Transactions> page;
+            if ("MATCH".equals(upperStatus)) {
+                page = analyticsRepository.findMatchesByDateAndGlIdsAndBranchCode(date, glIds, normalizedBranchCode, sessionId, pageable);
+            } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+                page = analyticsRepository.findAllByDateAndGlIdsAndSessionAndBranchCode(date, glIds, normalizedBranchCode, sessionId, pageable);
+            } else {
+                page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode(date, glIds, status, normalizedBranchCode, sessionId, pageable);
+            }
+
+            List<TransactionDTO> dtoList = page.getContent().stream().map(this::convertToDTO).collect(Collectors.toList());
+            Map<String, Object> result = new HashMap<>();
+            result.put("content", dtoList);
+            result.put("totalElements", page.getTotalElements());
+            result.put("totalPages", page.getTotalPages());
+            result.put("currentPage", page.getNumber());
+            result.put("size", page.getSize());
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(result);
+            response.setMessage("Branch transactions retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting branch transactions: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
 
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
                                                   Long glMaintenanceId, Long sessionId,
@@ -312,6 +595,48 @@ public class DynamicAnalyticsService {
     // TRANSACTIONS BY SOURCE  /api/v1/analytics/transactions/by-source
     // ─────────────────────────────────────────────────────────────────────────
 
+    public EntityResponse getBranchTransactionsByStatusAndSource(Date date, Long moduleId,
+                                                                 Long glMaintenanceId, Long sessionId,
+                                                                 String status, SourceType sourceType,
+                                                                 String branchCode,
+                                                                 Pageable pageable) {
+        EntityResponse response = new EntityResponse();
+        try {
+            String normalizedBranchCode = normalizeBranchCode(branchCode);
+            if (normalizedBranchCode == null) {
+                throw new IllegalArgumentException("branchCode is required");
+            }
+            List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+
+            String upperStatus = status.toUpperCase();
+            Page<Transactions> page;
+            if ("MATCH".equals(upperStatus)) {
+                page = analyticsRepository.findMatchesByDateAndGlIdsAndSourceAndBranchCode(date, glIds, sourceType, normalizedBranchCode, sessionId, pageable);
+            } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+                page = analyticsRepository.findAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(date, glIds, sourceType, normalizedBranchCode, sessionId, pageable);
+            } else {
+                page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(date, glIds, status, sourceType, normalizedBranchCode, sessionId, pageable);
+            }
+
+            List<TransactionDTO> dtoList = page.getContent().stream().map(this::convertToDTO).collect(Collectors.toList());
+            Map<String, Object> result = new HashMap<>();
+            result.put("content", dtoList);
+            result.put("totalElements", page.getTotalElements());
+            result.put("totalPages", page.getTotalPages());
+            result.put("currentPage", page.getNumber());
+            result.put("size", page.getSize());
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(result);
+            response.setMessage("Branch transactions retrieved successfully");
+        } catch (Exception e) {
+            log.error("Error getting branch transactions by source: {}", e.getMessage(), e);
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+        return response;
+    }
+
     public EntityResponse getTransactionsByStatusAndSource(Date date, Long moduleId,
                                                            Long glMaintenanceId, Long sessionId,
                                                            String status, SourceType sourceType,
@@ -356,6 +681,53 @@ public class DynamicAnalyticsService {
     // SEARCH  /api/v1/analytics/transactions/search
     // ─────────────────────────────────────────────────────────────────────────
 
+    public EntityResponse<?> searchBranchTransactions(Date reconDate, Long moduleId,
+                                                      Long glMaintenanceId, Long sessionId,
+                                                      String status, SourceType source,
+                                                      String branchCode,
+                                                      String search, Pageable pageable) {
+        String normalizedBranchCode = normalizeBranchCode(branchCode);
+        if (normalizedBranchCode == null) {
+            throw new IllegalArgumentException("branchCode is required");
+        }
+        List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+
+        String upperStatus = status.toUpperCase();
+        Page<Transactions> page;
+        if ("MATCH".equals(upperStatus)) {
+            page = analyticsRepository.searchMatchesByDateAndGlIdsAndBranchCode(
+                    reconDate, glIds, source, search, normalizedBranchCode, sessionId, pageable);
+        } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+            page = analyticsRepository.searchAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
+                    reconDate, glIds, source, search, normalizedBranchCode, sessionId, pageable);
+        } else {
+            page = analyticsRepository.searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
+                    reconDate, glIds, status, source, search, normalizedBranchCode, sessionId, pageable);
+        }
+
+        List<TransactionDTO> dtoList = page.getContent().stream().map(this::convertToDTO).collect(Collectors.toList());
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("content", dtoList);
+        payload.put("currentPage", page.getNumber());
+        payload.put("totalItems", page.getTotalElements());
+        payload.put("totalPages", page.getTotalPages());
+
+        EntityResponse<Object> response = new EntityResponse<>();
+        response.setStatusCode(HttpStatus.OK.value());
+        response.setMessage(dtoList.isEmpty() ? "No transactions found." : "Branch transactions fetched successfully.");
+        response.setEntity(payload);
+        response.setReconDate(reconDate);
+        return response;
+    }
+
+    private String normalizeBranchCode(String branchCode) {
+        if (branchCode == null) {
+            return null;
+        }
+        String normalized = branchCode.trim();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
     public EntityResponse<?> searchTransactions(Date reconDate, Long moduleId,
                                                 Long glMaintenanceId, Long sessionId,
                                                 String status, SourceType source,
@@ -398,14 +770,23 @@ public class DynamicAnalyticsService {
 
     public byte[] generateExcelReport(Date date, Long moduleId,
                                       Long glMaintenanceId, Long sessionId,
-                                      String status) throws Exception {
+                                      String status, String branchCode) throws Exception {
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
         boolean matchStatus  = "match".equalsIgnoreCase(status);
+        String normalizedBranchCode = normalizeBranchCode(branchCode);
 
         List<Transactions> transactions;
-        if (allStatuses) {
+        if (normalizedBranchCode != null) {
+            if (allStatuses) {
+                transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
+            } else if (matchStatus) {
+                transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
+            } else {
+                transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(date, glIds, status, sessionId, normalizedBranchCode);
+            }
+        } else if (allStatuses) {
             transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
         } else if (matchStatus) {
             transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcel(date, glIds, sessionId);

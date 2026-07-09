@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Repo;
 
-
+ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+ import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
  import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
  import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
  import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -28,13 +29,9 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);
 
     Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
-    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String fileType, String tag, Date reconDate);
-    @Query("SELECT DISTINCT b FROM GLBalance b WHERE b.glMaintenance.id = :glId AND b.sourceType = :sourceType AND (b.fileType IS NOT NULL OR b.tag IS NOT NULL)")
-    List<GLBalance> findDistinctFileIdentitiesByGlMaintenance_IdAndSourceType(@Param("glId") Long glId, @Param("sourceType") SourceType sourceType);
 
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileConfig_IdAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Long fileConfigId, Date reconDate);
 
-    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileTypeAndTagLikeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String fileType, String tag, Date reconDate);
 
 
     void deleteByGlMaintenance_IdAndReconDate(Long glId,Date reconDate);
@@ -115,24 +112,70 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("session") ModuleSession session
     );
 
-    Optional<GLBalance>findByGlAccountAndReconDateAndSourceTypeAndSession(String glAccount, Date reconDate, SourceType sourceType, ModuleSession session);
 
     List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceType(Long glMaintenanceId, Date reconDate, SourceType sourceType);
 
     List<GLBalance> findAllByGlMaintenance_IdAndReconDateAndSourceTypeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long sessionId);
 
-    @Query("SELECT DISTINCT g.branchCode FROM GLBalance g " +
-            "WHERE g.glMaintenance.id = :glMaintenanceId " +
-            "AND g.sourceType = :sourceType " +
-            "AND g.reconDate < :reconDate " +
-            "AND g.branchCode IS NOT NULL")
-    List<String> findDistinctBranchCodesByGlMaintenance_IdAndSourceTypeAndReconDateLessThan(@Param("glMaintenanceId") Long glMaintenanceId, @Param("sourceType") SourceType sourceType, @Param("reconDate") Date reconDate);
 
-    Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndBranchCodeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, String branchCode, Date reconDate);
 
-    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, String branchCode, Long sessionId);
+    @Query("""
+        SELECT g FROM GLBalance g
+        WHERE g.glMaintenance.id = :glMaintenanceId
+        AND g.sourceType = :sourceType
+        AND g.reconDate < :reconDate
+        AND g.branch IS NOT NULL
+        AND g.currency IS NOT NULL
+        AND g.reconDate = (
+            SELECT MAX(g2.reconDate) FROM GLBalance g2
+            WHERE g2.glMaintenance.id = g.glMaintenance.id
+            AND g2.sourceType = g.sourceType
+            AND g2.branch.id = g.branch.id
+            AND g2.currency.id = g.currency.id
+            AND g2.reconDate < :reconDate
+        )
+        """)
+    List<GLBalance> findMostRecentBalancePerBranchCurrencyBeforeDate(
+            @Param("glMaintenanceId") Long glMaintenanceId,
+            @Param("sourceType") SourceType sourceType,
+            @Param("reconDate") Date reconDate);
 
-    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranchCodeAndSessionIsNull(Long glMaintenanceId, Date reconDate, SourceType sourceType, String branchCode);
 
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long branchId, Long currencyId, Long sessionId);
+
+    Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSessionIsNull(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long branchId, Long currencyId);
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranch(String glAccount, SourceType sourceType, ReconBranches branch);
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranchAndCurrency(String glAccount, SourceType sourceType, ReconBranches branch, Currency currency);
+    @Query("""
+    SELECT g FROM GLBalance g
+    WHERE g.glAccount = :glAccount
+      AND g.sourceType = :sourceType
+      AND g.branch = :branch
+      AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+    ORDER BY g.reconDate DESC
+    """)
+    List<GLBalance> findByGlAccountAndSourceTypeAndBranchAndNormalizedCustomSource(
+            @Param("glAccount") String glAccount,
+            @Param("sourceType") SourceType sourceType,
+            @Param("branch") ReconBranches branch,
+            @Param("customSource") String customSource
+    );
+
+    @Query("""
+    SELECT g FROM GLBalance g
+    WHERE g.glAccount = :glAccount
+      AND g.sourceType = :sourceType
+      AND g.branch = :branch
+      AND g.currency = :currency
+      AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+    ORDER BY g.reconDate DESC
+    """)
+    List<GLBalance> findByGlAccountAndSourceTypeAndBranchAndCurrencyAndNormalizedCustomSource(
+            @Param("glAccount") String glAccount,
+            @Param("sourceType") SourceType sourceType,
+            @Param("branch") ReconBranches branch,
+            @Param("currency") Currency currency,
+            @Param("customSource") String customSource
+    );
 
 }
