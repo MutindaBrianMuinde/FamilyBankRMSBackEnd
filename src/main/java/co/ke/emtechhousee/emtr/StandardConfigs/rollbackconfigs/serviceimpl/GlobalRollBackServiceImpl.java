@@ -5,7 +5,8 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatCoreRecordRepository;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
+
+import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.VarianceTracking;
@@ -647,7 +648,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //
 //            resetMatchDateIfMatched(transaction);
 //            transaction.setLastCheckedDate(previousDate);
-            if (transaction.getOutstandingTracker() == null) continue;
+            if (transaction.getOutstandingTrackers() == null) continue;
 
             if (transaction.getSession() != null) {
                 if (transaction.getStatus().equals("Match")) {
@@ -665,8 +666,14 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
-    private LocalDate trackerLocalDate(OutstandingTracker ot) {
-        return ((java.sql.Date) ot.reconDate()).toLocalDate();
+
+
+
+
+
+// to change this to accomodate new changes from transactios outstanding tracker table
+    private LocalDate trackerLocalDate(NewOutstandingTracker ot) {
+        return ((java.sql.Date) ot.getLastSeenDate()).toLocalDate();
     }
 
     private void resetMatchDateIfMatched(Transactions transaction) {
@@ -696,7 +703,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 ? resolveStatusFromPreviousDate(transaction, previousLocalDate)
                 : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId);
 //        log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
-//                transaction.getId(), transaction.getOutstandingTracker(), previousStatus);
+//                transaction.getId(), transaction.getOutstandingTrackers(), previousStatus);
 
         if (previousStatus != null) {
             transaction.setStatus(previousStatus);
@@ -706,33 +713,33 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 
     private String resolveStatusFromPreviousDate(Transactions transaction, LocalDate previousLocalDate) {
-//        log.warn(" current outstanding variance tracker  {}  ", transaction.getOutstandingTracker());
+//        log.warn(" current outstanding variance tracker  {}", transaction.getOutstandingTrackers());
 //        log.warn("transaction {} previouse local date {}", transaction.getId(), previousLocalDate);
-        var prevOutstandingTracker = transaction.getOutstandingTracker().stream()
+        var prevOutstandingTracker = transaction.getOutstandingTrackers().stream()
                 .filter(ot -> previousLocalDate.equals(trackerLocalDate(ot)))
-                .max(Comparator.comparingLong(OutstandingTracker::sessionId));
+                .max(Comparator.comparingLong(NewOutstandingTracker::getSessionId));
 //        log.warn("previouse outstaanding tracker:: {}", prevOutstandingTracker.toString());
-        prevOutstandingTracker.ifPresent(outstandingTracker -> transaction.setLastCheckedSessionId(outstandingTracker.sessionId()));
+        prevOutstandingTracker.ifPresent(outstandingTracker -> transaction.setLastCheckedSessionId(outstandingTracker.getSessionId()));
         return prevOutstandingTracker
-                .map(OutstandingTracker::status)
+                .map(NewOutstandingTracker::getStatus)
                 .orElse(null);
     }
 
     private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId) {
-        var previousOuTracker = transaction.getOutstandingTracker().stream()
+        var previousOuTracker = transaction.getOutstandingTrackers().stream()
                 .filter(ot -> targetLocalDate.equals(trackerLocalDate(ot))
-                        && ot.sessionId().equals(currentSessionId - 1))
+                        && ot.getSessionId().equals(currentSessionId - 1))
                 .findFirst();
 //        log.warn("previouse outstaanding tracker:: {}", previousOuTracker.toString());
 
-        previousOuTracker.ifPresent(t -> transaction.setLastCheckedSessionId(previousOuTracker.get().sessionId()));
+        previousOuTracker.ifPresent(t -> transaction.setLastCheckedSessionId(previousOuTracker.get().getSessionId()));
         return previousOuTracker
-                .map(OutstandingTracker::status)
+                .map(NewOutstandingTracker::getStatus)
                 .orElse(null);
     }
 //
 //    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//        boolean removed = transaction.getOutstandingTracker().removeIf(ot ->
+//        boolean removed = transaction.getOutstandingTrackers().removeIf(ot ->
 //                trackerLocalDate(ot).equals(targetLocalDate)
 //                        && ot.sessionId().equals(sessionId));
 //
@@ -743,18 +750,18 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 // ─── No session ───────────────────────────────────────────────────────────────
 
     private void handleNoSessionTransaction(Transactions transaction, LocalDate previousLocalDate, LocalDate targetLocalDate) {
-        Optional<OutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
+        Optional<NewOutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
 
 //        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
-//                transaction.getId(), transaction.getOutstandingTracker(), previousTracker);
+//                transaction.getId(), transaction.getOutstandingTrackers(), previousTracker);
 
-        previousTracker.map(OutstandingTracker::status).ifPresent(transaction::setStatus);
+        previousTracker.map(NewOutstandingTracker::getStatus).ifPresent(transaction::setStatus);
 
         removeTrackerEntry(transaction, targetLocalDate, null);
     }
 
-    private Optional<OutstandingTracker> findTrackerForDate(Transactions transaction, LocalDate date) {
-        return transaction.getOutstandingTracker().stream()
+    private Optional<NewOutstandingTracker> findTrackerForDate(Transactions transaction, LocalDate date) {
+        return transaction.getOutstandingTrackers().stream()
                 .filter(ot -> date.equals(trackerLocalDate(ot)))
                 .findFirst();
     }
@@ -763,9 +770,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
 
 //    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
-        boolean removed = transaction.getOutstandingTracker().removeIf(ot -> {
+        boolean removed = transaction.getOutstandingTrackers().removeIf(ot -> {
             boolean dateMatches = trackerLocalDate(ot).equals(targetLocalDate);
-            boolean sessionMatches = sessionId == null || ot.sessionId().equals(sessionId);
+            boolean sessionMatches = sessionId == null || ot.getSessionId().equals(sessionId);
             return dateMatches && sessionMatches;
         });
 
