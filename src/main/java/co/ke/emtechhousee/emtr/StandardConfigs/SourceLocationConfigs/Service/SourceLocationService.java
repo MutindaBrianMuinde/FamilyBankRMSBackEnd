@@ -101,6 +101,7 @@ public class SourceLocationService {
                 .reconFileConfig(reconFileConfig)
                 .fileNames(request.getFileNames())
                 .fromEmails(request.getFromEmails())
+                .dateOffsetDays(request.getDateOffsetDays())
                 .build();
 
         SourceLocation savedSource = sourceLocationRepository.save(sourceLocation);
@@ -170,6 +171,7 @@ public class SourceLocationService {
         sourceLocation.setTargetType(request.getTargetType());
         sourceLocation.setFileNames(request.getFileNames());
         sourceLocation.setFromEmails(request.getFromEmails());
+        sourceLocation.setDateOffsetDays(request.getDateOffsetDays());
 
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
