@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRep
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.BalancerExtractor;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.OutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
@@ -89,7 +90,7 @@ public class ReconHelperMethods {
     private final GLBalanceRepository gLBalanceRepository;
     private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
     private final BalancerExtractor balanceExtractor;
-    private final BalanceExtractor balanceExtractor;
+    private final BalancerExtractor balancerExtractor;
     private final OutstandingTrackerRepository outstandingTrackerRepository;
 
 
