@@ -37,14 +37,17 @@ public class ManualExecutionController {
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sortFields,
+            @RequestParam(required = false) String sortDirection,
+            @RequestParam(required = false) String searchTerm
     ) {
         try {
             Pageable pageable = PageRequest.of(page, size);
 
             EntityResponse<?> response =
                     manualExecutionService.getTransactionsForManualMatching(
-                            reconDate, moduleId, glMaintenanceId, sessionId, pageable
+                            reconDate, moduleId, glMaintenanceId, sessionId, pageable, sortFields, sortDirection, searchTerm
                     );
 
             return ResponseEntity

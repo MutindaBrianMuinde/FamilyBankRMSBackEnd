@@ -158,6 +158,11 @@ public class ReconTypeConfigProcessor {
 
             Map<String, ColumnConfig> columnConfigs = buildColumnConfigs(columns);
 
+            // Validate that no column index exceeds totalColumns (only for delimited/column-based parsing)
+            if ("delimited".equalsIgnoreCase(parsingMethod) && totalColumns > 0) {
+                validateColumnIndexBounds(columnConfigs, totalColumns);
+            }
+
             // Map reference pipeline from ProductsConfig to entity model
             ReferencePipeline referencePipeline = null;
             if (matchedFileTypeConfig.getReferencePipeline() != null &&
@@ -170,6 +175,32 @@ public class ReconTypeConfigProcessor {
             BalanceConfig balanceConfig = null;
             if (matchedFileTypeConfig.getBalanceConfig() != null && matchedFileTypeConfig.getBalanceConfig().getEnabled()) {
                 balanceConfig = convertToEntityBalanceConfig(matchedFileTypeConfig.getBalanceConfig());
+            }
+
+            // Map file value bindings to runtime info objects
+            List<FileValueBindingInfo> fileValueBindings = null;
+            if (matchedFileTypeConfig.getFileValueBindings() != null && !matchedFileTypeConfig.getFileValueBindings().isEmpty()) {
+                fileValueBindings = matchedFileTypeConfig.getFileValueBindings().stream()
+                        .filter(b -> b.getEnabled() == null || b.getEnabled())
+                        .map(b -> FileValueBindingInfo.builder()
+                                .targetField(b.getTargetField())
+                                .sourceRow(b.getSourceRow())
+                                .sourceColIndex(b.getSourceColIndex())
+                                .sourceStartPosition(b.getSourceStartPosition())
+                                .sourceEndPosition(b.getSourceEndPosition())
+                                .regexPattern(b.getRegexPattern())
+                                .regexGroup(b.getRegexGroup())
+                                .header(b.getHeader())
+                                .extractionMode(b.getExtractionMode() != null ? b.getExtractionMode() : "FIXED_POSITION")
+                                .identifierColumn(b.getIdentifierColumn())
+                                .identifierMatchType(b.getIdentifierMatchType())
+                                .identifierValue(b.getIdentifierValue())
+                                .valueExtractionType(b.getValueExtractionType())
+                                .valueColumn(b.getValueColumn())
+                                .scopeMode(b.getScopeMode())
+                                .enabled(b.getEnabled())
+                                .build())
+                        .collect(java.util.stream.Collectors.toList());
             }
 
             return ReconTypeFileInfo.builder()
@@ -196,6 +227,9 @@ public class ReconTypeConfigProcessor {
 
                     // Balance configuration for balance extraction
                     .balanceConfig(balanceConfig)
+
+                    // File-level value bindings
+                    .fileValueBindings(fileValueBindings)
 
                     // TrantypeFilter configuration
                     .trantypeIdentifier(trantypeIdentifier)
@@ -250,6 +284,34 @@ public class ReconTypeConfigProcessor {
         });
 
         return columnConfigs;
+    }
+
+    /**
+     * Validates that no column mapping index exceeds the declared total number of columns.
+     * Column indexes are 0-based, so the max valid index is (totalColumns - 1).
+     * Throws FileReaderException with a clear message listing all offending columns.
+     */
+    private void validateColumnIndexBounds(Map<String, ColumnConfig> columnConfigs, int totalColumns) {
+        List<String> violations = new ArrayList<>();
+
+        for (Map.Entry<String, ColumnConfig> entry : columnConfigs.entrySet()) {
+            String fieldName = entry.getKey();
+            ColumnConfig config = entry.getValue();
+
+            if (config.getIndex() != null && config.getIndex() >= 0) {
+                if (config.getIndex() >= totalColumns) {
+                    violations.add(String.format("'%s' (mapped to column index %d)", fieldName, config.getIndex()));
+                }
+            }
+        }
+
+        if (!violations.isEmpty()) {
+            String violationList = String.join(", ", violations);
+            throw new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException(
+                    String.format("Column index out of bounds: %s. The file is configured with %d total columns " +
+                            "(valid indexes: 0 to %d). Please update your column mappings to stay within bounds.",
+                            violationList, totalColumns, totalColumns - 1));
+        }
     }
 
     /**

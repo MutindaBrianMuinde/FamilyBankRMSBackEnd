@@ -16,12 +16,13 @@ public class SummaryExcelStyles {
 
     public SummaryExcelStyles(Workbook wb) {
 
-        Font bold14 = wb.createFont();
-        bold14.setBold(true);
-        bold14.setFontHeightInPoints((short) 14);
+        Font bold11 = wb.createFont();
+        bold11.setBold(true);
+        bold11.setFontHeightInPoints((short) 11);
 
         Font bold12 = wb.createFont();
         bold12.setBold(true);
+        bold12.setFontHeightInPoints((short) 11);
 
         XSSFColor blue = new XSSFColor(
                 new Color(0, 176, 240),
@@ -29,24 +30,33 @@ public class SummaryExcelStyles {
         );
 
         headerLabel = wb.createCellStyle();
-        headerLabel.setFont(bold14);
+        headerLabel.setFont(bold11);
+        headerLabel.setWrapText(true);
+        headerLabel.setShrinkToFit(true);
+        headerLabel.setVerticalAlignment(VerticalAlignment.CENTER);
 
         headerValue = wb.createCellStyle();
-        headerValue.setFont(bold14);
+        headerValue.setFont(bold11);
+        headerValue.setWrapText(true);
+        headerValue.setShrinkToFit(true);
+        headerValue.setVerticalAlignment(VerticalAlignment.CENTER);
 
         amount = wb.createCellStyle();
         amount.setFont(bold12);
         amount.setAlignment(HorizontalAlignment.RIGHT);
+        amount.setShrinkToFit(true);
         amount.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
 
 
         XSSFCellStyle section = (XSSFCellStyle) wb.createCellStyle();
         section.setFont(bold12);
         section.setAlignment(HorizontalAlignment.LEFT);
+        section.setWrapText(true);
         sectionHeader = section;
 
         XSSFCellStyle table = (XSSFCellStyle) wb.createCellStyle();
         table.setFont(bold12);
+        table.setWrapText(true);
         table.setFillForegroundColor(blue);
         table.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         table.setBorderBottom(BorderStyle.THIN);
@@ -55,6 +65,8 @@ public class SummaryExcelStyles {
         variance = wb.createCellStyle();
         variance.setFont(bold12);
         variance.setAlignment(HorizontalAlignment.RIGHT);
+        variance.setShrinkToFit(true);
+        variance.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
         variance.setFillForegroundColor(IndexedColors.LIGHT_ORANGE.getIndex());
         variance.setFillPattern(FillPatternType.SOLID_FOREGROUND);
     }

@@ -99,7 +99,7 @@ public class ReconciliationEngine {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         var pendingrollback=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.PENDING);
         if(pendingrollback.isPresent()){
-            log.warn("pending roll back {}",pendingrollback.toString());
+            log.warn("pending roll back {}",pendingrollback);
             throw new InvalidConfigException("There is a pending Roll Back Request Awaiting Approval");
         }
 
@@ -229,6 +229,8 @@ public class ReconciliationEngine {
                     .collect(Collectors.toList());
 
             boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
+
             if (isControlledGl) {
                 List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
                 allRecords.addAll(allCoreRecords);
@@ -297,6 +299,23 @@ public class ReconciliationEngine {
                             first = false;
                         }
                         if (!atLeastOneNonNull) {
+                            log.error("Transaction with all null/empty key columns detected. " +
+                                      "Columns configured: {} | " +
+                                      "RRN={} | TranId={} | Branch={} | TranAmount={} | ccy={} | " +
+                                      "TranDate={} | TranType={} | RefNum={} | " +
+                                      "GlAccount={} | StatementAccount={} | Source={}",
+                                    tpColumns,
+                                    txn.getRrn(),
+                                    txn.getTranId(),
+                                    txn.getBranch(),
+                                    txn.getTranAmount(),
+                                    txn.getTransactionCurrency(),
+                                    txn.getTranDate(),
+                                    txn.getTranType(),
+                                    txn.getRefNum(),
+                                    txn.getGlAccount(),
+                                    txn.getStatementAccount(),
+                                    txn.getSource());
                             throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
                         }
                         return sb.isEmpty() ? null : sb.toString();
@@ -333,21 +352,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            coreDuplicates = coreGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                coreDuplicates = new ArrayList<>();
+                coreGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            } else {
+                coreDuplicates = coreGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            coreGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert coreKeyFn != null;
-                        String dupKey = coreKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueCore.put(dupKey, t);
-                        }
-                    });
+                coreGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert coreKeyFn != null;
+                            String dupKey = coreKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueCore.put(dupKey, t);
+                            }
+                        });
+            }
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -380,21 +412,34 @@ public class ReconciliationEngine {
                         ));
             }
 
-            thirdPartyDuplicates = tpGroups.values().parallelStream()
-                    .filter(group -> group.size() > 1)
-                    .flatMap(List::stream)
-                    .collect(Collectors.toList());
+            if (autoCleanDuplicates) {
+                thirdPartyDuplicates = new ArrayList<>();
+                tpGroups.values().parallelStream()
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            } else {
+                thirdPartyDuplicates = tpGroups.values().parallelStream()
+                        .filter(group -> group.size() > 1)
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
 
-            tpGroups.values().parallelStream()
-                    .filter(group -> group.size() == 1)
-                    .forEach(group -> {
-                        Transactions t = group.getFirst();
-                        assert tpKeyFn != null;
-                        String dupKey = tpKeyFn.apply(t);
-                        if (dupKey != null) {
-                            uniqueThirdParty.put(dupKey, t);
-                        }
-                    });
+                tpGroups.values().parallelStream()
+                        .filter(group -> group.size() == 1)
+                        .forEach(group -> {
+                            Transactions t = group.getFirst();
+                            assert tpKeyFn != null;
+                            String dupKey = tpKeyFn.apply(t);
+                            if (dupKey != null) {
+                                uniqueThirdParty.put(dupKey, t);
+                            }
+                        });
+            }
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
@@ -721,17 +766,11 @@ public class ReconciliationEngine {
             String thirdKey = thirdToKey.get(candidate);
             if (thirdKey == null || !availableThirdParty.containsKey(thirdKey)) continue;
 
-            Optional<String> failedField = ruleCheck(coreTxn, candidate, rules);
-            if (failedField.isPresent()) {
-                failureReason = "RULE MISMATCH";
-                failureDescription = "Rule mismatch on field: " + failedField.get();
-                continue;
-            }
-
             GlMaintenance coreGl = coreTxn.getGlMaintenance();
-            if (checkAllTolerances(coreTxn, candidate, rules, coreGl)) {
-                failureReason = "AMOUNT MISMATCH";
-                failureDescription = "Amount tolerance exceeded on column";
+            String ruleFailure = evaluateRules(coreTxn, candidate, rules, coreGl);
+            if (ruleFailure != null) {
+                failureReason = ruleFailure;
+                failureDescription = ruleFailure;
                 continue;
             }
 
@@ -746,12 +785,37 @@ public class ReconciliationEngine {
                 }
             }
 
-            String conditionFailure = conditionChecker(coreTxn, candidate, rules);
-            if (conditionFailure != null) {
-                failureReason = conditionFailure;
-                failureDescription = conditionFailure;
-                continue;
-            }
+//            Optional<String> failedField = ruleCheck(coreTxn, candidate, rules);
+//            if (failedField.isPresent()) {
+//                failureReason = "RULE MISMATCH";
+//                failureDescription = "Rule mismatch on field: " + failedField.get();
+//                continue;
+//            }
+//
+//            GlMaintenance coreGl = coreTxn.getGlMaintenance();
+//            if (checkAllTolerances(coreTxn, candidate, rules, coreGl)) {
+//                failureReason = "AMOUNT MISMATCH";
+//                failureDescription = "Amount tolerance exceeded on column";
+//                continue;
+//            }
+//
+//            GlMaintenance thirdPartyGl = candidate.getGlMaintenance();
+//            if (glNumberMatchWithStatementAccount) {
+//                ReconHelperMethods.Validator validator =
+//                        helperMethods.validator(coreTxn, candidate, coreGl, thirdPartyGl);
+//                if (!validator.isValid()) {
+//                    failureReason = "WRONG_ACCOUNT: " + validator.errorDescription();
+//                    failureDescription = null;
+//                    continue;
+//                }
+//            }
+//
+//            String conditionFailure = conditionChecker(coreTxn, candidate, rules);
+//            if (conditionFailure != null) {
+//                failureReason = conditionFailure;
+//                failureDescription = conditionFailure;
+//                continue;
+//            }
 
             matchedPairer = candidate;
             break; //unblock
@@ -1060,7 +1124,7 @@ public class ReconciliationEngine {
             Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
             Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
 
-            if (!(coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal)) {
+            if (!(coreValue instanceof BigDecimal amount1 && thirdPartyValue instanceof BigDecimal amount2)) {
                 continue;
             }
 
@@ -1070,9 +1134,6 @@ public class ReconciliationEngine {
             } else {
                 tolerance = rule.getTolerance() != null ? rule.getTolerance() : BigDecimal.ZERO;
             }
-
-            BigDecimal amount1 = (BigDecimal) coreValue;
-            BigDecimal amount2 = (BigDecimal) thirdPartyValue;
 
             BigDecimal difference = amount1.subtract(amount2).abs();
             if (difference.compareTo(tolerance) > 0) {
@@ -1621,7 +1682,7 @@ public class ReconciliationEngine {
         allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
-        saveInBatches(allTransactions, BATCH_SIZE);
+        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE);
         long persistenceEndTime = System.currentTimeMillis();
         long duration = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms (~{} records/sec)",
@@ -1958,6 +2019,47 @@ public class ReconciliationEngine {
                         "  3. Alternatively, enrich the file before upload.",
                 side, fieldName, rrn, tranId, refNum, narration, remarks, amount, tranDate, fieldName
         );
+    }
+
+
+    private String evaluateRules(Transactions coreTxn, Transactions thirdPartyTxn, List<MatchingRuleConfig> rules, GlMaintenance coreGl) {
+        for (MatchingRuleConfig rule: rules) {
+            if (rule.getMatchConditions() != null && !rule.getMatchConditions().isEmpty()) {
+                boolean hasActiveConditions = rule.getMatchConditions().stream()
+                        .anyMatch(c -> Boolean.TRUE.equals(c.getStatus()));
+                if (hasActiveConditions) {
+                    String conditionNotMet = conditionEvaluator.evaluate(coreTxn, thirdPartyTxn, rule);
+                    if (conditionNotMet != null) {
+                        continue;
+                    }
+                }
+            }
+
+            Object coreValue = getFieldValue(coreTxn, rule.getSourceColumn());
+            Object thirdPartyValue = getFieldValue(thirdPartyTxn, rule.getDestinationColumn());
+
+            boolean isAmountColumn = helperMethods.isAmountColumn(rule.getSourceColumn()) && coreValue instanceof BigDecimal && thirdPartyValue instanceof BigDecimal;
+
+            if (!isAmountColumn) {
+                if (!applyOperator(rule.getOperator(), coreValue, thirdPartyValue, rule.getValue(), rule.getPairGroup())) {
+                    return "RULE MISMATCH: Rule mismatch on field: " + rule.getSourceColumn();
+                }
+            }
+
+            if (coreValue instanceof BigDecimal amount1 && thirdPartyValue instanceof BigDecimal amount2) {
+                BigDecimal tolerance;
+                if (coreGl != null && coreGl.getTolerance() != null && coreGl.getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                    tolerance = coreGl.getTolerance();
+                } else {
+                    tolerance = rule.getTolerance() != null ? rule.getTolerance() : BigDecimal.ZERO;
+                }
+                BigDecimal diff = amount1.subtract(amount2).abs();
+                if (diff.compareTo(tolerance) > 0) {
+                    return "AMOUNT TOLERANCE EXCEEDED: Difference of " + diff + " exceeds tolerance of " + tolerance;
+                }
+            }
+        }
+        return null;
     }
 
 }

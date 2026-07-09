@@ -41,6 +41,11 @@ public class Settlements {
     private String receiverAccount;
     private String originatorPic;
     private String receiverPic;
+    private String customerName;
+    private String nationalId;
+    private String contractId;
+    private String authCode;
+    private String performance;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface BranchRepository extends JpaRepository<Branch, Long> {
@@ -70,4 +71,6 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
     Optional<Branch> findFirstByTypeAndBranchCodeAndModuleType_Id(
             co.ke.emtechhousee.emtr.Settlements.configurations.branches.enums.BranchType type,
             String branchCode, Long moduleTypeId);
+
+	List<Branch> findByModuleTypeAndBranchCodeIn(ModuleType moduleType, Set<String> branchCodes);
 }

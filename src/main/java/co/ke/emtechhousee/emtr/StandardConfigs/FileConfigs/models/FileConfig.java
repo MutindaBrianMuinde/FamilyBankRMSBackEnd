@@ -36,7 +36,7 @@ public class FileConfig {
     private FileType fileType;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "source_type", length = 50, nullable = false)
+    @Column(name = "source_type", length = 50, nullable = false,columnDefinition = "VARCHAR(150)")
     private SourceType sourceType;
     
     @Column(name = "file_name", nullable = false)

@@ -127,6 +127,8 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
                                 .requestMatchers(HttpMethod.POST, "api/v1/summary/config").access(p.configPolicy("CREATE_SUMMARY_CONFIGURATION"))
+                                .requestMatchers(HttpMethod.GET, "/api/v1/module-export/gl/*").access(p.configPolicy("EXPORT_GL_MAINTENANCE"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/module-export/gl/import").access(p.configPolicy("CREATE_GL_MAINTENANCE"))
                                 .requestMatchers(HttpMethod.GET, "/api/v1/module-export/*").access(p.configPolicy("EXPORT_MODULE_TYPE"))
                                 .requestMatchers(HttpMethod.POST, "/api/v1/module-export/import").access(p.configPolicy("EXPORT_MODULE_TYPE"))
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/module-export/*/hard-delete").access(p.configPolicy("HARD_DELETE_MODULE_TYPE"))
@@ -138,6 +140,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers("/api/v1/recon-status-config").access(p.modulePolicy("CREATE_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/review").access(p.modulePolicy("REVIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/all").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
+                                .requestMatchers("/api/v1/recon-status-config/id/*").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/fetch-by-module-type").access(p.configPolicy("VIEW_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/update").access(p.modulePolicy("EDIT_STATUS_CLASSIFICATION"))
                                 .requestMatchers("/api/v1/recon-status-config/soft-delete").access(p.modulePolicy("DEACTIVATE_STATUS_CLASSIFICATION"))
@@ -156,6 +159,17 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST,   "/api/v1/gfr/preview/balance").access(p.configPolicy("VIEW_GLOBAL_FILE_READER"))
                                 .requestMatchers(HttpMethod.PUT,    "/api/v1/gfr/update").access(p.configPolicy("EDIT_GLOBAL_FILE_READER"))
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/gfr/*").access(p.configPolicy("DELETE_GLOBAL_FILE_READER"))
+                                .requestMatchers(HttpMethod.POST,  "/api/v1/recon-branches/create").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/all").access(p.configPolicy("READ_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/module-type/*").access(p.configPolicy("READ_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/*").access(p.configPolicy("READ_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PUT,  "/api/v1/recon-branches/{id}").access(p.configPolicy("UPDATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PATCH,  "/api/v1/recon-branches//{id}/gls").access(p.configPolicy("UPDATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.DELETE,  "/api/v1/recon-branches/{id}").access(p.configPolicy("DELETE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/recon-branches/template").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.POST,  "/api/v1/recon-branches/import").access(p.configPolicy("CREATE_RECON_BRANCH"))
+                                .requestMatchers(HttpMethod.PATCH, "/api/v1/recon-branches/bulk-assign-gl").access(p.configPolicy("UPDATE_RECON_BRANCH"))
+
 
 
                                 .anyRequest().authenticated()

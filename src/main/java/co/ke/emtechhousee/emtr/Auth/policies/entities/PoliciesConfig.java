@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDateTime;
 
@@ -38,11 +39,17 @@ public class PoliciesConfig {
 
     private Boolean status;
 
+    private String maker;
+
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
-        policiesStatus=PoliciesStatus.INACTIVE;
+        policiesStatus = PoliciesStatus.INACTIVE;
+        maker = getCurrentUser();
     }
 
-
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
+    }
 }

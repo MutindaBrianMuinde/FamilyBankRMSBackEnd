@@ -12,6 +12,7 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.Serializable;
 import java.sql.Timestamp;
@@ -45,7 +46,7 @@ public class User implements Serializable {
 
     @Column(name = "last_name")
     private String lastName;
-
+private String maker;
     @JsonIgnore
     @Column(name = "passwords")
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
@@ -117,7 +118,11 @@ public class User implements Serializable {
 //    private Set<ReconTypeEntity> assignedRecons = new HashSet<>();
     @PrePersist
     public void prePersist() {
+        maker = getCurrentUser();
 //        approvalStatus = ApprovalStatus.PENDING_ONBOARDING_APPROVAL;
 //        status = "Inactive";
+    }
+    private String getCurrentUser() {
+        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }

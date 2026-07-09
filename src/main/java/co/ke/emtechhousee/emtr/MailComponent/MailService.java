@@ -1,10 +1,9 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
 import co.ke.emtechhousee.emtr.Auth.Otp.OtpService;
-import co.ke.emtechhousee.emtr.MailComponent.enums.NotificationType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import jakarta.mail.MessagingException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

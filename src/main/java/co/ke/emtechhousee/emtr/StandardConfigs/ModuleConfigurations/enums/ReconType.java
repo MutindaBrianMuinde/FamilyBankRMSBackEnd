@@ -11,6 +11,8 @@ public enum ReconType {
     FLOAT,
     VISASETTLEMENTS,
     UTILITIES,
-    CLEARING
+    CLEARING,
+    BRANCH,
+    FINANCE
 
 }

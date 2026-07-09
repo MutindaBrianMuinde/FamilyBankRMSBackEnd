@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
+import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.request.CountRequest;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import jakarta.transaction.Transactional;
@@ -13,8 +14,10 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificationExecutor {
@@ -33,6 +36,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     List<Analytics> getAnalytics();
 
     Optional<User> findByRoleConfig_Id(Long roleConfigId);
+
+    List<User> findByRoleConfigIn(Set<RoleConfig> roleConfigs);
+
 
     @Query("""
     SELECT u FROM User u
