@@ -527,15 +527,9 @@ public class ReconHelperMethods {
         }
 
         if (hasBridgeFile) {
-            LocalDate current = processingDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            Date previousDate = Date.from(current.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
-
-            List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(previousDate);
-            cal.add(Calendar.DAY_OF_MONTH, -7);
-            Date startDate = cal.getTime();
-            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds, previousDate, startDate);
+           List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
+            // Unnecessary where conditions- optimization
+            List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
             for (GlMaintenance gl : validatedGls) {
@@ -832,7 +826,7 @@ public class ReconHelperMethods {
     public record Validator(boolean isValid, String errorDescription) {
     }
 
-    public List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl, List<PreprocessingConfigurations> preprocessingConfigs, ModuleSession session) {
+    private List<Transactions> transactionsMapper(List<TransactionRecord> transactionRecords, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance gl, List<PreprocessingConfigurations> preprocessingConfigs, ModuleSession session) {
 
         if (transactionRecords == null || transactionRecords.isEmpty()) {
             return Collections.emptyList();
