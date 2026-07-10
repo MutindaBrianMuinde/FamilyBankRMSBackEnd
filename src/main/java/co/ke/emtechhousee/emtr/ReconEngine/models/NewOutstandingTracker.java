@@ -45,7 +45,9 @@ public class NewOutstandingTracker {
     @Temporal(TemporalType.DATE)
     private Date lastSeenDate;
 
-    private Long sessionId;
+    private Long lastSeenSessionId;
+
+    private Long firstSeenSessionId;
 
     @Builder.Default
     private Integer counter = 1;

@@ -1153,7 +1153,7 @@ public class ReconHelperMethods {
         if (tracker != null) {
             tracker.setCounter(tracker.getCounter() + 1);
             tracker.setLastSeenDate(reconDate);
-            tracker.setSessionId(sessionId);
+            tracker.setLastSeenSessionId(sessionId);
         } else {
             txn.getOutstandingTrackers().add(
                     NewOutstandingTracker.builder()
@@ -1161,7 +1161,8 @@ public class ReconHelperMethods {
                             .status(newStatus)
                             .firstSeenDate(reconDate)
                             .lastSeenDate(reconDate)
-                            .sessionId(sessionId)
+                            .lastSeenSessionId(sessionId)
+                            .firstSeenSessionId(sessionId)
                             .counter(1)
                             .build()
             );
