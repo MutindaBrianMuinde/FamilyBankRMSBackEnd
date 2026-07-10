@@ -287,6 +287,7 @@ public class SourceLocationService {
                 .reconFileConfig(mapReconFileConfigSummary(sourceLocation.getReconFileConfig()))
                 .fileNames(sourceLocation.getFileNames())
                 .password(sourceLocation.getPassword())
+                .dateOffsetDays(sourceLocation.getDateOffsetDays())
                 .build();
     }
 
