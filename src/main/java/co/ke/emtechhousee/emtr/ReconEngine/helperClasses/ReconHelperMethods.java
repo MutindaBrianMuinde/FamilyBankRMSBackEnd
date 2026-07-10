@@ -547,7 +547,11 @@ public class ReconHelperMethods {
                     t.setGlMaintenance(gl);
                     bridgeRecords.add(t);
                 });
-                bridgeRecords.addAll(unusedBridgeByGl.getOrDefault(gl.getId(), Collections.emptyList()));
+                List<Transactions> unusedBridge = unusedBridgeByGl.getOrDefault(gl.getId(), Collections.emptyList());
+                if (!glBridgeColumnConfigs.isEmpty()) {
+                    reconstructBridgeExtractionValues(unusedBridge, glBridgeColumnConfigs);
+                }
+                bridgeRecords.addAll(unusedBridge);
 
                 if (fp.getTransactions() != null) {
                     fp.getTransactions().clear();
@@ -749,9 +753,9 @@ public class ReconHelperMethods {
         }
     }
 
-    private static final Map<String, Field> TRANSACTIONS_WRITE_FIELD_LOOKUP = buildTransactionsWriteFieldLookup();
+    private static final Map<String, Field> TRANSACTIONS_FIELD_LOOKUP = buildTransactionsFieldLookup();
 
-    private static Map<String, Field> buildTransactionsWriteFieldLookup() {
+    private static Map<String, Field> buildTransactionsFieldLookup() {
         Map<String, Field> lookup = new HashMap<>();
         for (Field field : Transactions.class.getDeclaredFields()) {
             field.setAccessible(true);
@@ -761,13 +765,76 @@ public class ReconHelperMethods {
     }
 
     /**
+     * Rebuilds the transient bridge-extraction staging values on carried-forward bridge
+     * records loaded from the DB (transient fields don't survive persistence) by reading
+     * the persisted fields their bridge columns were originally mapped to. Records saved
+     * before a bridge column was configured hold null there and simply contribute nothing.
+     */
+    private void reconstructBridgeExtractionValues(List<Transactions> unusedBridgeRecords, List<ColumnConfig> bridgeColumnConfigs) {
+        if (unusedBridgeRecords == null || unusedBridgeRecords.isEmpty() || bridgeColumnConfigs.isEmpty()) return;
+
+        for (Transactions bridgeTx : unusedBridgeRecords) {
+            Map<String, String> valuesByColumn = new HashMap<>();
+            String joinKeyValue = null;
+
+            for (ColumnConfig config : bridgeColumnConfigs) {
+                if (joinKeyValue == null && config.getComparisonBridgeColumnName() != null) {
+                    joinKeyValue = getTransactionFieldByName(bridgeTx, config.getComparisonBridgeColumnName());
+                }
+                if (config.getBridgeColumnName() != null) {
+                    String value = getTransactionFieldByName(bridgeTx, config.getBridgeColumnName());
+                    if (value != null) {
+                        valuesByColumn.put(config.getColName(), value);
+                    }
+                }
+            }
+
+            if (joinKeyValue != null) {
+                bridgeTx.setBridgeJoinKeyValue(joinKeyValue);
+            }
+            if (!valuesByColumn.isEmpty()) {
+                bridgeTx.setBridgeValuesByColumn(valuesByColumn);
+            }
+        }
+    }
+
+    /**
+     * Reads the named column's value off a persisted Transactions entity, rendered the same
+     * way as {@link DynamicTransactionRecordBuilder#getFieldValueAsString} so join keys from
+     * DB-loaded bridge records compare equal to keys from freshly parsed rows.
+     */
+    private String getTransactionFieldByName(Transactions tx, String colName) {
+        if (colName == null || colName.isBlank()) return null;
+        String resolvedFieldName = dynamicTransactionRecordBuilder.resolveColumnName(colName);
+        Field field = resolvedFieldName != null
+                ? TRANSACTIONS_FIELD_LOOKUP.get(resolvedFieldName.toLowerCase())
+                : null;
+        if (field == null) {
+            field = TRANSACTIONS_FIELD_LOOKUP.get(colName.toLowerCase());
+        }
+        if (field == null) return null;
+        try {
+            Object value = field.get(tx);
+            if (value == null) return null;
+            if (value instanceof BigDecimal decimal) {
+                return decimal.stripTrailingZeros().toPlainString();
+            }
+            String str = value.toString().trim();
+            return str.isEmpty() ? null : str;
+        } catch (Exception e) {
+            log.warn("Bridge extraction: failed reading field '{}' off carried-forward bridge record: {}", colName, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
      * Writes an extracted bridge value onto the named field of a Transactions entity.
      * Only String and BigDecimal targets are supported (the realistic set for bridge-mapped
      * columns); anything else is logged and skipped rather than risking a reflection crash.
      */
     private void setTransactionFieldByName(Transactions tx, String colName, String rawValue) {
         if (colName == null) return;
-        Field field = TRANSACTIONS_WRITE_FIELD_LOOKUP.get(colName.toLowerCase());
+        Field field = TRANSACTIONS_FIELD_LOOKUP.get(colName.toLowerCase());
         if (field == null) {
             log.warn("Bridge extraction: no Transactions field named '{}' — skipping", colName);
             return;
