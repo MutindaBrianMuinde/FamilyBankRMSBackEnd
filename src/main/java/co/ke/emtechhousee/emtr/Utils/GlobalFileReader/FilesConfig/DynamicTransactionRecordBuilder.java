@@ -66,6 +66,11 @@ public class DynamicTransactionRecordBuilder {
         return record;
     }
 
+    /** Expose column-name alias resolution for callers that read fields off other record types. */
+    public String resolveColumnName(String colName) {
+        return columnMapper.resolveColumnName(colName);
+    }
+
     /**
      * Reads the value a configured column left on the parsed record, rendered as a
      * matching-friendly string (BigDecimals lose trailing zeros so both files agree).
