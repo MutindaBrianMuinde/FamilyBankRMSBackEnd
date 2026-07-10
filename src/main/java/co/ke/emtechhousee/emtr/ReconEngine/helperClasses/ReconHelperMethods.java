@@ -37,6 +37,11 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeConfigProcessor;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
@@ -51,6 +56,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import com.github.sisyphsu.dateparser.DateParserUtils;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -88,6 +94,8 @@ public class ReconHelperMethods {
     private final GLBalanceRepository gLBalanceRepository;
     private final NostroFileColumnConfigRepo nostroFileColumnConfigRepo;
     private final BalancerExtractor balanceExtractor;
+    private final ReconTypeConfigProcessor reconTypeConfigProcessor;
+    private final DynamicTransactionRecordBuilder dynamicTransactionRecordBuilder;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -532,6 +540,13 @@ public class ReconHelperMethods {
 
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType, gl, false);
+
+                List<ColumnConfig> glBridgeColumnConfigs = resolveBridgeColumnConfigs(gl, moduleType, SourceType.SOURCE);
+                glBridgeColumnConfigs.addAll(resolveBridgeColumnConfigs(gl, moduleType, SourceType.DESTINATION));
+                if (!glBridgeColumnConfigs.isEmpty() && fp.getTransactions() != null) {
+                    populateBridgeExtractionValues(fp.getTransactions(), glBridgeColumnConfigs);
+                }
+
                 List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
 
                 bridgeFileRecords.forEach(t -> {
@@ -555,6 +570,15 @@ public class ReconHelperMethods {
                 normalizeThirdPartyRrnWithBridge(allThirdPartyRecords, bridgeTranIdToRecordMap, bridgeCompositeMap, processingDate);
                 bridgeRecords.stream().limit(5).forEach(record -> log.info("Bridge record: {}", record));
                 log.info("Normalized TP RRN using Bridge tranId and composite fallback mapping");
+
+                Map<String, Transactions> bridgeByJoinKey = bridgeRecords.stream()
+                        .filter(t -> t.getBridgeJoinKeyValue() != null && !t.getBridgeJoinKeyValue().isBlank())
+                        .collect(Collectors.toMap(Transactions::getBridgeJoinKeyValue, Function.identity(), (a, b) -> a));
+
+                if (!bridgeByJoinKey.isEmpty()) {
+                    backfillBridgeExtractedValues(allCoreRecords, bridgeByJoinKey);
+                    backfillBridgeExtractedValues(allThirdPartyRecords, bridgeByJoinKey);
+                }
             }
         }
 
@@ -647,6 +671,124 @@ public class ReconHelperMethods {
         if (trimmed.isEmpty()) return null;
 
         return trimmed.replaceFirst("^0+(?!$)", "");
+    }
+
+    /**
+     * Pure config lookup (no file I/O) — resolves the "Extract from Bridge" column configs
+     * declared on this GL's file of the given sourceType, so their bridgeColumnIndex /
+     * comparisonBridgeColumnIndex can be applied against the bridge file's own rows.
+     * Failures are logged and swallowed so a bad/missing config never blocks reconciliation.
+     */
+    private List<ColumnConfig> resolveBridgeColumnConfigs(GlMaintenance gl, ModuleType moduleType, SourceType sourceType) {
+        List<ColumnConfig> bridgeColumns = new ArrayList<>();
+        try {
+            List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
+            for (FileConfig fileConfig : fileConfigs) {
+                GFRProductConfigRequest request = GFRProductConfigRequest.builder()
+                        .fileConfigId(fileConfig.getId())
+                        .sourceType(sourceType)
+                        .build();
+                ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
+                        gl.getId(), sourceType, "Reconciliation", "Process", request);
+                if (fileInfo.getColumnConfigs() == null) continue;
+                fileInfo.getColumnConfigs().values().stream()
+                        .filter(ColumnConfig::isBridgeBased)
+                        .forEach(bridgeColumns::add);
+            }
+        } catch (Exception e) {
+            log.warn("Could not resolve bridge column configs for GL={} sourceType={}: {}", gl.getGlName(), sourceType, e.getMessage());
+        }
+        return bridgeColumns;
+    }
+
+    /**
+     * For each bridge-file row (already parsed with the bridge file's own column configs),
+     * reads (a) the join-key value from the column named comparisonBridgeColumnName and
+     * (b) the payload value from the column named bridgeColumnName for every configured
+     * bridge column — staging both on the TransactionRecord so transactionsMapper carries
+     * them through onto the mapped Transactions. Rows missing either column simply
+     * contribute no bridge value; they never abort the reconciliation.
+     */
+    private void populateBridgeExtractionValues(List<TransactionRecord> bridgeRows, List<ColumnConfig> bridgeColumnConfigs) {
+        if (bridgeRows == null || bridgeRows.isEmpty() || bridgeColumnConfigs.isEmpty()) return;
+
+        for (TransactionRecord row : bridgeRows) {
+            Map<String, String> valuesByColumn = new HashMap<>();
+            String joinKeyValue = null;
+
+            for (ColumnConfig config : bridgeColumnConfigs) {
+                if (joinKeyValue == null && config.getComparisonBridgeColumnName() != null) {
+                    joinKeyValue = dynamicTransactionRecordBuilder.getFieldValueAsString(row, config.getComparisonBridgeColumnName());
+                }
+                if (config.getBridgeColumnName() != null) {
+                    String value = dynamicTransactionRecordBuilder.getFieldValueAsString(row, config.getBridgeColumnName());
+                    if (value != null) {
+                        valuesByColumn.put(config.getColName(), value);
+                    }
+                }
+            }
+
+            if (joinKeyValue != null) {
+                row.setBridgeJoinKeyValue(joinKeyValue);
+            }
+            if (!valuesByColumn.isEmpty()) {
+                row.setBridgeValuesByColumn(valuesByColumn);
+            }
+        }
+    }
+
+    /**
+     * Backfills every "Extract from Bridge" column on records that carry a bridgeJoinKeyValue
+     * (set on their own row during parsing) by matching it against the bridge file's rows.
+     */
+    private void backfillBridgeExtractedValues(List<Transactions> targetRecords, Map<String, Transactions> bridgeByJoinKey) {
+        if (targetRecords == null || targetRecords.isEmpty()) return;
+
+        for (Transactions tx : targetRecords) {
+            String joinKey = tx.getBridgeJoinKeyValue();
+            if (joinKey == null || joinKey.isBlank()) continue;
+
+            Transactions matchedBridge = bridgeByJoinKey.get(joinKey);
+            if (matchedBridge == null || matchedBridge.getBridgeValuesByColumn() == null) continue;
+
+            matchedBridge.getBridgeValuesByColumn().forEach((colName, value) -> setTransactionFieldByName(tx, colName, value));
+        }
+    }
+
+    private static final Map<String, Field> TRANSACTIONS_WRITE_FIELD_LOOKUP = buildTransactionsWriteFieldLookup();
+
+    private static Map<String, Field> buildTransactionsWriteFieldLookup() {
+        Map<String, Field> lookup = new HashMap<>();
+        for (Field field : Transactions.class.getDeclaredFields()) {
+            field.setAccessible(true);
+            lookup.put(field.getName().toLowerCase(), field);
+        }
+        return lookup;
+    }
+
+    /**
+     * Writes an extracted bridge value onto the named field of a Transactions entity.
+     * Only String and BigDecimal targets are supported (the realistic set for bridge-mapped
+     * columns); anything else is logged and skipped rather than risking a reflection crash.
+     */
+    private void setTransactionFieldByName(Transactions tx, String colName, String rawValue) {
+        if (colName == null) return;
+        Field field = TRANSACTIONS_WRITE_FIELD_LOOKUP.get(colName.toLowerCase());
+        if (field == null) {
+            log.warn("Bridge extraction: no Transactions field named '{}' — skipping", colName);
+            return;
+        }
+        try {
+            if (field.getType().equals(String.class)) {
+                field.set(tx, rawValue);
+            } else if (field.getType().equals(BigDecimal.class)) {
+                field.set(tx, rawValue == null || rawValue.isBlank() ? null : new BigDecimal(rawValue.trim()));
+            } else {
+                log.warn("Bridge extraction: unsupported field type {} for column '{}' — skipping", field.getType(), colName);
+            }
+        } catch (Exception e) {
+            log.warn("Bridge extraction: failed to set field '{}' to '{}': {}", colName, rawValue, e.getMessage());
+        }
     }
 
     private void mapTransactionsToGl(List<Transactions> transactions, Map<String, GlMaintenance> glNoStatementAccMap, List<Transactions> targetList) {
@@ -775,6 +917,8 @@ public class ReconHelperMethods {
                             .columnX(txn.getColumnX())
                             .columnY(txn.getColumnY())
                             .columnZ(txn.getColumnZ())
+                            .bridgeJoinKeyValue(txn.getBridgeJoinKeyValue())
+                            .bridgeValuesByColumn(txn.getBridgeValuesByColumn())
                             .reconDate(reconDate)
                             .source(sourceType)
                             .lastCheckedDate(reconDate)

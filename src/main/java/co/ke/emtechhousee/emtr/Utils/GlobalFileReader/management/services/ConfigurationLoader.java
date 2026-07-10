@@ -166,6 +166,10 @@ public class ConfigurationLoader {
             column.setAdvancedType(columnEntity.getAdvancedType());
             column.setRegexPattern(columnEntity.getRegexPattern());
             column.setRegexGroup(columnEntity.getRegexGroup());
+            // Bridge extraction fields
+            column.setBridgeColumnName(columnEntity.getBridgeColumnName());
+            column.setComparisonSourceColumnName(columnEntity.getComparisonSourceColumnName());
+            column.setComparisonBridgeColumnName(columnEntity.getComparisonBridgeColumnName());
             // XML fields
             column.setXmlPath(columnEntity.getXmlPath());
             column.setExtractionType(columnEntity.getExtractionType());
@@ -362,6 +366,10 @@ public class ConfigurationLoader {
             column.setAdvancedType(col.getAdvancedType());
             column.setRegexPattern(col.getRegexPattern());
             column.setRegexGroup(col.getRegexGroup());
+            // Bridge extraction fields
+            column.setBridgeColumnName(col.getBridgeColumnName());
+            column.setComparisonSourceColumnName(col.getComparisonSourceColumnName());
+            column.setComparisonBridgeColumnName(col.getComparisonBridgeColumnName());
             // XML fields
             column.setXmlPath(col.getXmlPath());
             column.setExtractionType(col.getExtractionType());
