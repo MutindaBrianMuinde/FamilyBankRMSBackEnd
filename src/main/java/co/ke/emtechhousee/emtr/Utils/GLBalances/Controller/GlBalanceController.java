@@ -1,10 +1,15 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Controller;
 
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionResult;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkApproveRequest;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkRejectRequest;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceRequestDTO;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceResponseDTO;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceUploadSummary;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.ManualBalanceTemplateService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
@@ -14,6 +19,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,6 +32,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
 
 @RestController
 @RequiredArgsConstructor
@@ -33,6 +43,31 @@ import org.springframework.web.bind.annotation.RestController;
 public class GlBalanceController {
 
     private final GlBalanceService glBalanceService;
+    private final ManualBalanceTemplateService manualBalanceTemplateService;
+
+    @PostMapping(value = "/manual/bulk-upload", consumes = "multipart/form-data")
+    public ResponseEntity<ApiResponse<ManualBalanceUploadSummary>> bulkUploadManualBalances(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam("glMaintenanceId") Long glMaintenanceId,
+            @RequestParam("saveToDb") Boolean saveToDb
+    ) {
+        ManualBalanceUploadSummary summary = glBalanceService.bulkUploadManualBalances(
+                file, moduleTypeId, glMaintenanceId, Boolean.TRUE.equals(saveToDb));
+        return ResponseEntity.ok(ResponseBuilder.success(summary, summary.getMessage()));
+    }
+
+    @GetMapping("/manual/bulk-upload/template")
+    public ResponseEntity<byte[]> downloadManualBalanceBulkUploadTemplate() throws IOException {
+        byte[] template = manualBalanceTemplateService.generateTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"manual_balance_bulk_upload_template.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(template.length)
+                .body(template);
+    }
 
     @PostMapping("/manual")
     public ResponseEntity<EntityResponse<ManualBalanceResponseDTO>> manuallyInsertBalance(
@@ -117,5 +152,21 @@ public class GlBalanceController {
     ) {
         ManualBalanceResponseDTO response = glBalanceService.rejectManualBalance(id, reason);
         return ResponseEntity.ok(ResponseBuilder.success(response, "Balance rejected successfully"));
+    }
+
+    @PostMapping("/manual/bulk-approve")
+    public ResponseEntity<ApiResponse<ManualBalanceBulkActionResult>> bulkApproveManualBalances(
+            @Valid @RequestBody ManualBalanceBulkApproveRequest request
+    ) {
+        ManualBalanceBulkActionResult result = glBalanceService.bulkApproveManualBalances(request.getIds());
+        return ResponseEntity.ok(ResponseBuilder.success(result, result.getMessage()));
+    }
+
+    @PostMapping("/manual/bulk-reject")
+    public ResponseEntity<ApiResponse<ManualBalanceBulkActionResult>> bulkRejectManualBalances(
+            @Valid @RequestBody ManualBalanceBulkRejectRequest request
+    ) {
+        ManualBalanceBulkActionResult result = glBalanceService.bulkRejectManualBalances(request.getIds(), request.getReason());
+        return ResponseEntity.ok(ResponseBuilder.success(result, result.getMessage()));
     }
 }

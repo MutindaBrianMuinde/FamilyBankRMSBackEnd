@@ -75,4 +75,5 @@ public interface ReconBranchesRepository extends JpaRepository<ReconBranches, Lo
         WHERE b.id IN (:ids)
         """)
     List<ReconBranches> findAllByIdWithGls(@Param("ids") Set<Long> ids);
+    Optional<ReconBranches> findByBranchCode(String branchCode);
 }

@@ -179,6 +179,8 @@ public class SourceLocation {
     @Enumerated(EnumType.STRING)
     private AuthType authType = AuthType.NONE;
 
+    @Column(name = "date_offset_days")
+    private Integer dateOffsetDays = 0;
 
     public enum TargetType {
         FILE,  

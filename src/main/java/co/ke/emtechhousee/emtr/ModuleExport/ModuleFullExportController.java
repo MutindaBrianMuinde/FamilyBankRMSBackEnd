@@ -68,7 +68,7 @@ public class ModuleFullExportController {
 
     @PostMapping("/import")
     public ResponseEntity<EntityResponse<?>> importModule(@RequestBody Map<String, Object> payload) {
-        try {
+//        try {
             Map<String, Object> data = moduleFullExportService.importModuleWithChildren(payload);
 
             return ResponseEntity.ok(EntityResponse.builder()
@@ -76,18 +76,19 @@ public class ModuleFullExportController {
                     .message("Module import completed successfully")
                     .entity(data)
                     .build());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
-                    .statusCode(HttpStatus.BAD_REQUEST.value())
-                    .message(e.getMessage())
-                    .build());
-        } catch (Exception e) {
-            log.error("Error importing module export payload: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
-                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
-                    .message("Error importing module export payload")
-                    .build());
-        }
+//        }
+//        catch (IllegalArgumentException e) {
+//            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(EntityResponse.builder()
+//                    .statusCode(HttpStatus.BAD_REQUEST.value())
+//                    .message(e.getMessage())
+//                    .build());
+//        } catch (Exception e) {
+//            log.error("Error importing module export payload: {}", e.getMessage(), e);
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(EntityResponse.builder()
+//                    .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+//                    .message("Error importing module export payload")
+//                    .build());
+//        }
     }
 
     @PostMapping("/gl/import")

@@ -170,7 +170,7 @@ public class TransactionFilePreview {
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
-                    .orElseThrow(() -> new RuntimeException(sourceType + " file configuration not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException(sourceType + " file configuration not found"));
 
             String localPath = sourceLocation.getLocalPath();
 
@@ -522,7 +522,6 @@ public class TransactionFilePreview {
      */
     public String resolveFileName(String fileNamePattern, String reconDate, String sessionName) {
         if (fileNamePattern == null || !fileNamePattern.contains("{")) {
-            log.warn("resolved file Name  :::::::::::::: {}",fileNamePattern);
 
             return fileNamePattern; // No placeholders
         }
@@ -545,7 +544,6 @@ public class TransactionFilePreview {
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(sb);
-        log.warn("resolved file Name  :::::::::::::: {}",sb.toString());
 
 
         return sb.toString();

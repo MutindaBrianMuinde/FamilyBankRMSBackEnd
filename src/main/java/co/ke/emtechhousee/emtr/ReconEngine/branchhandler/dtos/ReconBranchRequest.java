@@ -20,4 +20,11 @@ public class ReconBranchRequest {
     private String branchCode;
     @NotEmpty(message = "At least one GL must be linked to this branch")
     private List<Long> glMaintenanceIds;
+    @NotEmpty(message = "Branch email must be provided")
+    private String branchEmail;
+    @NotBlank(message = "First name is required")
+    private String firstName;
+    @NotBlank(message = "Last name is required")
+    private String lastName;
+    
 }

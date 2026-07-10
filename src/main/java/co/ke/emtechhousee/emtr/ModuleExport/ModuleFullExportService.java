@@ -475,6 +475,11 @@ public class ModuleFullExportService {
         if (hasPolicyAssociation(moduleTypeId)) {
             throw new IllegalArgumentException("This module is already associated to a policy and cannot be permanently deleted.");
         }
+        if (hasPendingRollbackRequest(moduleTypeId)) {
+            throw new IllegalArgumentException(
+                    "This module has pending rollback request(s) and cannot be permanently deleted."
+            );
+        }
 
         List<Map<String, Object>> sessionRows = selectByModuleType("module_sessions", moduleTypeId);
         List<Map<String, Object>> glRows = selectByModuleType("gl_maintenance", moduleTypeId);
@@ -550,16 +555,21 @@ public class ModuleFullExportService {
 
         deleted.put("source_location", deleteByForeignKeyIn("source_location", "recon_file_config_id", sourceLocationParentIds));
         deleted.put("recon_file_config", deleteByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
+        deleted.put("gl_balance", deleteByForeignKeyIn("gl_balance", "gl_maintenance_id", glIds));
         deleted.put("file_config", deleteByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         deleted.put("matches_variance_tracker", deleteByForeignKeyIn("matches_variance_tracker", "gl_maintenance_id", glIds));
         deleted.put("outstanding_variance_tracker", deleteByForeignKeyIn("outstanding_variance_tracker", "gl_maintenance_id", glIds));
-        deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
+//        deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
         deleted.put("summary_config", deleteByModuleType("summary_config", moduleTypeId));
         deleted.put("preprocessing_configurations", deleteByModuleType("preprocessing_configurations", moduleTypeId));
         deleted.put("recon_statuses", deleteByModuleType("recon_statuses", moduleTypeId));
         deleted.put("module_sessions", deleteByModuleType("module_sessions", moduleTypeId));
+        deleted.put("branch_gl_maintenances", deleteByForeignKeyIn("branch_gl_maintenances", "gl_maintenance_id", glIds));
+        deleted.put("gl_maintenance_currencies", deleteByForeignKeyIn("gl_maintenance_currencies", "gl_maintenance_id", glIds));
         deleted.put("gl_maintenance", deleteByModuleType("gl_maintenance", moduleTypeId));
         deleted.put("policy_module", deleteByModuleType("policy_module", moduleTypeId));
+
+        deleted.put("global_rollback_requests", deleteByModuleType("global_rollback_requests", moduleTypeId));
         deleted.put("module_type", deleteByIdIn("module_type", List.of(moduleTypeId)));
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -580,6 +590,27 @@ public class ModuleFullExportService {
                     new MapSqlParameterSource("moduleTypeId", moduleTypeId),
                     Integer.class
             );
+            return count != null && count > 0;
+        } catch (IllegalStateException ex) {
+            return false;
+        }
+    }
+    private boolean hasPendingRollbackRequest(Long moduleTypeId) {
+        try {
+            String rollbackTable = resolveTableName("global_rollback_requests");
+
+            if (!hasColumn(rollbackTable, "module_type_id")) {
+                return false;
+            }
+
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM " + rollbackTable +
+                            " WHERE module_type_id = :moduleTypeId" +
+                            " AND request_status = 'PENDING_APPROVAL'",
+                    new MapSqlParameterSource("moduleTypeId", moduleTypeId),
+                    Integer.class
+            );
+
             return count != null && count > 0;
         } catch (IllegalStateException ex) {
             return false;

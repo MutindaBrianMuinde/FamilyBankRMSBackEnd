@@ -51,6 +51,11 @@ public class GFRController {
         return ResponseEntity.ok(gfrService.getAllGFRConfigs(page, size, sort));
     }
 
+    @GetMapping("bridge-columns")
+    public ResponseEntity<?> getBridgeFileColumns(@RequestParam Long glMaintenanceId) {
+        return ResponseEntity.ok(gfrService.getBridgeFileColumnNames(glMaintenanceId));
+    }
+
     @GetMapping("{id}")
     public ResponseEntity<?> getGFRConfigByProductConfig(@PathVariable Long id) {
         return ResponseEntity.ok(gfrService.getGFRConfigByProductConfig(id));

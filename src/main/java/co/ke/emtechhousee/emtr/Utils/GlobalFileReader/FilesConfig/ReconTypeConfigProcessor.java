@@ -269,6 +269,10 @@ public class ReconTypeConfigProcessor {
                     .advancedType(column.getAdvancedType())
                     .regexPattern(column.getRegexPattern())
                     .regexGroup(column.getRegexGroup())
+                    // Bridge extraction fields
+                    .bridgeColumnName(column.getBridgeColumnName())
+                    .comparisonSourceColumnName(column.getComparisonSourceColumnName())
+                    .comparisonBridgeColumnName(column.getComparisonBridgeColumnName())
 
                     .format(column.getFormat())
                     .type(column.getType())

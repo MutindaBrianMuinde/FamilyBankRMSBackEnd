@@ -1,0 +1,94 @@
+package co.ke.emtechhousee.emtr.ReconEngine.services;
+
+
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Slf4j
+@RequiredArgsConstructor
+@Service
+public class RangeHandler {
+
+    private final ReconciliationEngine reconciliationEngine;
+    private final ModuleTypeRepo moduleTypeRepo;
+
+    public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
+        return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
+    }
+
+    public ResponseEntity<?> executeRange(ReconRequestDto reconRequest) throws Exception {
+        Long moduleTypeId        = reconRequest.getModuleTypeId();
+        Long sessionId           = reconRequest.getSessionId();
+        boolean proceedOnFileMiss = Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss());
+        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleTypeId));
+        if (!ReconType.HR.equals(moduleType.getReconType())) {
+            throw new ResourceValidationException("Range reconciliation feature currently only supports HR modules, coming soon for other modules");
+        }
+
+        List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
+
+        ResponseEntity<?> lastResponse = null;
+        for (String date : dates) {
+            try {
+                lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, date, sessionId, proceedOnFileMiss);
+
+            } catch (FileMissChoiceException fmce) {
+                return buildFileMissResponse(fmce);
+            }
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("status", "RANGE_RECON_COMPLETED");
+        summary.put("processedDates", dates);
+        summary.put("totalDates", dates.size());
+        summary.put("message", "Date-range reconciliation completed successfully for all " + dates.size() + " date(s).");
+        return ResponseEntity.ok(summary);
+    }
+
+    private List<String> stageDates(String start, String end) {
+        LocalDate startDate = LocalDate.parse(start);
+        LocalDate endDate = LocalDate.parse(end);
+
+        if (endDate.isBefore(startDate)){
+            throw new ResourceValidationException("Start date cannot be after end date");
+        }
+
+        List<String> dates = new ArrayList<>();
+        LocalDate current = startDate;
+        while(!current.isAfter(endDate)) {
+            dates.add(current.toString());
+            current = current.plusDays(1);
+        }
+        return dates;
+    }
+
+    public ResponseEntity<?> buildFileMissResponse(FileMissChoiceException fmce) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status",       "FILE_MISSING_ACTION_REQUIRED");
+        body.put("missingCount", fmce.getMissingFiles().size());
+        body.put("missingFiles", fmce.getMissingFiles().stream()
+                .map(m -> Map.of("missingFile", m.fileName()))
+                .toList());
+        body.put("message", fmce.getMessage());
+        body.put("actions", Map.of(
+                "investigate", "Cancel and investigate the missing files listed above.",
+                "proceed",     "Re-submit with proceedOnFileMiss=true to continue without the missing files."
+        ));
+        return ResponseEntity.accepted().body(body);
+    }
+}

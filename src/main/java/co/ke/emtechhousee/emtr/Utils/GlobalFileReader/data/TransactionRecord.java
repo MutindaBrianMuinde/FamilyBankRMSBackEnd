@@ -105,4 +105,19 @@ public class TransactionRecord {
     @JsonIgnore
     private String sourceSheet;
 
+    /**
+     * Value extracted from this row's configured comparison column, used to match this
+     * record against its corresponding row in the other file (main file <-> bridge file)
+     * for "Extract from Bridge" column mappings. Not persisted.
+     */
+    @JsonIgnore
+    private String bridgeJoinKeyValue;
+
+    /**
+     * For bridge-file rows only: colName -> value extracted at that column's configured
+     * bridgeColumnIndex, ready to be backfilled onto the matching main-file record. Not persisted.
+     */
+    @JsonIgnore
+    private java.util.Map<String, String> bridgeValuesByColumn;
+
 }
