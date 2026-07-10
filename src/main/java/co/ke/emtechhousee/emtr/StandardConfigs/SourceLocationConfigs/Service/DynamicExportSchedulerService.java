@@ -135,7 +135,7 @@ public class DynamicExportSchedulerService {
                             String jobId = UUID.randomUUID().toString();
                             sftpService.processSftpFolderAsync(freshSource, targetDateStr, jobId, true);
                         } else {
-                            sftpService.processSftpFiles(freshSource, targetDateStr, true);
+                            sftpService.processSftpFiles(freshSource, targetDate, true);
                         }
                     }
 
