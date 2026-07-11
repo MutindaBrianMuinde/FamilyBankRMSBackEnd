@@ -25,7 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
@@ -51,6 +52,10 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
+    /** Rows kept in memory per sheet before SXSSF flushes them to the temp file. Must stay
+     * comfortably above the largest per-GL calculation-tree render, whose temp-sheet rows
+     * are read back before the sheet is discarded. */
+    private static final int SUMMARY_STREAMING_ROW_WINDOW = 1000;
     private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
     private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
     private static final int SUMMARY_TEXT_COLUMN_WIDTH = 24 * 256;
@@ -95,6 +100,7 @@ public class SummaryService {
     ) {}
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             String requestedBranchMode = resolveRequestedBranchMode(branchCode);
@@ -123,7 +129,10 @@ public class SummaryService {
         }
 
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -250,6 +259,9 @@ public class SummaryService {
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
             clearStatusTransactionsCache();
             clearRequestedBranchFilter();
@@ -264,6 +276,7 @@ public class SummaryService {
             Long sessionId,
             String branchCode
     ) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
@@ -303,7 +316,10 @@ public class SummaryService {
         String headerConfigJson = configOpt.map(SummaryConfig::getHeaderConfig).orElse(null);
         String headerOrientation = configOpt.map(SummaryConfig::getHeaderOrientation).orElse("HORIZONTAL");
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -430,6 +446,9 @@ public class SummaryService {
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
             clearStatusTransactionsCache();
             clearRequestedBranchFilter();
@@ -501,6 +520,11 @@ public class SummaryService {
         for (GlMaintenance gl : activeGls) {
             String tempSheetName = "__tmp_summary_" + gl.getId() + "_" + System.nanoTime();
             Sheet tempSheet = workbook.createSheet(tempSheetName);
+            if (tempSheet instanceof org.apache.poi.xssf.streaming.SXSSFSheet streamingSheet) {
+                // This sheet's rows are read back below before it is discarded — keep them
+                // all in memory so streaming can never flush them out from under the read.
+                streamingSheet.setRandomAccessWindowSize(-1);
+            }
             int tempRowIdx = 4;
 
             if (tree != null) {
