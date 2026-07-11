@@ -51,11 +51,14 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
-    private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
-    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
-    private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 100 * 256;
-    private static final int SUMMARY_LONG_TEXT_THRESHOLD = 28;
+    private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
+    private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_TEXT_COLUMN_WIDTH = 24 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 42 * 256;
+    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_LABEL_COLUMN_WIDTH = 46 * 256;
+    private static final int SUMMARY_GL_NUMBER_COLUMN_WIDTH = 16 * 256;
+    private static final int SUMMARY_GL_NAME_COLUMN_WIDTH = 32 * 256;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -75,6 +78,21 @@ public class SummaryService {
     private final ReconBranchesRepository reconBranchesRepository;
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
+
+    /** Export-scoped cache for status transaction fetches — branch-split rendering re-requests
+     * the identical (status, GL, source) result set once per branch and filters it in memory,
+     * so only the first request should hit the database. Cleared in the export finally blocks. */
+    private final ThreadLocal<Map<StatusTransactionsCacheKey, List<Transactions>>> statusTransactionsCache = ThreadLocal.withInitial(HashMap::new);
+
+    private record StatusTransactionsCacheKey(
+            String status,
+            Long glId,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {}
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         try {
@@ -226,8 +244,6 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
@@ -235,6 +251,7 @@ public class SummaryService {
         return out.toByteArray();
         } finally {
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -407,8 +424,6 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
@@ -416,6 +431,7 @@ public class SummaryService {
         return out.toByteArray();
         } finally {
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -1139,7 +1155,12 @@ public class SummaryService {
                         null
                 );
             }
-            autoSizeContentColumns(targetSheet);
+            // External worksheet grids have no header writer to size them: labels sit in
+            // column 0 and one value column per GL follows at the data start offset.
+            ensureColumnWidth(targetSheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+            for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
+                ensureColumnWidth(targetSheet, SUMMARY_DATA_START_COLUMN + glIndex, SUMMARY_AMOUNT_COLUMN_WIDTH);
+            }
         }
     }
 
@@ -1565,80 +1586,66 @@ public class SummaryService {
     }
 
 
-    private void autoSizeContentColumns(Sheet sheet) {
-        int maxColumnIndex = -1;
-        Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
-        FormulaEvaluator evaluator = sheet.getWorkbook().getCreationHelper().createFormulaEvaluator();
+    /**
+     * Fixed column widths derived from the Transactions entity: TEXT-backed columns render
+     * wide, numeric and temporal fields get their natural sizes, plain strings a compact
+     * default. Replaces content measurement entirely — no sheet scan, no formula evaluation.
+     */
+    private static final Map<String, Integer> COLUMN_WIDTH_BY_TRANSACTION_FIELD = buildColumnWidthsFromTransactionsEntity();
 
-        for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-            Row row = sheet.getRow(rowIndex);
-            if (row == null || row.getLastCellNum() < 0) {
-                continue;
-            }
-            maxColumnIndex = Math.max(maxColumnIndex, row.getLastCellNum() - 1);
-            for (int colIdx = 0; colIdx < row.getLastCellNum(); colIdx++) {
-                Cell cell = row.getCell(colIdx);
-                if (cell == null) {
-                    continue;
-                }
-                int textLength = getCellDisplayLength(cell, evaluator);
-                longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
-            }
+    private static Map<String, Integer> buildColumnWidthsFromTransactionsEntity() {
+        Map<String, Integer> widths = new HashMap<>();
+        for (java.lang.reflect.Field field : Transactions.class.getDeclaredFields()) {
+            widths.put(field.getName().toLowerCase(Locale.ROOT), columnWidthForEntityField(field));
         }
+        return widths;
+    }
 
-        if (maxColumnIndex < 0) {
-            return;
+    private static int columnWidthForEntityField(java.lang.reflect.Field field) {
+        jakarta.persistence.Column column = field.getAnnotation(jakarta.persistence.Column.class);
+        if (column != null && column.columnDefinition() != null
+                && column.columnDefinition().toUpperCase(Locale.ROOT).contains("TEXT")) {
+            return SUMMARY_LONG_TEXT_COLUMN_WIDTH;
         }
+        Class<?> type = field.getType();
+        if (Number.class.isAssignableFrom(type)) {
+            return SUMMARY_AMOUNT_COLUMN_WIDTH;
+        }
+        if (Date.class.isAssignableFrom(type) || java.time.temporal.Temporal.class.isAssignableFrom(type)) {
+            return SUMMARY_DATE_COLUMN_WIDTH;
+        }
+        if (String.class.equals(type)) {
+            return SUMMARY_TEXT_COLUMN_WIDTH;
+        }
+        return SUMMARY_DEFAULT_COLUMN_WIDTH;
+    }
 
-        for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int maxWidth = longestTextLength > SUMMARY_LONG_TEXT_THRESHOLD ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256);
-
-            if (finalWidth > maxWidth) {
-                finalWidth = maxWidth;
-            }
-            sheet.setColumnWidth(colIdx, finalWidth);
+    private void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+        for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+            StatusDisplayColumn column = columns.get(colIdx);
+            int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
+                    column.field() == null ? "" : column.field().toLowerCase(Locale.ROOT),
+                    SUMMARY_DEFAULT_COLUMN_WIDTH);
+            int labelWidth = (Objects.toString(column.label(), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(fieldWidth, labelWidth));
         }
     }
 
-    private int getCellDisplayLength(Cell cell, FormulaEvaluator evaluator) {
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-            case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell, evaluator);
-            case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
-            default -> 0;
-        };
-    }
-
-
-    private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
-        try {
-            CellValue value = evaluator.evaluate(cell);
-            if (value == null) {
-                return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
-            }
-            return switch (value.getCellType()) {
-                case NUMERIC -> estimateNumericDisplayLength(value.getNumberValue());
-                case STRING -> value.getStringValue() == null ? 0 : value.getStringValue().length();
-                case BOOLEAN -> Boolean.toString(value.getBooleanValue()).length();
-                default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
-            };
-        } catch (Exception ignored) {
-            return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+    /** Only ever widens a column, so sections sharing a column index keep the widest need. */
+    private void ensureColumnWidth(Sheet sheet, int colIdx, int width) {
+        if (sheet.getColumnWidth(colIdx) < width) {
+            sheet.setColumnWidth(colIdx, width);
         }
     }
 
-    private int estimateNumericDisplayLength(double value) {
-        if (!Double.isFinite(value)) {
-            return 0;
+    /** Vertical grids: column 0 = GL number, column 1 = GL name, the rest sized off their labels. */
+    private void applyVerticalGridColumnWidths(Sheet sheet, List<String> headerLabels) {
+        ensureColumnWidth(sheet, 0, SUMMARY_GL_NUMBER_COLUMN_WIDTH);
+        ensureColumnWidth(sheet, 1, SUMMARY_GL_NAME_COLUMN_WIDTH);
+        for (int colIdx = 2; colIdx < headerLabels.size(); colIdx++) {
+            int labelWidth = (Objects.toString(headerLabels.get(colIdx), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(SUMMARY_DEFAULT_COLUMN_WIDTH, labelWidth));
         }
-        String plain = BigDecimal.valueOf(normalizeSummaryValue(value)).abs().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
-        int integerDigits = plain.indexOf('.') >= 0 ? plain.indexOf('.') : plain.length();
-        int separators = Math.max(0, (integerDigits - 1) / 3);
-        int sign = value < 0 ? 1 : 0;
-        return plain.length() + separators + sign;
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
@@ -2383,6 +2390,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < headerLabels.size(); colIdx++) {
             createCell(headerRow, colIdx, headerLabels.get(colIdx), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, headerLabels);
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -2465,6 +2473,11 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, gl.getGlName(), styles.headerValue);
         }
 
+        ensureColumnWidth(sheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+        for (int index = 0; index < gls.size(); index++) {
+            ensureColumnWidth(sheet, SUMMARY_DATA_START_COLUMN + index, SUMMARY_AMOUNT_COLUMN_WIDTH);
+        }
+
         int headerRows = renderCustomHeaderRows(sheet, startRow + 2, gls, reconDate, headerConfigJson, styles);
         int metricStartRow = startRow + 2 + headerRows + 1;
         return metricStartRow;
@@ -2489,6 +2502,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < combined.size(); colIdx++) {
             createCell(headerRow, colIdx, combined.get(colIdx).label(), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, combined.stream().map(HeaderRowConfig::label).toList());
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -3567,6 +3581,28 @@ public class SummaryService {
             boolean includePending,
             String creditDebit
     ) {
+        StatusTransactionsCacheKey cacheKey = new StatusTransactionsCacheKey(
+                status == null ? null : status.toLowerCase(Locale.ROOT),
+                gl.getId(),
+                reconDate,
+                sourceType,
+                sessionId,
+                includePending,
+                creditDebit == null ? "" : creditDebit.toLowerCase(Locale.ROOT)
+        );
+        return statusTransactionsCache.get().computeIfAbsent(cacheKey, ignored ->
+                fetchTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit));
+    }
+
+    private List<Transactions> fetchTransactionsByStatus(
+            String status,
+            GlMaintenance gl,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {
         if (includePending) {
             List<Transactions> txs = sessionId != null
                     ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
@@ -4106,6 +4142,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         log.info("Rendering {} transactions for section {}", orderedTransactions.size(), title);
 
@@ -5067,6 +5104,10 @@ public class SummaryService {
         templateSourceCache.remove();
     }
 
+    private void clearStatusTransactionsCache() {
+        statusTransactionsCache.remove();
+    }
+
     private String normalizeRrnForComparison(String rrn) {
         if (rrn == null) {
             return "";
@@ -5220,6 +5261,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         double grandTotal = 0.0;
         for (Map.Entry<ChargeSummaryKey, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
