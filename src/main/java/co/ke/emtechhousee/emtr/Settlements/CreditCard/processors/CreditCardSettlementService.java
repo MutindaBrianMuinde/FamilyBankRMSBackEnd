@@ -126,7 +126,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
     private static final String OVERLIMIT_FEES_ACCOUNT  = "I03006026";
     private static final String DEBTORS_SUSPENCE_NPA_ACCOUNT = "L50210057";
     private static final String CARD_REPLACEMENT_FEE_ACCOUNT = "I03006028";
-
+    private static final String ANNUAL_SERVICE_FEE_ACCOUNT = "I03006022";
 
     /** Fixed batch number for all rows in every run */
     int BATCH_NO = generateBatchNo();
@@ -388,15 +388,15 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             List<Settlements> overLimitFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
                             request.getModuleTypeId(), settlementDate, "Overlimit Fees", "PA", "D");
 
+            List<Settlements> annualServiceFee = settlementsRepository.findByModuleAndDateAndTransactionTypeAndPerformanceAndPartTranType(
+                            request.getModuleTypeId(), settlementDate, "Annual Service Fees", "PA", "D");
+
              // ── 9. Load overdue fees settlements
-            List<Settlements> nonPerformingSettlements = settlementsRepository.findByModuleAndDateAndPerformance(
-                            request.getModuleTypeId(), settlementDate, "NPA");
+            List<Settlements> nonPerformingSettlements = settlementsRepository.findByModuleAndDateAndPerformance(request.getModuleTypeId(), settlementDate, "NPA");
 
-            List<Settlements> cardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(
-                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "repla", "D");
+            List<Settlements> cardReplacementFees = settlementsRepository.findCardReplacementFees(request.getModuleTypeId(), settlementDate, "PaymentDebit", "repla", "D");
 
-            List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findByModuleAndDateAndTransactionTypeAndReferenceNumberLikeAndPartTranType(
-                            request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex", "D");
+            List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findExciseCardReplacementFees(request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex", "D");
 
 
             if (paymentCreditSettlements.isEmpty()) {
@@ -447,10 +447,14 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 log.warn("No Excise Duty Card replacement fee settlements found for date: {} — skipping block", request.getSettlementDate());
             }
 
+            if (annualServiceFee.isEmpty()) {
+                log.warn("No annual service fee settlements found for date: {} — skipping block", request.getSettlementDate());
+            }
+
             log.info("Generating Credit Card posting file — PaymentCredit: {}, PaymentDebit Reversals: {}, Cash withdrawal Fees: {}, " + 
-            " Excise Fee Cash advance: {}, Excise Fees: {}, InsuarancePremium {}, " + " InterestFees: {}, OverdueFees: {}, OverLimit Fees {}, nonPerformingSettlements {}, card replacement fees {}, ExciseDutyCardCardreplacement {} ",
+            " Excise Fee Cash advance: {}, Excise Fees: {}, InsuarancePremium {}, " + " InterestFees: {}, OverdueFees: {}, OverLimit Fees {}, nonPerformingSettlements {}, card replacement fees {}, ExciseDutyCardCardreplacement {}, Annual Service fee {} ",
             paymentCreditSettlements.size(), paymentDebitReversals.size(), cashWithdrawalFees.size(), exciseFeeCashAdvance.size(), 
-            exciseFees.size(), insuaranceFees.size(), interestFees.size(), overdueFees.size(), overLimitFees.size(), nonPerformingSettlements.size(), cardReplacementFees.size(), exciseDutycardReplacementFees.size());
+            exciseFees.size(), insuaranceFees.size(), interestFees.size(), overdueFees.size(), overLimitFees.size(), nonPerformingSettlements.size(), cardReplacementFees.size(), exciseDutycardReplacementFees.size(), annualServiceFee.size());
 
             // ── 3. Load macro-enabled template 
             InputStream templateStream = getClass()
@@ -521,8 +525,23 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 );
             }
 
+            //Anual service fee
+            for (Settlements s : annualServiceFee) {
+                String annual_service_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
+                        " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                Row row = sheet.createRow(rowNum++);
+                writePostingRow(
+                        row, currNo++, finCycle, periodCode, initiationDate,
+                        s.getSettlementAmount(),
+                        DEBTORS_SUSPENCE_NPA_ACCOUNT, "000", "C", valueDate,
+                        "Credit card dd " + transParticularDate + " " + annual_service_fee_details,
+                        s.getContractId(),
+                        lastColIndex, endCellValue, endCellStyle
+                );
+            }
+
               //  BLOCK 3 — Cash withdrawal fees
-            for (Settlements s : cashWithdrawalFees) {
+            /**for (Settlements s : cashWithdrawalFees) {
                 String cash_withdrawal_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() + " " + 
                         " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -535,10 +554,10 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             //  BLOCK 4 — Excise Fee Cash Advance
-            for (Settlements s : exciseFeeCashAdvance) {
+            /**for (Settlements s : exciseFeeCashAdvance) {
                 String excise_fee_cash_advance_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -551,10 +570,10 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            } **/
 
              //  BLOCK 5 — Excise Fees
-            for (Settlements s : exciseFees) {
+            /**for (Settlements s : exciseFees) {
                 String excise_fees_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -567,7 +586,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             //  BLOCK 6 — Insuarance premium Fees
             for (Settlements s : insuaranceFees) {
@@ -643,7 +662,8 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                     insuaranceFees,
                     interestFees,
                     overdueFees,
-                    overLimitFees
+                    overLimitFees, 
+                    annualServiceFee
             )
             .flatMap(List::stream)
             .map(Settlements::getSettlementAmount)
@@ -681,7 +701,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             }
 
              //  BLOCK 11 —Excise duty  Card replacement fee 
-            for (Settlements s : exciseDutycardReplacementFees) {
+            /**for (Settlements s : exciseDutycardReplacementFees) {
                 String excise_duty_card_replacemnt_fee_details = s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -694,7 +714,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         "",
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             for (Settlements s : cardReplacementFees) {
                 Row row = sheet.createRow(rowNum++);
@@ -774,13 +794,16 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             // ═════════════════════════════════════════════════════════════
 
             for (Settlements s : paymentCreditSettlements) {
+                String reference = s.getReferenceNumber();
+                String effectiveRef = reference.isEmpty() ? "" : reference.trim().split("\\s+")[0];
+
                 Row row = sheet.createRow(rowNum++);
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
                         GL_COLLECTION_ACCOUNT, "000", "D", valueDate,
                         buildAddlText(s),
-                        s.getReferenceNumber(),
+                        effectiveRef,
                         lastColIndex, endCellValue, endCellStyle
                 );
             }
@@ -822,7 +845,9 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
             // ── Aggregated Excise Duty Cash Advance fees
             BigDecimal aggregatedExciseCashAdvanceFees = Stream.of(
-                    exciseFeeCashAdvance
+                    exciseFeeCashAdvance,
+                    exciseFees,
+                    exciseDutycardReplacementFees
             )
             .flatMap(List::stream)
             .map(Settlements::getSettlementAmount)
@@ -845,7 +870,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
 
              // ── Aggregated Cards Fee(Cash withdrwal _ Excise Duty Fees)
-            BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
+            /**BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
                     cashWithdrawalFees,
                     exciseFeeCashAdvance
             )
@@ -866,7 +891,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 );
             } else {
                 log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
-            }
+            }**/
 
                    
 
@@ -1007,8 +1032,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         }
 
                         String reference = safeGet(record, MOV_REFERENCE);
-                        String effectiveRef = reference.isEmpty()
-                                ? "" : reference.trim().split("\\s+")[0];
+                        String effectiveRef = reference.isEmpty() ? "" : reference.trim().split("\\s+")[0];
 
                         String cardNumber  = safeGet(record, MOV_CARDNO);
                         String embName     = safeGet(record, MOV_EMBNAME);
@@ -1025,7 +1049,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                                 .accountNumber(accountFull)
                                 .settlementDate(parseDate(settlementDate))
                                 .settlementTimeStamp(regTime)
-                                .referenceNumber(effectiveRef)
+                                .referenceNumber(reference)
                                 .settlementAmount(amount)
                                 .subsidiary("KEN")
                                 .currency("KES")

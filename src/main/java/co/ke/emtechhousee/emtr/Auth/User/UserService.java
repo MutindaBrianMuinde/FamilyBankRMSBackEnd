@@ -481,7 +481,7 @@ public class UserService extends BaseConfig {
 
     public UserResponse getUserDetails(@NonNull String email) {
 
-        var user = userRepository.findByEmail(email)
+        var user = userRepository.findByEmail(email.toLowerCase())
                 .orElseThrow(() ->
                         new ResourceNotFoundException("User not found"));
 
@@ -625,7 +625,7 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("Invalid session");
         }
 
-        String otpEmail = otp.getEmail();
+        String otpEmail = otp.getEmail().toLowerCase();
         UserData userData = getUserDetails(otpEmail).getUser();
 
 
@@ -768,7 +768,7 @@ public class UserService extends BaseConfig {
     }
 
     public String resendOtp(String email, HttpServletResponse httpServletResponse) throws MailServiceException {
-        UserData userData = getUserDetails(email).getUser();
+        UserData userData = getUserDetails(email.toLowerCase()).getUser();
         long now = (new Date()).getTime();
         long exp = now + (long) otpExpiryTime * 60 * 1000;
         Date expDate = new Date(exp);

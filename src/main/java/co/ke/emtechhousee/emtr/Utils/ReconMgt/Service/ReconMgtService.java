@@ -296,11 +296,36 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(()->new ResourceNotFoundException("Unable to find latest success recon management record"));
    }
 }
+    public ReconMgt fetchSecondLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
+
+        List<ReconMgt> results;
+
+        if (sessionId == null) {
+            results = reconMgtRepo.findTop2ByModuleType_IdAndStatusOrderByReconDateDesc(
+                    moduleTypeId,
+                    ReconMgtStatus.COMPLETED);
+        } else {
+            results = reconMgtRepo.findTop2ByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(
+                    moduleTypeId,
+                    ReconMgtStatus.COMPLETED);
+        }
+log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
+        if (results.size() < 2) {
+//            throw new ResourceNotFoundException("Second latest successful recon management record not found");
+            return results.get(0);
+        }
+
+        return results.get(1);
+    }
 
     public ReconMgt fetcharliestSuccessRmgtByModule(Long moduleTypeId) {
         return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
                 moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
     }
+//    public ReconMgt fetcharliestSuccessRmgtByModuleAndSessionId(Long moduleTypeId) {
+//        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
+//                moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
+//    }
 
     public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(
             @NonNull Long moduleTypeId,

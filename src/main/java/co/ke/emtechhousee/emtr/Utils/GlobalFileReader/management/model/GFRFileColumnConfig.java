@@ -32,7 +32,17 @@ public class GFRFileColumnConfig {
 
     @Column(columnDefinition = "INTEGER DEFAULT NULL")
     private Integer regexGroup;
-    
+
+    // Bridge extraction fields — reference columns by their configured colName, not position
+    @Column(columnDefinition = "VARCHAR(255) DEFAULT NULL")
+    private String bridgeColumnName;
+
+    @Column(columnDefinition = "VARCHAR(255) DEFAULT NULL")
+    private String comparisonSourceColumnName;
+
+    @Column(columnDefinition = "VARCHAR(255) DEFAULT NULL")
+    private String comparisonBridgeColumnName;
+
     // XML parsing fields
     private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"
     private String extractionType;  // 'element', 'attribute', or 'mixed'

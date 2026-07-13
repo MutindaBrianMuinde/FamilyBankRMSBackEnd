@@ -22,4 +22,11 @@ public class UpdateRequest {
     // Nullable — if null, leave existing GLs untouched;
     // if empty list, unlink all; if populated, replace all linked GLs
     private List<Long> glMaintenanceIds;
+
+    @NotBlank(message = "Branch email is required")
+    private String branchEmail;
+    @NotBlank(message = "First name is required")
+    private String firstName;
+    @NotBlank(message = "Last name is required")
+    private String lastName;
 }

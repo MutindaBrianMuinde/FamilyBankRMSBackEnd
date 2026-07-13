@@ -9,4 +9,7 @@ public class BranchImportRow {
     private final int rowNumber;
     private final String name;
     private final String branchCode;
+    private final String firstName;
+    private final String lastName;
+    private final String branchEmail;
 }

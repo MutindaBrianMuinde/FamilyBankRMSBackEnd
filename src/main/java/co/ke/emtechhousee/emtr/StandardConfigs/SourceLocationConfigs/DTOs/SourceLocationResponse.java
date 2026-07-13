@@ -51,4 +51,6 @@ public class SourceLocationResponse {
 
 
     private ReconFileConfigSummary reconFileConfig;
+
+    private Integer dateOffsetDays;
 }

@@ -13,6 +13,7 @@ public enum ReconType {
     UTILITIES,
     CLEARING,
     BRANCH,
-    FINANCE
+    FINANCE,
+    HR
 
 }

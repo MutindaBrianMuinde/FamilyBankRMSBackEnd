@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.services;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.models.MatchesVarianceTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.OutstandingVarianceTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -140,6 +141,59 @@ public class VarianceTracking {
             matchVarianceTrackerRepository.deleteByGlMaintenanceInAndReconDate(gls, reconDate);
             matchVarianceTrackerRepository.saveAll(trackers);
             log.info("Persisted matched variances for {} GLs", trackers.size());
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistAutoBalanceVariances(List<GlMaintenance> gls, Date reconDate, Map<String, Map<String, Transactions>> coreRrnGroups, Map<String, Map<String, Transactions>> thirdPartyRrnGroups) {
+
+        List<OutstandingVarianceTracker> trackers = new ArrayList<>();
+
+        for (Map.Entry<String, Map<String, Transactions>> coreEntry : coreRrnGroups.entrySet()) {
+            String groupKey = coreEntry.getKey();
+            Map<String, Transactions> coreDupKeyMap = coreEntry.getValue();
+
+            if (coreDupKeyMap == null || coreDupKeyMap.isEmpty()) continue;
+
+            Map<String, Transactions> tpDupKeyMap = thirdPartyRrnGroups.get(groupKey);
+            if (tpDupKeyMap == null || tpDupKeyMap.isEmpty()) continue;
+
+            Transactions firstCore = coreDupKeyMap.values().iterator().next();
+            Transactions tpEntry = tpDupKeyMap.values().iterator().next();
+
+            BigDecimal rawCoreClosing = firstCore.getClosingBalance();
+            BigDecimal rawTpClosing = tpEntry.getClosingBalance();
+
+            if (rawCoreClosing == null || rawTpClosing == null) {
+                log.warn("AutoBalanceVariance: skipping group={} — missing closing balance. core={} tp={}", groupKey, rawCoreClosing, rawTpClosing);
+                continue;
+            }
+
+            BigDecimal coreClosing = rawCoreClosing.abs();
+            BigDecimal tpClosing = rawTpClosing.abs();
+            BigDecimal netVariance = coreClosing.subtract(tpClosing);
+
+            GlMaintenance gl = firstCore.getGlMaintenance();
+            String branch = firstCore.getBranch();
+            String currency = firstCore.getTransactionCurrency();
+
+
+            trackers.add(OutstandingVarianceTracker.builder()
+                    .glMaintenance(gl)
+                    .branch(branch)
+                    .currency(currency)
+                    .reconDate(reconDate)
+                    .sourceClosingBalance(coreClosing)
+                    .destinationClosingBalance(tpClosing)
+                    .netVariance(netVariance)
+                    .build());
+        }
+
+        for (OutstandingVarianceTracker tracker : trackers) {
+            outstandingVarianceTrackerRepository.deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(tracker.getReconDate(), tracker.getGlMaintenance(), tracker.getBranch(), tracker.getCurrency());
+            outstandingVarianceTrackerRepository.flush();
+            outstandingVarianceTrackerRepository.save(tracker);
+
         }
     }
 

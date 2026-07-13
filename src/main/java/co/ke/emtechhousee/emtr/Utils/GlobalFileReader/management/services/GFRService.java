@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
@@ -87,6 +90,7 @@ public class GFRService {
     private final BalanceBuilderService balanceBuilderService;
     private final co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlFileReader;
     private final GlMaintenanceRepository glMaintenanceRepository;
+    private final FileConfigRepository fileConfigRepository;
 
     @Transactional(rollbackFor = Exception.class)
     public void addGFRConfiguration(GFRProductConfigRequest req) {
@@ -134,6 +138,9 @@ public class GFRService {
                 columnConfig.setAdvancedType(configRequest.getAdvancedType());
                 columnConfig.setRegexPattern(configRequest.getRegexPattern());
                 columnConfig.setRegexGroup(configRequest.getRegexGroup());
+                columnConfig.setBridgeColumnName(configRequest.getBridgeColumnName());
+                columnConfig.setComparisonSourceColumnName(configRequest.getComparisonSourceColumnName());
+                columnConfig.setComparisonBridgeColumnName(configRequest.getComparisonBridgeColumnName());
                 // XML fields
                 columnConfig.setXmlPath(configRequest.getXmlPath());
                 columnConfig.setExtractionType(configRequest.getExtractionType());
@@ -678,6 +685,9 @@ public class GFRService {
                 columnConfig.setAdvancedType(columnReq.getAdvancedType());
                 columnConfig.setRegexPattern(columnReq.getRegexPattern());
                 columnConfig.setRegexGroup(columnReq.getRegexGroup());
+                columnConfig.setBridgeColumnName(columnReq.getBridgeColumnName());
+                columnConfig.setComparisonSourceColumnName(columnReq.getComparisonSourceColumnName());
+                columnConfig.setComparisonBridgeColumnName(columnReq.getComparisonBridgeColumnName());
                 // XML fields
                 columnConfig.setXmlPath(columnReq.getXmlPath());
                 columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -698,6 +708,9 @@ public class GFRService {
                 columnConfig.setAdvancedType(columnReq.getAdvancedType());
                 columnConfig.setRegexPattern(columnReq.getRegexPattern());
                 columnConfig.setRegexGroup(columnReq.getRegexGroup());
+                columnConfig.setBridgeColumnName(columnReq.getBridgeColumnName());
+                columnConfig.setComparisonSourceColumnName(columnReq.getComparisonSourceColumnName());
+                columnConfig.setComparisonBridgeColumnName(columnReq.getComparisonBridgeColumnName());
                 // XML fields
                 columnConfig.setXmlPath(columnReq.getXmlPath());
                 columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -935,6 +948,9 @@ public class GFRService {
                     columnConfig.setAdvancedType(columnReq.getAdvancedType());
                     columnConfig.setRegexPattern(columnReq.getRegexPattern());
                     columnConfig.setRegexGroup(columnReq.getRegexGroup());
+                    columnConfig.setBridgeColumnName(columnReq.getBridgeColumnName());
+                    columnConfig.setComparisonSourceColumnName(columnReq.getComparisonSourceColumnName());
+                    columnConfig.setComparisonBridgeColumnName(columnReq.getComparisonBridgeColumnName());
                     // XML fields
                     columnConfig.setXmlPath(columnReq.getXmlPath());
                     columnConfig.setExtractionType(columnReq.getExtractionType());
@@ -1046,6 +1062,27 @@ public class GFRService {
             e.printStackTrace();
             throw new RuntimeException("Error while getting GFR configs");
         }
+    }
+
+    /**
+     * Column names configured on the GL's bridge file, used by the UI to offer
+     * "Extract from Bridge" column pickers instead of raw indexes.
+     */
+    @Transactional(readOnly = true)
+    public List<String> getBridgeFileColumnNames(Long glMaintenanceId) {
+        Set<String> columnNames = new LinkedHashSet<>();
+        List<FileConfig> bridgeFileConfigs = fileConfigRepository
+                .findAllByGlMaintenanceIdAndSourceType(glMaintenanceId, SourceType.BRIDGE);
+        for (FileConfig bridgeFileConfig : bridgeFileConfigs) {
+            productConfigRepo.findByGlMaintenanceIdAndFileConfigId(glMaintenanceId, bridgeFileConfig.getId())
+                    .ifPresent(productConfig -> productConfig.getReconTypes().stream()
+                            .flatMap(reconType -> reconType.getFileTypes().stream())
+                            .flatMap(fileType -> fileType.getColumns().stream())
+                            .map(GFRFileColumnConfig::getColName)
+                            .filter(Objects::nonNull)
+                            .forEach(columnNames::add));
+        }
+        return new ArrayList<>(columnNames);
     }
 
     public GFRProductConfig getGFRConfigByProductConfig(Long id) {

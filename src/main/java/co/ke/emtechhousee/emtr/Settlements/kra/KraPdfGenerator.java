@@ -153,9 +153,9 @@ public class KraPdfGenerator {
         PdfPTable table = new PdfPTable(widths);
         table.setWidthPercentage(100);
 
-        addReconRow(table, "Total ITAX (Revenue Collection)", bal.getIncomeBalance(), normalFont);
-        addReconRow(table, "Total Customs (Sweeping Summary)", bal.getCustomsBalance(), normalFont);
-        addReconRow(table, "GL Closing Balance", bal.getFblBalance(), normalFont);
+        addReconRow(table, "Total ITAX (Revenue Collection)", bal.incomeBalance(), normalFont);
+        addReconRow(table, "Total Customs (Sweeping Summary)", bal.customsBalance(), normalFont);
+        addReconRow(table, "GL Closing Balance", bal.fblBalance(), normalFont);
 
         doc.add(table);
     }
@@ -184,6 +184,6 @@ public class KraPdfGenerator {
     }
 
     private String formatAmount(BigDecimal amt) {
-        return amt != null ? amt.toPlainString() : "0.00"; // You can improve formatting if needed
+        return amt != null ? amt.toPlainString() : "0.00";
     }
 }

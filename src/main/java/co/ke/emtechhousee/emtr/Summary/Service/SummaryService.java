@@ -25,7 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
@@ -51,10 +52,18 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
-    private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
-    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
-    private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 80 * 256;
+    /** Rows kept in memory per sheet before SXSSF flushes them to the temp file. Must stay
+     * comfortably above the largest per-GL calculation-tree render, whose temp-sheet rows
+     * are read back before the sheet is discarded. */
+    private static final int SUMMARY_STREAMING_ROW_WINDOW = 1000;
+    private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
+    private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_TEXT_COLUMN_WIDTH = 24 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 42 * 256;
+    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_LABEL_COLUMN_WIDTH = 46 * 256;
+    private static final int SUMMARY_GL_NUMBER_COLUMN_WIDTH = 16 * 256;
+    private static final int SUMMARY_GL_NAME_COLUMN_WIDTH = 32 * 256;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -75,7 +84,23 @@ public class SummaryService {
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
 
+    /** Export-scoped cache for status transaction fetches — branch-split rendering re-requests
+     * the identical (status, GL, source) result set once per branch and filters it in memory,
+     * so only the first request should hit the database. Cleared in the export finally blocks. */
+    private final ThreadLocal<Map<StatusTransactionsCacheKey, List<Transactions>>> statusTransactionsCache = ThreadLocal.withInitial(HashMap::new);
+
+    private record StatusTransactionsCacheKey(
+            String status,
+            Long glId,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {}
+
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             String requestedBranchMode = resolveRequestedBranchMode(branchCode);
@@ -84,6 +109,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
         List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
@@ -96,7 +129,10 @@ public class SummaryService {
         }
 
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -127,7 +163,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -150,7 +187,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -215,15 +253,17 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -236,6 +276,7 @@ public class SummaryService {
             Long sessionId,
             String branchCode
     ) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
@@ -257,6 +298,14 @@ public class SummaryService {
                         ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED")
                         : Optional.empty())
                 .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+        String branchNameHeaderLabel = null;
+        if (requestedBranchMode.equals("PER_BRANCH")) {
+            ReconBranches reconBranch = reconBranchesRepository.findByBranchCode(branchCode)
+                    .orElseThrow(() -> new RuntimeException("Branch not found for code: " + branchCode));
+
+            branchNameHeaderLabel = reconBranch.getName();
+        }
+
 
         log.info("GL Maintenance {}", glMaintenanceId);
 
@@ -267,7 +316,10 @@ public class SummaryService {
         String headerConfigJson = configOpt.map(SummaryConfig::getHeaderConfig).orElse(null);
         String headerOrientation = configOpt.map(SummaryConfig::getHeaderOrientation).orElse("HORIZONTAL");
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -298,7 +350,8 @@ public class SummaryService {
                     chargeTotalsByReconDate,
                     combinedDisplayColumns,
                     totalRenderedRecords,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
             if (chargeTotalsByReconDate.isEmpty() && !configuredStatusSections.isEmpty()) {
                 backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -321,7 +374,8 @@ public class SummaryService {
                     headerOrientation,
                     customBalances,
                     sessionId,
-                    configuredStatusSections
+                    configuredStatusSections,
+                    branchNameHeaderLabel
             );
 
             if (tree != null) {
@@ -386,15 +440,17 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -456,13 +512,19 @@ public class SummaryService {
             String headerOrientation,
             String customBalances,
             Long sessionId,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<SummaryColumnData> summaryColumns = new ArrayList<>();
 
         for (GlMaintenance gl : activeGls) {
             String tempSheetName = "__tmp_summary_" + gl.getId() + "_" + System.nanoTime();
             Sheet tempSheet = workbook.createSheet(tempSheetName);
+            if (tempSheet instanceof org.apache.poi.xssf.streaming.SXSSFSheet streamingSheet) {
+                // This sheet's rows are read back below before it is discarded — keep them
+                // all in memory so streaming can never flush them out from under the read.
+                streamingSheet.setRandomAccessWindowSize(-1);
+            }
             int tempRowIdx = 4;
 
             if (tree != null) {
@@ -498,7 +560,7 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, columnData.glName(), styles.headerValue);
         }
 
-        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+        int metricStartRow = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         int metricCount = summaryColumns.stream()
                 .map(SummaryColumnData::metrics)
                 .mapToInt(List::size)
@@ -646,7 +708,8 @@ public class SummaryService {
             Map<ChargeSummaryKey, Double> chargeTotalsByReconDate,
             List<StatusDisplayColumn> combinedDisplayColumns,
             long[] totalRenderedRecords,
-            List<ConfiguredStatusSection> configuredStatusSections
+            List<ConfiguredStatusSection> configuredStatusSections,
+            String branchNameHeaderLabel
     ) {
         List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree);
         Map<String, List<WorksheetOrderedItem>> externalSheetItems = extractExternalSheetItems(orderedItems);
@@ -691,7 +754,7 @@ public class SummaryService {
             );
             orderedItems = orderedItems.subList(prefaceItems.size(), orderedItems.size());
         } else {
-            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation);
+            rowIdx = renderHeaderSection(sheet, activeGls, reconDate, styles, headerConfigJson, headerOrientation, branchNameHeaderLabel);
         }
 
         Set<String> renderedBranchGroups = new HashSet<>();
@@ -764,7 +827,7 @@ public class SummaryService {
             Map<Long, Map<String, Double>> computedValuesByGl,
             Map<Long, Map<String, OutputCellRef>> outputCellsByGl
     ) {
-        List<BranchRenderContext> branches = resolveBranchRenderContexts(activeGls);
+        List<BranchRenderContext> branches = sortBranchRenderContexts(resolveBranchRenderContexts(activeGls));
         if (branches.isEmpty()) {
             for (WorksheetOrderedItem item : groupedItems) {
                 rowIdx = renderWorksheetOrderedItem(
@@ -789,7 +852,13 @@ public class SummaryService {
             return rowIdx;
         }
 
+        boolean firstBranch = true;
         for (BranchRenderContext branchContext : branches) {
+            if (!firstBranch) {
+                rowIdx = renderBranchSeparatorRow(sheet, rowIdx, activeGls.size(), styles);
+            }
+            firstBranch = false;
+
             Map<Long, Map<String, Double>> localComputedValues = cloneComputedValuesByGl(computedValuesByGl);
             Map<Long, Map<String, OutputCellRef>> localOutputCells = cloneOutputCellsByGl(outputCellsByGl);
             for (WorksheetOrderedItem item : groupedItems) {
@@ -898,7 +967,7 @@ public class SummaryService {
                     cell.setCellFormula(excelFormula);
                 }
                 cell.setCellValue(normalizeSummaryValue(value));
-                cell.setCellStyle(styles.variance);
+                cell.setCellStyle(resolveCalculationCellStyle(item.kind, value, branchContext, styles));
             } else {
                 cell.setCellValue(normalizeSummaryValue(value));
                 cell.setCellStyle(styles.amount);
@@ -909,6 +978,17 @@ public class SummaryService {
             }
         }
 
+        return rowIdx + 1;
+    }
+
+    private int renderBranchSeparatorRow(Sheet sheet, int rowIdx, int glCount, SummaryExcelStyles styles) {
+        Row row = sheet.createRow(rowIdx);
+        row.setHeightInPoints(4);
+        int lastColumn = Math.max(0, SUMMARY_DATA_START_COLUMN + Math.max(0, glCount - 1));
+        for (int col = 0; col <= lastColumn; col++) {
+            Cell cell = row.createCell(col);
+            cell.setCellStyle(styles.branchSeparator);
+        }
         return rowIdx + 1;
     }
 
@@ -979,7 +1059,22 @@ public class SummaryService {
 
         return reconBranchesRepository.findByModuleTypeIdWithGls(moduleTypeId).stream()
                 .map(branch -> new BranchRenderContext(branch.getBranchCode(), branch.getName(), branch.getId()))
-                .sorted(Comparator.comparing(BranchRenderContext::displayLabel, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private List<BranchRenderContext> sortBranchRenderContexts(List<BranchRenderContext> branchContexts) {
+        if (branchContexts == null || branchContexts.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return branchContexts.stream()
+                .sorted(Comparator.comparing(
+                        BranchRenderContext::branchCode,
+                        Comparator.nullsLast(new BranchCodeComparator())
+                ).thenComparing(
+                        BranchRenderContext::branchName,
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)
+                ))
                 .toList();
     }
 
@@ -1084,7 +1179,12 @@ public class SummaryService {
                         null
                 );
             }
-            autoSizeContentColumns(targetSheet);
+            // External worksheet grids have no header writer to size them: labels sit in
+            // column 0 and one value column per GL follows at the data start offset.
+            ensureColumnWidth(targetSheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+            for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
+                ensureColumnWidth(targetSheet, SUMMARY_DATA_START_COLUMN + glIndex, SUMMARY_AMOUNT_COLUMN_WIDTH);
+            }
         }
     }
 
@@ -1509,78 +1609,67 @@ public class SummaryService {
         }
     }
 
-    private void autoSizeContentColumns(Sheet sheet) {
-        int maxColumnIndex = -1;
-        Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
-        for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-            Row row = sheet.getRow(rowIndex);
-            if (row == null || row.getLastCellNum() < 0) {
-                continue;
-            }
-            maxColumnIndex = Math.max(maxColumnIndex, row.getLastCellNum() - 1);
-            for (int colIdx = 0; colIdx < row.getLastCellNum(); colIdx++) {
-                Cell cell = row.getCell(colIdx);
-                if (cell == null) {
-                    continue;
-                }
-                int textLength = getCellDisplayLength(cell);
-                longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
-            }
+
+    /**
+     * Fixed column widths derived from the Transactions entity: TEXT-backed columns render
+     * wide, numeric and temporal fields get their natural sizes, plain strings a compact
+     * default. Replaces content measurement entirely — no sheet scan, no formula evaluation.
+     */
+    private static final Map<String, Integer> COLUMN_WIDTH_BY_TRANSACTION_FIELD = buildColumnWidthsFromTransactionsEntity();
+
+    private static Map<String, Integer> buildColumnWidthsFromTransactionsEntity() {
+        Map<String, Integer> widths = new HashMap<>();
+        for (java.lang.reflect.Field field : Transactions.class.getDeclaredFields()) {
+            widths.put(field.getName().toLowerCase(Locale.ROOT), columnWidthForEntityField(field));
         }
+        return widths;
+    }
 
-        if (maxColumnIndex < 0) {
-            return;
+    private static int columnWidthForEntityField(java.lang.reflect.Field field) {
+        jakarta.persistence.Column column = field.getAnnotation(jakarta.persistence.Column.class);
+        if (column != null && column.columnDefinition() != null
+                && column.columnDefinition().toUpperCase(Locale.ROOT).contains("TEXT")) {
+            return SUMMARY_LONG_TEXT_COLUMN_WIDTH;
         }
+        Class<?> type = field.getType();
+        if (Number.class.isAssignableFrom(type)) {
+            return SUMMARY_AMOUNT_COLUMN_WIDTH;
+        }
+        if (Date.class.isAssignableFrom(type) || java.time.temporal.Temporal.class.isAssignableFrom(type)) {
+            return SUMMARY_DATE_COLUMN_WIDTH;
+        }
+        if (String.class.equals(type)) {
+            return SUMMARY_TEXT_COLUMN_WIDTH;
+        }
+        return SUMMARY_DEFAULT_COLUMN_WIDTH;
+    }
 
-        for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            sheet.autoSizeColumn(colIdx, true);
-            int width = sheet.getColumnWidth(colIdx);
-            int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int desiredWidth = Math.min(SUMMARY_LONG_TEXT_COLUMN_WIDTH, Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256));
-            int maxWidth = longestTextLength > 28 ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(width, desiredWidth);
-
-            if (finalWidth < SUMMARY_MIN_COLUMN_WIDTH) {
-                finalWidth = SUMMARY_MIN_COLUMN_WIDTH;
-            } else if (finalWidth > maxWidth) {
-                finalWidth = maxWidth;
-            }
-            sheet.setColumnWidth(colIdx, finalWidth);
+    private void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+        for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+            StatusDisplayColumn column = columns.get(colIdx);
+            int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
+                    column.field() == null ? "" : column.field().toLowerCase(Locale.ROOT),
+                    SUMMARY_DEFAULT_COLUMN_WIDTH);
+            int labelWidth = (Objects.toString(column.label(), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(fieldWidth, labelWidth));
         }
     }
 
-    private int getCellDisplayLength(Cell cell) {
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-            case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell);
-            case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
-            default -> 0;
-        };
-    }
-
-    private int getFormulaDisplayLength(Cell cell) {
-        try {
-            return switch (cell.getCachedFormulaResultType()) {
-                case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-                case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-                case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
-                default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
-            };
-        } catch (Exception ignored) {
-            return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+    /** Only ever widens a column, so sections sharing a column index keep the widest need. */
+    private void ensureColumnWidth(Sheet sheet, int colIdx, int width) {
+        if (sheet.getColumnWidth(colIdx) < width) {
+            sheet.setColumnWidth(colIdx, width);
         }
     }
 
-    private int estimateNumericDisplayLength(double value) {
-        if (!Double.isFinite(value)) {
-            return 0;
+    /** Vertical grids: column 0 = GL number, column 1 = GL name, the rest sized off their labels. */
+    private void applyVerticalGridColumnWidths(Sheet sheet, List<String> headerLabels) {
+        ensureColumnWidth(sheet, 0, SUMMARY_GL_NUMBER_COLUMN_WIDTH);
+        ensureColumnWidth(sheet, 1, SUMMARY_GL_NAME_COLUMN_WIDTH);
+        for (int colIdx = 2; colIdx < headerLabels.size(); colIdx++) {
+            int labelWidth = (Objects.toString(headerLabels.get(colIdx), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(SUMMARY_DEFAULT_COLUMN_WIDTH, labelWidth));
         }
-        String plain = BigDecimal.valueOf(normalizeSummaryValue(value)).abs().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
-        int integerDigits = plain.indexOf('.') >= 0 ? plain.indexOf('.') : plain.length();
-        int separators = Math.max(0, (integerDigits - 1) / 3);
-        int sign = value < 0 ? 1 : 0;
-        return plain.length() + separators + sign;
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
@@ -1857,6 +1946,30 @@ public class SummaryService {
 
     private boolean isCalculatedWorksheetKind(String kind) {
         return "formula".equalsIgnoreCase(kind) || "derived".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Governs the variance/calculation cell highlight only. "derived" items are computed the same way
+     * as "formula" items but must render like a plain value — only true "formula" items get the
+     * calculation background.
+     */
+    private boolean isCalculationHighlightWorksheetKind(String kind) {
+        return "formula".equalsIgnoreCase(kind);
+    }
+
+    /**
+     * Branch-split calculations flip to a red alert style once their magnitude reaches 1 (>= 1 or <= -1) —
+     * signalling a variance worth investigating for that branch. Non-branch calculations and
+     * "derived" items keep their existing look.
+     */
+    private CellStyle resolveCalculationCellStyle(String kind, double value, BranchRenderContext branchContext, SummaryExcelStyles styles) {
+        if (!isCalculationHighlightWorksheetKind(kind)) {
+            return styles.amount;
+        }
+        if (branchContext != null && Math.abs(value) >= 1) {
+            return styles.varianceAlert;
+        }
+        return styles.variance;
     }
 
     private double evaluateDerivedSourceValue(
@@ -2219,18 +2332,27 @@ public class SummaryService {
             Date reconDate,
             SummaryExcelStyles styles,
             String headerConfigJson,
-            String headerOrientation
+            String headerOrientation,
+            String branchNameHeaderLabel
     ) {
         Row dateRow = sheet.createRow(0);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, 0, "STATEMENT DATE", styles.headerLabel);
         createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
+
+        if(branchNameHeaderLabel != null){
+            Row branchRow = sheet.createRow(1);
+            branchRow.setHeightInPoints(26);
+            createCell(branchRow, 0, "BRANCH", styles.headerLabel);
+            createCell(branchRow, SUMMARY_DATA_START_COLUMN, branchNameHeaderLabel, styles.headerValue);
+        }
+
         String orientation = headerOrientation == null ? "HORIZONTAL" : headerOrientation.trim().toUpperCase(Locale.ROOT);
         if ("VERTICAL".equals(orientation)) {
-            return renderVerticalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+            return renderVerticalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
         }
-        return renderHorizontalHeaderRows(sheet, 1, gls, reconDate, headerConfigJson, styles);
+        return renderHorizontalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
     }
 
     private boolean isVerticalHeader(String headerOrientation) {
@@ -2292,6 +2414,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < headerLabels.size(); colIdx++) {
             createCell(headerRow, colIdx, headerLabels.get(colIdx), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, headerLabels);
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -2336,7 +2459,7 @@ public class SummaryService {
                         cell.setCellFormula(excelFormula);
                     }
                     cell.setCellValue(normalizeSummaryValue(value));
-                    cell.setCellStyle(styles.variance);
+                    cell.setCellStyle(isCalculationHighlightWorksheetKind(item.kind) ? styles.variance : styles.amount);
                 } else {
                     cell.setCellValue(normalizeSummaryValue(value));
                     cell.setCellStyle(styles.amount);
@@ -2374,6 +2497,11 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, gl.getGlName(), styles.headerValue);
         }
 
+        ensureColumnWidth(sheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+        for (int index = 0; index < gls.size(); index++) {
+            ensureColumnWidth(sheet, SUMMARY_DATA_START_COLUMN + index, SUMMARY_AMOUNT_COLUMN_WIDTH);
+        }
+
         int headerRows = renderCustomHeaderRows(sheet, startRow + 2, gls, reconDate, headerConfigJson, styles);
         int metricStartRow = startRow + 2 + headerRows + 1;
         return metricStartRow;
@@ -2398,6 +2526,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < combined.size(); colIdx++) {
             createCell(headerRow, colIdx, combined.get(colIdx).label(), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, combined.stream().map(HeaderRowConfig::label).toList());
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -3345,9 +3474,10 @@ public class SummaryService {
     private BalanceSourceSelection applyBranchSelection(BalanceSourceSelection selection, BranchRenderContext branchContext) {
         BalanceSourceSelection baseSelection = selection == null ? BalanceSourceSelection.empty() : selection;
         BranchRenderContext effectiveBranchContext = resolveEffectiveBranchContext(branchContext);
-        if (effectiveBranchContext == null || baseSelection.hasBranchCode()) {
+        if (effectiveBranchContext == null) {
             return baseSelection;
         }
+
         return new BalanceSourceSelection(
                 baseSelection.tag(),
                 baseSelection.type(),
@@ -3467,6 +3597,28 @@ public class SummaryService {
     }
 
     private List<Transactions> findTransactionsByStatus(
+            String status,
+            GlMaintenance gl,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {
+        StatusTransactionsCacheKey cacheKey = new StatusTransactionsCacheKey(
+                status == null ? null : status.toLowerCase(Locale.ROOT),
+                gl.getId(),
+                reconDate,
+                sourceType,
+                sessionId,
+                includePending,
+                creditDebit == null ? "" : creditDebit.toLowerCase(Locale.ROOT)
+        );
+        return statusTransactionsCache.get().computeIfAbsent(cacheKey, ignored ->
+                fetchTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit));
+    }
+
+    private List<Transactions> fetchTransactionsByStatus(
             String status,
             GlMaintenance gl,
             Date reconDate,
@@ -4014,6 +4166,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         log.info("Rendering {} transactions for section {}", orderedTransactions.size(), title);
 
@@ -4253,6 +4406,31 @@ public class SummaryService {
                 return branchName;
             }
             return branchCode == null ? "Unknown Branch" : branchCode;
+        }
+    }
+
+    private static class BranchCodeComparator implements Comparator<String> {
+        @Override
+        public int compare(String left, String right) {
+            String normalizedLeft = left == null ? "" : left.trim();
+            String normalizedRight = right == null ? "" : right.trim();
+            if (normalizedLeft.isBlank() && normalizedRight.isBlank()) {
+                return 0;
+            }
+            if (normalizedLeft.isBlank()) {
+                return 1;
+            }
+            if (normalizedRight.isBlank()) {
+                return -1;
+            }
+
+            try {
+                long leftNumber = Long.parseLong(normalizedLeft);
+                long rightNumber = Long.parseLong(normalizedRight);
+                return Long.compare(leftNumber, rightNumber);
+            } catch (NumberFormatException ex) {
+                return normalizedLeft.toUpperCase(Locale.ROOT).compareTo(normalizedRight.toUpperCase(Locale.ROOT));
+            }
         }
     }
 
@@ -4950,6 +5128,10 @@ public class SummaryService {
         templateSourceCache.remove();
     }
 
+    private void clearStatusTransactionsCache() {
+        statusTransactionsCache.remove();
+    }
+
     private String normalizeRrnForComparison(String rrn) {
         if (rrn == null) {
             return "";
@@ -5103,6 +5285,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         double grandTotal = 0.0;
         for (Map.Entry<ChargeSummaryKey, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {

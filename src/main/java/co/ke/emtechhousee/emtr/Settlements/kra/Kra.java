@@ -33,5 +33,9 @@ public class Kra {
 
     private Date postingDate;
 
+    private String  description;
+
+    private Long glId;
+
 
 }

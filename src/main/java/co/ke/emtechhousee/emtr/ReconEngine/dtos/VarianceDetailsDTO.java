@@ -13,4 +13,6 @@ public class VarianceDetailsDTO {
     private BigDecimal sourceClosingBalance;
     private BigDecimal destinationClosingBalance;
     private BigDecimal netVariance;
+    private String branchCode;
+    private String currencyCode;
 }

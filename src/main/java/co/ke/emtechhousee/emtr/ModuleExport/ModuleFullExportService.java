@@ -73,8 +73,8 @@ public class ModuleFullExportService {
         // Children dependent on gl_maintenance
         tables.put("file_config", selectByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
-        List<Long> reconFileConfigIds = extractIds(tables.get("recon_file_config"));
-        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
+        List<Long> fileConfigIds =  extractIds(tables.get("file_config"));
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
         tables.put("gfr_products_config", selectByModuleType("gfr_products_config", moduleTypeId));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
@@ -160,8 +160,8 @@ public class ModuleFullExportService {
         List<Map<String, Object>> reconFileConfigRows = selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", List.of(glMaintenanceId));
         tables.put("recon_file_config", reconFileConfigRows);
 
-        List<Long> reconFileConfigIds = extractIds(reconFileConfigRows);
-        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", reconFileConfigIds));
+        List<Long> fileConfigIds = extractIds(fileConfigRows);
+        tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
 
         List<Map<String, Object>> gfrProductsRows = selectByForeignKeyIn("gfr_products_config", "gl_maintenance_id", List.of(glMaintenanceId));
         tables.put("gfr_products_config", gfrProductsRows);
@@ -475,6 +475,11 @@ public class ModuleFullExportService {
         if (hasPolicyAssociation(moduleTypeId)) {
             throw new IllegalArgumentException("This module is already associated to a policy and cannot be permanently deleted.");
         }
+        if (hasPendingRollbackRequest(moduleTypeId)) {
+            throw new IllegalArgumentException(
+                    "This module has pending rollback request(s) and cannot be permanently deleted."
+            );
+        }
 
         List<Map<String, Object>> sessionRows = selectByModuleType("module_sessions", moduleTypeId);
         List<Map<String, Object>> glRows = selectByModuleType("gl_maintenance", moduleTypeId);
@@ -550,16 +555,21 @@ public class ModuleFullExportService {
 
         deleted.put("source_location", deleteByForeignKeyIn("source_location", "recon_file_config_id", sourceLocationParentIds));
         deleted.put("recon_file_config", deleteByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
+        deleted.put("gl_balance", deleteByForeignKeyIn("gl_balance", "gl_maintenance_id", glIds));
         deleted.put("file_config", deleteByForeignKeyIn("file_config", "gl_maintenance_id", glIds));
         deleted.put("matches_variance_tracker", deleteByForeignKeyIn("matches_variance_tracker", "gl_maintenance_id", glIds));
         deleted.put("outstanding_variance_tracker", deleteByForeignKeyIn("outstanding_variance_tracker", "gl_maintenance_id", glIds));
-        deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
+//        deleted.put("transactions", deleteByModuleType("transactions", moduleTypeId));
         deleted.put("summary_config", deleteByModuleType("summary_config", moduleTypeId));
         deleted.put("preprocessing_configurations", deleteByModuleType("preprocessing_configurations", moduleTypeId));
         deleted.put("recon_statuses", deleteByModuleType("recon_statuses", moduleTypeId));
         deleted.put("module_sessions", deleteByModuleType("module_sessions", moduleTypeId));
+        deleted.put("branch_gl_maintenances", deleteByForeignKeyIn("branch_gl_maintenances", "gl_maintenance_id", glIds));
+        deleted.put("gl_maintenance_currencies", deleteByForeignKeyIn("gl_maintenance_currencies", "gl_maintenance_id", glIds));
         deleted.put("gl_maintenance", deleteByModuleType("gl_maintenance", moduleTypeId));
         deleted.put("policy_module", deleteByModuleType("policy_module", moduleTypeId));
+
+        deleted.put("global_rollback_requests", deleteByModuleType("global_rollback_requests", moduleTypeId));
         deleted.put("module_type", deleteByIdIn("module_type", List.of(moduleTypeId)));
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -580,6 +590,27 @@ public class ModuleFullExportService {
                     new MapSqlParameterSource("moduleTypeId", moduleTypeId),
                     Integer.class
             );
+            return count != null && count > 0;
+        } catch (IllegalStateException ex) {
+            return false;
+        }
+    }
+    private boolean hasPendingRollbackRequest(Long moduleTypeId) {
+        try {
+            String rollbackTable = resolveTableName("global_rollback_requests");
+
+            if (!hasColumn(rollbackTable, "module_type_id")) {
+                return false;
+            }
+
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM " + rollbackTable +
+                            " WHERE module_type_id = :moduleTypeId" +
+                            " AND request_status = 'PENDING_APPROVAL'",
+                    new MapSqlParameterSource("moduleTypeId", moduleTypeId),
+                    Integer.class
+            );
+
             return count != null && count > 0;
         } catch (IllegalStateException ex) {
             return false;
@@ -1344,6 +1375,7 @@ public class ModuleFullExportService {
         Long id = asLong(row.get("id"));
         if (id != null) {
             row.put("__row_ref", logicalTable + ":" + id);
+
             if ("gfr_trantype_filters".equals(logicalTable)
                     || "reference_pipelines".equals(logicalTable)
                     || "balance_config".equals(logicalTable)) {
@@ -1352,6 +1384,7 @@ public class ModuleFullExportService {
                 row.put("__ref_filetype_config_id", "gfr_filetypes_config:" + id);
             }
         }
+
         row.remove("id");
 
         if ("matching_config".equals(logicalTable)) {
@@ -1361,25 +1394,41 @@ public class ModuleFullExportService {
         }
 
         List<String> keys = new ArrayList<>(row.keySet());
+
         for (String key : keys) {
             if (!key.endsWith("_id")) {
                 continue;
             }
-            if ("matching_config".equals(logicalTable) && "module_type_id".equals(key)) {
+
+            if ("matching_config".equals(logicalTable)
+                    && "module_type_id".equals(key)) {
                 row.remove(key);
                 continue;
             }
+
             String fkTarget = fkTargetTableForColumn(key);
             if (fkTarget == null) {
                 // Keep non-FK *_id business columns (e.g. column_id) as-is.
                 continue;
             }
+
+            // =========================================================================
+            // Special case:
+            // source_location.recon_file_config_id actually references file_config.id
+            // despite the misleading column name.
+            // =========================================================================
+            if ("source_location".equals(logicalTable)
+                    && "recon_file_config_id".equals(key)) {
+                fkTarget = "file_config";
+            }
+
             Object rawValue = row.get(key);
             Long fkId = asLong(rawValue);
 
             if (fkId != null) {
                 row.put("__ref_" + key, fkTarget + ":" + fkId);
             }
+
             row.remove(key);
         }
     }
