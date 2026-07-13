@@ -541,7 +541,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             }
 
               //  BLOCK 3 — Cash withdrawal fees
-            for (Settlements s : cashWithdrawalFees) {
+            /**for (Settlements s : cashWithdrawalFees) {
                 String cash_withdrawal_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() + " " + 
                         " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -554,10 +554,10 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             //  BLOCK 4 — Excise Fee Cash Advance
-            for (Settlements s : exciseFeeCashAdvance) {
+            /**for (Settlements s : exciseFeeCashAdvance) {
                 String excise_fee_cash_advance_extra_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -570,10 +570,10 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            } **/
 
              //  BLOCK 5 — Excise Fees
-            for (Settlements s : exciseFees) {
+            /**for (Settlements s : exciseFees) {
                 String excise_fees_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -586,7 +586,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             //  BLOCK 6 — Insuarance premium Fees
             for (Settlements s : insuaranceFees) {
@@ -701,7 +701,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             }
 
              //  BLOCK 11 —Excise duty  Card replacement fee 
-            for (Settlements s : exciseDutycardReplacementFees) {
+            /**for (Settlements s : exciseDutycardReplacementFees) {
                 String excise_duty_card_replacemnt_fee_details = s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
                 String accountBranch = extractAccountBranch(s.getAccountNumber());
@@ -714,7 +714,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         "",
                         lastColIndex, endCellValue, endCellStyle
                 );
-            }
+            }**/
 
             for (Settlements s : cardReplacementFees) {
                 Row row = sheet.createRow(rowNum++);
@@ -868,7 +868,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
 
              // ── Aggregated Cards Fee(Cash withdrwal _ Excise Duty Fees)
-            BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
+            /**BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
                     cashWithdrawalFees,
                     exciseFeeCashAdvance
             )
@@ -889,7 +889,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 );
             } else {
                 log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
-            }
+            }**/
 
                    
 
