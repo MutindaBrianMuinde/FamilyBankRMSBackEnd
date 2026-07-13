@@ -868,7 +868,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
 
              // ── Aggregated Cards Fee(Cash withdrwal _ Excise Duty Fees)
-            BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
+            /**BigDecimal aggregatedExciseCashWithdrawalFees = Stream.of(
                     cashWithdrawalFees,
                     exciseFeeCashAdvance
             )
@@ -889,7 +889,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 );
             } else {
                 log.warn("Aggregated Cash Withdrawal Fees is zero — skipping aggregated row");
-            }
+            }**/
 
                    
 
