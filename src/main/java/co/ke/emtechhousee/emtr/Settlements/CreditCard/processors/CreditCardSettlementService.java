@@ -845,7 +845,9 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
             // ── Aggregated Excise Duty Cash Advance fees
             BigDecimal aggregatedExciseCashAdvanceFees = Stream.of(
-                    exciseFeeCashAdvance
+                    exciseFeeCashAdvance,
+                    exciseFees,
+                    exciseDutycardReplacementFees
             )
             .flatMap(List::stream)
             .map(Settlements::getSettlementAmount)
