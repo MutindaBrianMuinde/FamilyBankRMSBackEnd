@@ -1774,7 +1774,7 @@ public class ReconciliationEngine {
         log.warn("setting matches original sattus {}",original.getStatus());
         original.setStatus(CONSTANTS.MATCH);
         original.setLastCheckedDate(processingDate);
-        log.warn("setting matches original sattus {}",original.getStatus());
+
 
         if (sessionId != null) {
             original.setLastCheckedSessionId(sessionId);
@@ -1799,7 +1799,7 @@ public class ReconciliationEngine {
                     original.getReconDate(),
                     daysToMatch);
         }
-
+        log.warn("setting matches original sattus {}",original.getStatus());
         original.setDescription(desc);
     }
 
