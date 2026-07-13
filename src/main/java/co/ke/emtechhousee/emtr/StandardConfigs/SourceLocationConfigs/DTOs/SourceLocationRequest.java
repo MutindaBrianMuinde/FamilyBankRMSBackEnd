@@ -91,4 +91,7 @@ public class SourceLocationRequest {
     private List<String> fileNames;
 
     private List<String> fromEmails;
+
+    private Integer dateOffsetDays;
+
 }

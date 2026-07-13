@@ -68,7 +68,14 @@ public class GlobalFileReaderUtilities {
         if (columnConfig == null) {
             return null;
         }
-        
+
+        // Bridge columns are never extracted directly from this file — the value is
+        // resolved later by matching this row against the bridge file via the configured
+        // comparison columns, and backfilled onto the record at that point.
+        if (columnConfig.isBridgeBased()) {
+            return null;
+        }
+
         String extractedValue = null;
 
         // 1. Extraction Phase

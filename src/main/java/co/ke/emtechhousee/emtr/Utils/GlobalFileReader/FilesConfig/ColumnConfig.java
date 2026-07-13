@@ -31,6 +31,15 @@ public class ColumnConfig {
     private String regexPattern;
     private Integer regexGroup;
 
+    // Bridge extraction fields — reference columns by their configured colName
+    private String bridgeColumnName;
+    private String comparisonSourceColumnName;
+    private String comparisonBridgeColumnName;
+
+    public boolean isBridgeBased() {
+        return "bridge".equalsIgnoreCase(advancedType);
+    }
+
     public boolean isIndexBased() {
         return index != null && index >= 0;
     }

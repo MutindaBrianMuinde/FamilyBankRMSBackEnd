@@ -41,17 +41,68 @@ public class DynamicTransactionRecordBuilder {
             try {
                 // Extract value from line
                 Object value = extractAndConvertValue(line, values, config, fileInfo);
-                
+
                 // Set value in TransactionRecord using reflection
                 setFieldValue(record, fieldName, value);
-                
             } catch (Exception e) {
                 log.error("Error populating field '{}': {}", fieldName, e.getMessage());
                 // Continue with other fields
             }
         }
 
+        // Bridge columns extract null above (populated later by matching against the bridge
+        // file); once every mapped column is set, capture this row's join-key value from the
+        // configured comparison column so the later match has something to key on.
+        for (ColumnConfig config : fileInfo.getColumnConfigs().values()) {
+            if (config.isBridgeBased() && config.getComparisonSourceColumnName() != null) {
+                String joinKeyValue = getFieldValueAsString(record, config.getComparisonSourceColumnName());
+                if (joinKeyValue != null) {
+                    record.setBridgeJoinKeyValue(joinKeyValue);
+                    break;
+                }
+            }
+        }
+
         return record;
+    }
+
+    /** Expose column-name alias resolution for callers that read fields off other record types. */
+    public String resolveColumnName(String colName) {
+        return columnMapper.resolveColumnName(colName);
+    }
+
+    /**
+     * Reads the value a configured column left on the parsed record, rendered as a
+     * matching-friendly string (BigDecimals lose trailing zeros so both files agree).
+     */
+    public String getFieldValueAsString(TransactionRecord record, String colName) {
+        if (record == null || colName == null || colName.isBlank()) {
+            return null;
+        }
+        String resolvedFieldName = columnMapper.resolveColumnName(colName);
+        if (resolvedFieldName == null) {
+            log.debug("getFieldValueAsString: could not resolve column name '{}'", colName);
+            return null;
+        }
+        try {
+            Field field = TransactionRecord.class.getDeclaredField(resolvedFieldName);
+            field.setAccessible(true);
+            Object value = field.get(record);
+            if (value == null) {
+                return null;
+            }
+            if (value instanceof BigDecimal decimal) {
+                return decimal.stripTrailingZeros().toPlainString();
+            }
+            String str = value.toString().trim();
+            return str.isEmpty() ? null : str;
+        } catch (NoSuchFieldException e) {
+            log.debug("getFieldValueAsString: field '{}' not found on TransactionRecord", resolvedFieldName);
+            return null;
+        } catch (Exception e) {
+            log.warn("getFieldValueAsString: failed reading column '{}': {}", colName, e.getMessage());
+            return null;
+        }
     }
 
     private Object extractAndConvertValue(String line, String[] values, ColumnConfig config, ReconTypeFileInfo fileInfo) {

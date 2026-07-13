@@ -66,6 +66,10 @@ public class ProductsConfig {
         private String advancedType;
         private String regexPattern;
         private Integer regexGroup;
+        // Bridge extraction fields — reference columns by their configured colName
+        private String bridgeColumnName;
+        private String comparisonSourceColumnName;
+        private String comparisonBridgeColumnName;
         // XML fields
         private String xmlPath;
         private String extractionType;
