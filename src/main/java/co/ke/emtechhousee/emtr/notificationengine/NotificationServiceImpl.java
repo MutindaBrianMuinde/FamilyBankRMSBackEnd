@@ -19,6 +19,7 @@ import co.ke.emtechhousee.emtr.notificationengine.requests.*;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,8 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
+    @Value("${spring.mail.sender}")
+    private String fromEmail;
 
     @Override
     public void notifyLoginOtp(LoginOtpRequest request) {

@@ -45,13 +45,13 @@ public abstract class BaseMailService extends BaseEmailTemplate {
         List<MimeMessage> messages = new ArrayList<>();
 
         if (!internalEmails.isEmpty()) {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setTo(internalEmails.toArray(new String[0]));
-            helper.setFrom(fromEmail);
-            helper.setSubject(subject);
-            helper.setText(String.format(BASE_TEMPLATE, subject, logoUrl, buildContent(content, notificationType)), true);
-            messages.add(message);
+//            MimeMessage message = mailSender.createMimeMessage();
+//            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+//            helper.setTo(internalEmails.toArray(new String[0]));
+//            helper.setFrom(fromEmail);
+//            helper.setSubject(subject);
+//            helper.setText(String.format(BASE_TEMPLATE, subject, logoUrl, buildContent(content, notificationType)), true);
+//            messages.add(message);
         }
 
         if (!externalEmails.isEmpty()) {
