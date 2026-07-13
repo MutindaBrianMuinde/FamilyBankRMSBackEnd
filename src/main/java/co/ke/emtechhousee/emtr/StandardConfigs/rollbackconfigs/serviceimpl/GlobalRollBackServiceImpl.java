@@ -676,9 +676,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         for (Transactions transaction : transactions) {
             if (currentSessionId == null || currentSessionId == 1) {
                 transaction.setLastCheckedDate(previousDate);
+                resetMatchDateIfMatched(transaction);
+
             }
 //
-//            resetMatchDateIfMatched(transaction);
 //            transaction.setLastCheckedDate(previousDate);
             if (transaction.getOutstandingTracker() == null) continue;
 
@@ -705,6 +706,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void resetMatchDateIfMatched(Transactions transaction) {
         if ("Match".equals(transaction.getStatus())) {
             transaction.setMatchDate(null);
+
         }
     }
 
