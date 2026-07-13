@@ -203,10 +203,20 @@ public class ReconciliationEngine {
             allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
 
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
-                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
                         Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
-                        "No data found for Reconciliation");
-                throw new ResourceNotFoundException("No data found for Reconciliation");
+                        "No data found for Reconciliation — recorded as a 0-record completed run for module: " + moduleType.getModuleName());
+
+                String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
+                String zeroRecordsMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel + " (0 records found)";
+
+                EntityResponse<Object> zeroRecordsResponse = EntityResponse.builder()
+                        .message(zeroRecordsMessage)
+                        .statusCode(200)
+                        .reconStatus(true)
+                        .build();
+                success = true;
+                return ResponseEntity.ok(zeroRecordsResponse);
             }
             List<Transactions> chargesCore = new ArrayList<>();
             List<Transactions> chargesThirdParty = new ArrayList<>();
