@@ -18,6 +18,7 @@ public class ModuleTypeResponseDTO {
     private Boolean isCoreCombinedFiles;
     private Boolean hasManyToManyMatching;
     private Boolean hasManyToManyManualMatching;
+    private Boolean byPassNormalMatching;
     private Boolean glNumberMatchWithStatementAccount;
     private Boolean varianceCheck;
     private Boolean autoBalanceMatching;
