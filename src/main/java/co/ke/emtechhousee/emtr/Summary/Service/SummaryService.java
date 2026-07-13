@@ -1364,7 +1364,10 @@ public class SummaryService {
                     item.sortByTranAmount,
                     item.splitPerBranch && branchContext == null,
                     configuredStatusSections,
-                    branchContext
+                    branchContext,
+                    item.filterField,
+                    item.filterMatchType,
+                    item.filterValue
             );
         }
 
@@ -1402,6 +1405,7 @@ public class SummaryService {
                         descriptor.includesPending(),
                         descriptor.creditDebit()
                 ), branchContext);
+                txs = filterTransactionsByColumnValue(txs, item.filterField, item.filterMatchType, item.filterValue);
                 combinedTransactions.addAll(txs);
 
                 boolean includesCharges = configured != null ? configured.includeCharges() : descriptor.includesCharges();
@@ -1464,7 +1468,10 @@ public class SummaryService {
             boolean sortByTranAmount,
             boolean splitPerBranch,
             List<ConfiguredStatusSection> configuredStatusSections,
-            BranchRenderContext branchContext
+            BranchRenderContext branchContext,
+            String filterField,
+            String filterMatchType,
+            String filterValue
     ) {
         ConfiguredStatusSection section = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
         if (section == null) {
@@ -1483,6 +1490,7 @@ public class SummaryService {
 
         for (GlMaintenance gl : gls) {
             List<Transactions> txs = filterTransactionsByBranch(findStatusTransactions(section, gl, reconDate, sessionId), branchContext);
+            txs = filterTransactionsByColumnValue(txs, filterField, filterMatchType, filterValue);
             combinedTransactions.addAll(txs);
             if (section.includeCharges()) {
                 if (section.usesInlineCharges()) {
@@ -2196,7 +2204,13 @@ public class SummaryService {
 
             if ("section".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId));
+                    String filterField = Objects.toString(cell.get("filterField"), "").trim();
+                    String filterMatchType = Objects.toString(cell.get("filterMatchType"), "").trim();
+                    String filterValue = Objects.toString(cell.get("filterValue"), "").trim();
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId,
+                            filterField.isBlank() ? null : filterField,
+                            filterMatchType.isBlank() ? null : filterMatchType,
+                            filterValue.isBlank() ? null : filterValue));
                 }
                 continue;
             }
@@ -4131,6 +4145,37 @@ public class SummaryService {
         return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit());
     }
 
+    /**
+     * Applies a worksheet cell's optional column filter (contains / starts-with / equals a
+     * user-given value) on top of a status fetch. The filter is configured per canvas cell
+     * (not per underlying status/section), since the same section can be placed on multiple
+     * cells that each want to narrow it differently — so this is applied by the worksheet
+     * item renderers after resolving the section's transactions, not inside the cached fetch.
+     */
+    private List<Transactions> filterTransactionsByColumnValue(List<Transactions> txs, String field, String matchType, String filterValue) {
+        if (txs == null || txs.isEmpty() || field == null || field.isBlank() || filterValue == null || filterValue.isBlank()) {
+            return txs;
+        }
+
+        String normalizedMatchType = matchType == null || matchType.isBlank()
+                ? "EQUALS"
+                : matchType.trim().toUpperCase(Locale.ROOT);
+        String needle = filterValue.trim().toLowerCase(Locale.ROOT);
+
+        return txs.stream()
+                .filter(tx -> matchesColumnFilter(rawStatusFieldValue(field, tx, true, null), normalizedMatchType, needle))
+                .toList();
+    }
+
+    private boolean matchesColumnFilter(Object rawValue, String matchType, String needle) {
+        String haystack = Objects.toString(rawValue, "").trim().toLowerCase(Locale.ROOT);
+        return switch (matchType) {
+            case "STARTS_WITH" -> haystack.startsWith(needle);
+            case "CONTAINS" -> haystack.contains(needle);
+            default -> haystack.equals(needle);
+        };
+    }
+
     private int writeStatusSection(
             Sheet sheet,
             int rowIdx,
@@ -4367,6 +4412,9 @@ public class SummaryService {
         final boolean sortByTranAmount;
         final boolean splitPerBranch;
         final String branchSplitGroupId;
+        final String filterField;
+        final String filterMatchType;
+        final String filterValue;
         final int row;
         final int col;
 
@@ -4383,6 +4431,10 @@ public class SummaryService {
         }
 
         WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId) {
+            this(address, kind, source, formula, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId, null, null, null);
+        }
+
+        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId, String filterField, String filterMatchType, String filterValue) {
             this.address = address;
             this.kind = kind;
             this.source = source;
@@ -4392,6 +4444,9 @@ public class SummaryService {
             this.sortByTranAmount = sortByTranAmount;
             this.splitPerBranch = splitPerBranch;
             this.branchSplitGroupId = branchSplitGroupId;
+            this.filterField = filterField;
+            this.filterMatchType = filterMatchType;
+            this.filterValue = filterValue;
             this.row = parseWorksheetRow(address);
             this.col = parseWorksheetColumn(address);
         }
