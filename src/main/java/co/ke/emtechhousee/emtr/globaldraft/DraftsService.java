@@ -27,11 +27,16 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.notificationengine.requests.MakerRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.MessagingException;
@@ -45,6 +50,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -66,6 +72,8 @@ public class DraftsService {
     private final PasswordUtil passwordUtil;
     @Value("${application_link}")
     private String applicationLink;
+
+    private final NotificationService notificationService;
 
 //    private final MailService mailService;
 
@@ -129,7 +137,29 @@ public class DraftsService {
             case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
+     var draft=   draftsRepository.findByEntityId(request.entityId()).orElse(null);
+
         draftsRepository.deleteByEntityId(request.entityId());
+
+
+        MakerRequest makerRequest=new MakerRequest();
+
+        makerRequest.setChannel(NotificationChannel.BOTH);
+//        makerRequest.setPermissionName("APPROVE_ROLE");
+
+        makerRequest.setEntityId(request.entityId().toString());
+//        makerRequest.setEntityType(EntityType.ROLE);
+        makerRequest.setInitiatedBy(draft.getMaker());
+
+        makerRequest.setMakerName(draft.getMaker());
+        makerRequest.setStatus(request.approvalStatus().toString());
+        makerRequest.setActionType(request.updateRecordsType().toString()+" UPDATE");
+        makerRequest.setEntityName(request.updateRecordsType().toString());
+        makerRequest.setRemarks(request.remarks());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+
+
+        notificationService.notifyMaker(makerRequest);
     }
 
     // =========================================================================
@@ -148,6 +178,22 @@ public class DraftsService {
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
+
+        MakerRequest makerRequest=new MakerRequest();
+
+        makerRequest.setChannel(NotificationChannel.BOTH);
+//        makerRequest.setPermissionName("APPROVE_ROLE");
+
+        makerRequest.setEntityId(request.entityId().toString());
+//        makerRequest.setEntityType(EntityType.ROLE);
+        makerRequest.setInitiatedBy(user.getMaker());
+
+        makerRequest.setMakerName(user.getMaker());
+        makerRequest.setStatus(request.approvalStatus().toString());
+        makerRequest.setActionType(request.updateRecordsType().toString()+" UPDATE");
+        makerRequest.setEntityName(request.updateRecordsType().toString());
+        makerRequest.setRemarks(request.remarks());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
     }
 
     private void approveUserDelete(User user, ApprovalConfigRequest request) {
