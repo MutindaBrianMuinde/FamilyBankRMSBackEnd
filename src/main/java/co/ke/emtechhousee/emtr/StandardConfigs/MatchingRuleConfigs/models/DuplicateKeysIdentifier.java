@@ -30,7 +30,7 @@ public class DuplicateKeysIdentifier {
     @JoinColumn(name = "id", nullable = false)
     private MatchingConfig matchingConfig;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
             name = "duplicate_keys_source_columns",
             joinColumns = @JoinColumn(name = "duplicate_key_id")
@@ -38,7 +38,7 @@ public class DuplicateKeysIdentifier {
     private List<String> sourceColumns = new ArrayList<>();
 
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
             name = "duplicate_keys_dest_columns",
             joinColumns = @JoinColumn(name = "duplicate_key_id")
