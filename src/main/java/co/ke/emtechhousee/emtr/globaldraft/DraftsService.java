@@ -137,29 +137,29 @@ public class DraftsService {
             case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
-     var draft=   draftsRepository.findByEntityId(request.entityId()).orElse(null);
-
-        draftsRepository.deleteByEntityId(request.entityId());
-
-
-        MakerRequest makerRequest=new MakerRequest();
-
-        makerRequest.setChannel(NotificationChannel.BOTH);
-//        makerRequest.setPermissionName("APPROVE_ROLE");
-
-        makerRequest.setEntityId(request.entityId().toString());
-//        makerRequest.setEntityType(EntityType.ROLE);
-        makerRequest.setInitiatedBy(draft.getMaker());
-
-        makerRequest.setMakerName(draft.getMaker());
-        makerRequest.setStatus(request.approvalStatus().toString());
-        makerRequest.setActionType(request.updateRecordsType().toString()+" UPDATE");
-        makerRequest.setEntityName(request.updateRecordsType().toString());
-        makerRequest.setRemarks(request.remarks());
-        makerRequest.setReviewedAt(LocalDateTime.now().toString());
-
-
-        notificationService.notifyMaker(makerRequest);
+//     var draft=   draftsRepository.findByEntityId(request.entityId()).orElse(null);
+//
+//        draftsRepository.deleteByEntityId(request.entityId());
+//
+//
+//        MakerRequest makerRequest=new MakerRequest();
+//
+//        makerRequest.setChannel(NotificationChannel.BOTH);
+////        makerRequest.setPermissionName("APPROVE_ROLE");
+//
+//        makerRequest.setEntityId(request.entityId().toString());
+////        makerRequest.setEntityType(EntityType.ROLE);
+//        makerRequest.setInitiatedBy(draft.getMaker());
+//
+//        makerRequest.setMakerName(draft.getMaker());
+//        makerRequest.setStatus(request.approvalStatus().toString());
+//        makerRequest.setActionType(request.updateRecordsType().toString()+" UPDATE");
+//        makerRequest.setEntityName(request.updateRecordsType().toString());
+//        makerRequest.setRemarks(request.remarks());
+//        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+//
+//
+//        notificationService.notifyMaker(makerRequest);
     }
 
     // =========================================================================
