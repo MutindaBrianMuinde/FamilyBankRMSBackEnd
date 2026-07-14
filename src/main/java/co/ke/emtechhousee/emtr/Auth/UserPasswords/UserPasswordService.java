@@ -45,6 +45,7 @@ public class UserPasswordService {
                         passwordDate.add(Calendar.DATE, 59);
                         if (passwordDate.before(today)){
                             userPassword.setIsExpired(true);
+                             user.setStatus("PASSWORD_RESET");
                             user.setFirstLogin(1);
                         }
                     }

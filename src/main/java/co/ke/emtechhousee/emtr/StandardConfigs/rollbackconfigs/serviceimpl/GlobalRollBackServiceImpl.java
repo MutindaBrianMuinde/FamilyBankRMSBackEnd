@@ -679,7 +679,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 resetMatchDateIfMatched(transaction);
 
             }
-//
 //            transaction.setLastCheckedDate(previousDate);
             if (transaction.getOutstandingTracker() == null) continue;
 
