@@ -814,7 +814,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getSettlementAmount(),
                         GL_DEBTORS_ACCOUNT, "000", "C", valueDate,
                         "Payment credit dd " + transParticularDate,
-                        s.getAuthCode(),
+                        s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
             }
