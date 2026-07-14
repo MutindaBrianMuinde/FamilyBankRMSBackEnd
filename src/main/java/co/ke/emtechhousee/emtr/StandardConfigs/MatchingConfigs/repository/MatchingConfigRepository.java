@@ -46,4 +46,8 @@ public interface MatchingConfigRepository extends JpaRepository<MatchingConfig, 
 
     boolean existsByModuleTypeIdAndDeletedByIsNull(Long moduleTypeId);
 
+
+    @Query("SELECT mc FROM MatchingConfig mc LEFT JOIN FETCH mc.duplicateKeysIdentifier d LEFT JOIN FETCH d.sourceColumns WHERE mc.id = :id")
+    Optional<MatchingConfig> findByModuleType_id(Long id);
+
 }
