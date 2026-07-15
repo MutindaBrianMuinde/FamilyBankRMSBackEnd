@@ -581,8 +581,18 @@ public class ReconHelperMethods {
         }
 
         if (!allGlBalances.isEmpty() && !Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-            glBalanceService.saveGlBalances(allGlBalances);
-            log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
+            List<GLBalance> balancesToSave = new ArrayList<>(allGlBalances);
+            int balanceCount = balancesToSave.size();
+
+            glBalanceService.saveBalances(balancesToSave)
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.error("Failed to persist {} GL balance(s) for module={} date={}: {}",
+                                    balanceCount, moduleType.getModuleName(), processingDate, ex.getMessage(), ex);
+                        } else {
+                            log.info("Saved {} GL balances for reconciliation date: {} (async)", balanceCount, processingDate);
+                        }
+                    });
         }
     }
 
@@ -1752,11 +1762,6 @@ public class ReconHelperMethods {
             }
 
             Double prevClosing = prev.getClosingBalance();
-
-            log.info("BRANCH carry-forward: GL={} branch={} currency={} — " +
-                            "no transactions on {}. Carrying forward closing={} from {}.",
-                    gl.getGlName(), prevBranch.getBranchCode(),
-                    currency.getCurrencyName(), reconDate, prevClosing, prev.getReconDate());
 
 
             carried.add(GLBalance.builder()
