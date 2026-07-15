@@ -139,7 +139,7 @@ public class DraftsService {
         }
 //     var draft=   draftsRepository.findByEntityId(request.entityId()).orElse(null);
 //
-//        draftsRepository.deleteByEntityId(request.entityId());
+        draftsRepository.deleteByEntityId(request.entityId());
 //
 //
 //        MakerRequest makerRequest=new MakerRequest();
