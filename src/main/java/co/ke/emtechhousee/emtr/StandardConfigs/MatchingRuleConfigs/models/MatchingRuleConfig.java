@@ -40,7 +40,7 @@ public class MatchingRuleConfig {
     @Enumerated(EnumType.STRING)
     private Operator operator;
 
-    @OneToMany(mappedBy = "matchingRuleConfig", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "matchingRuleConfig", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<MatchCondition> matchConditions = new ArrayList<>();
 
     private String value;
