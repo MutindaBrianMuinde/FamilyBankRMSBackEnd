@@ -38,17 +38,17 @@ public class UserPasswordService {
                 if (lastLog.before(today) && user.getStatus().equals("Active")){
                     user.setStatus("Locked");
                 }else{
-                    if (!userPassword.getIsExpired()){
-                        Calendar passwordDate = Calendar.getInstance();
-                        passwordDate.setTime(userPassword.getTimestamp());
-
-                        passwordDate.add(Calendar.DATE, 59);
-                        if (passwordDate.before(today)){
-                            userPassword.setIsExpired(true);
-                             user.setStatus("PASSWORD_RESET");
-                            user.setFirstLogin(1);
-                        }
-                    }
+//                    if (!userPassword.getIsExpired()){
+//                        Calendar passwordDate = Calendar.getInstance();
+//                        passwordDate.setTime(userPassword.getTimestamp());
+//
+//                        passwordDate.add(Calendar.DATE, 59);
+//                        if (passwordDate.before(today)){
+//                            userPassword.setIsExpired(true);
+//                             user.setStatus("PASSWORD_RESET");
+//                            user.setFirstLogin(1);
+//                        }
+//                    }
                 }
             });
         });

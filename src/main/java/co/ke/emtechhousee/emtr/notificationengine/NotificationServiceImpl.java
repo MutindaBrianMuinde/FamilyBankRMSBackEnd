@@ -189,9 +189,8 @@ public class NotificationServiceImpl implements NotificationService {
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
                 if (request instanceof BusinessNotificationRequest business) {
                     NotificationEntity saved = persist(type, business);
-                    pushToWebSocket(business.getInitiatedBy(), saved);
-                    pushToCache(business.getInitiatedBy(), saved);
-
+                    Set<PoliciesConfig> policies = findByModuleIdAndPermissionName(moduleId, permissionName);
+                    pushToRoleWebSocket(policies, saved);
                 }
             }
         });
@@ -222,7 +221,6 @@ public class NotificationServiceImpl implements NotificationService {
                     NotificationEntity saved = persist(type, business);
                     pushToWebSocket(business.getInitiatedBy(), saved);
                     pushToCache(business.getInitiatedBy(), saved);
-
                 }
             }
         });
@@ -262,6 +260,15 @@ public class NotificationServiceImpl implements NotificationService {
 
     private void pushToWebSocket(String userId, NotificationEntity entity) {
         messagingTemplate.convertAndSend("/topic/notifications/" + userId, entity);
+    }
+
+    private void pushToRoleWebSocket(Set<PoliciesConfig> policiesConfigs, NotificationEntity entity) {
+        List<PolicyRole> policyRoles = policyRoleRepository.findByPoliciesConfig_IdIn(
+                policiesConfigs.stream().map(PoliciesConfig::getId).collect(Collectors.toSet()));
+        policyRoles.stream()
+                .map(pr -> pr.getRoleConfig().getName())
+                .distinct()
+                .forEach(roleName -> messagingTemplate.convertAndSend("/topic/notifications/role/" + roleName, entity));
     }
 
     private void pushToCache(String userId, NotificationEntity entity) {

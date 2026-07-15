@@ -68,6 +68,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         try {
             log.info("-------------------------------Authentication Entry");
             String xUserId = request.getHeader("x-user-id");
+            if (xUserId == null) {
+                xUserId = request.getParameter("X-User-Id");  // WebSocket/SockJS sends it as query param
+            }
             log.warn("X-user-id  {} ",xUserId);
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
 
@@ -85,7 +88,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     || request.getRequestURI().matches("/swagger-ui/.*")
                     || request.getRequestURI().matches("/v3/api-docs.*")
                     || request.getRequestURI().matches("/api/v1/imt/settle/.*")
-                    || request.getRequestURI().matches("/api/v1/imt/report/.*")) {
+                    || request.getRequestURI().matches("/api/v1/imt/report/.*")
+                    || request.getRequestURI().startsWith("/ws")) {  // SockJS WebSocket handshake
 
                 if (request.getRequestURI().matches("/auth/(signin|signup)")
                         || request.getRequestURI().matches("/swagger-ui/.*")
