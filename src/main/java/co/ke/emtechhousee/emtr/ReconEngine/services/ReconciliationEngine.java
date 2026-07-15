@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services;
 
+import org.hibernate.Hibernate;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
@@ -545,6 +546,9 @@ public class ReconciliationEngine {
         if (dupConfig == null || !Boolean.TRUE.equals(dupConfig.getStatus())) {
             throw new InvalidConfigException("System cannot separate duplicates from unique transactions, please configure one identifier");
         }
+
+        Hibernate.initialize(dupConfig.getSourceColumns());
+        Hibernate.initialize(dupConfig.getDestinationColumns());
 
         return new ValidationOutcome(activeTpis, activeMrcs, dupConfig);
     }
