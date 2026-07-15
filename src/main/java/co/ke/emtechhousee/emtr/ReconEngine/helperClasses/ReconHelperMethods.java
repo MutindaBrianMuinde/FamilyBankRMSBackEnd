@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
+import org.hibernate.Hibernate;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
@@ -892,12 +893,16 @@ public class ReconHelperMethods {
         if (outstandingStatuses.isEmpty()) {
             return Collections.emptyList();
         }
-        if (session != null) {
-            return transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
-                    moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder());
+        List<Transactions> outstanding = session != null
+                ? transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
+                        moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder())
+                : transactionsRepository.findOutstandingItemsByModuleAndStatuses(
+                        moduleTypeId, outstandingStatuses, processingDate);
+
+        for (Transactions tx : outstanding) {
+            Hibernate.initialize(tx.getOutstandingTracker());
         }
-        return transactionsRepository.findOutstandingItemsByModuleAndStatuses(
-                moduleTypeId, outstandingStatuses, processingDate);
+        return outstanding;
     }
 
     public record Validator(boolean isValid, String errorDescription) {
