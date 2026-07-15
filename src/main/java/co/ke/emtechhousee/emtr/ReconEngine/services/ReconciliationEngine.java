@@ -241,6 +241,9 @@ public class ReconciliationEngine {
                     .collect(Collectors.toList());
 
             boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            if (isControlledGl && Boolean.TRUE.equals(moduleType.getAutoBalanceMatching())) {
+                throw new InvalidConfigException("For Auto balance matching, system requires thirdparty data.");
+            }
             boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
 
             if (isControlledGl) {
