@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.Analytics;
 
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.utils.EntityResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.VarianceDetailsDTO;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
@@ -9,6 +10,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +48,8 @@ public class DynamicAnalyticsService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconBranchesRepository reconBranchesRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
-
+    private final SummaryService summaryService;
+    private final ReconHelperMethods reconHelperMethods;
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -368,6 +371,7 @@ public class DynamicAnalyticsService {
                             entry.put("branch", v.getBranchCode());
                             entry.put("currency", v.getCurrencyCode());
                             entry.put("sourceClosingBal", v.getSourceClosingBalance());
+                            entry.put("aging", summaryService.getAgeInDays(v.getReconDate(), reconHelperMethods.stringToDate(reconDate)));
                             entry.put("destinationClosingBal", v.getDestinationClosingBalance());
                             entry.put("netVariance", v.getNetVariance());
                             return entry;

@@ -63,13 +63,13 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
         Subsidiary existing = subsidiaryConfigRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
 
-        if (subsidiaryConfigRepo.existsBySubsidiaryCodeAndIdNot(dto.getSubsidiaryCode(), id)){
+        if (subsidiaryConfigRepo.findBySubsidiaryCode(dto.getSubsidiaryCode()).isPresent()){
             throw new DuplicateKeyException("Subsidiary" + dto.getSubsidiaryCode() + "' already exists");
         }
         if (subsidiaryConfigRepo.existsBySubsidiaryNameAndIdNot(dto.getSubsidiaryName(), id)){
             throw new DuplicateKeyException("Subsidiary'" + dto.getSubsidiaryCode() + "' already exists");
         }
-        if (subsidiaryConfigRepo.existsByShortNameAndIdNot(dto.getShortName(), id))  {
+        if (subsidiaryConfigRepo.findByShortName(dto.getShortName()).isPresent()) {
             throw new DuplicateKeyException("Subsidiary'" + dto.getSubsidiaryCode() + "' already exists");
         }
 
