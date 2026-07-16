@@ -1,6 +1,5 @@
 package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
-import org.hibernate.Hibernate;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Services.ChargeIdentifierService;
@@ -37,6 +36,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
@@ -690,22 +690,31 @@ public class ReconHelperMethods {
      */
     private List<ColumnConfig> resolveBridgeColumnConfigs(GlMaintenance gl, ModuleType moduleType, SourceType sourceType) {
         List<ColumnConfig> bridgeColumns = new ArrayList<>();
-        try {
-            List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
-            for (FileConfig fileConfig : fileConfigs) {
-                GFRProductConfigRequest request = GFRProductConfigRequest.builder()
-                        .fileConfigId(fileConfig.getId())
-                        .sourceType(sourceType)
-                        .build();
-                ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
+        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
+        for (FileConfig fileConfig : fileConfigs) {
+            GFRProductConfigRequest request = GFRProductConfigRequest.builder()
+                    .fileConfigId(fileConfig.getId())
+                    .sourceType(sourceType)
+                    .build();
+            ReconTypeFileInfo fileInfo;
+            try {
+                fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                         gl.getId(), sourceType, "Reconciliation", "Process", request);
-                if (fileInfo.getColumnConfigs() == null) continue;
-                fileInfo.getColumnConfigs().values().stream()
-                        .filter(ColumnConfig::isBridgeBased)
-                        .forEach(bridgeColumns::add);
+            } catch (Exception e) {
+                // Deliberately not swallowed: this GL is bridge-enabled and has an active
+                // FileConfig here, so a missing GFR config is a real misconfiguration, not a
+                // "this GL doesn't use GFR" case. Letting it slide previously meant recon kept
+                // going on a session left mid-rollback by this method's @Transactional lookup,
+                // surfacing as unrelated LazyInitializationExceptions much later.
+                throw new ProductConfigNotFoundException(
+                        "Bridge column config could not be resolved for GL '" + gl.getGlName()
+                                + "' (fileConfigId=" + fileConfig.getId() + ", sourceType=" + sourceType
+                                + "): " + e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("Could not resolve bridge column configs for GL={} sourceType={}: {}", gl.getGlName(), sourceType, e.getMessage());
+            if (fileInfo.getColumnConfigs() == null) continue;
+            fileInfo.getColumnConfigs().values().stream()
+                    .filter(ColumnConfig::isBridgeBased)
+                    .forEach(bridgeColumns::add);
         }
         return bridgeColumns;
     }
@@ -893,16 +902,12 @@ public class ReconHelperMethods {
         if (outstandingStatuses.isEmpty()) {
             return Collections.emptyList();
         }
-        List<Transactions> outstanding = session != null
-                ? transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
-                        moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder())
-                : transactionsRepository.findOutstandingItemsByModuleAndStatuses(
-                        moduleTypeId, outstandingStatuses, processingDate);
-
-        for (Transactions tx : outstanding) {
-            Hibernate.initialize(tx.getOutstandingTracker());
+        if (session != null) {
+            return transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
+                    moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder());
         }
-        return outstanding;
+        return transactionsRepository.findOutstandingItemsByModuleAndStatuses(
+                moduleTypeId, outstandingStatuses, processingDate);
     }
 
     public record Validator(boolean isValid, String errorDescription) {
