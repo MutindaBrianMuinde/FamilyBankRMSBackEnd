@@ -424,6 +424,7 @@ public class ModuleFullExportService {
                 normalizeLegacyPayload(logicalTable, data);
                 applyImportDefaults(logicalTable, data, validColumns);
                 applyGlImportModuleBinding(data, validColumns, moduleTypeId);
+                applySharedIdentityBinding(logicalTable, data, validColumns, moduleTypeId);
                 applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
                 applyImportAuditOverrides(data, validColumns);
 
