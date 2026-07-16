@@ -111,7 +111,7 @@ public class GlBalanceService {
             saveGlBalances(glBalances);
             return CompletableFuture.completedFuture(null);
         } catch (Exception e) {
-            log.error("Async GL balance save failed for {} balance(s)", glBalances.size(), e);
+            log.error("Async GL balance save failed for {} balances", glBalances.size(), e);
             return CompletableFuture.failedFuture(e);
         }
     }

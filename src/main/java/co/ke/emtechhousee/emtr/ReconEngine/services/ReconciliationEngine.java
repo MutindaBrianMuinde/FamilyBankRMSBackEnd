@@ -1873,7 +1873,6 @@ public class ReconciliationEngine {
                     original.getReconDate(),
                     daysToMatch);
         }
-        log.warn("setting matches original sattus {}",original.getStatus());
         original.setDescription(desc);
     }
 
