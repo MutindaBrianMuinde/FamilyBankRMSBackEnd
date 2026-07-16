@@ -14,12 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotificationController {
 
-    private final NotificationRepository notificationRepository;
 private final NotificationService notificationService;
-    @GetMapping("/{userId}")
-    public ResponseEntity<List<NotificationEntity>> getNotifications(@PathVariable String userId) {
-        return ResponseEntity.ok(notificationRepository.findByInitiatedByOrderByNotificationTimeDesc(userId));
-    }
 
     @GetMapping("/searcn-notification-by-email")
     public ResponseEntity<Page<NotificationSearchResponseDto>> searchNotification(@RequestParam String email,

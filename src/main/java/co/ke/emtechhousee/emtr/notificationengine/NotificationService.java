@@ -6,7 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 public interface NotificationService {
-    public Page<NotificationSearchResponseDto> searchNotificationByUserId(String email, Pageable pageable);
+     Page<NotificationSearchResponseDto> searchNotificationByUserId(String email, Pageable pageable);
+
+    NotificationSearchResponseDto getNotificationById(Long notificationId);
+
     void notifyLoginOtp(LoginOtpRequest request);
 
     void notifyPassword(PasswordRequest request);
@@ -26,5 +29,4 @@ public interface NotificationService {
 
     void notifyDataRetrieval(DataRetrievalRequest request);
 
-    NotificationSearchResponseDto getNotificationById(Long notificationId);
 }

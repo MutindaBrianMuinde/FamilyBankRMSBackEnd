@@ -141,7 +141,7 @@ public class DraftsService {
 
         draftsRepository.deleteByEntityId(request.entityId());
 
-        if (request.approvalStatus()==ApprovalStatus.PENDING_UPDATE_APPROVAL) {
+        if (draft != null) {
             MakerRequest makerRequest = new MakerRequest();
 
             makerRequest.setChannel(NotificationChannel.BOTH);
@@ -157,6 +157,7 @@ public class DraftsService {
             makerRequest.setEntityName(request.updateRecordsType().toString());
             makerRequest.setRemarks(request.remarks());
             makerRequest.setReviewedAt(LocalDateTime.now().toString());
+            notificationService.notifyMaker(makerRequest);
 
 
         }else {

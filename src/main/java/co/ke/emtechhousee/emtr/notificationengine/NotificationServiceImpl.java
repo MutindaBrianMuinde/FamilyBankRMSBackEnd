@@ -106,7 +106,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         // CONFIG notifications: matched purely by permission name, no moduleId
         if (!configPermissionNames.isEmpty()) {
-            result.addAll(notificationRepository.findByPermissionInAndModuleIdIsNull(configPermissionNames));
+            result.addAll(notificationRepository.findByPermissionInAndModuleIdIsNullOrderByNotificationTimeDesc(configPermissionNames));
         }
 
         // MODULE notifications: need permission AND moduleId to match together
@@ -118,20 +118,20 @@ public class NotificationServiceImpl implements NotificationService {
 
             // broad fetch, then filter exact (moduleId, permission) pairs in memory
             List<NotificationEntity> candidates =
-                    notificationRepository.findByPermissionInAndModuleIdIn(allModulePermNames, allModuleIds);
-
+                    notificationRepository.findByPermissionInAndModuleIdInOrderByNotificationTimeDesc(allModulePermNames, allModuleIds);
             for (NotificationEntity n : candidates) {
                 Set<String> validNames = moduleIdToPermissionNames.get(n.getModuleId());
                 if (validNames != null && validNames.contains(n.getPermission())) {
                     result.add(n);
                 }
             }
+            result.addAll(notificationRepository.findByInitiatedByAndNotificationTypeOrderByNotificationTimeDesc(email,NotificationType.MAKER));
         }
 
         result.sort(Comparator.comparing(NotificationEntity::getNotificationTime).reversed());
 
         List<NotificationSearchResponseDto> dtos = result.stream()
-                .map(ne->NotificationSearchResponseDto.fromEntityToDTO(ne,"Message to be filled"))
+                .map(NotificationSearchResponseDto::fromEntityToDTO)
                 .toList();
 
         int start = (int) pageable.getOffset();
@@ -141,6 +141,17 @@ public class NotificationServiceImpl implements NotificationService {
                 : dtos.subList(start, end);
 
         return new PageImpl<>(pageContent, pageable, dtos.size());
+    }
+
+
+
+    @Override
+    public NotificationSearchResponseDto getNotificationById(Long notificationId) {
+        var entity= notificationRepository.findById(notificationId).orElseThrow(()->new
+                ResourceNotFoundException("Notification not found"));
+
+        return   NotificationSearchResponseDto.fromEntityToDTO(entity);
+
     }
 
     @Override
@@ -258,14 +269,6 @@ public class NotificationServiceImpl implements NotificationService {
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
-    @Override
-    public NotificationSearchResponseDto getNotificationById(Long notificationId) {
-      return   NotificationSearchResponseDto.fromEntityToDTO(notificationRepository.findById(notificationId).orElseThrow(()->new
-                ResourceNotFoundException("Notification not found")),
-                "Now by Id");
-
-    }
-
 
     private void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
@@ -278,7 +281,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
-
+log.info("channel type {}",channel);
                 if (policyDetermined) {
                     var listOfEmails = getSetOfEmailsFromPolicIes(
                             findByModuleIdAndPermissionName(moduleId, permissionName));
@@ -288,9 +291,12 @@ public class NotificationServiceImpl implements NotificationService {
                     sendEmail(initiatedBy, type, vars);
                 }
             }
-
+            log.info("Before IN_APP");
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
+                log.warn("Saving instance {}",request.getClass().getName());
+
                 if (request instanceof BusinessNotificationRequest business) {
+                    log.info("YES - BusinessNotificationRequest");
                     NotificationEntity saved = persist(type, business);
                     Set<PoliciesConfig> policies = findByModuleIdAndPermissionName(moduleId, permissionName);
                     pushToRoleWebSocket(policies, saved);
@@ -311,16 +317,20 @@ public class NotificationServiceImpl implements NotificationService {
         CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
-
+                log.info("channel type {}",channel);
                 var listOfEmails = getSetOfEmailsFromPolicIes(
                         findByModuleIdAndPermissionName(moduleId, permissionName));
                 sendEmailList(listOfEmails, type, vars);
 
 
             }
-
+            log.info("Before IN_APP");
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
+                log.info("Saving instance {}",request.getClass().getName());
+
                 if (request instanceof BusinessNotificationRequest business) {
+                    log.info("YES - BusinessNotificationRequest");
+
                     NotificationEntity saved = persist(type, business);
                     pushToWebSocket(business.getInitiatedBy(), saved);
                     pushToCache(business.getInitiatedBy(), saved);
@@ -338,11 +348,12 @@ public class NotificationServiceImpl implements NotificationService {
                         .entityId(request.getEntityId())
                         .initiatedBy(request.getInitiatedBy())
                         .permission(request.getPermissionName())
-//                        .actionType(request)
+                        .actionType(request.getActionType())
+                        .entityName(request.getEntityType()==null?null:request.getEntityType().toString())
+                        .navigation(request.getActionType())
                         .build()
         );
     }
-
 
     private void sendEmailList(Set<String> toEmail, NotificationType type, Map<String, String> vars) {
         try {
