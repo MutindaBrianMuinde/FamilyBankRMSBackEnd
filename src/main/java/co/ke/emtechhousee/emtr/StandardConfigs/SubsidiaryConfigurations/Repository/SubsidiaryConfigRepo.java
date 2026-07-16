@@ -23,4 +23,7 @@ public interface SubsidiaryConfigRepo extends JpaRepository<Subsidiary, Long> {
     Page<Subsidiary> findAll(Pageable pageable);
 
 
+    boolean existsByShortNameAndIdNot(String shortName, Long id);
+    boolean existsBySubsidiaryCodeAndIdNot(String subsidiaryCode, Long id);
+    boolean existsBySubsidiaryNameAndIdNot(String subsidiaryName, Long id);
 }

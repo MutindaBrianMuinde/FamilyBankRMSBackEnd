@@ -688,7 +688,7 @@ public class ReconciliationEngine {
         if (applyVarianceCheck) {
             try {
                 if (autoBalanceMatching) {
-                    varianceTracking.persistAutoBalanceVariances(gls, processingDate, autoBalanceCoreGroups, autoBalanceThirdPartyGroups);
+                    varianceTracking.persistAutoBalanceVariances(processingDate, autoBalanceCoreGroups, autoBalanceThirdPartyGroups);
                     return;
                 }
 
