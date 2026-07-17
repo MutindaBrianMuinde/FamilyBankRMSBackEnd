@@ -47,6 +47,8 @@ public class ReconTypeConfigProcessor {
 
             //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")) {
+                log.info("GL MAINTENANCE {}", glMaintenanceId);
+                log.info("FILE CONFIG ID {}", request.getFileConfigId());
                 config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, request.getFileConfigId());
             } else if (action.equalsIgnoreCase("Preview")) {
                 config = configurationLoader.mapPreviewToProductsConfig(request);

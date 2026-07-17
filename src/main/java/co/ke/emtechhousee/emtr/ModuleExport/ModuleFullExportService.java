@@ -83,6 +83,7 @@ public class ModuleFullExportService {
         List<Long> gfrFiletypeConfigIds = extractIds(tables.get("gfr_filetypes_config"));
         tables.put("gfr_columns_config", selectByForeignKeyIn("gfr_columns_config", "filetype_config_id", gfrFiletypeConfigIds));
         tables.put("gfr_line_filter_rules", selectByForeignKeyIn("gfr_line_filter_rules", "filetype_config_id", gfrFiletypeConfigIds));
+        tables.put("gfr_file_value_bindings", selectByForeignKeyIn("gfr_file_value_bindings", "filetype_config_id", gfrFiletypeConfigIds));
         tables.put("gfr_trantype_filters", selectByIdIn("gfr_trantype_filters", gfrFiletypeConfigIds));
         List<Long> gfrTranTypeFilterIds = extractIds(tables.get("gfr_trantype_filters"));
         tables.put("gfr_trantype_debit_identifiers", selectByForeignKeyIn("gfr_trantype_debit_identifiers", "trantype_filter_id", gfrTranTypeFilterIds));
@@ -175,6 +176,7 @@ public class ModuleFullExportService {
         List<Long> gfrFiletypeConfigIds = extractIds(tables.get("gfr_filetypes_config"));
         tables.put("gfr_columns_config", selectByForeignKeyIn("gfr_columns_config", "filetype_config_id", gfrFiletypeConfigIds));
         tables.put("gfr_line_filter_rules", selectByForeignKeyIn("gfr_line_filter_rules", "filetype_config_id", gfrFiletypeConfigIds));
+        tables.put("gfr_file_value_bindings", selectByForeignKeyIn("gfr_file_value_bindings", "filetype_config_id", gfrFiletypeConfigIds));
         tables.put("gfr_trantype_filters", selectByIdIn("gfr_trantype_filters", gfrFiletypeConfigIds));
 
         List<Long> gfrTranTypeFilterIds = extractIds(tables.get("gfr_trantype_filters"));
@@ -238,6 +240,7 @@ public class ModuleFullExportService {
                 "gfr_filetypes_config",
                 "gfr_columns_config",
                 "gfr_line_filter_rules",
+                "gfr_file_value_bindings",
                 "gfr_trantype_filters",
                 "gfr_trantype_debit_identifiers",
                 "gfr_trantype_credit_identifiers",
@@ -369,6 +372,7 @@ public class ModuleFullExportService {
                 "gfr_filetypes_config",
                 "gfr_columns_config",
                 "gfr_line_filter_rules",
+                "gfr_file_value_bindings",
                 "gfr_trantype_filters",
                 "gfr_trantype_debit_identifiers",
                 "gfr_trantype_credit_identifiers",
@@ -420,6 +424,7 @@ public class ModuleFullExportService {
                 normalizeLegacyPayload(logicalTable, data);
                 applyImportDefaults(logicalTable, data, validColumns);
                 applyGlImportModuleBinding(data, validColumns, moduleTypeId);
+                applySharedIdentityBinding(logicalTable, data, validColumns, moduleTypeId);
                 applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
                 applyImportAuditOverrides(data, validColumns);
 
@@ -549,6 +554,7 @@ public class ModuleFullExportService {
 
         deleted.put("gfr_columns_config", deleteByForeignKeyIn("gfr_columns_config", "filetype_config_id", gfrFiletypeIds));
         deleted.put("gfr_line_filter_rules", deleteByForeignKeyIn("gfr_line_filter_rules", "filetype_config_id", gfrFiletypeIds));
+        deleted.put("gfr_file_value_bindings", deleteByForeignKeyIn("gfr_file_value_bindings", "filetype_config_id", gfrFiletypeIds));
         deleted.put("gfr_filetypes_config", deleteByForeignKeyIn("gfr_filetypes_config", "recontype_id", gfrRecontypeIds));
         deleted.put("gfr_recontypes_config", deleteByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductIds));
         deleted.put("gfr_products_config", deleteByIdIn("gfr_products_config", gfrProductIds));

@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/jamesmn/apps/emtech/backend/fam-recon-master-backend/
 
 production: false
 
@@ -58,10 +58,10 @@ spring:
 
   datasource:
 
-    url:  jdbc:postgresql://localhost:5432/fam_recon_db
+    url:  jdbc:postgresql://localhost:5432/famrecon
 
-    username: root
-    password: admin
+    username: recon_user
+    password: SQLpassword@123
 
 
 
@@ -146,7 +146,7 @@ app:
       - "http://192.168.1.185:4200"
       - "http://197.155.71.138:3040"
       - "http://localhost:3040"
-      - "https://reconmaster.emtechhouse.co.ke:3040/"
+      - "https://reconmaster.emtechhouse.co.ke:3040"
       - "http://localhost:3000"
       - "http://104.248.25.89:3000"
 

@@ -36,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.InputStream;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import java.io.*;
 import java.math.BigDecimal;
@@ -397,6 +399,38 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
             List<Settlements> exciseDutycardReplacementFees = settlementsRepository.findExciseCardReplacementFees(request.getModuleTypeId(), settlementDate, "PaymentDebit", "ex", "D");
 
+            List<Settlements> allSettlements = new ArrayList<>();
+            allSettlements.addAll(paymentCreditSettlements);
+            allSettlements.addAll(paymentDebitReversals);
+            allSettlements.addAll(cashWithdrawalFees);
+            allSettlements.addAll(exciseFeeCashAdvance);
+            allSettlements.addAll(exciseFees);
+            allSettlements.addAll(insuaranceFees);
+            allSettlements.addAll(interestFees);
+            allSettlements.addAll(overdueFees);
+            allSettlements.addAll(overLimitFees);
+            allSettlements.addAll(annualServiceFee);
+            allSettlements.addAll(nonPerformingSettlements);
+            allSettlements.addAll(cardReplacementFees);
+            allSettlements.addAll(exciseDutycardReplacementFees);
+
+                // ── Identify Duplicates (same referenceNumber + settlementAmount + partTranType)
+            Map<String, List<Settlements>> duplicateMap = new HashMap<>();
+            for (Settlements s : allSettlements) {
+                if (s.getReferenceNumber() == null || s.getSettlementAmount() == null || s.getPartTranType() == null) {
+                    continue;
+                }
+                String key = s.getReferenceNumber().trim() + "|" 
+                           + s.getSettlementAmount().toPlainString() + "|" 
+                           + s.getPartTranType().trim();
+                
+                duplicateMap.computeIfAbsent(key, k -> new ArrayList<>()).add(s);
+            }
+
+            List<Settlements> duplicates = duplicateMap.values().stream()
+                    .filter(list -> list.size() > 1)
+                    .flatMap(List::stream)
+                    .collect(Collectors.toList());
 
             if (paymentCreditSettlements.isEmpty()) {
                 log.warn("No PaymentCredit settlements found for date: {} — skipping block", request.getSettlementDate());
@@ -466,6 +500,9 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
             XSSFWorkbook workbook = new XSSFWorkbook(templateStream);
             Sheet sheet = workbook.getSheetAt(0);
+
+            Sheet duplicatesSheet = workbook.createSheet("Duplicates");
+            createDuplicateSheetHeader(duplicatesSheet);
 
             // ── 4. Detect template structure (END column)
             Row templateRow = sheet.getRow(1);
@@ -814,7 +851,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                         s.getSettlementAmount(),
                         GL_DEBTORS_ACCOUNT, "000", "C", valueDate,
                         "Payment credit dd " + transParticularDate,
-                        s.getAuthCode(),
+                        s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
                 );
             }
@@ -907,6 +944,16 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 sheet.autoSizeColumn(i);
             }
 
+            int dupRowNum = 1;
+            for (Settlements s : duplicates) {
+                Row row = duplicatesSheet.createRow(dupRowNum++);
+                writeDuplicateRow(row, s, dupRowNum - 1);
+            }
+
+            for (int i = 0; i < 15; i++) {  // Adjust based on your header
+                duplicatesSheet.autoSizeColumn(i);
+            }
+
             workbook.setForceFormulaRecalculation(true);
 
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -920,6 +967,33 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
         } catch (Exception e) {
             throw new RuntimeException("Failed to generate Credit Card posting file: " + e.getMessage(), e);
         }
+    }
+
+    private void createDuplicateSheetHeader(Sheet sheet) {
+        Row header = sheet.createRow(0);
+        String[] headers = {
+            "No", "Reference Number", "Settlement Amount", "Part Tran Type",
+            "Transaction Type", "Account Number", "Card Number", "Customer Name",
+            "Contract Id", "Settlement Date", "Particulars"
+        };
+        for (int i = 0; i < headers.length; i++) {
+            header.createCell(i).setCellValue(headers[i]);
+        }
+    }
+
+    private void writeDuplicateRow(Row row, Settlements s, int rowIndex) {
+        row.createCell(0).setCellValue(rowIndex);
+        row.createCell(1).setCellValue(s.getReferenceNumber());
+        row.createCell(2).setCellValue(s.getSettlementAmount() != null ? s.getSettlementAmount().doubleValue() : 0);
+        row.createCell(3).setCellValue(s.getPartTranType());
+        row.createCell(4).setCellValue(s.getTransactionType());
+        row.createCell(5).setCellValue(s.getAccountNumber());
+        row.createCell(6).setCellValue(s.getCardNumber());
+        row.createCell(7).setCellValue(s.getCustomerName());
+        row.createCell(8).setCellValue(s.getContractId());
+        row.createCell(9).setCellValue(s.getSettlementDate() != null ? 
+                new SimpleDateFormat("dd/MM/yyyy").format(s.getSettlementDate()) : "");
+        row.createCell(10).setCellValue(s.getTransParticular());
     }
 
     
