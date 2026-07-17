@@ -26,6 +26,8 @@ public class NotificationEntity {
     private String entityName;
 
     private String initiatedBy;
+
+    private String outcome;
     //    @Enumerated(EnumType.STRING)
 //    @Column(columnDefinition = "VARCHAR(150)")
 //    private RequiredAction requiredAction;

@@ -125,7 +125,7 @@ public class NotificationServiceImpl implements NotificationService {
                     result.add(n);
                 }
             }
-            result.addAll(notificationRepository.findByInitiatedByAndNotificationTypeOrderByNotificationTimeDesc(email,NotificationType.MAKER));
+            result.addAll(notificationRepository.findByInitiatedByAndNotificationTypeOrderByNotificationTimeDesc(email, NotificationType.MAKER));
         }
 
         result.sort(Comparator.comparing(NotificationEntity::getNotificationTime).reversed());
@@ -144,13 +144,12 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
 
-
     @Override
     public NotificationSearchResponseDto getNotificationById(Long notificationId) {
-        var entity= notificationRepository.findById(notificationId).orElseThrow(()->new
+        var entity = notificationRepository.findById(notificationId).orElseThrow(() -> new
                 ResourceNotFoundException("Notification not found"));
 
-        return   NotificationSearchResponseDto.fromEntityToDTO(entity);
+        return NotificationSearchResponseDto.fromEntityToDTO(entity);
 
     }
 
@@ -198,7 +197,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void notifySftpFailure(SftpFailureRequest request) {
         Map<String, String> vars = Map.of(
-                "resourceName", request.getResourceName(),
+                "resourceName", request.getEntityName(),
                 "reason", request.getReason(),
                 "time", request.getTime()
         );
@@ -234,6 +233,8 @@ public class NotificationServiceImpl implements NotificationService {
         vars.put("remarks", request.getRemarks());
         vars.put("reviewedAt", request.getReviewedAt());
 
+        request.setOutcome(request.getStatus());  // persist approval outcome
+
         dispatch(request, NotificationType.MAKER, request.getChannel(),
                 request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), false, vars);
@@ -243,7 +244,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void notifyReconciliation(ReconciliationRequest request) {
         Map<String, String> vars = Map.of(
-                "resourceName", request.getResourceName(),
+                "resourceName", request.getEntityName(),
                 "totalRecords", request.getTotalRecords(),
                 "matched", request.getMatched(),
                 "unmatched", request.getUnmatched(),
@@ -258,7 +259,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void notifyDataRetrieval(DataRetrievalRequest request) {
         Map<String, String> vars = Map.of(
-                "resourceName", request.getResourceName(),
+                "resourceName", request.getEntityName(),
                 "source", request.getSource(),
                 "recordsRetrieved", request.getRecordsRetrieved(),
                 "fileReference", request.getFileReference(),
@@ -281,19 +282,19 @@ public class NotificationServiceImpl implements NotificationService {
 
         CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
-log.info("channel type {}",channel);
+                log.info("channel type {}", channel);
                 if (policyDetermined) {
                     var listOfEmails = getSetOfEmailsFromPolicIes(
                             findByModuleIdAndPermissionName(moduleId, permissionName));
                     sendEmailList(listOfEmails, type, vars);
-
+                    log.warn("sent emails");
                 } else {
                     sendEmail(initiatedBy, type, vars);
                 }
             }
             log.info("Before IN_APP");
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
-                log.warn("Saving instance {}",request.getClass().getName());
+                log.warn("Saving instance {}", request.getClass().getName());
 
                 if (request instanceof BusinessNotificationRequest business) {
                     log.info("YES - BusinessNotificationRequest");
@@ -317,16 +318,17 @@ log.info("channel type {}",channel);
         CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
-                log.info("channel type {}",channel);
+                log.info("channel type {}", channel);
                 var listOfEmails = getSetOfEmailsFromPolicIes(
                         findByModuleIdAndPermissionName(moduleId, permissionName));
                 sendEmailList(listOfEmails, type, vars);
+                log.warn("sent emails");
 
 
             }
             log.info("Before IN_APP");
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
-                log.info("Saving instance {}",request.getClass().getName());
+                log.info("Saving instance {}", request.getClass().getName());
 
                 if (request instanceof BusinessNotificationRequest business) {
                     log.info("YES - BusinessNotificationRequest");
@@ -349,8 +351,9 @@ log.info("channel type {}",channel);
                         .initiatedBy(request.getInitiatedBy())
                         .permission(request.getPermissionName())
                         .actionType(request.getActionType())
-                        .entityName(request.getEntityType()==null?null:request.getEntityType().toString())
+                        .entityName(request.getEntityName())
                         .navigation(request.getActionType())
+                        .outcome(request.getOutcome())
                         .build()
         );
     }

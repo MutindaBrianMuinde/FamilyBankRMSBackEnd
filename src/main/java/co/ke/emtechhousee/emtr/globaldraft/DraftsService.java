@@ -143,26 +143,16 @@ public class DraftsService {
 
         if (draft != null) {
             MakerRequest makerRequest = new MakerRequest();
-
             makerRequest.setChannel(NotificationChannel.BOTH);
-//        makerRequest.setPermissionName("APPROVE_ROLE");
-
             makerRequest.setEntityId(request.entityId().toString());
-//        makerRequest.setEntityType(EntityType.ROLE);
             makerRequest.setInitiatedBy(draft.getMaker());
-
             makerRequest.setMakerName(draft.getMaker());
             makerRequest.setStatus(request.approvalStatus().toString());
             makerRequest.setActionType(request.updateRecordsType().toString() + " UPDATE");
-            makerRequest.setEntityName(request.updateRecordsType().toString());
+            makerRequest.setEntityName(resolveEntityName(request.entityId(), updateRecordsType));
             makerRequest.setRemarks(request.remarks());
             makerRequest.setReviewedAt(LocalDateTime.now().toString());
             notificationService.notifyMaker(makerRequest);
-
-
-        }else {
-
-
         }
 
     }
@@ -196,7 +186,7 @@ public class DraftsService {
         makerRequest.setMakerName(user.getMaker());
         makerRequest.setStatus(request.approvalStatus().toString());
         makerRequest.setActionType(request.updateRecordsType().toString() + " UPDATE");
-        makerRequest.setEntityName(request.updateRecordsType().toString());
+        makerRequest.setEntityName(user.getEmail());
         makerRequest.setRemarks(request.remarks());
         makerRequest.setReviewedAt(LocalDateTime.now().toString());
     }
@@ -567,6 +557,18 @@ public class DraftsService {
             case ROLE -> RoleConfig.class;
             case POLICY -> PolicyModulePermissions.class;
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
+        };
+    }
+
+    private String resolveEntityName(Long entityId, UpdateRecordsType type) {
+        return switch (type) {
+            case USER -> userRepository.findById(entityId)
+                    .map(User::getEmail).orElse("User #" + entityId);
+            case ROLE -> roleConfigRepository.findById(entityId)
+                    .map(RoleConfig::getName).orElse("Role #" + entityId);
+            case POLICY -> policiesRepository.findById(entityId)
+                    .map(p -> p.getPolicyName()).orElse("Policy #" + entityId);
+            default -> type.toString();
         };
     }
 

@@ -243,10 +243,14 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
+            String outcome = entity.getOutcome();
+            boolean approved = "APPROVED".equalsIgnoreCase(outcome);
+            String result = outcome != null ? outcome : "reviewed";
             return "Your " + actionOf(entity) + " submission on \"" + nameOf(entity)
-                    + "\" was reviewed on " + timeOf(entity) + ". "
-                    + "Go to My Submissions to see the outcome and any reviewer remarks. "
-                    + "If it was rejected, correct the flagged items and resubmit for approval.";
+                    + "\" was " + result.toLowerCase() + " on " + timeOf(entity) + "."
+                    + (approved
+                        ? " The changes have been applied successfully."
+                        : " Please review any remarks and resubmit if needed.");
         }
     },
 
