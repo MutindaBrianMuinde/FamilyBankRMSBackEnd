@@ -1130,16 +1130,16 @@ public class ReconHelperMethods {
         }
         return reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(reconDate, moduleType, ReconMgtStatus.COMPLETED);
     }
-
-    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
-
-        if (txn.getOutstandingTracker() == null) {
-            txn.setOutstandingTracker(new ArrayList<>());
-        }
-
-        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
-        txn.getOutstandingTracker().add(tracker);
-    }
+//
+//    public void keepOutstandingStatuses(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
+//
+//        if (txn.getOutstandingTracker() == null) {
+//            txn.setOutstandingTracker(new ArrayList<>());
+//        }
+//
+//        OutstandingTracker tracker = new OutstandingTracker(newStatus, reconDate, sessionId);
+//        txn.getOutstandingTracker().add(tracker);
+//    }
 
     public void keepOutstandingStatusesOnce(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
 
