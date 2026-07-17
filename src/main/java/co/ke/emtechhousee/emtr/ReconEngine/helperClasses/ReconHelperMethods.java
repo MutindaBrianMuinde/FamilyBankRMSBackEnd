@@ -36,6 +36,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileProcessingResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.nostro.NostroStmtReaderOutput;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.ProductConfigNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
@@ -581,8 +582,18 @@ public class ReconHelperMethods {
         }
 
         if (!allGlBalances.isEmpty() && !Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-            glBalanceService.saveGlBalances(allGlBalances);
-            log.info("Saved {} GL balances for reconciliation date: {}", allGlBalances.size(), processingDate);
+            List<GLBalance> balancesToSave = new ArrayList<>(allGlBalances);
+            int balanceCount = balancesToSave.size();
+
+            glBalanceService.saveBalances(balancesToSave)
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.error("Failed to persist {} GL balance(s) for module={} date={}: {}",
+                                    balanceCount, moduleType.getModuleName(), processingDate, ex.getMessage(), ex);
+                        } else {
+                            log.info("Saved {} GL balances for reconciliation date: {} (async)", balanceCount, processingDate);
+                        }
+                    });
         }
     }
 
@@ -679,22 +690,26 @@ public class ReconHelperMethods {
      */
     private List<ColumnConfig> resolveBridgeColumnConfigs(GlMaintenance gl, ModuleType moduleType, SourceType sourceType) {
         List<ColumnConfig> bridgeColumns = new ArrayList<>();
-        try {
-            List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(gl.getId(), sourceType);
-            for (FileConfig fileConfig : fileConfigs) {
-                GFRProductConfigRequest request = GFRProductConfigRequest.builder()
-                        .fileConfigId(fileConfig.getId())
-                        .sourceType(sourceType)
-                        .build();
-                ReconTypeFileInfo fileInfo = reconTypeConfigProcessor.globalFileProcessor(
+        List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
+        for (FileConfig fileConfig : fileConfigs) {
+            GFRProductConfigRequest request = GFRProductConfigRequest.builder()
+                    .fileConfigId(fileConfig.getId())
+                    .sourceType(sourceType)
+                    .build();
+            ReconTypeFileInfo fileInfo;
+            try {
+                fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                         gl.getId(), sourceType, "Reconciliation", "Process", request);
-                if (fileInfo.getColumnConfigs() == null) continue;
-                fileInfo.getColumnConfigs().values().stream()
-                        .filter(ColumnConfig::isBridgeBased)
-                        .forEach(bridgeColumns::add);
+            } catch (Exception e) {
+                throw new ProductConfigNotFoundException(
+                        "Bridge column config could not be resolved for GL '" + gl.getGlName()
+                                + "' (fileConfigId=" + fileConfig.getId() + ", sourceType=" + sourceType
+                                + "): " + e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("Could not resolve bridge column configs for GL={} sourceType={}: {}", gl.getGlName(), sourceType, e.getMessage());
+            if (fileInfo.getColumnConfigs() == null) continue;
+            fileInfo.getColumnConfigs().values().stream()
+                    .filter(ColumnConfig::isBridgeBased)
+                    .forEach(bridgeColumns::add);
         }
         return bridgeColumns;
     }
@@ -1752,11 +1767,6 @@ public class ReconHelperMethods {
             }
 
             Double prevClosing = prev.getClosingBalance();
-
-            log.info("BRANCH carry-forward: GL={} branch={} currency={} — " +
-                            "no transactions on {}. Carrying forward closing={} from {}.",
-                    gl.getGlName(), prevBranch.getBranchCode(),
-                    currency.getCurrencyName(), reconDate, prevClosing, prev.getReconDate());
 
 
             carried.add(GLBalance.builder()

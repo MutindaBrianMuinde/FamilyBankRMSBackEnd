@@ -1364,7 +1364,10 @@ public class SummaryService {
                     item.sortByTranAmount,
                     item.splitPerBranch && branchContext == null,
                     configuredStatusSections,
-                    branchContext
+                    branchContext,
+                    item.filterField,
+                    item.filterMatchType,
+                    item.filterValue
             );
         }
 
@@ -1402,6 +1405,7 @@ public class SummaryService {
                         descriptor.includesPending(),
                         descriptor.creditDebit()
                 ), branchContext);
+                txs = filterTransactionsByColumnValue(txs, item.filterField, item.filterMatchType, item.filterValue);
                 combinedTransactions.addAll(txs);
 
                 boolean includesCharges = configured != null ? configured.includeCharges() : descriptor.includesCharges();
@@ -1464,10 +1468,23 @@ public class SummaryService {
             boolean sortByTranAmount,
             boolean splitPerBranch,
             List<ConfiguredStatusSection> configuredStatusSections,
-            BranchRenderContext branchContext
+            BranchRenderContext branchContext,
+            String filterField,
+            String filterMatchType,
+            String filterValue
     ) {
         ConfiguredStatusSection section = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
         if (section == null) {
+            if (statusKey != null && statusKey.startsWith("status_charge")) {
+                // Most likely cause: this summary's saved config predates chargeBasisStatusId/
+                // chargeBasisStatusName being sent by the frontend, so the re-derived key can
+                // never match what's stored on the worksheet cell — re-saving the Charge status
+                // (Statuses step) and the canvas cell picks up the new fields and fixes this.
+                log.warn("No configured section matched worksheet key '{}' — falling back to literal status lookup. " +
+                                "Available section keys: {}", statusKey,
+                        configuredStatusSections == null ? "[]" : configuredStatusSections.stream()
+                                .map(this::buildConfiguredStatusSourceKey).toList());
+            }
             return renderCombinedStatusSection(
                     sheet, rowIdx, statusKey, gls, reconDate, styles, chargeTotalsByReconDate, displayColumns, sessionId, totalRenderedRecords, titleOverride, sortByTranAmount, splitPerBranch, branchContext
             );
@@ -1483,6 +1500,7 @@ public class SummaryService {
 
         for (GlMaintenance gl : gls) {
             List<Transactions> txs = filterTransactionsByBranch(findStatusTransactions(section, gl, reconDate, sessionId), branchContext);
+            txs = filterTransactionsByColumnValue(txs, filterField, filterMatchType, filterValue);
             combinedTransactions.addAll(txs);
             if (section.includeCharges()) {
                 if (section.usesInlineCharges()) {
@@ -1561,12 +1579,26 @@ public class SummaryService {
     private String buildConfiguredStatusSourceKey(ConfiguredStatusSection section) {
         if (section == null) return "";
         String statusName = (section.statusName() == null ? "" : section.statusName()).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", "_");
-        String from = section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT);
+        // Source Filter is hidden/silently defaulted for Charge, so "from" carries no real
+        // distinguishing value there — key on the selected Charge Basis instead, mirroring
+        // the frontend's identical slugification so worksheet cell keys still match.
+        String from = "charge".equals(statusName)
+                ? slugifyForSourceKey(section.chargeBasisStatusId())
+                : (section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT));
         String pendingSegment = section.includePending() ? "_plus_pending" : "";
         String chargesSegment = section.includeCharges() ? "_plus_charges" : "";
         String splitSegment = section.splitCreditsDebits() ? "_split_credits_debits" : "";
         String creditDebitSegment = (section.creditDebit() != null && !section.creditDebit().isBlank()) ? "_" + section.creditDebit().toLowerCase(Locale.ROOT) : "";
         return "status_" + statusName + pendingSegment + chargesSegment + splitSegment + creditDebitSegment + "_" + from;
+    }
+
+    /** Normalizes a raw value (e.g. a Charge Basis id) into a stable worksheet-key segment.
+     * Must stay in lockstep with the frontend's identical slugification in AddSummaryComponent. */
+    private String slugifyForSourceKey(String value) {
+        String normalized = (value == null ? "" : value).trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+        return normalized.isEmpty() ? "unset" : normalized;
     }
 
     private void backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -2196,7 +2228,13 @@ public class SummaryService {
 
             if ("section".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId));
+                    String filterField = Objects.toString(cell.get("filterField"), "").trim();
+                    String filterMatchType = Objects.toString(cell.get("filterMatchType"), "").trim();
+                    String filterValue = Objects.toString(cell.get("filterValue"), "").trim();
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId,
+                            filterField.isBlank() ? null : filterField,
+                            filterMatchType.isBlank() ? null : filterMatchType,
+                            filterValue.isBlank() ? null : filterValue));
                 }
                 continue;
             }
@@ -3193,6 +3231,16 @@ public class SummaryService {
 
             log.info("Key for status {}", key);
 
+            // Charge keys end in a Charge-Basis slug ("match", a status id, …), not a real
+            // SourceType — resolve via the configured section instead of the generic
+            // source/status/credit-debit string parsing below, which assumes SOURCE/DESTINATION.
+            ConfiguredStatusSection chargeSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
+            if (chargeSection != null && "charge".equalsIgnoreCase(chargeSection.statusName())) {
+                List<Transactions> chargeRecords = filterTransactionsByBranch(
+                        findChargeBasisRecords(chargeSection, gl, reconDate), branchContext);
+                return sumTransactionsByCreditDebit(chargeRecords, chargeSection.creditDebit(), false);
+            }
+
             SourceType sourceType = extractSourceType(normalizedKey);
             String extractStatus = extractStatus(normalizedKey);
             String creditDebit = extractCreditDebit(normalizedKey);
@@ -3337,6 +3385,12 @@ public class SummaryService {
 
     private SourceType extractSourceType(String key) {
         String normalizedKey = extractBaseSourceKey(key);
+        if (normalizedKey.startsWith("status_charge_") || normalizedKey.equals("status_charge")) {
+            // Charge keys end in a Charge-Basis slug ("match", a status id, …), never a real
+            // SourceType — genuine Charge resolution goes through findChargeBasisRecords
+            // and never consults this value, so any inert placeholder is safe here.
+            return SourceType.SOURCE;
+        }
         if (normalizedKey.endsWith("_source")) {
             return SourceType.SOURCE;
         }else if (normalizedKey.endsWith("_destination")) {
@@ -3774,6 +3828,13 @@ public class SummaryService {
 
 
     private String extractStatus(String key) {
+        // Charge keys end in a Charge-Basis slug, not "_source"/"_destination" — the caller
+        // resolves the real Charge section (and its records) separately via
+        // findConfiguredStatusByWorksheetKey/findChargeBasisRecords; this fallback value only
+        // matters if that lookup fails (e.g. an orphaned key), where it must not throw.
+        if (key != null && (key.startsWith("status_charge_") || key.equals("status_charge"))) {
+            return "charge";
+        }
         String withoutPrefix = key.replace("status_", "");
         if (withoutPrefix.endsWith("_source")) {
             withoutPrefix = withoutPrefix.replace("_source", "");
@@ -3926,6 +3987,11 @@ public class SummaryService {
                 List<StatusDisplayColumn> debitDisplayColumns = rawStatus.containsKey("debitDisplayColumns")
                         ? parseStatusDisplayColumns(rawStatus.get("debitDisplayColumns"))
                         : statusDisplayColumns;
+                String chargeBasisStatusId = Objects.toString(rawStatus.get("chargeBasisStatusId"), "").trim();
+                // Pre-resolved by the frontend (the literal Transactions.status value to
+                // query) — avoids the backend re-deriving it from an ambiguously-typed
+                // JSON-numeric id.
+                String chargeBasisStatusName = Objects.toString(rawStatus.get("chargeBasisStatusName"), "").trim();
 
                 if (splitCreditsDebits) {
                     sections.add(new ConfiguredStatusSection(
@@ -3937,7 +4003,9 @@ public class SummaryService {
                             inlineChargeField,
                             true,
                             "debit",
-                            debitDisplayColumns
+                            debitDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                     sections.add(new ConfiguredStatusSection(
                             statusName,
@@ -3948,7 +4016,9 @@ public class SummaryService {
                             inlineChargeField,
                             true,
                             "credit",
-                            creditDisplayColumns
+                            creditDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                 } else {
                     sections.add(new ConfiguredStatusSection(
@@ -3960,7 +4030,9 @@ public class SummaryService {
                             inlineChargeField,
                             false,
                             null,
-                            statusDisplayColumns
+                            statusDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                 }
             }
@@ -4128,7 +4200,107 @@ public class SummaryService {
             Date reconDate,
             Long sessionId
     ) {
+        if ("charge".equalsIgnoreCase(section.statusName())) {
+            return findChargeBasisRecords(section, gl, reconDate);
+        }
         return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit());
+    }
+
+    /**
+     * Resolves the Charge status's records: one row per unique RRN found under the selected
+     * Charge Basis (either the literal "Match" status, or a real configured status) for this
+     * GL and recon date, with the amount replaced by the GL's tolerance — the Charge line
+     * represents the GL's allowed variance, not the underlying transaction amount.
+     */
+    private List<Transactions> findChargeBasisRecords(ConfiguredStatusSection section, GlMaintenance gl, Date reconDate) {
+        String basisStatusName = section.chargeBasisStatusName();
+        if (basisStatusName == null || basisStatusName.isBlank()) {
+            log.warn("Charge section for GL={} has no resolvable Charge Basis (chargeBasisStatusId='{}') — skipping",
+                    gl.getGlName(), section.chargeBasisStatusId());
+            return Collections.emptyList();
+        }
+
+        boolean isMatchBasis = "MATCH".equalsIgnoreCase(section.chargeBasisStatusId());
+        List<Transactions> matches = isMatchBasis
+                ? transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDate(basisStatusName, gl, reconDate)
+                : transactionsRepository.findByStatusIgnoreCaseAndGlAndReconDate(basisStatusName, gl, reconDate);
+        log.info("Charge basis lookup: gl={} basisStatus='{}' dateField={} date={} -> {} row(s) found",
+                gl.getGlName(), basisStatusName, isMatchBasis ? "matchDate" : "reconDate", reconDate, matches.size());
+
+        Map<String, Transactions> uniqueByRrn = new LinkedHashMap<>();
+        for (Transactions tx : matches) {
+            String rrn = tx.getRrn();
+            if (rrn == null || rrn.isBlank()) {
+                continue;
+            }
+            uniqueByRrn.putIfAbsent(rrn, tx);
+        }
+        log.info("Charge basis lookup: gl={} -> {} unique RRN(s) after dedup", gl.getGlName(), uniqueByRrn.size());
+
+        BigDecimal toleranceAmount = gl.getTolerance() != null ? gl.getTolerance() : BigDecimal.ZERO;
+        List<Transactions> chargeRecords = new ArrayList<>(uniqueByRrn.size());
+        for (Transactions representative : uniqueByRrn.values()) {
+            chargeRecords.add(cloneTransactionWithAmount(representative, toleranceAmount));
+        }
+        return chargeRecords;
+    }
+
+    private static final Set<String> TRANSACTIONS_NON_COPYABLE_FIELDS = Set.of("id");
+
+    /**
+     * Builds a detached copy of a fetched Transactions row with its amount overridden —
+     * never mutates the fetched entity itself, since it may still be tracked by an open
+     * persistence context (Spring's open-in-view) and an in-place edit risks silently
+     * flushing a fabricated amount back onto real transaction data.
+     */
+    private Transactions cloneTransactionWithAmount(Transactions source, BigDecimal amount) {
+        Transactions copy = new Transactions();
+        for (Field field : Transactions.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || TRANSACTIONS_NON_COPYABLE_FIELDS.contains(field.getName())) {
+                continue;
+            }
+            field.setAccessible(true);
+            try {
+                field.set(copy, field.get(source));
+            } catch (IllegalAccessException e) {
+                log.warn("Charge basis: failed to copy field '{}' from source transaction: {}", field.getName(), e.getMessage());
+            }
+        }
+        copy.setId(null);
+        copy.setTranAmount(amount);
+        copy.setTotalAmount(amount);
+        return copy;
+    }
+
+    /**
+     * Applies a worksheet cell's optional column filter (contains / starts-with / equals a
+     * user-given value) on top of a status fetch. The filter is configured per canvas cell
+     * (not per underlying status/section), since the same section can be placed on multiple
+     * cells that each want to narrow it differently — so this is applied by the worksheet
+     * item renderers after resolving the section's transactions, not inside the cached fetch.
+     */
+    private List<Transactions> filterTransactionsByColumnValue(List<Transactions> txs, String field, String matchType, String filterValue) {
+        if (txs == null || txs.isEmpty() || field == null || field.isBlank() || filterValue == null || filterValue.isBlank()) {
+            return txs;
+        }
+
+        String normalizedMatchType = matchType == null || matchType.isBlank()
+                ? "EQUALS"
+                : matchType.trim().toUpperCase(Locale.ROOT);
+        String needle = filterValue.trim().toLowerCase(Locale.ROOT);
+
+        return txs.stream()
+                .filter(tx -> matchesColumnFilter(rawStatusFieldValue(field, tx, true, null), normalizedMatchType, needle))
+                .toList();
+    }
+
+    private boolean matchesColumnFilter(Object rawValue, String matchType, String needle) {
+        String haystack = Objects.toString(rawValue, "").trim().toLowerCase(Locale.ROOT);
+        return switch (matchType) {
+            case "STARTS_WITH" -> haystack.startsWith(needle);
+            case "CONTAINS" -> haystack.contains(needle);
+            default -> haystack.equals(needle);
+        };
     }
 
     private int writeStatusSection(
@@ -4367,6 +4539,9 @@ public class SummaryService {
         final boolean sortByTranAmount;
         final boolean splitPerBranch;
         final String branchSplitGroupId;
+        final String filterField;
+        final String filterMatchType;
+        final String filterValue;
         final int row;
         final int col;
 
@@ -4383,6 +4558,10 @@ public class SummaryService {
         }
 
         WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId) {
+            this(address, kind, source, formula, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId, null, null, null);
+        }
+
+        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId, String filterField, String filterMatchType, String filterValue) {
             this.address = address;
             this.kind = kind;
             this.source = source;
@@ -4392,6 +4571,9 @@ public class SummaryService {
             this.sortByTranAmount = sortByTranAmount;
             this.splitPerBranch = splitPerBranch;
             this.branchSplitGroupId = branchSplitGroupId;
+            this.filterField = filterField;
+            this.filterMatchType = filterMatchType;
+            this.filterValue = filterValue;
             this.row = parseWorksheetRow(address);
             this.col = parseWorksheetColumn(address);
         }
@@ -5456,7 +5638,9 @@ public class SummaryService {
             String inlineChargeField,
             boolean splitCreditsDebits,
             String creditDebit,
-            List<StatusDisplayColumn> displayColumns
+            List<StatusDisplayColumn> displayColumns,
+            String chargeBasisStatusId,
+            String chargeBasisStatusName
     ) {
         String displayStatusName() {
             if (creditDebit == null || creditDebit.isBlank()) {

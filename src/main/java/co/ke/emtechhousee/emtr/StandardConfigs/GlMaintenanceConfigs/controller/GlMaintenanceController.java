@@ -172,6 +172,11 @@ public class GlMaintenanceController {
         return ResponseEntity.ok(list);
     }
 
+    @GetMapping("/module-type/{moduleTypeId}/has-variance-charge-flag")
+    public ResponseEntity<Boolean> hasActiveGlWithFlagVarianceAsCharge(@PathVariable Long moduleTypeId) {
+        return ResponseEntity.ok(service.hasActiveGlWithFlagVarianceAsCharge(moduleTypeId));
+    }
+
 
     @GetMapping("/download-template")
     public ResponseEntity<Resource> downloadTemplate() 
