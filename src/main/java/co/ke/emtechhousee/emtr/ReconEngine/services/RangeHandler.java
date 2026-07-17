@@ -60,7 +60,7 @@ public class RangeHandler {
         return ResponseEntity.ok(summary);
     }
 
-    private List<String> stageDates(String start, String end) {
+    public List<String> stageDates(String start, String end) {
         LocalDate startDate = LocalDate.parse(start);
         LocalDate endDate = LocalDate.parse(end);
 
