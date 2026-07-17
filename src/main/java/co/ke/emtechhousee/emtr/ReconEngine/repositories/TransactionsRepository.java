@@ -430,7 +430,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                 FROM Transactions t
                 WHERE LOWER(t.status) = LOWER(:status)
                   AND t.glMaintenance = :glMaintenance
-                  AND t.matchDate = :matchDate
+                  AND t.matchDate <= :matchDate
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndMatchDate(
             @Param("status") String status,
