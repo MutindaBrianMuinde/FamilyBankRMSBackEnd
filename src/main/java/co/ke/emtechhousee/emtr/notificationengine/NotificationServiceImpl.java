@@ -361,8 +361,11 @@ public class NotificationServiceImpl implements NotificationService {
     private void sendEmailList(Set<String> toEmail, NotificationType type, Map<String, String> vars) {
         try {
             baseMailService.sendEmailFormattedList(toEmail, type.getSubject(), type.buildContent(vars), type);
+
         } catch (MessagingException e) {
-            throw new RuntimeException(e);
+//            log.error("error while sending {}",e.getMessage());
+            e.printStackTrace();
+//            throw new RuntimeException(e);
         }
     }
 
@@ -376,6 +379,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     private void pushToWebSocket(String userId, NotificationEntity entity) {
+        log.info("Publishing to topic: /topic/notifications/{} and entity {}", userId,entity.toString());
         messagingTemplate.convertAndSend("/topic/notifications/" + userId, entity);
     }
 
