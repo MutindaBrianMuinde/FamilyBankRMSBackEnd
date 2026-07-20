@@ -4267,13 +4267,13 @@ public class SummaryService {
             }
         }
         copy.setId(null);
-        // Charge amounts come from the GL's configured tolerance — an unsigned magnitude,
-        // not a debit/credit-flavored transaction amount. Store it unsigned and neutralize
-        // the inherited tranType so toSignedAmount()/tranType-based rendering downstream
-        // can't flip it negative just because the representative row happened to be a debit.
-        BigDecimal unsignedAmount = amount == null ? null : amount.abs();
-        copy.setTranAmount(unsignedAmount);
-        copy.setTotalAmount(unsignedAmount);
+        // Charge amount is the GL's configured tolerance as-is — if it was deliberately set
+        // negative, that's intentional and must be preserved. What must NOT survive is the
+        // inherited tranType: toSignedAmount()/tranType-based rendering downstream would
+        // otherwise flip the sign based on whichever side the representative matched record
+        // happened to come from — arbitrary noise, not something tied to the tolerance value.
+        copy.setTranAmount(amount);
+        copy.setTotalAmount(amount);
         copy.setTranType(null);
         return copy;
     }
