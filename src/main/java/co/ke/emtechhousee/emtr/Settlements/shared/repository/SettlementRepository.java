@@ -146,5 +146,6 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
        "AND s.settlementDate = :date " +
        "AND s.performance = :performance")
 		List<Settlements> findByModuleAndDateAndPerformance(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("performance") String performance);
-	
+
+		List<Settlements> findAllByModuleTypeIdAndSettlementDate(Long moduleTypeId, Date settlementDate);
 }

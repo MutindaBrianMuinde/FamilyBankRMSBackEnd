@@ -5,6 +5,11 @@ import co.ke.emtechhousee.emtr.Settlements.shared.dto.PostingFileResult;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementTransactionsDTO;
 import co.ke.emtechhousee.emtr.Settlements.shared.service.SettlementService;
+import co.ke.emtechhousee.emtr.Settlements.visa.service.VisaSettlementReportService;
+import co.ke.emtechhousee.emtr.Settlements.visa.service.VisaSettlementService;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -16,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.text.ParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,14 +32,33 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SettlementController {
 
-    private final SettlementService settlementService;
+    private final SettlementService          settlementService;
+    private final VisaSettlementService      visaSettlementService;
+    private final VisaSettlementReportService visaSettlementReportService;
+    private final ModuleTypeRepo             moduleTypeRepo;
+
+    // ── ReconType router ──────────────────────────────────────────────────────
+
+    private boolean isVisa(Long moduleTypeId) {
+        return moduleTypeRepo.findById(moduleTypeId)
+                .map(mt -> ReconType.VISASETTLEMENTS.equals(mt.getReconType()))
+                .orElse(false);
+    }
+
+    // ── POST /process ─────────────────────────────────────────────────────────
 
     @PostMapping("/process")
     public ResponseEntity<?> processSettlement(@RequestBody SettlementProcessRequest request) throws ParseException {
         log.info("Process — moduleTypeId: {}, session: {}, date: {}",
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+
+        if (isVisa(request.getModuleTypeId())) {
+            return ResponseEntity.ok(visaSettlementService.process(request));
+        }
         return ResponseEntity.ok(settlementService.process(request));
     }
+
+    // ── GET /transactions ─────────────────────────────────────────────────────
 
     @GetMapping("/transactions")
     public ResponseEntity<Page<SettlementTransactionsDTO>> getSettlements(
@@ -54,9 +79,15 @@ public class SettlementController {
                 ? Sort.by(sortBy).ascending()
                 : Sort.by(sortBy).descending();
 
-        return ResponseEntity.ok(settlementService.fetchSettlementsPaged(request, PageRequest.of(page, size, sort)));
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        if (isVisa(moduleTypeId)) {
+            return ResponseEntity.ok(visaSettlementService.fetchSettlements(request, pageable));
+        }
+        return ResponseEntity.ok(settlementService.fetchSettlementsPaged(request, pageable));
     }
 
+    // ── GET /search ───────────────────────────────────────────────────────────
 
     @GetMapping("/search")
     public ResponseEntity<Page<SettlementTransactionsDTO>> searchSettlements(
@@ -78,19 +109,41 @@ public class SettlementController {
                 ? Sort.by(sortBy).ascending()
                 : Sort.by(sortBy).descending();
 
-        Page<SettlementTransactionsDTO> result = settlementService.searchSettlements(
-                request,
-                search,
-                PageRequest.of(page, size, sort)
-        );
+        Pageable pageable = PageRequest.of(page, size, sort);
 
-        return ResponseEntity.ok(result);
+        if (isVisa(moduleTypeId)) {
+            return ResponseEntity.ok(visaSettlementService.searchSettlements(request, search, pageable));
+        }
+        return ResponseEntity.ok(settlementService.searchSettlements(request, search, pageable));
     }
 
+    // ── POST /posting-file ────────────────────────────────────────────────────
+
     @PostMapping("/posting-file")
-    public ResponseEntity<byte[]> generatePostingFile(@RequestBody SettlementProcessRequest request) {
+    public ResponseEntity<byte[]> generatePostingFile(
+            @RequestBody SettlementProcessRequest request,
+            @RequestParam(required = false) BigDecimal fxRateUsdKes,
+            @RequestParam(required = false) String batchNumber) {
         log.info("Posting file — moduleTypeId: {}, session: {}, date: {}",
                 request.getModuleTypeId(), request.getSessionId(), request.getSettlementDate());
+
+        if (isVisa(request.getModuleTypeId())) {
+            try {
+                byte[] file = visaSettlementReportService.generateReport(
+                        request.getModuleTypeId(),
+                        request.getSettlementDate(),
+                        fxRateUsdKes,
+                        batchNumber);
+                String filename = "visa_posting_" + request.getSettlementDate() + ".xlsm";
+                return ResponseEntity.ok()
+                        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                        .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
+                        .body(file);
+            } catch (Exception e) {
+                log.error("Error generating Visa posting file: {}", e.getMessage(), e);
+                return ResponseEntity.internalServerError().build();
+            }
+        }
 
         Object result = settlementService.generatePostingFile(request);
 
@@ -109,6 +162,8 @@ public class SettlementController {
                 .header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
                 .body(file);
     }
+
+    // ── GET /records ──────────────────────────────────────────────────────────
 
     @GetMapping("/records")
     public ResponseEntity<?> getSettlementRecords(
@@ -143,6 +198,7 @@ public class SettlementController {
         return ResponseEntity.ok(responseMap);
     }
 
+    // ── POST /preview ─────────────────────────────────────────────────────────
 
     @PostMapping("/preview")
     public ResponseEntity<?> previewSettlement(
