@@ -52,6 +52,7 @@ public class ReconEngineController {
     private final PreprocessingConfigs preprocessingConfigs;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final RangeHandler rangeHandler;
+    private final ReconProgressTracker reconProgressTracker;
 
 
     //    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
@@ -85,6 +86,23 @@ public class ReconEngineController {
 
             return ResponseEntity.badRequest().body(errorResponse);
         }
+    }
+
+    /**
+     * Coarse, stage-based progress for an in-flight (or most recently finished) /init run
+     * for this module — poll while /init is running to show a percentage instead of a blank
+     * spinner. Not a precise record-count computation; percentages are fixed weights per
+     * known stage (file loading, matching, persisting, ...).
+     */
+    @GetMapping("/init/progress")
+    public ResponseEntity<?> getReconciliationProgress(@RequestParam Long moduleTypeId) {
+        ReconProgressTracker.ReconProgress progress = reconProgressTracker.getProgress(moduleTypeId);
+        if (progress == null) {
+            progress = new ReconProgressTracker.ReconProgress(
+                    "Not started", 0, "No reconciliation run recorded for this module",
+                    ReconProgressTracker.Status.COMPLETED, null);
+        }
+        return ResponseEntity.ok(progress);
     }
 
     @PostMapping("/create-pre-engine-configs")

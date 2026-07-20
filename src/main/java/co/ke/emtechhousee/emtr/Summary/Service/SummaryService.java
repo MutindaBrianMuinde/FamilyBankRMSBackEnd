@@ -4267,8 +4267,14 @@ public class SummaryService {
             }
         }
         copy.setId(null);
+        // Charge amount is the GL's configured tolerance as-is — if it was deliberately set
+        // negative, that's intentional and must be preserved. What must NOT survive is the
+        // inherited tranType: toSignedAmount()/tranType-based rendering downstream would
+        // otherwise flip the sign based on whichever side the representative matched record
+        // happened to come from — arbitrary noise, not something tied to the tolerance value.
         copy.setTranAmount(amount);
         copy.setTotalAmount(amount);
+        copy.setTranType(null);
         return copy;
     }
 

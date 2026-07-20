@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,7 @@ public class DynamicAnalyticsService {
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
     private final SummaryService summaryService;
     private final ReconHelperMethods reconHelperMethods;
+    private final ReconStatusRepo reconStatusRepo;
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -128,11 +130,11 @@ public class DynamicAnalyticsService {
         return response;
     }
 
-    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId) {
+    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId, String status) {
         EntityResponse response = new EntityResponse();
         try {
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
-            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, sessionId)
+            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, status, sessionId)
                     .stream()
                     .filter(row -> row.getBranchCode() != null && !row.getBranchCode().isBlank())
                     .collect(Collectors.toMap(
@@ -283,15 +285,8 @@ public class DynamicAnalyticsService {
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
         List<Long> glIds = List.of(glMaintenanceId);
-        List<String> distinctStatuses = null;
-        if(branchCode != null){
-            distinctStatuses = analyticsRepository
-                    .findDistinctTrackerStatusesByDateAndGlIdsAndBranchCode(date, glIds, branchCode, sessionId);
+        List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
-        }else {
-            distinctStatuses = analyticsRepository
-                    .findDistinctTrackerStatusesByDateAndGlIds(date, glIds, sessionId);
-        }
 
         long totalCount = 0;
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -406,8 +401,7 @@ public class DynamicAnalyticsService {
         List<Long> glIds = List.of(glMaintenanceId);
 
         // Get the distinct statuses recorded in the tracker on this date for this GL
-        List<String> distinctStatuses = analyticsRepository
-                .findDistinctTrackerStatusesByDateAndGlIds(date, glIds, sessionId);
+        List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
         long totalCount = 0;
         BigDecimal totalAmount = BigDecimal.ZERO;
