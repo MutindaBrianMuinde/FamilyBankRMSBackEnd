@@ -74,6 +74,7 @@ import java.util.stream.Stream;
 public class ReconciliationEngine {
 
     private final ReconLockRegistry lockRegistry;
+    private final ReconProgressTracker reconProgressTracker;
     private final ReconHelperMethods helperMethods;
     private final MatchingConfigRepository matchingConfigRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
@@ -127,11 +128,13 @@ public class ReconciliationEngine {
         boolean success = false;
 
         try (var ignored = lockRegistry.acquire(lockKey)) {
+            reconProgressTracker.start(moduleTypeId);
             EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session, PreConditionAction.RECON);
             if (preConditionCheck != null) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
                         Map.of("module", moduleType.getModuleName(), "date", processingDateStr, "reason", preConditionCheck.getMessage()),
                         "Reconciliation pre-condition check failed: " + preConditionCheck.getMessage());
+                reconProgressTracker.fail(moduleTypeId, preConditionCheck.getMessage());
                 return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
             }
 
@@ -185,8 +188,10 @@ public class ReconciliationEngine {
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
+            reconProgressTracker.update(moduleTypeId, "Loading files", 15);
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
             lockRegistry.updateActivity(lockKey);
+            reconProgressTracker.update(moduleTypeId, "Preparing records", 45);
 
             if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
                 if (!allThirdPartyRecords.isEmpty()) {
@@ -216,6 +221,7 @@ public class ReconciliationEngine {
                         .reconStatus(true)
                         .build();
                 success = true;
+                reconProgressTracker.complete(moduleTypeId, zeroRecordsMessage);
                 return ResponseEntity.ok(zeroRecordsResponse);
             }
             List<Transactions> chargesCore = new ArrayList<>();
@@ -466,7 +472,9 @@ public class ReconciliationEngine {
                         "No valid records found for Reconciliation after duplicate separation");
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
+                reconProgressTracker.update(moduleTypeId, "Matching and classifying transactions", 60);
                 reconcile(moduleType, gls, uniqueCore, uniqueThirdParty, coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate, coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session, allGlBalances);
+                reconProgressTracker.update(moduleTypeId, "Finalizing", 90);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
@@ -491,10 +499,12 @@ public class ReconciliationEngine {
                     .reconStatus(true)
                     .build();
             success = true;
+            reconProgressTracker.complete(moduleTypeId, successMessage);
             return ResponseEntity.ok(successResponse);
 
         } catch (Exception e) {
             log.error("Reconciliation failed for module={}, date={}", moduleTypeId, processingDateStr, e);
+            reconProgressTracker.fail(moduleTypeId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.FAILED,
                     Map.of(
                             "module", moduleType.getModuleName(),

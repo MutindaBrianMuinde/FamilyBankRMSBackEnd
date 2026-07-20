@@ -56,9 +56,10 @@ public class DynamicAnalyticsController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
             @RequestParam Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
-            @RequestParam(required = false) Long sessionId) {
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) String status) {
         try {
-            EntityResponse response = analyticsService.getBranchRecordCounts(date, moduleId, glMaintenanceId, sessionId);
+            EntityResponse response = analyticsService.getBranchRecordCounts(date, moduleId, glMaintenanceId, sessionId, status);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting branch record counts: {}", e.getMessage(), e);

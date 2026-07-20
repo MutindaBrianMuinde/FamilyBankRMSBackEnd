@@ -170,7 +170,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST,  "/api/v1/recon-branches/import").access(p.configPolicy("CREATE_RECON_BRANCH"))
                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/recon-branches/bulk-assign-gl").access(p.configPolicy("UPDATE_RECON_BRANCH"))
 
-
+                                // *** TEMPORARY — FOR TESTING ONLY ***
+                                // Security disabled on this endpoint for testing. MUST be reverted
+                                // (delete this line) before merging/deploying.
+                                .requestMatchers(HttpMethod.GET, "/api/v1/analytics/summary").permitAll()
 
                                 .anyRequest().authenticated()
 
