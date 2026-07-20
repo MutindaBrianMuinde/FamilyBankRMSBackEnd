@@ -1,8 +1,14 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
 import co.ke.emtechhousee.emtr.notificationengine.requests.*;
+import co.ke.emtechhousee.emtr.notificationengine.response.NotificationSearchResponseDto;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface NotificationService {
+     Page<NotificationSearchResponseDto> searchNotificationByUserId(String email, Pageable pageable);
+
+    NotificationSearchResponseDto getNotificationById(Long notificationId);
 
     void notifyLoginOtp(LoginOtpRequest request);
 
@@ -22,4 +28,5 @@ public interface NotificationService {
     void notifyReconciliation(ReconciliationRequest request);
 
     void notifyDataRetrieval(DataRetrievalRequest request);
+
 }

@@ -84,6 +84,7 @@ public class HttpConfigurer {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/authentication/**").permitAll()
+                        .requestMatchers("/ws/**").permitAll()  // SockJS WebSocket handshake
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

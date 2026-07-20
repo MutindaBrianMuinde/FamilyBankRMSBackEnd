@@ -46,6 +46,23 @@ public class Settlements {
     private String contractId;
     private String authCode;
     private String performance;
+    // Visa-specific fields
+    private String fileName;
+    private String reportingFor;
+    private String rollupTo;
+    private String fundsXferEntity;
+    private String procDate;
+    private String reportDate;
+    private Long transactionCount;
+    private String batchNumber;
+    private String processingCode;
+    private String entryMode;
+    private String reasonCode;
+    private String cnStpCode;
+    private String responseCode;
+    private BigDecimal commission;
+    private BigDecimal amount;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_gl_maintenance"), nullable = false)
     private GlMaintenance glMaintenance;

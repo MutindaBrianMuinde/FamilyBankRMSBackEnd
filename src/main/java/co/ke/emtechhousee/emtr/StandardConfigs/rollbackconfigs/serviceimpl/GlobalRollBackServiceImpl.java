@@ -162,16 +162,16 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         MakerRequest makerRequest=new MakerRequest();
 
         makerRequest.setChannel(NotificationChannel.BOTH);
-//        makerRequest.setPermissionName("APPROVE_ROLE");
+
 
         makerRequest.setEntityId(request.getId().toString());
-//        makerRequest.setEntityType(EntityType.ROLE);
+        makerRequest.setEntityType(EntityType.ROLLBACK);
         makerRequest.setInitiatedBy(request.getRequestedBy());
 
         makerRequest.setMakerName(request.getRequestedBy());
         makerRequest.setStatus(request.getRequestStatus().toString());
-        makerRequest.setActionType("ROLL BACK REQUEST");
-        makerRequest.setEntityName("RECONCILIATION ROLLBACK");
+        makerRequest.setActionType("RECONCILIATION ROLLBACK");
+        makerRequest.setEntityName(moduleType.getModuleName());
         makerRequest.setRemarks(request.getReason());
         makerRequest.setReviewedAt(LocalDateTime.now().toString());
 
@@ -223,8 +223,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         makerRequest.setMakerName(requestRollBack.getRequestedBy());
         makerRequest.setStatus(requestRollBack.getRequestStatus().toString());
-        makerRequest.setActionType("ROLL BACK REQUEST");
-        makerRequest.setEntityName("SETTLEMENT ROLLBACK");
+        makerRequest.setActionType("SETTLEMENT ROLLBACK");
+        makerRequest.setEntityName(moduleType.getModuleName());
         makerRequest.setRemarks(requestRollBack.getReason());
         makerRequest.setReviewedAt(LocalDateTime.now().toString());
         notificationService.notifyMaker(makerRequest);
@@ -676,9 +676,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         for (Transactions transaction : transactions) {
             if (currentSessionId == null || currentSessionId == 1) {
                 transaction.setLastCheckedDate(previousDate);
+                resetMatchDateIfMatched(transaction);
+
             }
-//
-//            resetMatchDateIfMatched(transaction);
 //            transaction.setLastCheckedDate(previousDate);
             if (transaction.getOutstandingTracker() == null) continue;
 
@@ -705,6 +705,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void resetMatchDateIfMatched(Transactions transaction) {
         if ("Match".equals(transaction.getStatus())) {
             transaction.setMatchDate(null);
+
         }
     }
 

@@ -698,11 +698,6 @@ public class ReconHelperMethods {
                 fileInfo = reconTypeConfigProcessor.globalFileProcessor(
                         gl.getId(), sourceType, "Reconciliation", "Process", request);
             } catch (Exception e) {
-                // Deliberately not swallowed: this GL is bridge-enabled and has an active
-                // FileConfig here, so a missing GFR config is a real misconfiguration, not a
-                // "this GL doesn't use GFR" case. Letting it slide previously meant recon kept
-                // going on a session left mid-rollback by this method's @Transactional lookup,
-                // surfacing as unrelated LazyInitializationExceptions much later.
                 throw new ProductConfigNotFoundException(
                         "Bridge column config could not be resolved for GL '" + gl.getGlName()
                                 + "' (fileConfigId=" + fileConfig.getId() + ", sourceType=" + sourceType
