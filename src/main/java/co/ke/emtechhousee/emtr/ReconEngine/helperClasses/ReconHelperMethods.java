@@ -536,13 +536,13 @@ public class ReconHelperMethods {
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType, gl, false);
 
-                List<ColumnConfig> glBridgeColumnConfigs = resolveBridgeColumnConfigs(gl, moduleType, SourceType.SOURCE);
-                glBridgeColumnConfigs.addAll(resolveBridgeColumnConfigs(gl, moduleType, SourceType.DESTINATION));
+                List<ColumnConfig> glBridgeColumnConfigs = resolveBridgeColumnConfigs(gl,SourceType.SOURCE);
+                glBridgeColumnConfigs.addAll(resolveBridgeColumnConfigs(gl, SourceType.DESTINATION));
                 if (!glBridgeColumnConfigs.isEmpty() && fp.getTransactions() != null) {
                     populateBridgeExtractionValues(fp.getTransactions(), glBridgeColumnConfigs);
                 }
 
-                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.of(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
+                List<Transactions> bridgeFileRecords = transactionsMapper(Optional.ofNullable(fp.getTransactions()).orElse(Collections.emptyList()), processingDate, SourceType.BRIDGE, moduleType, gl, bridgeConfigs, session);
 
                 bridgeFileRecords.forEach(t -> {
                     t.setGlMaintenance(gl);
@@ -622,14 +622,11 @@ public class ReconHelperMethods {
             return null;
         }
 
-        StringBuilder sb = new StringBuilder(64);
-        sb.append(sender.trim().toLowerCase())
-                .append('_')
-                .append(receiver.trim().toLowerCase())
-                .append('_')
-                .append(amount.stripTrailingZeros().toPlainString());
-
-        return sb.toString();
+        return sender.trim().toLowerCase() +
+                '_' +
+                receiver.trim().toLowerCase() +
+                '_' +
+                amount.stripTrailingZeros().toPlainString();
     }
 
 
@@ -688,7 +685,7 @@ public class ReconHelperMethods {
      * comparisonBridgeColumnIndex can be applied against the bridge file's own rows.
      * Failures are logged and swallowed so a bad/missing config never blocks reconciliation.
      */
-    private List<ColumnConfig> resolveBridgeColumnConfigs(GlMaintenance gl, ModuleType moduleType, SourceType sourceType) {
+    private List<ColumnConfig> resolveBridgeColumnConfigs(GlMaintenance gl, SourceType sourceType) {
         List<ColumnConfig> bridgeColumns = new ArrayList<>();
         List<FileConfig> fileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
         for (FileConfig fileConfig : fileConfigs) {
