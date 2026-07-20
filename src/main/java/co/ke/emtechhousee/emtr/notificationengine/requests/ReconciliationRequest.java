@@ -8,7 +8,6 @@ import lombok.*;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class ReconciliationRequest extends BusinessNotificationRequest {
-    private String resourceName;
     private String totalRecords;
     private String matched;
     private String unmatched;

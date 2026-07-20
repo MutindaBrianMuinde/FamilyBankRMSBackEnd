@@ -42,6 +42,15 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
 
     Page<GlMaintenance> findByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
 
+    @Query("""
+    SELECT CASE WHEN COUNT(g) > 0 THEN true ELSE false END
+    FROM GlMaintenance g
+    WHERE g.moduleType.id = :moduleTypeId
+    AND g.status = true
+    AND g.flagVarianceAsCharge = true
+    """)
+    boolean existsActiveGlWithFlagVarianceAsChargeUnderModuleType(Long moduleTypeId);
+
     @Query("SELECT gl.moduleType.reconType FROM GlMaintenance gl WHERE gl.id = :glMaintenanceId")
     Optional<ReconType> findReconTypeByGlMaintenanceId(Long glMaintenanceId);
 

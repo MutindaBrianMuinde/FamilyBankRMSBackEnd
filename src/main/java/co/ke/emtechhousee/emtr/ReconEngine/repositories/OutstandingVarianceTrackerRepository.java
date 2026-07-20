@@ -21,6 +21,7 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
             o.sourceClosingBalance,
             o.destinationClosingBalance,
             o.netVariance,
+            o.reconDate,
             o.branch,
             o.currency
             )
@@ -35,6 +36,7 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
         o.sourceClosingBalance,
         o.destinationClosingBalance,
         o.netVariance,
+        o.reconDate,
         o.branch,
         o.currency
     )

@@ -68,6 +68,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         try {
             log.info("-------------------------------Authentication Entry");
             String xUserId = request.getHeader("x-user-id");
+            if (xUserId == null) {
+                xUserId = request.getParameter("X-User-Id");  // WebSocket/SockJS sends it as query param
+            }
             log.warn("X-user-id  {} ",xUserId);
                 String accessToken = jwtUtils.getValueFromCookie(request,"accessToken");
 
@@ -85,7 +88,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                     || request.getRequestURI().matches("/swagger-ui/.*")
                     || request.getRequestURI().matches("/v3/api-docs.*")
                     || request.getRequestURI().matches("/api/v1/imt/settle/.*")
-                    || request.getRequestURI().matches("/api/v1/imt/report/.*")) {
+                    || request.getRequestURI().matches("/api/v1/imt/report/.*")
+                    || request.getRequestURI().startsWith("/ws")) {  // SockJS WebSocket handshake
 
                 if (request.getRequestURI().matches("/auth/(signin|signup)")
                         || request.getRequestURI().matches("/swagger-ui/.*")
@@ -111,9 +115,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                         if (!user.get().getId().toString().equals(xUserId)) {
                             throw new TokenValidationException("Invalid user");
                         }
-                        // === NEW: "Log out other devices" check ===
                         long tokenIssuedAt = jwtUtils.getIssuedAtFromToken(jwt);
-//                        log.warn("JWT ISSUED AT {} userRevokedAt {}", tokenIssuedAt, userConfirmed.getTokenRevokedAt());
                         if (userConfirmed.getTokenRevokedAt() != null) {
                             long revokedAtSeconds = userConfirmed.getTokenRevokedAt()
                                     .atZone(ZoneId.systemDefault())
@@ -248,7 +250,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 writer.close();
             }
         } catch (IOException e) {
-            // ✅ FIXED: use log.error instead of printStackTrace
             log.error("Failed to write request log to file {}: {}", path, e.getMessage());
         }
     }
@@ -287,7 +288,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 1️⃣ Get all policies linked to role
+        // 1️ Get all policies linked to role
         List<PolicyRole> policyRoles =
                 policyRoleRepository.findAllByRoleConfig_Id(role.getId());
 

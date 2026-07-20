@@ -8,7 +8,7 @@ import lombok.*;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class DataRetrievalRequest extends BusinessNotificationRequest {
-    private String resourceName;
+
     private String source;
     private String recordsRetrieved;
     private String fileReference;

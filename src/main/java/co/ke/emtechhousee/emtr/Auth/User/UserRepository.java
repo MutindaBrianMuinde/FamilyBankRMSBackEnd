@@ -47,7 +47,8 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
       AND (
             COALESCE(:searchValue, '') = '' OR
             LOWER(u.firstName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) OR
-            LOWER(u.lastName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%'))
+            LOWER(u.lastName) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) OR 
+            LOWER(u.email) LIKE LOWER(CONCAT('%', COALESCE(:searchValue, ''), '%')) 
           )
           ORDER BY u.creationDate DESC
 """)

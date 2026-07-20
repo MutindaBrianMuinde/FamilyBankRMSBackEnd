@@ -126,6 +126,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         existing.setStatementAccountNumber(dto.getStatementAccountNumber());
         existing.setModuleType(moduleType);
         existing.setAllowFileMiss(dto.getAllowFileMiss());
+        existing.setFlagVarianceAsCharge(dto.getFlagVarianceAsCharge());
         existing.setCurrencies(currencies);
         existing.setTolerance(dto.getTolerance());
         existing.setAccessFee(dto.getAccessFee());
@@ -307,6 +308,11 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public boolean hasActiveGlWithFlagVarianceAsCharge(Long moduleTypeId) {
+        return glMaintenanceRepository.existsActiveGlWithFlagVarianceAsChargeUnderModuleType(moduleTypeId);
+    }
+
     private GlMaintenanceDTO mapToDTO(GlMaintenance entity) {
         GlMaintenanceDTO dto = new GlMaintenanceDTO();
         dto.setId(entity.getId());
@@ -319,6 +325,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
             dto.setCurrencyNames(entity.getCurrencies().stream().map(Currency::getCurrencyName).collect(Collectors.toList()));
         }
         dto.setAllowFileMiss(entity.getAllowFileMiss());
+        dto.setFlagVarianceAsCharge(entity.getFlagVarianceAsCharge());
         dto.setModuleTypeName(entity.getModuleType().getModuleName());
         dto.setTolerance(entity.getTolerance());
         dto.setAccessFee(entity.getAccessFee());
@@ -337,6 +344,7 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
         entity.setGlName(dto.getGlName());
         entity.setGlNumber(dto.getGlNumber());
         entity.setAllowFileMiss(dto.getAllowFileMiss());
+        entity.setFlagVarianceAsCharge(dto.getFlagVarianceAsCharge());
         entity.setStatementAccountNumber(dto.getStatementAccountNumber());
         entity.setModuleType(moduleType);
         entity.setCurrencies(currencies);

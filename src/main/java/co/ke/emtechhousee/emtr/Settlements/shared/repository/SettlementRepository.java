@@ -90,13 +90,17 @@ public interface SettlementRepository extends JpaRepository<Settlements, Long> {
 
 		@Query("""
     SELECT s FROM Settlements s
-    	WHERE s.moduleType.id = :moduleTypeId
+    WHERE s.moduleType.id = :moduleTypeId
       AND s.settlementDate = :date
       AND s.transactionType = :transactionType
-	    AND UPPER(s.referenceNumber) IN :referenceNumbers
-		""")
-		List<Settlements> findByModuleAndDateAndTransactionTypeAndReferenceNumbers(@Param("moduleTypeId") Long moduleTypeId, @Param("date") Date date, @Param("transactionType") String transactionType, @Param("referenceNumbers") Collection<String> referenceNumbers);
-
+      AND (
+         UPPER(s.referenceNumber) LIKE '%REVERSAL%'
+         OR UPPER(s.referenceNumber) LIKE '%RVSL%'
+         OR UPPER(s.referenceNumber) LIKE '%REVERSED%'
+         OR UPPER(s.referenceNumber) LIKE '%REV%'
+      )
+    """)
+		List<Settlements> findPaymentDebitReversals(@Param("moduleTypeId") Long moduleTypeId,  @Param("date") Date date, @Param("transactionType") String transactionType);
 
 		@Query("""
 	    SELECT s FROM Settlements s

@@ -241,6 +241,9 @@ public class ReconciliationEngine {
                     .collect(Collectors.toList());
 
             boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+            if (isControlledGl && Boolean.TRUE.equals(moduleType.getAutoBalanceMatching())) {
+                throw new InvalidConfigException("For Auto balance matching, system requires thirdparty data.");
+            }
             boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
 
             if (isControlledGl) {
@@ -681,7 +684,7 @@ public class ReconciliationEngine {
         if (applyVarianceCheck) {
             try {
                 if (autoBalanceMatching) {
-                    varianceTracking.persistAutoBalanceVariances(gls, processingDate, autoBalanceCoreGroups, autoBalanceThirdPartyGroups);
+                    varianceTracking.persistAutoBalanceVariances(processingDate, autoBalanceCoreGroups, autoBalanceThirdPartyGroups);
                     return;
                 }
 
@@ -1843,7 +1846,6 @@ public class ReconciliationEngine {
 
         original.setMatchDate(processingDate);
         original.setMatchedOnSessionId(sessionId);
-        log.warn("setting matches original sattus {}",original.getStatus());
         original.setStatus(CONSTANTS.MATCH);
         original.setLastCheckedDate(processingDate);
 
@@ -1871,7 +1873,6 @@ public class ReconciliationEngine {
                     original.getReconDate(),
                     daysToMatch);
         }
-        log.warn("setting matches original sattus {}",original.getStatus());
         original.setDescription(desc);
     }
 
