@@ -26,9 +26,13 @@ public class SummaryExcelStyles {
         bold12.setBold(true);
         bold12.setFontHeightInPoints((short) 11);
 
+        // SXSSF workbooks delegate styles to their inner XSSF workbook — unwrap to reach it
+        XSSFWorkbook xssfWorkbook = wb instanceof org.apache.poi.xssf.streaming.SXSSFWorkbook streaming
+                ? streaming.getXSSFWorkbook()
+                : (XSSFWorkbook) wb;
         XSSFColor blue = new XSSFColor(
                 new Color(0, 176, 240),
-                ((XSSFWorkbook) wb).getStylesSource().getIndexedColors()
+                xssfWorkbook.getStylesSource().getIndexedColors()
         );
 
         headerLabel = wb.createCellStyle();

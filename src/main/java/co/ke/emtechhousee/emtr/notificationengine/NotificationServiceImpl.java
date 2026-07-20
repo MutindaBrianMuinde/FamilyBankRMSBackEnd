@@ -19,6 +19,7 @@ import co.ke.emtechhousee.emtr.notificationengine.requests.*;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,8 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
+    @Value("${spring.mail.sender}")
+    private String fromEmail;
 
     @Override
     public void notifyLoginOtp(LoginOtpRequest request) {
@@ -127,7 +130,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         dispatch(request, NotificationType.MAKER, request.getChannel(),
                 request.getPermissionName(), request.getModuleId(),
-                request.getEntityId(), request.getMakerName(), vars);
+                request.getEntityId(), request.getMakerName(), false, vars);
     }
 
 
@@ -167,15 +170,51 @@ public class NotificationServiceImpl implements NotificationService {
                           Long moduleId,
                           String entityId,
                           String initiatedBy,
+                          Boolean policyDetermined,
                           Map<String, String> vars) {
 
         CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
+                if (policyDetermined) {
+                    var listOfEmails = getSetOfEmailsFromPolicIes(
+                            findByModuleIdAndPermissionName(moduleId, permissionName));
+                    sendEmailList(listOfEmails, type, vars);
+
+                } else {
+                    sendEmail(initiatedBy, type, vars);
+                }
+            }
+
+            if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
+                if (request instanceof BusinessNotificationRequest business) {
+                    NotificationEntity saved = persist(type, business);
+                    pushToWebSocket(business.getInitiatedBy(), saved);
+                    pushToCache(business.getInitiatedBy(), saved);
+
+                }
+            }
+        });
+    }
+
+    private void dispatch(BaseNotificationRequest request, NotificationType type,
+                          NotificationChannel channel,
+                          String permissionName,
+                          Long moduleId,
+                          String entityId,
+                          String initiatedBy,
+
+                          Map<String, String> vars) {
+
+        CompletableFuture.runAsync(() -> {
+            if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
+
+
                 var listOfEmails = getSetOfEmailsFromPolicIes(
                         findByModuleIdAndPermissionName(moduleId, permissionName));
+                sendEmailList(listOfEmails, type, vars);
 
-                sendEmail(listOfEmails, type, vars);
+
             }
 
             if (channel == NotificationChannel.IN_APP || channel == NotificationChannel.BOTH) {
@@ -204,9 +243,18 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
 
-    private void sendEmail(Set<String> toEmail, NotificationType type, Map<String, String> vars) {
+    private void sendEmailList(Set<String> toEmail, NotificationType type, Map<String, String> vars) {
         try {
             baseMailService.sendEmailFormattedList(toEmail, type.getSubject(), type.buildContent(vars), type);
+        } catch (MessagingException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+
+    private void sendEmail(String toEmail, NotificationType type, Map<String, String> vars) {
+        try {
+            baseMailService.sendEmailFormatted(toEmail, type.getSubject(), type.buildContent(vars), type);
         } catch (MessagingException e) {
             throw new RuntimeException(e);
         }
