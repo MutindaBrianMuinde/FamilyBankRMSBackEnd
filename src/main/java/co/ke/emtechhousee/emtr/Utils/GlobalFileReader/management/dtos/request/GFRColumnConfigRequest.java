@@ -22,7 +22,12 @@ public class GFRColumnConfigRequest {
     private String advancedType;
     private String regexPattern;
     private Integer regexGroup;
-    
+
+    // Bridge extraction fields — reference columns by their configured colName
+    private String bridgeColumnName;
+    private String comparisonSourceColumnName;
+    private String comparisonBridgeColumnName;
+
     // XML parsing fields
     private String xmlPath;  // e.g., "Amt" or "BkTxCd.Prtry.Cd" or "Amount@currency"
     private String extractionType;  // 'element', 'attribute', 'mixed'

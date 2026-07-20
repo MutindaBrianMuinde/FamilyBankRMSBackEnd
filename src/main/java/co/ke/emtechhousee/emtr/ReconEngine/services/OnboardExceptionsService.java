@@ -187,11 +187,13 @@ public class OnboardExceptionsService {
                             currentRowNum, drAmount, crAmount, rawDate, rawNarr, rawRef);
                     continue;
                 } else if (hasDr) {
+                    // A negative under either split column is a reversal — flip its type,
+                    // matching how the single-AMOUNT fallback below reads the sign.
                     parsedAmount = drAmount.abs();
-                    derivedTranType = "D";
+                    derivedTranType = drAmount.signum() < 0 ? "C" : "D";
                 } else if (hasCr) {
                     parsedAmount = crAmount.abs();
-                    derivedTranType = "C";
+                    derivedTranType = crAmount.signum() < 0 ? "D" : "C";
                 } else if (amountIdx != null) {
                     // Fallback: single AMOUNT column + DR/CR flag (legacy format)
                     BigDecimal fallbackAmount = getDecimal(row.getCell(amountIdx));
@@ -588,6 +590,10 @@ public class OnboardExceptionsService {
             case STRING  -> {
                 String val = cell.getStringCellValue().replace(",", "").trim();
                 if (val.isEmpty() || val.equals("-")) yield BigDecimal.ZERO;
+                // Accounting-style negatives: "(500)" means -500
+                if (val.startsWith("(") && val.endsWith(")")) {
+                    val = "-" + val.substring(1, val.length() - 1).trim();
+                }
                 try { yield new BigDecimal(val); }
                 catch (Exception e) { yield BigDecimal.ZERO; }
             }

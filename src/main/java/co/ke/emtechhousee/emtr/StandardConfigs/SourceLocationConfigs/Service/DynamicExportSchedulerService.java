@@ -34,13 +34,15 @@ import static org.apache.commons.lang3.StringUtils.isNumeric;
 @RequiredArgsConstructor
 public class DynamicExportSchedulerService {
 
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
     private final SchedulerConfigRepository schedulerConfigRepository;
     private final DatabaseTransactionExportService databaseService;
     private final ApiTransactionExportService apiService;
     private final SftpService sftpService;
     private final TaskScheduler taskScheduler;
     private final MailService mailService;
-    private final SourceLocationService sourceLocationService; 
+    private final SourceLocationService sourceLocationService;
 
     private final Map<Long, ScheduledFuture<?>> scheduledTasks = new ConcurrentHashMap<>();
     private final ReentrantLock refreshLock = new ReentrantLock();
@@ -82,58 +84,7 @@ public class DynamicExportSchedulerService {
                     final String cron = config.getCronExpression();
 
                     try {
-                        Runnable task = () -> {
-                            String currentDate = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-                            Date sftpDate = Date.from(
-                                    LocalDate.parse(currentDate).atStartOfDay(ZoneId.systemDefault()).toInstant()
-                            );
-
-                            
-                            SourceLocation freshSource = sourceLocationService.loadWithFileConfig(sourceId);
-
-                            log.info("Scheduled export for source ID: {} (config ID: {}) with date: {}",
-                                    sourceId, configId, currentDate);
-
-                            try {
-                                switch (freshSource.getSourceType()) {
-                                    case DATABASE ->
-                                            databaseService.processAndExportDatabaseTransactions(
-                                                    freshSource.getId(), currentDate);
-
-                                    case API ->
-                                            apiService.processAndExportApiTransactions(
-                                                    freshSource.getId(), currentDate);
-
-                                    case SFTP -> {
-                                        if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
-                                            String jobId = UUID.randomUUID().toString();
-                                            sftpService.processSftpFolderAsync(freshSource, currentDate, jobId, true);
-                                        } else {
-                                            sftpService.processSftpFiles(freshSource, sftpDate, true);
-                                        }
-                                    }
-
-                                    case EMAIL -> {
-                                        log.warn("from scheduler from emails {}", freshSource.getFromEmails());
-                                        mailService.readInboxAndDownloadAttachments(
-                                                cronToSeconds(cron),
-                                                freshSource.getFromEmails(),
-                                                freshSource.getFileNames(),
-                                                freshSource.getLocalPath(),
-                                                freshSource.getUsername(),
-                                                sftpService.safeDecrypt(freshSource.getPassword()),
-                                                freshSource.getHostname(),
-                                                freshSource.getPort().toString()
-                                        );
-                                    }
-
-                                    default -> log.warn("Unsupported source type: {}", freshSource.getSourceType());
-                                }
-                            } catch (Exception e) {
-                                log.error("Scheduled export failed for source ID: {} (config ID: {}): {}",
-                                        sourceId, configId, e.getMessage(), e);
-                            }
-                        };
+                        Runnable task = buildExportTask(sourceId, configId, cron);
 
                         ScheduledFuture<?> future = taskScheduler.schedule(task, new CronTrigger(cron));
                         scheduledTasks.put(configId, future);
@@ -151,6 +102,74 @@ public class DynamicExportSchedulerService {
         } else {
             log.debug("Refresh already in progress; skipping");
         }
+    }
+
+    /**
+     * Builds the runnable export task for a given source/config. The export date is
+     * resolved from the freshly-loaded SourceLocation's dateOffsetDays, NOT from
+     * LocalDate.now() directly - the source is loaded first, then the offset is applied.
+     */
+    private Runnable buildExportTask(Long sourceId, Long configId, String cron) {
+        return () -> {
+            SourceLocation freshSource = sourceLocationService.loadWithFileConfig(sourceId);
+
+            LocalDate targetLocalDate = resolveTargetDate(freshSource);
+            String targetDateStr = targetLocalDate.format(DATE_FORMATTER);
+            Date targetDate = Date.from(targetLocalDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
+
+            log.info("Scheduled export for source ID: {} (config ID: {}) resolved date: {} (offsetDays: {})",
+                    sourceId, configId, targetDateStr, freshSource.getDateOffsetDays());
+
+            try {
+                switch (freshSource.getSourceType()) {
+                    case DATABASE ->
+                            databaseService.processAndExportDatabaseTransactions(
+                                    freshSource.getId(), targetDateStr);
+
+                    case API ->
+                            apiService.processAndExportApiTransactions(
+                                    freshSource.getId(), targetDateStr);
+
+                    case SFTP -> {
+                        if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
+                            String jobId = UUID.randomUUID().toString();
+                            sftpService.processSftpFolderAsync(freshSource, targetDateStr, jobId, true);
+                        } else {
+                            sftpService.processSftpFiles(freshSource, targetDate, true);
+                        }
+                    }
+
+                    case EMAIL -> {
+                        log.warn("from scheduler from emails {}", freshSource.getFromEmails());
+                        mailService.readInboxAndDownloadAttachments(
+                                cronToSeconds(cron),
+                                freshSource.getFromEmails(),
+                                freshSource.getFileNames(),
+                                freshSource.getLocalPath(),
+                                freshSource.getUsername(),
+                                sftpService.safeDecrypt(freshSource.getPassword()),
+                                freshSource.getHostname(),
+                                freshSource.getPort().toString()
+                        );
+                    }
+
+                    default -> log.warn("Unsupported source type: {}", freshSource.getSourceType());
+                }
+            } catch (Exception e) {
+                log.error("Scheduled export failed for source ID: {} (config ID: {}): {}",
+                        sourceId, configId, e.getMessage(), e);
+            }
+        };
+    }
+
+    /**
+     * Resolves the date to use for this export run: LocalDate.now() minus the
+     * source's configured dateOffsetDays (defaults to 0, i.e. today, when unset/null).
+     */
+    private LocalDate resolveTargetDate(SourceLocation source) {
+        Integer offset = source.getDateOffsetDays();
+        int offsetDays = (offset != null) ? offset : 0;
+        return LocalDate.now().minusDays(offsetDays);
     }
 
     private int cronToSeconds(String cron) {

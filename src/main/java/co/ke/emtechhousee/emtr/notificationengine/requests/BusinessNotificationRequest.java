@@ -15,4 +15,6 @@ public abstract class BusinessNotificationRequest extends BaseNotificationReques
     private String entityId;
     private String initiatedBy;
     private EntityType entityType;
+    private String entityName;
+    private String outcome;  // approval result e.g. APPROVED / REJECTED
 }

@@ -27,11 +27,16 @@ import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
+import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
+import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.exceptions.custom.MailServiceException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.notificationengine.requests.MakerRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.MessagingException;
@@ -45,6 +50,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -66,6 +72,8 @@ public class DraftsService {
     private final PasswordUtil passwordUtil;
     @Value("${application_link}")
     private String applicationLink;
+
+    private final NotificationService notificationService;
 
 //    private final MailService mailService;
 
@@ -129,7 +137,24 @@ public class DraftsService {
             case ROLE -> approveRole(request);
             case POLICY -> approvePolicy(request);
         }
+        var draft = draftsRepository.findByEntityId(request.entityId()).orElse(null);
+
         draftsRepository.deleteByEntityId(request.entityId());
+
+        if (draft != null) {
+            MakerRequest makerRequest = new MakerRequest();
+            makerRequest.setChannel(NotificationChannel.BOTH);
+            makerRequest.setEntityId(request.entityId().toString());
+            makerRequest.setInitiatedBy(draft.getMaker());
+            makerRequest.setMakerName(draft.getMaker());
+            makerRequest.setStatus(request.approvalStatus().toString());
+            makerRequest.setActionType(request.updateRecordsType().toString() + " UPDATE");
+            makerRequest.setEntityName(resolveEntityName(request.entityId(), updateRecordsType));
+            makerRequest.setRemarks(request.remarks());
+            makerRequest.setReviewedAt(LocalDateTime.now().toString());
+            notificationService.notifyMaker(makerRequest);
+        }
+
     }
 
     // =========================================================================
@@ -148,6 +173,22 @@ public class DraftsService {
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
+
+        MakerRequest makerRequest = new MakerRequest();
+
+        makerRequest.setChannel(NotificationChannel.BOTH);
+//        makerRequest.setPermissionName("APPROVE_ROLE");
+
+        makerRequest.setEntityId(request.entityId().toString());
+//        makerRequest.setEntityType(EntityType.ROLE);
+        makerRequest.setInitiatedBy(user.getMaker());
+
+        makerRequest.setMakerName(user.getMaker());
+        makerRequest.setStatus(request.approvalStatus().toString());
+        makerRequest.setActionType(request.updateRecordsType().toString() + " UPDATE");
+        makerRequest.setEntityName(user.getEmail());
+        makerRequest.setRemarks(request.remarks());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
     }
 
     private void approveUserDelete(User user, ApprovalConfigRequest request) {
@@ -163,7 +204,7 @@ public class DraftsService {
 
     private void approveUserOnboarding(ApprovalConfigRequest approvalConfigRequest) {
         User user = findUserById(approvalConfigRequest.entityId());
-        if(user.getMaker().equals(getCurrentUser())) {
+        if (user.getMaker().equals(getCurrentUser())) {
             throw new IllegalStateException("You cannot review your own request");
         }
         var approvalStatus = approvalConfigRequest.approvalStatus();
@@ -183,7 +224,7 @@ public class DraftsService {
 //                            CompletableFuture.runAsync(()->);
                 mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
                         NotificationType.PASSWORD.buildContent(Map.of(
-                                "password",password,"username",user.getEmail(),"appLink",applicationLink
+                                "password", password, "username", user.getEmail(), "appLink", applicationLink
                         ))
                         , true);
 
@@ -249,7 +290,7 @@ public class DraftsService {
         if (approvalStatus == ApprovalStatus.APPROVED) {
             role.setStatus(1);
         }
-        if(role.getMaker().equals(getCurrentUser())) {
+        if (role.getMaker().equals(getCurrentUser())) {
             throw new IllegalStateException("You cannot review your own request");
         }
         role.setApprovalStatus(approvalStatus);
@@ -334,18 +375,17 @@ public class DraftsService {
         if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED) {
 
 
-
-        policy.setPolicyName(policyDraft.policiesConfig().getPolicyName());
-        policy.setPolicyDescription(policyDraft.policiesConfig().getPolicyDescription());
-        policy.setNumberOfPermissions(policyDraft.permissionIds() == null ? 0 : policyDraft.permissionIds().size());
+            policy.setPolicyName(policyDraft.policiesConfig().getPolicyName());
+            policy.setPolicyDescription(policyDraft.policiesConfig().getPolicyDescription());
+            policy.setNumberOfPermissions(policyDraft.permissionIds() == null ? 0 : policyDraft.permissionIds().size());
 //        policy.setPoliciesStatus(policyDraft.permissionIds() == null ? PoliciesStatus.INACTIVE : PoliciesStatus.ACTIVE);
-        policy.setApprovalStatus(ApprovalStatus.APPROVED);
+            policy.setApprovalStatus(ApprovalStatus.APPROVED);
 
-        updatePolicyPermissions(policy, policyDraft.permissionIds());
-        updatePolicyModules(policy, policyDraft.moduleTypesIds());
-        policiesRepository.save(policy);
-        log.info("Policy update approved for policyId={}", policy.getId());
-        } else if (approvalConfigRequest.approvalStatus()==ApprovalStatus.REJECTED) {
+            updatePolicyPermissions(policy, policyDraft.permissionIds());
+            updatePolicyModules(policy, policyDraft.moduleTypesIds());
+            policiesRepository.save(policy);
+            log.info("Policy update approved for policyId={}", policy.getId());
+        } else if (approvalConfigRequest.approvalStatus() == ApprovalStatus.REJECTED) {
             policy.setApprovalStatus(ApprovalStatus.REJECTED);
             policiesRepository.save(policy);
 
@@ -502,8 +542,6 @@ public class DraftsService {
     }
 
 
-
-
     private Object deserialize(String updateData, UpdateRecordsType updateRecordsType) {
         try {
             Class<?> clazz = resolveClass(updateRecordsType);
@@ -521,6 +559,19 @@ public class DraftsService {
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
     }
+
+    private String resolveEntityName(Long entityId, UpdateRecordsType type) {
+        return switch (type) {
+            case USER -> userRepository.findById(entityId)
+                    .map(User::getEmail).orElse("User #" + entityId);
+            case ROLE -> roleConfigRepository.findById(entityId)
+                    .map(RoleConfig::getName).orElse("Role #" + entityId);
+            case POLICY -> policiesRepository.findById(entityId)
+                    .map(p -> p.getPolicyName()).orElse("Policy #" + entityId);
+            default -> type.toString();
+        };
+    }
+
     private String getCurrentUser() {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }

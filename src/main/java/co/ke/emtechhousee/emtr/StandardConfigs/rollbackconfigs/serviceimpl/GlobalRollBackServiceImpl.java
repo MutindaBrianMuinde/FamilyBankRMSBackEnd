@@ -46,6 +46,7 @@ import co.ke.emtechhousee.emtr.notificationengine.enums.EntityNames;
 import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
+import co.ke.emtechhousee.emtr.notificationengine.requests.MakerRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
@@ -159,7 +160,23 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             moduleType.setLastRollBackSessionId(gr.getSessionId().intValue());
         }
         moduleTypeRepo.save(moduleType);
+        MakerRequest makerRequest=new MakerRequest();
 
+        makerRequest.setChannel(NotificationChannel.BOTH);
+
+
+        makerRequest.setEntityId(request.getId().toString());
+        makerRequest.setEntityType(EntityType.ROLLBACK);
+        makerRequest.setInitiatedBy(request.getRequestedBy());
+
+        makerRequest.setMakerName(request.getRequestedBy());
+        makerRequest.setStatus(request.getRequestStatus().toString());
+        makerRequest.setActionType("RECONCILIATION ROLLBACK");
+        makerRequest.setEntityName(moduleType.getModuleName());
+        makerRequest.setRemarks(request.getReason());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+
+        notificationService.notifyMaker(makerRequest);
         return gr;
     }
 
@@ -195,6 +212,23 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         requestRollBack.setProcessingStatus(ProcessingStatus.COMPLETED);
         requestRollBack.setRequestStatus(verifyRollbackRequestDto.getAction() == VerificationAction.APPROVE ? RequestStatus.APPROVED : RequestStatus.REJECTED);
         globalRollbackRequestRepository.save(requestRollBack);
+
+        MakerRequest makerRequest=new MakerRequest();
+
+        makerRequest.setChannel(NotificationChannel.BOTH);
+//        makerRequest.setPermissionName("APPROVE_ROLE");
+
+        makerRequest.setEntityId(requestRollBack.getId().toString());
+//        makerRequest.setEntityType(EntityType.ROLE);
+        makerRequest.setInitiatedBy(requestRollBack.getRequestedBy());
+
+        makerRequest.setMakerName(requestRollBack.getRequestedBy());
+        makerRequest.setStatus(requestRollBack.getRequestStatus().toString());
+        makerRequest.setActionType("SETTLEMENT ROLLBACK");
+        makerRequest.setEntityName(moduleType.getModuleName());
+        makerRequest.setRemarks(requestRollBack.getReason());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+        notificationService.notifyMaker(makerRequest);
         return null;
     }
 
@@ -528,7 +562,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
             List<Transactions> batch = page.getContent();
-            log.warn("transactions with last checked date eqqual  to recondate  trans{} outstanding variance tracker", batch);
             updateTransactionStatuses(batch, previousDate, targetDate, null);
 
             transactionsRepository.saveAll(batch);
@@ -644,9 +677,9 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         for (Transactions transaction : transactions) {
             if (currentSessionId == null || currentSessionId == 1) {
                 transaction.setLastCheckedDate(previousDate);
+                resetMatchDateIfMatched(transaction);
+
             }
-//
-//            resetMatchDateIfMatched(transaction);
 //            transaction.setLastCheckedDate(previousDate);
             if (transaction.getOutstandingTrackers() == null) continue;
 
@@ -679,6 +712,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void resetMatchDateIfMatched(Transactions transaction) {
         if ("Match".equals(transaction.getStatus())) {
             transaction.setMatchDate(null);
+
         }
     }
 

@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Utils.GLBalances.Service;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
@@ -13,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMai
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionFailure;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.DTO.ManualBalanceBulkActionResult;
@@ -38,6 +42,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -56,6 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 @Service
@@ -70,6 +76,7 @@ public class GlBalanceService {
     private final FileConfigRepository fileConfigRepository;
     private final ReconBranchesRepository reconBranchesRepository;
     private final CurrencyRepository currencyRepository;
+    private final AuditTrailProvider audit;
 
     public String getFullNameOrEmail() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -99,6 +106,18 @@ public class GlBalanceService {
                     }, () -> {
                         glBalanceRepository.save(incoming);
                     });
+        }
+    }
+
+    @Async("glBalanceExecutor")
+    @Transactional
+    public CompletableFuture<Void> saveBalances(List<GLBalance> glBalances) {
+        try {
+            saveGlBalances(glBalances);
+            return CompletableFuture.completedFuture(null);
+        } catch (Exception e) {
+            log.error("Async GL balance save failed for {} balances", glBalances.size(), e);
+            return CompletableFuture.failedFuture(e);
         }
     }
 
@@ -150,13 +169,11 @@ public class GlBalanceService {
             throw new DuplicateKeyException(buildSourceConflictMessage(incoming));
         }
 
+
         GLBalance savedBalance = glBalanceRepository.save(incoming);
 
-        log.info("Manual balance created for gl={} reconDate={} sourceType={} session={}",
-                savedBalance.getGlAccount(),
-                request.getReconDate(),
-                request.getSourceType(),
-                savedBalance.getSession() != null ? savedBalance.getSession().getSessionName() : "none");
+        audit.log(SYSTEM_MODULES.GL_BALANCE, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Balance added succesfully for gl" + savedBalance.getGlAccount() + "recon date" + request.getReconDate() + "source type" + request.getSourceType());
+
 
         return EntityResponse.<ManualBalanceResponseDTO>builder()
                 .message("Balance saved successfully")
@@ -198,12 +215,7 @@ public class GlBalanceService {
         existing.setUpdatedBy(getFullNameOrEmail());
 
         GLBalance updated = glBalanceRepository.save(existing);
-
-        log.info("Manual balance updated for id={} gl={} reconDate={} sourceType={}",
-                updated.getId(),
-                updated.getGlAccount(),
-                request.getReconDate(),
-                request.getSourceType());
+        audit.log(SYSTEM_MODULES.GL_BALANCE, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Balance updated successfully for gl" + updated.getGlAccount() + "recon date" + request.getReconDate() + "source type" + request.getSourceType());
 
         return toManualBalanceResponse(updated);
     }

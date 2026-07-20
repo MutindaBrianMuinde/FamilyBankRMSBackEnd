@@ -12,6 +12,7 @@ import java.util.Optional;
 @Repository
 public interface SubsidiaryConfigRepo extends JpaRepository<Subsidiary, Long> {
     Optional<Subsidiary> findBySubsidiaryCode(String code);
+    Optional<Subsidiary> findByShortName(String name);
     Page<Subsidiary> findByStatus(boolean status, Pageable pageable);
 
     @Query("SELECT s FROM Subsidiary s WHERE " +
@@ -23,4 +24,7 @@ public interface SubsidiaryConfigRepo extends JpaRepository<Subsidiary, Long> {
     Page<Subsidiary> findAll(Pageable pageable);
 
 
+    boolean existsByShortNameAndIdNot(String shortName, Long id);
+    boolean existsBySubsidiaryCodeAndIdNot(String subsidiaryCode, Long id);
+    boolean existsBySubsidiaryNameAndIdNot(String subsidiaryName, Long id);
 }

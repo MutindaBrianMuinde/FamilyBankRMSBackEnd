@@ -184,6 +184,14 @@ public class Transactions {
     private String columnY;
     @Column(columnDefinition = "TEXT")
     private String columnZ;
+
+    // Bridge extraction — transient, in-memory only, used to match/backfill "Extract from Bridge"
+    // column mappings during a single reconciliation run; never persisted.
+    @Transient
+    private String bridgeJoinKeyValue;
+    @Transient
+    private java.util.Map<String, String> bridgeValuesByColumn;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
     @UpdateTimestamp

@@ -408,6 +408,37 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.source = :sourceType
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
+
+    // Source-agnostic: matched pairs carry the same RRN on both their source and destination
+    // rows, so a Charge-basis lookup (which dedupes by RRN) needs both sides, not just one.
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.reconDate = :reconDate
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndReconDate(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate
+    );
+
+    // A carried-forward outstanding record keeps its original reconDate even once matched, so
+    // a "Match" Charge Basis lookup — "what matched as of this run" — has to key off matchDate
+    // (stamped with the processing date on every match) instead of reconDate.
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.matchDate <= :matchDate
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndMatchDate(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("matchDate") Date matchDate
+    );
     @Query("""
                 SELECT t
                 FROM Transactions t
@@ -517,18 +548,13 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     @Query("""
-            SELECT t
-            FROM Transactions t
-            WHERE t.glMaintenance.id IN :glIds
-              AND t.source = 'BRIDGE'
-              AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
-              AND t.reconDate <= :previousReconDate
-              AND t.reconDate >= :startDate
-            """)
-    List<Transactions> findUnusedBridgeRecordsByGlId(
-            @Param("glIds") List<Long> glIds,
-            @Param("previousReconDate") Date previousReconDate,
-            @Param("startDate") Date startDate);
+        SELECT t
+        FROM Transactions t
+        WHERE t.glMaintenance.id IN :glIds
+          AND t.source = 'BRIDGE'
+          AND (t.bridgeUsedFlag = false OR t.bridgeUsedFlag IS NULL)
+        """)
+    List<Transactions> findUnusedBridgeRecordsByGlId(@Param("glIds") List<Long> glIds);
 
     @Query("""
                 SELECT t.rrn

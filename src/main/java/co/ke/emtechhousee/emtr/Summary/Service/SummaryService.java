@@ -25,7 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
@@ -51,11 +52,18 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
-    private static final int SUMMARY_MIN_COLUMN_WIDTH = 10 * 256;
-    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 22 * 256;
-    private static final int SUMMARY_MAX_COLUMN_WIDTH = 28 * 256;
-    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 100 * 256;
-    private static final int SUMMARY_LONG_TEXT_THRESHOLD = 28;
+    /** Rows kept in memory per sheet before SXSSF flushes them to the temp file. Must stay
+     * comfortably above the largest per-GL calculation-tree render, whose temp-sheet rows
+     * are read back before the sheet is discarded. */
+    private static final int SUMMARY_STREAMING_ROW_WINDOW = 1000;
+    private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
+    private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_TEXT_COLUMN_WIDTH = 24 * 256;
+    private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 42 * 256;
+    private static final int SUMMARY_DEFAULT_COLUMN_WIDTH = 18 * 256;
+    private static final int SUMMARY_LABEL_COLUMN_WIDTH = 46 * 256;
+    private static final int SUMMARY_GL_NUMBER_COLUMN_WIDTH = 16 * 256;
+    private static final int SUMMARY_GL_NAME_COLUMN_WIDTH = 32 * 256;
     private static final Map<String, Field> TRANSACTION_FIELD_LOOKUP = buildTransactionFieldLookup();
     private static final List<StatusDisplayColumn> DEFAULT_STATUS_COLUMNS = List.of(
             new StatusDisplayColumn("reconDate", "Date", "field", ""),
@@ -76,7 +84,23 @@ public class SummaryService {
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
 
+    /** Export-scoped cache for status transaction fetches — branch-split rendering re-requests
+     * the identical (status, GL, source) result set once per branch and filters it in memory,
+     * so only the first request should hit the database. Cleared in the export finally blocks. */
+    private final ThreadLocal<Map<StatusTransactionsCacheKey, List<Transactions>>> statusTransactionsCache = ThreadLocal.withInitial(HashMap::new);
+
+    private record StatusTransactionsCacheKey(
+            String status,
+            Long glId,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {}
+
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             String requestedBranchMode = resolveRequestedBranchMode(branchCode);
@@ -105,7 +129,10 @@ public class SummaryService {
         }
 
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -226,15 +253,17 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -247,6 +276,7 @@ public class SummaryService {
             Long sessionId,
             String branchCode
     ) throws Exception {
+        SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
             List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId)
@@ -286,7 +316,10 @@ public class SummaryService {
         String headerConfigJson = configOpt.map(SummaryConfig::getHeaderConfig).orElse(null);
         String headerOrientation = configOpt.map(SummaryConfig::getHeaderOrientation).orElse("HORIZONTAL");
 
-        Workbook workbook = new XSSFWorkbook();
+        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+        workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
@@ -407,15 +440,17 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
 
-        autoSizeContentColumns(sheet);
-
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
 
         return out.toByteArray();
         } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
             clearTemplateSourceCache();
+            clearStatusTransactionsCache();
             clearRequestedBranchFilter();
         }
     }
@@ -485,6 +520,11 @@ public class SummaryService {
         for (GlMaintenance gl : activeGls) {
             String tempSheetName = "__tmp_summary_" + gl.getId() + "_" + System.nanoTime();
             Sheet tempSheet = workbook.createSheet(tempSheetName);
+            if (tempSheet instanceof org.apache.poi.xssf.streaming.SXSSFSheet streamingSheet) {
+                // This sheet's rows are read back below before it is discarded — keep them
+                // all in memory so streaming can never flush them out from under the read.
+                streamingSheet.setRandomAccessWindowSize(-1);
+            }
             int tempRowIdx = 4;
 
             if (tree != null) {
@@ -1139,7 +1179,12 @@ public class SummaryService {
                         null
                 );
             }
-            autoSizeContentColumns(targetSheet);
+            // External worksheet grids have no header writer to size them: labels sit in
+            // column 0 and one value column per GL follows at the data start offset.
+            ensureColumnWidth(targetSheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+            for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
+                ensureColumnWidth(targetSheet, SUMMARY_DATA_START_COLUMN + glIndex, SUMMARY_AMOUNT_COLUMN_WIDTH);
+            }
         }
     }
 
@@ -1319,7 +1364,10 @@ public class SummaryService {
                     item.sortByTranAmount,
                     item.splitPerBranch && branchContext == null,
                     configuredStatusSections,
-                    branchContext
+                    branchContext,
+                    item.filterField,
+                    item.filterMatchType,
+                    item.filterValue
             );
         }
 
@@ -1357,6 +1405,7 @@ public class SummaryService {
                         descriptor.includesPending(),
                         descriptor.creditDebit()
                 ), branchContext);
+                txs = filterTransactionsByColumnValue(txs, item.filterField, item.filterMatchType, item.filterValue);
                 combinedTransactions.addAll(txs);
 
                 boolean includesCharges = configured != null ? configured.includeCharges() : descriptor.includesCharges();
@@ -1419,10 +1468,23 @@ public class SummaryService {
             boolean sortByTranAmount,
             boolean splitPerBranch,
             List<ConfiguredStatusSection> configuredStatusSections,
-            BranchRenderContext branchContext
+            BranchRenderContext branchContext,
+            String filterField,
+            String filterMatchType,
+            String filterValue
     ) {
         ConfiguredStatusSection section = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
         if (section == null) {
+            if (statusKey != null && statusKey.startsWith("status_charge")) {
+                // Most likely cause: this summary's saved config predates chargeBasisStatusId/
+                // chargeBasisStatusName being sent by the frontend, so the re-derived key can
+                // never match what's stored on the worksheet cell — re-saving the Charge status
+                // (Statuses step) and the canvas cell picks up the new fields and fixes this.
+                log.warn("No configured section matched worksheet key '{}' — falling back to literal status lookup. " +
+                                "Available section keys: {}", statusKey,
+                        configuredStatusSections == null ? "[]" : configuredStatusSections.stream()
+                                .map(this::buildConfiguredStatusSourceKey).toList());
+            }
             return renderCombinedStatusSection(
                     sheet, rowIdx, statusKey, gls, reconDate, styles, chargeTotalsByReconDate, displayColumns, sessionId, totalRenderedRecords, titleOverride, sortByTranAmount, splitPerBranch, branchContext
             );
@@ -1438,6 +1500,7 @@ public class SummaryService {
 
         for (GlMaintenance gl : gls) {
             List<Transactions> txs = filterTransactionsByBranch(findStatusTransactions(section, gl, reconDate, sessionId), branchContext);
+            txs = filterTransactionsByColumnValue(txs, filterField, filterMatchType, filterValue);
             combinedTransactions.addAll(txs);
             if (section.includeCharges()) {
                 if (section.usesInlineCharges()) {
@@ -1516,12 +1579,26 @@ public class SummaryService {
     private String buildConfiguredStatusSourceKey(ConfiguredStatusSection section) {
         if (section == null) return "";
         String statusName = (section.statusName() == null ? "" : section.statusName()).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", "_");
-        String from = section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT);
+        // Source Filter is hidden/silently defaulted for Charge, so "from" carries no real
+        // distinguishing value there — key on the selected Charge Basis instead, mirroring
+        // the frontend's identical slugification so worksheet cell keys still match.
+        String from = "charge".equals(statusName)
+                ? slugifyForSourceKey(section.chargeBasisStatusId())
+                : (section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT));
         String pendingSegment = section.includePending() ? "_plus_pending" : "";
         String chargesSegment = section.includeCharges() ? "_plus_charges" : "";
         String splitSegment = section.splitCreditsDebits() ? "_split_credits_debits" : "";
         String creditDebitSegment = (section.creditDebit() != null && !section.creditDebit().isBlank()) ? "_" + section.creditDebit().toLowerCase(Locale.ROOT) : "";
         return "status_" + statusName + pendingSegment + chargesSegment + splitSegment + creditDebitSegment + "_" + from;
+    }
+
+    /** Normalizes a raw value (e.g. a Charge Basis id) into a stable worksheet-key segment.
+     * Must stay in lockstep with the frontend's identical slugification in AddSummaryComponent. */
+    private String slugifyForSourceKey(String value) {
+        String normalized = (value == null ? "" : value).trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+        return normalized.isEmpty() ? "unset" : normalized;
     }
 
     private void backfillWorksheetChargeTotalsFromConfiguredStatuses(
@@ -1565,80 +1642,66 @@ public class SummaryService {
     }
 
 
-    private void autoSizeContentColumns(Sheet sheet) {
-        int maxColumnIndex = -1;
-        Map<Integer, Integer> longestTextLengthByColumn = new HashMap<>();
-        FormulaEvaluator evaluator = sheet.getWorkbook().getCreationHelper().createFormulaEvaluator();
+    /**
+     * Fixed column widths derived from the Transactions entity: TEXT-backed columns render
+     * wide, numeric and temporal fields get their natural sizes, plain strings a compact
+     * default. Replaces content measurement entirely — no sheet scan, no formula evaluation.
+     */
+    private static final Map<String, Integer> COLUMN_WIDTH_BY_TRANSACTION_FIELD = buildColumnWidthsFromTransactionsEntity();
 
-        for (int rowIndex = sheet.getFirstRowNum(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-            Row row = sheet.getRow(rowIndex);
-            if (row == null || row.getLastCellNum() < 0) {
-                continue;
-            }
-            maxColumnIndex = Math.max(maxColumnIndex, row.getLastCellNum() - 1);
-            for (int colIdx = 0; colIdx < row.getLastCellNum(); colIdx++) {
-                Cell cell = row.getCell(colIdx);
-                if (cell == null) {
-                    continue;
-                }
-                int textLength = getCellDisplayLength(cell, evaluator);
-                longestTextLengthByColumn.merge(colIdx, textLength, Math::max);
-            }
+    private static Map<String, Integer> buildColumnWidthsFromTransactionsEntity() {
+        Map<String, Integer> widths = new HashMap<>();
+        for (java.lang.reflect.Field field : Transactions.class.getDeclaredFields()) {
+            widths.put(field.getName().toLowerCase(Locale.ROOT), columnWidthForEntityField(field));
         }
+        return widths;
+    }
 
-        if (maxColumnIndex < 0) {
-            return;
+    private static int columnWidthForEntityField(java.lang.reflect.Field field) {
+        jakarta.persistence.Column column = field.getAnnotation(jakarta.persistence.Column.class);
+        if (column != null && column.columnDefinition() != null
+                && column.columnDefinition().toUpperCase(Locale.ROOT).contains("TEXT")) {
+            return SUMMARY_LONG_TEXT_COLUMN_WIDTH;
         }
+        Class<?> type = field.getType();
+        if (Number.class.isAssignableFrom(type)) {
+            return SUMMARY_AMOUNT_COLUMN_WIDTH;
+        }
+        if (Date.class.isAssignableFrom(type) || java.time.temporal.Temporal.class.isAssignableFrom(type)) {
+            return SUMMARY_DATE_COLUMN_WIDTH;
+        }
+        if (String.class.equals(type)) {
+            return SUMMARY_TEXT_COLUMN_WIDTH;
+        }
+        return SUMMARY_DEFAULT_COLUMN_WIDTH;
+    }
 
-        for (int colIdx = 0; colIdx <= maxColumnIndex; colIdx++) {
-            int longestTextLength = longestTextLengthByColumn.getOrDefault(colIdx, 0);
-            int maxWidth = longestTextLength > SUMMARY_LONG_TEXT_THRESHOLD ? SUMMARY_LONG_TEXT_COLUMN_WIDTH : SUMMARY_MAX_COLUMN_WIDTH;
-            int finalWidth = Math.max(SUMMARY_MIN_COLUMN_WIDTH, (longestTextLength + 2) * 256);
-
-            if (finalWidth > maxWidth) {
-                finalWidth = maxWidth;
-            }
-            sheet.setColumnWidth(colIdx, finalWidth);
+    private void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+        for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+            StatusDisplayColumn column = columns.get(colIdx);
+            int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
+                    column.field() == null ? "" : column.field().toLowerCase(Locale.ROOT),
+                    SUMMARY_DEFAULT_COLUMN_WIDTH);
+            int labelWidth = (Objects.toString(column.label(), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(fieldWidth, labelWidth));
         }
     }
 
-    private int getCellDisplayLength(Cell cell, FormulaEvaluator evaluator) {
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue() == null ? 0 : cell.getStringCellValue().length();
-            case NUMERIC -> estimateNumericDisplayLength(cell.getNumericCellValue());
-            case FORMULA -> getFormulaDisplayLength(cell, evaluator);
-            case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue()).length();
-            default -> 0;
-        };
-    }
-
-
-    private int getFormulaDisplayLength(Cell cell, FormulaEvaluator evaluator) {
-        try {
-            CellValue value = evaluator.evaluate(cell);
-            if (value == null) {
-                return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
-            }
-            return switch (value.getCellType()) {
-                case NUMERIC -> estimateNumericDisplayLength(value.getNumberValue());
-                case STRING -> value.getStringValue() == null ? 0 : value.getStringValue().length();
-                case BOOLEAN -> Boolean.toString(value.getBooleanValue()).length();
-                default -> cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
-            };
-        } catch (Exception ignored) {
-            return cell.getCellFormula() == null ? 0 : cell.getCellFormula().length() + 1;
+    /** Only ever widens a column, so sections sharing a column index keep the widest need. */
+    private void ensureColumnWidth(Sheet sheet, int colIdx, int width) {
+        if (sheet.getColumnWidth(colIdx) < width) {
+            sheet.setColumnWidth(colIdx, width);
         }
     }
 
-    private int estimateNumericDisplayLength(double value) {
-        if (!Double.isFinite(value)) {
-            return 0;
+    /** Vertical grids: column 0 = GL number, column 1 = GL name, the rest sized off their labels. */
+    private void applyVerticalGridColumnWidths(Sheet sheet, List<String> headerLabels) {
+        ensureColumnWidth(sheet, 0, SUMMARY_GL_NUMBER_COLUMN_WIDTH);
+        ensureColumnWidth(sheet, 1, SUMMARY_GL_NAME_COLUMN_WIDTH);
+        for (int colIdx = 2; colIdx < headerLabels.size(); colIdx++) {
+            int labelWidth = (Objects.toString(headerLabels.get(colIdx), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx, Math.max(SUMMARY_DEFAULT_COLUMN_WIDTH, labelWidth));
         }
-        String plain = BigDecimal.valueOf(normalizeSummaryValue(value)).abs().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
-        int integerDigits = plain.indexOf('.') >= 0 ? plain.indexOf('.') : plain.length();
-        int separators = Math.max(0, (integerDigits - 1) / 3);
-        int sign = value < 0 ? 1 : 0;
-        return plain.length() + separators + sign;
     }
 
     private String resolveWorksheetLabel(WorksheetOrderedItem item, List<GlMaintenance> gls, Date reconDate, Long sessionId) {
@@ -2165,7 +2228,13 @@ public class SummaryService {
 
             if ("section".equalsIgnoreCase(kind)) {
                 if (!source.isBlank()) {
-                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId));
+                    String filterField = Objects.toString(cell.get("filterField"), "").trim();
+                    String filterMatchType = Objects.toString(cell.get("filterMatchType"), "").trim();
+                    String filterValue = Objects.toString(cell.get("filterValue"), "").trim();
+                    items.add(new WorksheetOrderedItem(address, kind, source, null, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId,
+                            filterField.isBlank() ? null : filterField,
+                            filterMatchType.isBlank() ? null : filterMatchType,
+                            filterValue.isBlank() ? null : filterValue));
                 }
                 continue;
             }
@@ -2383,6 +2452,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < headerLabels.size(); colIdx++) {
             createCell(headerRow, colIdx, headerLabels.get(colIdx), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, headerLabels);
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -2465,6 +2535,11 @@ public class SummaryService {
             createCell(glNameLabelRow, columnIndex, gl.getGlName(), styles.headerValue);
         }
 
+        ensureColumnWidth(sheet, 0, SUMMARY_LABEL_COLUMN_WIDTH);
+        for (int index = 0; index < gls.size(); index++) {
+            ensureColumnWidth(sheet, SUMMARY_DATA_START_COLUMN + index, SUMMARY_AMOUNT_COLUMN_WIDTH);
+        }
+
         int headerRows = renderCustomHeaderRows(sheet, startRow + 2, gls, reconDate, headerConfigJson, styles);
         int metricStartRow = startRow + 2 + headerRows + 1;
         return metricStartRow;
@@ -2489,6 +2564,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < combined.size(); colIdx++) {
             createCell(headerRow, colIdx, combined.get(colIdx).label(), styles.headerLabel);
         }
+        applyVerticalGridColumnWidths(sheet, combined.stream().map(HeaderRowConfig::label).toList());
 
         int rowIdx = startRow + 1;
         for (GlMaintenance gl : gls) {
@@ -3155,6 +3231,16 @@ public class SummaryService {
 
             log.info("Key for status {}", key);
 
+            // Charge keys end in a Charge-Basis slug ("match", a status id, …), not a real
+            // SourceType — resolve via the configured section instead of the generic
+            // source/status/credit-debit string parsing below, which assumes SOURCE/DESTINATION.
+            ConfiguredStatusSection chargeSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
+            if (chargeSection != null && "charge".equalsIgnoreCase(chargeSection.statusName())) {
+                List<Transactions> chargeRecords = filterTransactionsByBranch(
+                        findChargeBasisRecords(chargeSection, gl, reconDate), branchContext);
+                return sumTransactionsByCreditDebit(chargeRecords, chargeSection.creditDebit(), false);
+            }
+
             SourceType sourceType = extractSourceType(normalizedKey);
             String extractStatus = extractStatus(normalizedKey);
             String creditDebit = extractCreditDebit(normalizedKey);
@@ -3299,6 +3385,12 @@ public class SummaryService {
 
     private SourceType extractSourceType(String key) {
         String normalizedKey = extractBaseSourceKey(key);
+        if (normalizedKey.startsWith("status_charge_") || normalizedKey.equals("status_charge")) {
+            // Charge keys end in a Charge-Basis slug ("match", a status id, …), never a real
+            // SourceType — genuine Charge resolution goes through findChargeBasisRecords
+            // and never consults this value, so any inert placeholder is safe here.
+            return SourceType.SOURCE;
+        }
         if (normalizedKey.endsWith("_source")) {
             return SourceType.SOURCE;
         }else if (normalizedKey.endsWith("_destination")) {
@@ -3567,6 +3659,28 @@ public class SummaryService {
             boolean includePending,
             String creditDebit
     ) {
+        StatusTransactionsCacheKey cacheKey = new StatusTransactionsCacheKey(
+                status == null ? null : status.toLowerCase(Locale.ROOT),
+                gl.getId(),
+                reconDate,
+                sourceType,
+                sessionId,
+                includePending,
+                creditDebit == null ? "" : creditDebit.toLowerCase(Locale.ROOT)
+        );
+        return statusTransactionsCache.get().computeIfAbsent(cacheKey, ignored ->
+                fetchTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit));
+    }
+
+    private List<Transactions> fetchTransactionsByStatus(
+            String status,
+            GlMaintenance gl,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit
+    ) {
         if (includePending) {
             List<Transactions> txs = sessionId != null
                     ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
@@ -3714,6 +3828,13 @@ public class SummaryService {
 
 
     private String extractStatus(String key) {
+        // Charge keys end in a Charge-Basis slug, not "_source"/"_destination" — the caller
+        // resolves the real Charge section (and its records) separately via
+        // findConfiguredStatusByWorksheetKey/findChargeBasisRecords; this fallback value only
+        // matters if that lookup fails (e.g. an orphaned key), where it must not throw.
+        if (key != null && (key.startsWith("status_charge_") || key.equals("status_charge"))) {
+            return "charge";
+        }
         String withoutPrefix = key.replace("status_", "");
         if (withoutPrefix.endsWith("_source")) {
             withoutPrefix = withoutPrefix.replace("_source", "");
@@ -3866,6 +3987,11 @@ public class SummaryService {
                 List<StatusDisplayColumn> debitDisplayColumns = rawStatus.containsKey("debitDisplayColumns")
                         ? parseStatusDisplayColumns(rawStatus.get("debitDisplayColumns"))
                         : statusDisplayColumns;
+                String chargeBasisStatusId = Objects.toString(rawStatus.get("chargeBasisStatusId"), "").trim();
+                // Pre-resolved by the frontend (the literal Transactions.status value to
+                // query) — avoids the backend re-deriving it from an ambiguously-typed
+                // JSON-numeric id.
+                String chargeBasisStatusName = Objects.toString(rawStatus.get("chargeBasisStatusName"), "").trim();
 
                 if (splitCreditsDebits) {
                     sections.add(new ConfiguredStatusSection(
@@ -3877,7 +4003,9 @@ public class SummaryService {
                             inlineChargeField,
                             true,
                             "debit",
-                            debitDisplayColumns
+                            debitDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                     sections.add(new ConfiguredStatusSection(
                             statusName,
@@ -3888,7 +4016,9 @@ public class SummaryService {
                             inlineChargeField,
                             true,
                             "credit",
-                            creditDisplayColumns
+                            creditDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                 } else {
                     sections.add(new ConfiguredStatusSection(
@@ -3900,7 +4030,9 @@ public class SummaryService {
                             inlineChargeField,
                             false,
                             null,
-                            statusDisplayColumns
+                            statusDisplayColumns,
+                            chargeBasisStatusId,
+                            chargeBasisStatusName
                     ));
                 }
             }
@@ -4068,7 +4200,107 @@ public class SummaryService {
             Date reconDate,
             Long sessionId
     ) {
+        if ("charge".equalsIgnoreCase(section.statusName())) {
+            return findChargeBasisRecords(section, gl, reconDate);
+        }
         return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit());
+    }
+
+    /**
+     * Resolves the Charge status's records: one row per unique RRN found under the selected
+     * Charge Basis (either the literal "Match" status, or a real configured status) for this
+     * GL and recon date, with the amount replaced by the GL's tolerance — the Charge line
+     * represents the GL's allowed variance, not the underlying transaction amount.
+     */
+    private List<Transactions> findChargeBasisRecords(ConfiguredStatusSection section, GlMaintenance gl, Date reconDate) {
+        String basisStatusName = section.chargeBasisStatusName();
+        if (basisStatusName == null || basisStatusName.isBlank()) {
+            log.warn("Charge section for GL={} has no resolvable Charge Basis (chargeBasisStatusId='{}') — skipping",
+                    gl.getGlName(), section.chargeBasisStatusId());
+            return Collections.emptyList();
+        }
+
+        boolean isMatchBasis = "MATCH".equalsIgnoreCase(section.chargeBasisStatusId());
+        List<Transactions> matches = isMatchBasis
+                ? transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDate(basisStatusName, gl, reconDate)
+                : transactionsRepository.findByStatusIgnoreCaseAndGlAndReconDate(basisStatusName, gl, reconDate);
+        log.info("Charge basis lookup: gl={} basisStatus='{}' dateField={} date={} -> {} row(s) found",
+                gl.getGlName(), basisStatusName, isMatchBasis ? "matchDate" : "reconDate", reconDate, matches.size());
+
+        Map<String, Transactions> uniqueByRrn = new LinkedHashMap<>();
+        for (Transactions tx : matches) {
+            String rrn = tx.getRrn();
+            if (rrn == null || rrn.isBlank()) {
+                continue;
+            }
+            uniqueByRrn.putIfAbsent(rrn, tx);
+        }
+        log.info("Charge basis lookup: gl={} -> {} unique RRN(s) after dedup", gl.getGlName(), uniqueByRrn.size());
+
+        BigDecimal toleranceAmount = gl.getTolerance() != null ? gl.getTolerance() : BigDecimal.ZERO;
+        List<Transactions> chargeRecords = new ArrayList<>(uniqueByRrn.size());
+        for (Transactions representative : uniqueByRrn.values()) {
+            chargeRecords.add(cloneTransactionWithAmount(representative, toleranceAmount));
+        }
+        return chargeRecords;
+    }
+
+    private static final Set<String> TRANSACTIONS_NON_COPYABLE_FIELDS = Set.of("id");
+
+    /**
+     * Builds a detached copy of a fetched Transactions row with its amount overridden —
+     * never mutates the fetched entity itself, since it may still be tracked by an open
+     * persistence context (Spring's open-in-view) and an in-place edit risks silently
+     * flushing a fabricated amount back onto real transaction data.
+     */
+    private Transactions cloneTransactionWithAmount(Transactions source, BigDecimal amount) {
+        Transactions copy = new Transactions();
+        for (Field field : Transactions.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || TRANSACTIONS_NON_COPYABLE_FIELDS.contains(field.getName())) {
+                continue;
+            }
+            field.setAccessible(true);
+            try {
+                field.set(copy, field.get(source));
+            } catch (IllegalAccessException e) {
+                log.warn("Charge basis: failed to copy field '{}' from source transaction: {}", field.getName(), e.getMessage());
+            }
+        }
+        copy.setId(null);
+        copy.setTranAmount(amount);
+        copy.setTotalAmount(amount);
+        return copy;
+    }
+
+    /**
+     * Applies a worksheet cell's optional column filter (contains / starts-with / equals a
+     * user-given value) on top of a status fetch. The filter is configured per canvas cell
+     * (not per underlying status/section), since the same section can be placed on multiple
+     * cells that each want to narrow it differently — so this is applied by the worksheet
+     * item renderers after resolving the section's transactions, not inside the cached fetch.
+     */
+    private List<Transactions> filterTransactionsByColumnValue(List<Transactions> txs, String field, String matchType, String filterValue) {
+        if (txs == null || txs.isEmpty() || field == null || field.isBlank() || filterValue == null || filterValue.isBlank()) {
+            return txs;
+        }
+
+        String normalizedMatchType = matchType == null || matchType.isBlank()
+                ? "EQUALS"
+                : matchType.trim().toUpperCase(Locale.ROOT);
+        String needle = filterValue.trim().toLowerCase(Locale.ROOT);
+
+        return txs.stream()
+                .filter(tx -> matchesColumnFilter(rawStatusFieldValue(field, tx, true, null), normalizedMatchType, needle))
+                .toList();
+    }
+
+    private boolean matchesColumnFilter(Object rawValue, String matchType, String needle) {
+        String haystack = Objects.toString(rawValue, "").trim().toLowerCase(Locale.ROOT);
+        return switch (matchType) {
+            case "STARTS_WITH" -> haystack.startsWith(needle);
+            case "CONTAINS" -> haystack.contains(needle);
+            default -> haystack.equals(needle);
+        };
     }
 
     private int writeStatusSection(
@@ -4106,6 +4338,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         log.info("Rendering {} transactions for section {}", orderedTransactions.size(), title);
 
@@ -4306,6 +4539,9 @@ public class SummaryService {
         final boolean sortByTranAmount;
         final boolean splitPerBranch;
         final String branchSplitGroupId;
+        final String filterField;
+        final String filterMatchType;
+        final String filterValue;
         final int row;
         final int col;
 
@@ -4322,6 +4558,10 @@ public class SummaryService {
         }
 
         WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId) {
+            this(address, kind, source, formula, outputName, sheetName, sortByTranAmount, splitPerBranch, branchSplitGroupId, null, null, null);
+        }
+
+        WorksheetOrderedItem(String address, String kind, String source, String formula, String outputName, String sheetName, boolean sortByTranAmount, boolean splitPerBranch, String branchSplitGroupId, String filterField, String filterMatchType, String filterValue) {
             this.address = address;
             this.kind = kind;
             this.source = source;
@@ -4331,6 +4571,9 @@ public class SummaryService {
             this.sortByTranAmount = sortByTranAmount;
             this.splitPerBranch = splitPerBranch;
             this.branchSplitGroupId = branchSplitGroupId;
+            this.filterField = filterField;
+            this.filterMatchType = filterMatchType;
+            this.filterValue = filterValue;
             this.row = parseWorksheetRow(address);
             this.col = parseWorksheetColumn(address);
         }
@@ -5067,6 +5310,10 @@ public class SummaryService {
         templateSourceCache.remove();
     }
 
+    private void clearStatusTransactionsCache() {
+        statusTransactionsCache.remove();
+    }
+
     private String normalizeRrnForComparison(String rrn) {
         if (rrn == null) {
             return "";
@@ -5220,6 +5467,7 @@ public class SummaryService {
         for (int colIdx = 0; colIdx < resolvedColumns.size(); colIdx++) {
             createCell(header, colIdx, resolvedColumns.get(colIdx).label(), styles.tableHeader);
         }
+        applyStatusColumnWidths(sheet, resolvedColumns);
 
         double grandTotal = 0.0;
         for (Map.Entry<ChargeSummaryKey, Double> chargeEntry : chargeTotalsByReconDate.entrySet()) {
@@ -5390,7 +5638,9 @@ public class SummaryService {
             String inlineChargeField,
             boolean splitCreditsDebits,
             String creditDebit,
-            List<StatusDisplayColumn> displayColumns
+            List<StatusDisplayColumn> displayColumns,
+            String chargeBasisStatusId,
+            String chargeBasisStatusName
     ) {
         String displayStatusName() {
             if (creditDebit == null || creditDebit.isBlank()) {

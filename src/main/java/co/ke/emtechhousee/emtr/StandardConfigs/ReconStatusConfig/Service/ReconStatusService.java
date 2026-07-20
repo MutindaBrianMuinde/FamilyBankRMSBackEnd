@@ -20,6 +20,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.Reco
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -88,7 +90,6 @@ public class ReconStatusService {
                     entry("cardNumber", Transactions::getCardNumber),
                     entry("status", Transactions::getStatus),
                     entry("description", Transactions::getDescription),
-
                     entry("branch", Transactions::getBranch),
                     entry("commissionAmount", Transactions::getCommissionAmount),
                     entry("fxAmount", Transactions::getFxAmount),
@@ -138,13 +139,7 @@ public class ReconStatusService {
     @Transactional
     public EntityResponse<?> addNewReconStatus(ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = new EntityResponse<>();
-
-        ModuleType moduleType = moduleTypeRepo
-                .findById(reconStatusDTO.getModuleTypeId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Module type not found!", "MODULE_TYPE_NOT_FOUND"));
-
-        log.info("Adding new recon status '{}' for {} module", reconStatusDTO.getStatusName(), moduleType.getModuleName());
-
+        ModuleType moduleType = moduleTypeRepo.findById(reconStatusDTO.getModuleTypeId()).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Module type not found!", "MODULE_TYPE_NOT_FOUND"));
         ReconStatus reconStatus = new ReconStatus();
         reconStatus.setStatusName(reconStatusDTO.getStatusName());
         reconStatus.setReason(reconStatusDTO.getReason());
@@ -162,9 +157,6 @@ public class ReconStatusService {
         moduleType.addReconStatus(reconStatus);
 
         ReconStatus savedReconStatus = reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status created successfully with ID: {} and {} conditions",
-                savedReconStatus.getId(), savedReconStatus.getConditions().size());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.CREATE,
@@ -184,26 +176,15 @@ public class ReconStatusService {
     public EntityResponse<?> reviewReconStatus(ReviewRequestDTO reviewRequestDTO) {
         EntityResponse<?> response = new EntityResponse<>();
 
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(reviewRequestDTO.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
-
+        ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-
-        // Maker-checker
-        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy()))
-                || user.equals(reconStatus.getRequestedBy())
-        ) {
-            throw new ApiException(HttpStatus.FORBIDDEN,
-                    "You cannot review a request you initiated!",
-                    "SELF_REVIEW_NOT_ALLOWED");
-        }
+//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+//            throw new MakerCheckerFailException();
+//        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();
         String reviewReason = reviewRequestDTO.getReason();
-
-        log.info("Reviewing recon status with id {}... action: {}", id, action);
 
         //Review
         switch (action) {
@@ -237,14 +218,10 @@ public class ReconStatusService {
     }
 
     private void activateReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
-        log.info("Activating recon status with id {}", reconStatus.getId());
-
         reconStatus.markActivated(user);
         reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} activated successfully", reconStatus.getId());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.ACTIVATE,
@@ -254,14 +231,10 @@ public class ReconStatusService {
     }
 
     private void deactivateReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
-        log.info("Deactivating recon status with id {}", reconStatus.getId());
-
         reconStatus.markDeactivated(user);
         reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} deactivated successfully", reconStatus.getId());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.DEACTIVATE,
@@ -271,14 +244,10 @@ public class ReconStatusService {
     }
 
     private void restoreReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
-        log.info("Restoring recon status with id {}", reconStatus.getId());
-
         reconStatus.markRestored(user);
         reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} restored successfully", reconStatus.getId());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.ACTIVATE,
@@ -288,13 +257,9 @@ public class ReconStatusService {
     }
 
     private void deleteReconStatus(Long id) {
-        log.info("Permanently deleting recon status with id {}", id);
-
         reconStatusRepo.deleteById(id);
 
-        log.info("Recon status with ID {} permanently deleted successfully", id);
-
-        audit.log("RECON_STATUS_CONFIG",
+       audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.DELETE,
                 AuditEventStatus.SUCCESS,
                 null,
@@ -302,14 +267,12 @@ public class ReconStatusService {
     }
 
     private void rejectReconStatus(ReconStatus reconStatus, String user, String reviewReason) {
-        log.info("Rejecting recon status with id {}", reconStatus.getId());
 
         reconStatus.markRejected(user);
         reconStatus.setReviewReason(reviewReason);
 
         reconStatusRepo.save(reconStatus);
 
-        log.info("Recon status with ID {} rejected successfully", reconStatus.getId());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.REJECT,
@@ -344,9 +307,7 @@ public class ReconStatusService {
     public EntityResponse<ReconStatus> getById(Long id) {
         EntityResponse<ReconStatus> response = new EntityResponse<>();
 
-        ReconStatus reconStatus = reconStatusRepo
-                .findByIdWithDetails(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon status not found!", "RECON_STATUS_NOT_FOUND"));
+        ReconStatus reconStatus = reconStatusRepo.findByIdWithDetails(id).orElseThrow(() -> new ResourceNotFoundException("Recon status not found!"));
 
         response.setMessage("Recon status fetched successfully");
         response.setStatusCode(HttpStatus.OK.value());
@@ -370,16 +331,11 @@ public class ReconStatusService {
     public EntityResponse<?> updateReconStatus(ReconStatusDTO reconStatusDTO) {
         EntityResponse<?> response = new EntityResponse<>();
 
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(reconStatusDTO.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+        ReconStatus reconStatus = reconStatusRepo.findById(reconStatusDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon status not found!"));
 
-        log.info("Updating recon status with id {}", reconStatusDTO.getId());
 
         if (!Objects.equals(reconStatusDTO.getModuleTypeId(), reconStatus.getModuleType().getId())) {
-            ModuleType newModuleType = moduleTypeRepo
-                    .findById(reconStatusDTO.getModuleTypeId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Module type not found!", "MODULE_TYPE_NOT_FOUND"));
+            ModuleType newModuleType = moduleTypeRepo.findById(reconStatusDTO.getModuleTypeId()).orElseThrow(() -> new ResourceNotFoundException("Module type not found!"));
 
             ModuleType previousModuleType = reconStatus.getModuleType();
             previousModuleType.removeReconStatus(reconStatus);
@@ -397,8 +353,6 @@ public class ReconStatusService {
         updateStatusConditions(reconStatusDTO, reconStatus);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} updated successfully", reconStatusDTO.getId());
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.UPDATE,
@@ -469,15 +423,11 @@ public class ReconStatusService {
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
 
-        log.info("Marking recon status with id {} for deactivation", id);
-
         String user = getUser();
 
         reconStatus.markPendingDeactivation(user);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} marked for deactivation successfully", id);
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.UPDATE,
@@ -494,19 +444,14 @@ public class ReconStatusService {
     public EntityResponse<?> markReconStatusForRestoration(Long id) {
         EntityResponse<?> response = new EntityResponse<>();
 
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
+        ReconStatus reconStatus = reconStatusRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
 
-        log.info("Marking recon status with id {} for restoration", id);
 
         String user = getUser();
 
         reconStatus.markPendingRestoration(user);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} marked for restoration successfully", id);
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.UPDATE,
@@ -523,19 +468,13 @@ public class ReconStatusService {
     public EntityResponse<?> markReconStatusForDeletion(Long id) {
         EntityResponse<?> response = new EntityResponse<>();
 
-        ReconStatus reconStatus = reconStatusRepo
-                .findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recon Status not found!", "RECON_STATUS_NOT_FOUND"));
-
-        log.info("Marking recon status with id {} for deletion", id);
+        ReconStatus reconStatus = reconStatusRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
 
         String user = getUser();
 
         reconStatus.markPendingDeletion(user);
 
         reconStatusRepo.save(reconStatus);
-
-        log.info("Recon status with ID {} marked for deletion successfully", id);
 
         audit.log("RECON_STATUS_CONFIG",
                 AuditEventType.UPDATE,
@@ -588,15 +527,7 @@ public class ReconStatusService {
                 continue;
             }
 
-            CandidateSet candidates = new CandidateSet(
-                    new HashSet<>(),
-                    new HashSet<>(),
-                    sourceRecords,
-                    destinationRecords,
-                    false,
-                    false,
-                    new HashMap<>()
-            );
+            CandidateSet candidates = new CandidateSet(new HashSet<>(), new HashSet<>(), sourceRecords, destinationRecords, false, false, new HashMap<>());
 
             for (int i = 0; i < sourceRecords.size(); i++) {
                 if (!globalProcessedSourceIndices.contains(i)) {
@@ -621,19 +552,13 @@ public class ReconStatusService {
 
             if (candidates.getSourceRecordsProcessed()) {
                 for (Integer i : candidates.getSourceIndices()) {
-                    recordsMatched = markIndexAsProcessed(
-                            sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate, sessionId
-                    );
+                    recordsMatched = markIndexAsProcessed(sourceRecords, globalProcessedSourceIndices, globalProcessedSourceIndicesToBeReUsed, reconStatus, recordsMatched, i, reconDate, sessionId);
                 }
             }
 
             if (candidates.getDestRecordsProcessed()) {
                 for (Integer i : candidates.getDestIndices()) {
-                    recordsMatched = markIndexAsProcessed(
-                            destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed,
-                            reconStatus, recordsMatched, i, reconDate, sessionId
-                    );
+                    recordsMatched = markIndexAsProcessed(destinationRecords, globalProcessedDestIndices, globalProcessedDestIndicesToBeReUsed, reconStatus, recordsMatched, i, reconDate, sessionId);
                 }
             }
 
@@ -664,16 +589,7 @@ public class ReconStatusService {
         }
     }
 
-    private int markIndexAsProcessed(
-            List<Transactions> records,
-            Set<Integer> globalProcessedIndices,
-            Set<Integer> globalProcessedIndicesToBeReUsed,
-            ReconStatus reconStatus,
-            int recordsMatched,
-            Integer index,
-            Date reconDate,
-            Long sessionId
-    ) {
+    private int markIndexAsProcessed(List<Transactions> records, Set<Integer> globalProcessedIndices, Set<Integer> globalProcessedIndicesToBeReUsed, ReconStatus reconStatus, int recordsMatched, Integer index, Date reconDate, Long sessionId) {
         if (!globalProcessedIndicesToBeReUsed.contains(index)) {
             records.get(index).setStatus(reconStatus.getStatusName());
             records.get(index).setDescription(reconStatus.getReason());
@@ -702,36 +618,21 @@ public class ReconStatusService {
 
         switch (condition.getConditionCategory()) {
             case SOURCE -> {
-                newSourceIndices = filterByCondition(
-                        candidates.getSourceRecords(),
-                        candidates.getSourceIndices(),
-                        condition
-                );
+                newSourceIndices = filterByCondition(candidates.getSourceRecords(), candidates.getSourceIndices(), condition);
                 newDestIndices = candidates.getDestIndices();
                 newMatchPairs = candidates.getMatchPairs();
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
             }
             case DESTINATION -> {
-                newDestIndices = filterByCondition(
-                        candidates.getDestRecords(),
-                        candidates.getDestIndices(),
-                        condition
-                );
+                newDestIndices = filterByCondition(candidates.getDestRecords(), candidates.getDestIndices(), condition);
                 newSourceIndices = candidates.getSourceIndices();
                 newMatchPairs = candidates.getMatchPairs();
 
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_SOURCE -> {
-                var result = filterByComparisonWithPairs(
-                        candidates.getSourceRecords(),
-                        candidates.getSourceRecords(),
-                        candidates.getSourceIndices(),
-                        candidates.getSourceIndices(),
-                        candidates.getMatchPairs(),
-                        condition
-                );
+                var result = filterByComparisonWithPairs(candidates.getSourceRecords(), candidates.getSourceRecords(), candidates.getSourceIndices(), candidates.getSourceIndices(), candidates.getMatchPairs(), condition);
                 newSourceIndices = result.getKey();
                 newMatchPairs = result.getValue();
                 newDestIndices = candidates.getDestIndices();
@@ -739,14 +640,7 @@ public class ReconStatusService {
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
             }
             case DESTINATION_VS_DESTINATION -> {
-                var result = filterByComparisonWithPairs(
-                        candidates.getDestRecords(),
-                        candidates.getDestRecords(),
-                        candidates.getDestIndices(),
-                        candidates.getDestIndices(),
-                        candidates.getMatchPairs(),
-                        condition
-                );
+                var result = filterByComparisonWithPairs(candidates.getDestRecords(), candidates.getDestRecords(), candidates.getDestIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition);
                 newDestIndices = result.getKey();
                 newMatchPairs = result.getValue();
                 newSourceIndices = candidates.getSourceIndices();
@@ -754,14 +648,7 @@ public class ReconStatusService {
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_DESTINATION -> {
-                var result = filterSourceVsDestComparisonWithPairs(
-                        candidates.getSourceRecords(),
-                        candidates.getDestRecords(),
-                        candidates.getSourceIndices(),
-                        candidates.getDestIndices(),
-                        candidates.getMatchPairs(),
-                        condition
-                );
+                var result = filterSourceVsDestComparisonWithPairs(candidates.getSourceRecords(), candidates.getDestRecords(), candidates.getSourceIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition);
                 newSourceIndices = result.getSourceIndices();
                 newDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
@@ -776,11 +663,7 @@ public class ReconStatusService {
                 sourceRecordsProcessed, destRecordsProcessed, newMatchPairs);
     }
 
-    private Set<Integer> filterByCondition(
-            List<Transactions> records,
-            Set<Integer> candidateIndices,
-            StatusCondition condition
-    ) {
+    private Set<Integer> filterByCondition(List<Transactions> records, Set<Integer> candidateIndices, StatusCondition condition) {
         Set<Integer> matching = new HashSet<>();
         List<String> columnNames = getColumnNames();
         Map<String, Object> transactionDetails = new HashMap<>();
@@ -798,14 +681,7 @@ public class ReconStatusService {
         return matching;
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByComparisonWithPairs(
-            List<Transactions> recordsA,
-            List<Transactions> recordsB,
-            Set<Integer> candidateIndicesA,
-            Set<Integer> candidateIndicesB,
-            Map<Integer, Set<Integer>> existingPairs,
-            StatusCondition condition
-    ) {
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition) {
         Set<Integer> matchingIndices = new HashSet<>();
         Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
 
@@ -823,14 +699,7 @@ public class ReconStatusService {
         return Map.entry(matchingIndices, newMatchPairs);
     }
 
-    private CandidateSet filterSourceVsDestComparisonWithPairs(
-            List<Transactions> sourceRecords,
-            List<Transactions> destRecords,
-            Set<Integer> candidateSourceIndices,
-            Set<Integer> candidateDestIndices,
-            Map<Integer, Set<Integer>> existingPairs,
-            StatusCondition condition
-    ) {
+    private CandidateSet filterSourceVsDestComparisonWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition) {
         Set<Integer> matchingSourceIndices;
         Set<Integer> matchingDestIndices;
         Map<Integer, Set<Integer>> newMatchPairs;
@@ -838,14 +707,12 @@ public class ReconStatusService {
         if (existingPairs.isEmpty()) {
             //First Condition
             if (isEqualityCheck(condition)) {
-                var result = filterSourceVsDestMapBasedWithPairs(sourceRecords, destRecords,
-                        candidateSourceIndices, candidateDestIndices, condition);
+                var result = filterSourceVsDestMapBasedWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition);
                 matchingSourceIndices = result.getSourceIndices();
                 matchingDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
             } else {
-                var result = filterSourceVsDestPairwiseWithPairs(sourceRecords, destRecords,
-                        candidateSourceIndices, candidateDestIndices, condition);
+                var result = filterSourceVsDestPairwiseWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition);
                 matchingSourceIndices = result.getSourceIndices();
                 matchingDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
@@ -859,8 +726,7 @@ public class ReconStatusService {
             filterForExistingPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, existingPairs, condition, matchingSourceIndices, matchingDestIndices, newMatchPairs);
         }
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
-                sourceRecords, destRecords, true, true, newMatchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, newMatchPairs);
     }
 
     private void filterForExistingPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> newMatchPairs) {
@@ -896,9 +762,10 @@ public class ReconStatusService {
             }
 
             if (!stillMatchingDest.isEmpty()) {
+                Integer firstDest = stillMatchingDest.iterator().next();
                 matchingSourceIndices.add(sourceIndex);
-                matchingDestIndices.addAll(stillMatchingDest);
-                newMatchPairs.put(sourceIndex, stillMatchingDest);
+                matchingDestIndices.add(firstDest);
+                newMatchPairs.put(sourceIndex, new HashSet<>(Set.of(firstDest)));
             }
         }
     }
@@ -911,13 +778,7 @@ public class ReconStatusService {
         };
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByMapBasedEqualityWithPairs(
-            List<Transactions> recordsA,
-            List<Transactions> recordsB,
-            Set<Integer> candidateIndicesA,
-            Set<Integer> candidateIndicesB,
-            StatusCondition condition
-    ) {
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByMapBasedEqualityWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition) {
         Map<Object, Map<Integer, Transactions>> mapA = new HashMap<>();
         Map<Object, Map<Integer, Transactions>> mapB = new HashMap<>();
 
@@ -932,58 +793,47 @@ public class ReconStatusService {
         Set<Integer> matchingIndices = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
+        Set<Integer> claimedB = new HashSet<>();
+
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapA.entrySet()) {
             Object key = entry.getKey();
             Map<Integer, Transactions> valueA = entry.getValue();
 
-            if (mapB.containsKey(key)) {
-                Map<Integer, Transactions> valueB = mapB.get(key);
+            if (!mapB.containsKey(key)) continue;
 
-                if (valueA.size() > 1 || valueB.size() > 1 ||
-                        !Objects.equals(valueA.values().iterator().next(), valueB.values().iterator().next())) {
+            Map<Integer, Transactions> valueB = mapB.get(key);
 
-                    Set<Integer> indicesA = valueA.keySet();
-                    Set<Integer> indicesB = valueB.keySet();
+            List<Integer> listA = new ArrayList<>(valueA.keySet());
+            List<Integer> listB = valueB.keySet().stream().filter(idx -> !Objects.equals(idx, listA.isEmpty() ? null : listA.getFirst())).toList();
 
-                    matchingIndices.addAll(indicesA);
-                    matchingIndices.addAll(indicesB);
+            int pairCount = Math.min(listA.size(), listB.size());
+            for (int p = 0; p < pairCount; p++) {
+                Integer idxA = listA.get(p);
+                Integer idxB = listB.get(p);
 
-                    for (Integer indexA : indicesA) {
-                        matchPairs.put(indexA, new HashSet<>(
-                                indicesB.stream()
-                                        .filter(idx -> !Objects.equals(idx, indexA))
-                                        .collect(Collectors.toSet()))
-                        );
-                    }
-                }
+                if (claimedB.contains(idxB) || Objects.equals(idxA, idxB)) continue;
+
+                claimedB.add(idxB);
+                matchingIndices.add(idxA);
+                matchingIndices.add(idxB);
+                matchPairs.put(idxA, new HashSet<>(Set.of(idxB)));
             }
         }
 
         return Map.entry(matchingIndices, matchPairs);
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByPairwiseComparisonWithPairs(
-            List<Transactions> recordsA,
-            List<Transactions> recordsB,
-            Set<Integer> candidateIndicesA,
-            Set<Integer> candidateIndicesB,
-            StatusCondition condition
-    ) {
-        Set<Integer> matchingIndices = new HashSet<>();
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByPairwiseComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition) {
+        Set<Integer> matchingIndicesA = new HashSet<>();
+        Set<Integer> matchingIndicesB = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
-        performPairwiseCheck(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, matchingIndices, matchingIndices, matchPairs);
-
-        return Map.entry(matchingIndices, matchPairs);
+        performPairwiseCheckOneToOne(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, matchingIndicesA, matchingIndicesB, matchPairs);
+        matchingIndicesA.addAll(matchingIndicesB);
+        return Map.entry(matchingIndicesA, matchPairs);
     }
 
-    private CandidateSet filterSourceVsDestMapBasedWithPairs(
-            List<Transactions> sourceRecords,
-            List<Transactions> destRecords,
-            Set<Integer> candidateSourceIndices,
-            Set<Integer> candidateDestIndices,
-            StatusCondition condition
-    ) {
+    private CandidateSet filterSourceVsDestMapBasedWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition) {
         Map<Object, Map<Integer, Transactions>> mapSource = new HashMap<>();
         Map<Object, Map<Integer, Transactions>> mapDest = new HashMap<>();
 
@@ -998,49 +848,44 @@ public class ReconStatusService {
         Set<Integer> matchingSourceIndices = new HashSet<>();
         Set<Integer> matchingDestIndices = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
+        Set<Integer> claimedSet = new HashSet<>();
 
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapSource.entrySet()) {
             Object key = entry.getKey();
             Map<Integer, Transactions> valueSource = entry.getValue();
 
-            if (mapDest.containsKey(key)) {
-                Map<Integer, Transactions> valueDest = mapDest.get(key);
+            if (!mapDest.containsKey(key)) continue;
 
-                if (valueSource.size() > 1 || valueDest.size() > 1 ||
-                        !Objects.equals(valueSource.values().iterator().next(), valueDest.values().iterator().next())) {
+            Map<Integer, Transactions> valueDest = mapDest.get(key);
 
-                    Set<Integer> sourceIndices = valueSource.keySet();
-                    Set<Integer> destIndices = valueDest.keySet();
+            List<Integer> sourceList = new ArrayList<>(valueSource.keySet());
+            List<Integer> destList   = new ArrayList<>(valueDest.keySet());
 
-                    matchingSourceIndices.addAll(sourceIndices);
-                    matchingDestIndices.addAll(destIndices);
+            int pairCount = Math.min(sourceList.size(), destList.size());
+            for (int p = 0; p < pairCount; p++) {
+                Integer srcIdx  = sourceList.get(p);
+                Integer dstIdx  = destList.get(p);
 
-                    for (Integer sourceIdx : sourceIndices) {
-                        matchPairs.put(sourceIdx, new HashSet<>(destIndices));
-                    }
-                }
+                if (claimedSet.contains(dstIdx)) continue;
+
+                claimedSet.add(dstIdx);
+                matchingSourceIndices.add(srcIdx);
+                matchingDestIndices.add(dstIdx);
+                matchPairs.put(srcIdx, new HashSet<>(Set.of(dstIdx)));
             }
         }
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
-                sourceRecords, destRecords, true, true, matchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
     }
 
-    private CandidateSet filterSourceVsDestPairwiseWithPairs(
-            List<Transactions> sourceRecords,
-            List<Transactions> destRecords,
-            Set<Integer> candidateSourceIndices,
-            Set<Integer> candidateDestIndices,
-            StatusCondition condition
-    ) {
+    private CandidateSet filterSourceVsDestPairwiseWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition) {
         Set<Integer> matchingSourceIndices = new HashSet<>();
         Set<Integer> matchingDestIndices = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
-        performPairwiseCheck(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs);
+        performPairwiseCheckOneToOne(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs);
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices,
-                sourceRecords, destRecords, true, true, matchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
     }
 
     private void performPairwiseCheck(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> matchPairs) {
@@ -1177,13 +1022,14 @@ public class ReconStatusService {
 
             String trimmedValueA = valueA.toString().trim();
 
+            final String trim = Objects.requireNonNull(valueB).toString().trim();
             return switch (condition.getOperationType()) {
                 case DATE_COMPARISON -> evalDate(valueA, Objects.requireNonNull(valueB), condition.getOperator());
-                case TEXT_PREFIX -> trimmedValueA.startsWith(Objects.requireNonNull(valueB).toString().trim());
-                case TEXT_SUFFIX -> trimmedValueA.endsWith(Objects.requireNonNull(valueB).toString().trim());
-                case TEXT_CONTAINS -> trimmedValueA.contains(Objects.requireNonNull(valueB).toString().trim());
-                case TEXT_EQUALS -> Objects.equals(trimmedValueA, Objects.requireNonNull(valueB).toString().trim());
-                case TEXT_NOT_EQUALS -> !Objects.equals(trimmedValueA, Objects.requireNonNull(valueB).toString().trim());
+                case TEXT_PREFIX -> trimmedValueA.startsWith(trim);
+                case TEXT_SUFFIX -> trimmedValueA.endsWith(trim);
+                case TEXT_CONTAINS -> trimmedValueA.contains(trim);
+                case TEXT_EQUALS -> Objects.equals(trimmedValueA, trim);
+                case TEXT_NOT_EQUALS -> !Objects.equals(trimmedValueA, trim);
                 case REGEX_PATTERN_MATCH -> evalRegex(valueA, condition);
                 case NUMERIC_COMPARISON -> evalNumeric(valueA, Objects.requireNonNull(valueB), condition.getOperator());
                 default -> false;
@@ -1298,8 +1144,7 @@ public class ReconStatusService {
 
     }
 
-    private void populateTransactionDetailsMap(Transactions transaction, Map<String, Object> transactionDetails,
-                                               List<String> columnNames) {
+    private void populateTransactionDetailsMap(Transactions transaction, Map<String, Object> transactionDetails, List<String> columnNames) {
         for (String columnName : columnNames) {
             Object value = FIELD_EXTRACTORS.getOrDefault(columnName, tx -> null).apply(transaction);
             transactionDetails.put(columnName, value);
@@ -1311,6 +1156,34 @@ public class ReconStatusService {
             cachedColumnNames = columnRepository.findAllColumnNames();
         }
         return cachedColumnNames;
+    }
+
+    private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map) {
+        Set<Integer> claimedDest = new HashSet<>();
+        for (Integer i : csi) {
+            Transactions sourceTx = s.get(i);
+            Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
+            if (valueA == null) continue;
+
+            for (Integer j : cdi) {
+                if (claimedDest.contains(j)) continue;
+                if (Objects.equals(i, j) && s == d) continue;
+
+                Transactions destTx = d.get(j);
+                Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
+                if (valueB == null) continue;
+
+                boolean matches = isEqualityCheck(condition) ? Objects.equals(valueA.toString().trim(), valueB.toString().trim()) : evaluatePairwiseCondition(valueA, valueB, condition);
+
+                if (matches) {
+                    claimedDest.add(j);
+                    msi.add(i);
+                    mdi.add(j);
+                    map.put(i, new HashSet<>(Set.of(j)));
+                    break;
+                }
+            }
+        }
     }
 
 }

@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.Consants;
 
 public class CONSTANTS {
+    public static final String PARTIAL_MATCH = "Partial Match";
     public static final String REVERSAL = "Reversal";
     public static final String MANUAL_REVERSAL = "Manual Reversal";
     public static final String FLOAT = "Float";
