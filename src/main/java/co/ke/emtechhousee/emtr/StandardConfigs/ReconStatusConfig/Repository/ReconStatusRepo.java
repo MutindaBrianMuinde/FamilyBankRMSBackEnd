@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,6 +49,9 @@ public interface ReconStatusRepo extends JpaRepository<ReconStatus, Long> {
     ORDER BY r.id DESC
     """)
     Page<ReconStatus> findByModuleType(Pageable pageable, Long moduleTypeId, String status);
+
+
+
 
     @Query(value = "SELECT DISTINCT r FROM ReconStatus r LEFT JOIN FETCH r.conditions WHERE r.moduleType.id = :moduleTypeId AND r.isActive = true ORDER BY r.priority ASC")
     List<ReconStatus> findActiveReconStatuses(Long moduleTypeId);

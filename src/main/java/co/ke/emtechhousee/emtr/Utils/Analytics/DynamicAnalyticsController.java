@@ -100,7 +100,7 @@ public class DynamicAnalyticsController {
         try {
             EntityResponse response = isFloatModule(moduleId)
                     ? floatReconService.getFloatAnalyticsSummary(moduleId, date)
-                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId, branchCode, currencyCode);
+                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);

@@ -181,7 +181,7 @@ public class DynamicAnalyticsService {
     }
 
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
-                                              Long glMaintenanceId, Long sessionId, String branchCode, String currencyCode) {
+                                              Long glMaintenanceId, Long sessionId) {
         EntityResponse response = new EntityResponse();
         try {
             String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
