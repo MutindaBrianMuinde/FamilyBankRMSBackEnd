@@ -53,8 +53,6 @@ public class ReconEngineController {
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final RangeHandler rangeHandler;
 
-
-    //    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
