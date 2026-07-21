@@ -126,9 +126,14 @@ public class ReconciliationEngine {
         List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
+        // Hoisted so the finally block can pass this run's records to ReconMgt for
+        // per-GL status-count analytics without re-querying the DB.
+        List<Transactions> allCoreRecords = new ArrayList<>();
+        List<Transactions> allThirdPartyRecords = new ArrayList<>();
 
         try (var ignored = lockRegistry.acquire(lockKey)) {
             reconProgressTracker.start(moduleTypeId);
+            reconMgtService.saveReconMgtDetails(moduleType, moduleType.getGlMaintenances(), reconDate, executionStartTime, executionStartTime, ModuleType.ProcessType.RECONCILIATION, ReconMgtStatus.IN_PROGRESS, session);
             EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session, PreConditionAction.RECON);
             if (preConditionCheck != null) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
@@ -180,8 +185,6 @@ public class ReconciliationEngine {
                 validatedGls.add(validatedGl);
             }
 
-            List<Transactions> allCoreRecords = new ArrayList<>();
-            List<Transactions> allThirdPartyRecords = new ArrayList<>();
             List<Transactions> bridgedRecords = new ArrayList<>();
             List<GLBalance> allGlBalances = new ArrayList<>();
 
@@ -520,9 +523,25 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
+            Map<Long, Map<String, Long>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
             varianceTracking.cleanUp();
         }
+    }
+
+    private Map<Long, Map<String, Long>> computeGlStatusCounts(List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords) {
+        Map<Long, Map<String, Long>> countsByGlId = new HashMap<>();
+        for (List<Transactions> records : List.of(allCoreRecords, allThirdPartyRecords)) {
+            if (records == null) continue;
+            for (Transactions tx : records) {
+                if (tx.getGlMaintenance() == null) continue;
+                Long glId = tx.getGlMaintenance().getId();
+                String statusName = tx.getStatus() != null ? tx.getStatus() : "Unknown";
+                countsByGlId.computeIfAbsent(glId, k -> new LinkedHashMap<>())
+                        .merge(statusName, 1L, Long::sum);
+            }
+        }
+        return countsByGlId;
     }
 
     public ValidationOutcome checkEngineConfigs(MatchingConfig matchingConfig) throws InvalidConfigException {

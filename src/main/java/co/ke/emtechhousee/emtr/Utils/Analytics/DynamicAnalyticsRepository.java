@@ -812,11 +812,42 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                COALESCE(SUM(CASE WHEN t.status != 'Match'    THEN 1 ELSE 0 END), 0) AS totalNonMatched,
                COALESCE(SUM(CASE WHEN t.status = 'Exception' THEN 1 ELSE 0 END), 0) AS totalExceptions
         FROM Transactions t
-        WHERE t.reconDate = :reconDate
+        WHERE t.matchDate = :reconDate
           AND t.glMaintenance.id = :glId
           AND t.session.id = :sessionId
     """)
     GeneralAnalyticsByGl getAnalyticsByReconDateAndGlIdAndSession(
+            @Param("reconDate")  Date reconDate,
+            @Param("glId")       Long glId,
+            @Param("sessionId")  Long sessionId
+    );
+
+    interface StatusCount {
+        String getStatus();
+        Long getCount();
+    }
+
+    @Query("""
+        SELECT t.status AS status, COUNT(t) AS count
+        FROM Transactions t
+        WHERE t.reconDate = :reconDate
+          AND t.glMaintenance.id = :glId
+        GROUP BY t.status
+    """)
+    List<StatusCount> countByStatusForGlAndReconDate(
+            @Param("reconDate")  Date reconDate,
+            @Param("glId")       Long glId
+    );
+
+    @Query("""
+        SELECT t.status AS status, COUNT(t) AS count
+        FROM Transactions t
+        WHERE t.reconDate = :reconDate
+          AND t.glMaintenance.id = :glId
+          AND t.session.id = :sessionId
+        GROUP BY t.status
+    """)
+    List<StatusCount> countByStatusForGlAndReconDateAndSession(
             @Param("reconDate")  Date reconDate,
             @Param("glId")       Long glId,
             @Param("sessionId")  Long sessionId

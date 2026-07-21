@@ -10,8 +10,10 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsRepository;
 import co.ke.emtechhousee.emtr.Utils.Analytics.GeneralAnalyticsByGl;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.GLReconMgtData;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.DTO.ReconMgtData;
@@ -22,6 +24,8 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.GlReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -56,15 +60,44 @@ public class ReconMgtService {
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlReconMgtRepo glReconMgtRepo;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final ReconStatusRepo reconStatusRepo;
+    private final ObjectMapper objectMapper;
+
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
        return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
+    }
+
+    /**
+     * Latest recon_mgt status for a (moduleType, reconDate, session) combo, or null if no run
+     * has ever been recorded for it. Lets the frontend tell an in-flight run (IN_PROGRESS,
+     * possibly started from a different tab/session) apart from one that's actually finished,
+     * so switching to that date can resume progress tracking instead of showing it as idle.
+     */
+    public ReconMgtStatus getReconMgtStatus(Long moduleTypeId, Date reconDate, Long sessionId) {
+        ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
+
+        ReconMgt reconMgt = session != null
+                ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(moduleTypeId, reconDate, session)
+                : reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(moduleTypeId, reconDate);
+
+        return reconMgt != null ? reconMgt.getStatus() : null;
     }
 
     @Transactional
     public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
                                     Date reconDate, Instant startTime, Instant endTime, ModuleType.ProcessType processType,
                                     ReconMgtStatus status, ModuleSession session) {
+        saveReconMgtDetails(moduleType, validatedGls, reconDate, startTime, endTime, processType, status, session,
+                Collections.emptyMap());
+    }
+
+
+    @Transactional
+    public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
+                                    Date reconDate, Instant startTime, Instant endTime, ModuleType.ProcessType processType,
+                                    ReconMgtStatus status, ModuleSession session,
+                                    Map<Long, Map<String, Long>> glStatusCounts) {
 
         ReconMgt reconMgt = session != null
                 ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
@@ -133,11 +166,96 @@ public class ReconMgtService {
             );
         }
 
+        updateGlAnalytics(moduleType.getId(), glReconMgtList, glStatusCounts);
+
         if (reconMgt != null) {
             glReconMgtRepo.deleteByReconMgtId(savedReconMgt.getId());
         }
 
         glReconMgtRepo.saveAll(glReconMgtList);
+    }
+    private void updateGlAnalytics(Long moduleId, List<GLReconMgt> glReconMgtList,
+                                    Map<Long, Map<String, Long>> glStatusCounts) {
+        List<String> reconStatuses = new ArrayList<>(reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId));
+        if (!reconStatuses.contains(CONSTANTS.MATCH)) {
+            reconStatuses.add(CONSTANTS.MATCH);
+        }
+
+        for (GLReconMgt glReconMgt : glReconMgtList) {
+            if (glReconMgt.getGlMaintenance() == null) {
+                glReconMgt.setAnalytics("{}");
+                continue;
+            }
+            Long glId = glReconMgt.getGlMaintenance().getId();
+            Map<String, Long> actualCounts = glStatusCounts != null
+                    ? glStatusCounts.getOrDefault(glId, Collections.emptyMap())
+                    : Collections.emptyMap();
+
+            Map<String, Object> analyticsMap = new LinkedHashMap<>();
+            long total = 0L;
+            for (String statusName : reconStatuses) {
+                long count = actualCounts.getOrDefault(statusName, 0L);
+                analyticsMap.put(statusName, count);
+                total += count;
+            }
+            // Include statuses present in the data but not in the configured list, rather
+            // than silently dropping their counts from the total.
+            for (Map.Entry<String, Long> entry : actualCounts.entrySet()) {
+                if (!analyticsMap.containsKey(entry.getKey())) {
+                    analyticsMap.put(entry.getKey(), entry.getValue());
+                    total += entry.getValue();
+                }
+            }
+            analyticsMap.put("All", total);
+
+            try {
+                glReconMgt.setAnalytics(objectMapper.writeValueAsString(analyticsMap));
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to serialize GL analytics for glId={}: {}", glId, e.getMessage());
+                glReconMgt.setAnalytics("{}");
+            }
+        }
+    }
+
+    /**
+     * Re-counts a single GL's status breakdown straight from the DB and rewrites its
+     * GLReconMgt.analytics JSON. Used after manual-match approval: unlike the bulk recon
+     * engine run (which already holds every record in memory), manual matching touches at
+     * most a handful of records at a time, so a fresh count-by-status query is cheap and
+     * avoids the drift a running delta (-1 Exception/+1 Match) would risk under concurrent
+     * approvals or multi-record match groups.
+     */
+    @Transactional
+    public void recomputeGlAnalyticsAfterManualMatch(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
+        ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
+
+        ReconMgt reconMgt = session != null
+                ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(moduleTypeId, reconDate, session)
+                : reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(moduleTypeId, reconDate);
+        if (reconMgt == null) {
+            log.warn("No ReconMgt found for moduleTypeId={}, reconDate={}, sessionId={} - skipping GL analytics recount after manual match",
+                    moduleTypeId, reconDate, sessionId);
+            return;
+        }
+
+        GLReconMgt glReconMgt = glReconMgtRepo.findByReconMgt_IdAndGlMaintenance_Id(reconMgt.getId(), glId).orElse(null);
+        if (glReconMgt == null) {
+            log.warn("No GLReconMgt found for reconMgtId={}, glId={} - skipping GL analytics recount after manual match",
+                    reconMgt.getId(), glId);
+            return;
+        }
+
+        List<DynamicAnalyticsRepository.StatusCount> rows = sessionId != null
+                ? dynamicAnalyticsRepository.countByStatusForGlAndReconDateAndSession(reconDate, glId, sessionId)
+                : dynamicAnalyticsRepository.countByStatusForGlAndReconDate(reconDate, glId);
+
+        Map<String, Long> countsForGl = new LinkedHashMap<>();
+        for (DynamicAnalyticsRepository.StatusCount row : rows) {
+            countsForGl.put(row.getStatus() != null ? row.getStatus() : "Unknown", row.getCount());
+        }
+
+        updateGlAnalytics(moduleTypeId, List.of(glReconMgt), Map.of(glId, countsForGl));
+        glReconMgtRepo.save(glReconMgt);
     }
 
 
