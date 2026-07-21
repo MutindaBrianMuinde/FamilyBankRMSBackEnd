@@ -26,5 +26,7 @@ public class GLReconMgt {
     private Long manualMatched;
     private Long totalMatches;
     private Long totalNonMatched;
+    @Column(name = "analytics", columnDefinition = "TEXT")
+    private String analytics;
 
 }

@@ -571,6 +571,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             pageNumber++;
         } while (page.hasNext());
 
+        // The rolled-back date's own GLReconMgt row is deleted outright by performReconMgtDeletion
+        // below (nothing to recompute there), but these reverted transactions now belong to
+        // previousDate — refresh that date's analytics so it reflects the restored records.
+        reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, null);
+
         String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
                 glMaintance.getGlNumber(), targetDate);
         log.info(logMsg);
@@ -645,6 +650,10 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             pageNumber++;
         } while (page.hasNext());
+
+        // Same as the no-session path: the rolled-back date's GLReconMgt row is deleted below,
+        // but these reverted transactions now belong to previousDate — refresh its analytics.
+        reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, sessionId);
 
         String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s, Session: %s and Date: %s.%n",
                 glMaintance.getGlNumber(), sessionId, targetDate);

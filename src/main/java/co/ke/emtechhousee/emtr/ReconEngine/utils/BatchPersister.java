@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.utils;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconProgressTracker;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,12 @@ import java.util.List;
 public class BatchPersister {
 
     private final TransactionsRepository transactionsRepository;
+    private final ReconProgressTracker reconProgressTracker;
+
+    // The batch-save loop reports progress within this window; everything before it
+    // (loading/matching) and after it (finalizing) is tracked elsewhere in the engine.
+    private static final int BATCH_SAVE_PROGRESS_START = 75;
+    private static final int BATCH_SAVE_PROGRESS_END = 90;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -33,7 +40,7 @@ public class BatchPersister {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void saveAllInBatches(List<Transactions> transactions, int batchSize) {
+    public void saveAllInBatches(List<Transactions> transactions, int batchSize, Long moduleTypeId) {
         if (transactions.isEmpty()) return;
         int total = (transactions.size() + batchSize - 1) / batchSize;
         log.info("Saving {} transactions in {} batches of {}", transactions.size(), total, batchSize);
@@ -58,6 +65,13 @@ public class BatchPersister {
 
             if (current % 5 == 0 || current == total) {
                 log.info("Progress: {}/{} batches flushed ({} records)", current, total, end);
+            }
+
+            if (moduleTypeId != null) {
+                int span = BATCH_SAVE_PROGRESS_END - BATCH_SAVE_PROGRESS_START;
+                int percentage = BATCH_SAVE_PROGRESS_START + (int) Math.round((current / (double) total) * span);
+                reconProgressTracker.update(moduleTypeId,
+                        "Saving reconciled transactions (" + current + "/" + total + " batches)", percentage);
             }
         }
     }
