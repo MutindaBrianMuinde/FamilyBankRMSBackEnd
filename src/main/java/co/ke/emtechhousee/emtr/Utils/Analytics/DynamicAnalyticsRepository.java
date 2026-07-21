@@ -827,28 +827,69 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         Long getCount();
     }
 
+    // t.status is mutable — it reflects a record's CURRENT state, not its state as of a given
+    // recon date, so a plain "WHERE reconDate = :date GROUP BY status" drifts wrong for any
+    // record that was carried forward or re-matched after its original recon run. Match records
+    // stop being tracked as outstanding once matched, so they're counted separately via
+    // matchDate; every other status is read from outstandingTrackers' firstSeenDate/lastSeenDate,
+    // which is the actual historical-status-as-of-a-date record (same pattern already used by
+    // countTrackerByStatusAndDateAndGlIds / findByTrackerDateAndGlIdsAndStatusAndSession above).
+
     @Query("""
-        SELECT t.status AS status, COUNT(t) AS count
+        SELECT COUNT(t)
         FROM Transactions t
-        WHERE t.reconDate = :reconDate
-          AND t.glMaintenance.id = :glId
-        GROUP BY t.status
+        WHERE t.glMaintenance.id = :glId
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
     """)
-    List<StatusCount> countByStatusForGlAndReconDate(
-            @Param("reconDate")  Date reconDate,
+    long countMatchForGlAndMatchDate(
+            @Param("matchDate")  Date matchDate,
             @Param("glId")       Long glId
     );
 
     @Query("""
-        SELECT t.status AS status, COUNT(t) AS count
+        SELECT COUNT(t)
         FROM Transactions t
-        WHERE t.reconDate = :reconDate
-          AND t.glMaintenance.id = :glId
+        WHERE t.glMaintenance.id = :glId
           AND t.session.id = :sessionId
-        GROUP BY t.status
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
     """)
-    List<StatusCount> countByStatusForGlAndReconDateAndSession(
-            @Param("reconDate")  Date reconDate,
+    long countMatchForGlAndMatchDateAndSession(
+            @Param("matchDate")  Date matchDate,
+            @Param("glId")       Long glId,
+            @Param("sessionId")  Long sessionId
+    );
+
+    @Query("""
+        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
+        FROM Transactions t
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id = :glId
+          AND ot.status <> 'Match'
+          AND ot.firstSeenDate <= :date
+          AND ot.lastSeenDate >= :date
+        GROUP BY ot.status
+    """)
+    List<StatusCount> countByTrackerStatusForGlAndDate(
+            @Param("date")  Date date,
+            @Param("glId")  Long glId
+    );
+
+    @Query("""
+        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
+        FROM Transactions t
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id = :glId
+          AND ot.status <> 'Match'
+          AND ot.firstSeenDate <= :date
+          AND ot.lastSeenDate >= :date
+          AND ot.firstSeenSessionId <= :sessionId
+          AND ot.lastSeenSessionId >= :sessionId
+        GROUP BY ot.status
+    """)
+    List<StatusCount> countByTrackerStatusForGlAndDateAndSession(
+            @Param("date")       Date date,
             @Param("glId")       Long glId,
             @Param("sessionId")  Long sessionId
     );

@@ -68,12 +68,6 @@ public class ReconMgtService {
        return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
 
-    /**
-     * Latest recon_mgt status for a (moduleType, reconDate, session) combo, or null if no run
-     * has ever been recorded for it. Lets the frontend tell an in-flight run (IN_PROGRESS,
-     * possibly started from a different tab/session) apart from one that's actually finished,
-     * so switching to that date can resume progress tracking instead of showing it as idle.
-     */
     public ReconMgtStatus getReconMgtStatus(Long moduleTypeId, Date reconDate, Long sessionId) {
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
 
@@ -82,6 +76,23 @@ public class ReconMgtService {
                 : reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(moduleTypeId, reconDate);
 
         return reconMgt != null ? reconMgt.getStatus() : null;
+    }
+
+
+    @Transactional
+    public void failStaleInProgressRuns() {
+        List<ReconMgt> staleRuns = reconMgtRepo.findAllByStatus(ReconMgtStatus.IN_PROGRESS);
+        if (staleRuns.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (ReconMgt reconMgt : staleRuns) {
+            reconMgt.setStatus(ReconMgtStatus.FAILED);
+            reconMgt.setEndTime(now);
+            reconMgt.setSummaryMessage("Interrupted by server restart");
+        }
+        reconMgtRepo.saveAll(staleRuns);
+        log.warn("Marked {} stale IN_PROGRESS recon_mgt row(s) as FAILED on startup", staleRuns.size());
     }
 
     @Transactional
@@ -217,16 +228,18 @@ public class ReconMgtService {
         }
     }
 
+
     /**
      * Re-counts a single GL's status breakdown straight from the DB and rewrites its
-     * GLReconMgt.analytics JSON. Used after manual-match approval: unlike the bulk recon
-     * engine run (which already holds every record in memory), manual matching touches at
-     * most a handful of records at a time, so a fresh count-by-status query is cheap and
-     * avoids the drift a running delta (-1 Exception/+1 Match) would risk under concurrent
-     * approvals or multi-record match groups.
+     * GLReconMgt.analytics JSON. Used by every mutation path that changes Transactions.status
+     * outside the bulk recon-engine run (which already recomputes analytics for every GL it
+     * touches via saveReconMgtDetails' finally-block call): manual-match approval, exception
+     * onboarding uploads, and GL rollback restoring a prior date's status. If no ReconMgt/
+     * GLReconMgt row exists yet for the given scope (e.g. a historical date recon was never run
+     * for), this is a safe no-op — there's nothing to refresh.
      */
     @Transactional
-    public void recomputeGlAnalyticsAfterManualMatch(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
+    public void recomputeGlAnalytics(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
 
         ReconMgt reconMgt = session != null
@@ -245,12 +258,21 @@ public class ReconMgtService {
             return;
         }
 
-        List<DynamicAnalyticsRepository.StatusCount> rows = sessionId != null
-                ? dynamicAnalyticsRepository.countByStatusForGlAndReconDateAndSession(reconDate, glId, sessionId)
-                : dynamicAnalyticsRepository.countByStatusForGlAndReconDate(reconDate, glId);
+        // t.status is mutable, so a naive "reconDate = :date GROUP BY status" drifts wrong for
+        // any carried-forward/re-matched record — count Match via matchDate (it stops being
+        // tracked as outstanding once matched) and every other status via outstandingTrackers'
+        // firstSeenDate/lastSeenDate, the actual historical-status-as-of-a-date record.
+        long matchCount = sessionId != null
+                ? dynamicAnalyticsRepository.countMatchForGlAndMatchDateAndSession(reconDate, glId, sessionId)
+                : dynamicAnalyticsRepository.countMatchForGlAndMatchDate(reconDate, glId);
+
+        List<DynamicAnalyticsRepository.StatusCount> trackerRows = sessionId != null
+                ? dynamicAnalyticsRepository.countByTrackerStatusForGlAndDateAndSession(reconDate, glId, sessionId)
+                : dynamicAnalyticsRepository.countByTrackerStatusForGlAndDate(reconDate, glId);
 
         Map<String, Long> countsForGl = new LinkedHashMap<>();
-        for (DynamicAnalyticsRepository.StatusCount row : rows) {
+        countsForGl.put(CONSTANTS.MATCH, matchCount);
+        for (DynamicAnalyticsRepository.StatusCount row : trackerRows) {
             countsForGl.put(row.getStatus() != null ? row.getStatus() : "Unknown", row.getCount());
         }
 

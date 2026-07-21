@@ -507,7 +507,7 @@ public class ManualExecutionService {
         }
 
         for (GlAnalyticsScope scope : touchedScopes) {
-            reconMgtService.recomputeGlAnalyticsAfterManualMatch(
+            reconMgtService.recomputeGlAnalytics(
                     scope.moduleTypeId(), scope.glId(), scope.reconDate(), scope.sessionId());
         }
     }

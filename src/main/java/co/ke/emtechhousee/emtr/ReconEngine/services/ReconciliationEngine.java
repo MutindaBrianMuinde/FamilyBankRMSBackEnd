@@ -1826,7 +1826,8 @@ public class ReconciliationEngine {
         allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
-        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE);
+        reconProgressTracker.update(moduleType.getId(), "Saving reconciled transactions", 75);
+        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE, moduleType.getId());
         long persistenceEndTime = System.currentTimeMillis();
         long duration = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms (~{} records/sec)",
