@@ -773,7 +773,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 //        log.warn(" current outstanding variance tracker  {}", transaction.getOutstandingTrackers());
 //        log.warn("transaction {} previouse local date {}", transaction.getId(), previousLocalDate);
         LocalDate previousLocalDate = toLocalDate(previousDate);
-log.warn("previouse date {}",previousDate);
+
 
 //        var prevOutstandingTracker = transaction.getOutstandingTrackers().stream()
 //                .filter(ot -> previousLocalDate.equals(((java.sql.Date) ot.getLastSeenDate()).toLocalDate()))
@@ -786,9 +786,7 @@ log.warn("previouse date {}",previousDate);
 
         prevOutstandingTracker.ifPresent(
                 outstandingTracker -> {
-log.warn("setting max session id {}",maxModuleSession);
 
-                    log.warn("Before: session={}", outstandingTracker.getLastSeenSessionId());
 
 
 
@@ -798,7 +796,6 @@ log.warn("setting max session id {}",maxModuleSession);
                     transaction.setLastCheckedSessionId(maxModuleSession);
 
 
-                    log.warn("After: session={}", outstandingTracker.getLastSeenSessionId());
 
                 });
         return prevOutstandingTracker
