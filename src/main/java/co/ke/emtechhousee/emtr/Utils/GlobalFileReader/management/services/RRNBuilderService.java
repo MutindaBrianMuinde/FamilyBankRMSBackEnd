@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
@@ -11,21 +12,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Service responsible for extracting RRNs (Reference Numbers) from transaction data
- * using a configurable pipeline of extraction rules with conditions.
- * <p>
- * This service implements a priority-based rule engine that:
- * - Evaluates rules in order of priority
- * - Supports multiple extraction strategies (direct mapping, regex, substring, combine columns, etc.)
- * - Supports both column-based (delimited) and position-based (fixed-width) parsing
- * - Allows conditional rule application based on row data
- * - Provides fallback values when extraction fails
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -47,28 +39,19 @@ public class RRNBuilderService {
             return pipeline.getGlobalFallback();
         }
 
-        log.debug("Extracting RRN with {} rules. Line length: {}, Row columns: {}", 
-                pipeline.getRules().size(), 
-                line != null ? line.length() : 0, 
-                hasRow ? row.length : 0);
-
         for (ReferenceRule rule : pipeline.getRules()) {
             try {
                 log.debug("Evaluating rule '{}' (type: {}, priority: {})", 
                         rule.getName(), rule.getType(), rule.getPriorityOrder());
-                
-                // Check if this is a position-based rule
+
                 boolean isPositionBased = rule.getStartPosition() != null && rule.getEndPosition() != null;
-                
-                // Skip column-based rules if we don't have a row array
+
                 if (!isPositionBased && !hasRow) {
-                    log.debug("Rule '{}' requires column index but row is empty, skipping", rule.getName());
                     continue;
                 }
                 
                 // Step 1: Check if rule conditions are met (skip for position-based when no row)
                 if (hasRow && !evaluateConditions(rule, row)) {
-                    log.debug("Rule '{}' conditions not met, skipping", rule.getName());
                     continue;
                 }
 
@@ -95,16 +78,12 @@ public class RRNBuilderService {
             }
         }
 
-        // No rules succeeded, return global fallback
-        log.debug("No rules succeeded in extracting RRN, using global fallback: {}", 
-                pipeline.getGlobalFallback());
         return pipeline.getGlobalFallback();
     }
 
     private boolean evaluateConditions(ReferenceRule rule, String[] row) {
         List<RuleCondition> conditions = rule.getConditions();
-        
-        // No conditions means rule always applies
+
         if (conditions == null || conditions.isEmpty()) {
             return true;
         }
@@ -159,8 +138,8 @@ public class RRNBuilderService {
         return switch (operator) {
             case CONTAINS -> actualValue.contains(expectedValue);
             case NOT_CONTAINS -> !actualValue.contains(expectedValue);
-            case EQUALS -> actualValue.equals(expectedValue);
-            case NOT_EQUALS -> !actualValue.equals(expectedValue);
+            case EQUALS -> numericAwareEquals(actualValue, expectedValue, caseSensitive);
+            case NOT_EQUALS -> !numericAwareEquals(actualValue, expectedValue, caseSensitive);
             case MATCHES -> {
                 try {
                     Pattern pattern = Pattern.compile(compareValue);
@@ -213,6 +192,28 @@ public class RRNBuilderService {
         };
     }
 
+    private boolean numericAwareEquals(String actualValue, String expectedValue, boolean caseSensitive) {
+        if (actualValue == null || expectedValue == null) {
+            return Objects.equals(actualValue, expectedValue);
+        }
+
+        String trimmedActual = actualValue.trim();
+        String trimmedExpected = expectedValue.trim();
+
+        try {
+            BigDecimal numActual = new BigDecimal(trimmedActual);
+            BigDecimal numExpected = new BigDecimal(trimmedExpected);
+            return numActual.compareTo(numExpected) == 0;
+        } catch (NumberFormatException e) {
+        }
+
+        if (caseSensitive) {
+            return trimmedActual.equals(trimmedExpected);
+        } else {
+            return trimmedActual.equalsIgnoreCase(trimmedExpected);
+        }
+    }
+
     private String applyRule(ReferenceRule rule, String[] row, String line) {
         RuleType ruleType = rule.getType();
         if (ruleType == null) {
@@ -226,11 +227,9 @@ public class RRNBuilderService {
             case SUBSTRING -> applySubstringRule(rule, row, line);
             case COMBINE -> applyCombineRule(rule, row, line);
             case DB_LOOKUP, CROSS_REFERENCE -> {
-                log.warn("Rule type {} not yet implemented for rule '{}'", ruleType, rule.getName());
                 yield null;
             }
             default -> {
-                log.warn("Unknown rule type: {} for rule '{}'", ruleType, rule.getName());
                 yield null;
             }
         };
@@ -241,11 +240,6 @@ public class RRNBuilderService {
     private String applyDirectRule(ReferenceRule rule, String[] row, String line) {
         // Check if using position-based extraction
         if (rule.getStartPosition() != null && rule.getEndPosition() != null) {
-            log.debug("Using position-based extraction for rule '{}': positions {}-{}", 
-                    rule.getName(), rule.getStartPosition(), rule.getEndPosition());
-            log.debug("Raw line length: {}, line preview: {}", 
-                    line != null ? line.length() : 0, 
-                    line != null && line.length() > 50 ? line.substring(0, 50) + "..." : line);
             return extractByPosition(line, rule.getStartPosition(), rule.getEndPosition());
         }
         
@@ -475,7 +469,7 @@ public class RRNBuilderService {
         StringBuilder combined = new StringBuilder();
         String separator = rule.getValueSeparator();
         if (separator == null) {
-            separator = ""; // Default to no separator
+            separator = "";
         }
 
         boolean hasValue = false;
@@ -556,14 +550,7 @@ public class RRNBuilderService {
         }
     }
     
-    /**
-     * Extract RRN from XML element using reference pipeline
-     * 
-     * @param pipeline The reference pipeline containing extraction rules
-     * @param element The XML element (transaction record)
-     * @param xmlReader The XMLFileReader instance for path extraction
-     * @return Extracted RRN or fallback value
-     */
+
     public String extractRRNFromXML(ReferencePipeline pipeline, org.w3c.dom.Element element, 
                                     co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
         if (pipeline == null || pipeline.getRules() == null || pipeline.getRules().isEmpty()) {
@@ -615,10 +602,7 @@ public class RRNBuilderService {
                 pipeline.getGlobalFallback());
         return pipeline.getGlobalFallback();
     }
-    
-    /**
-     * Evaluate conditions for XML-based rules
-     */
+
     private boolean evaluateXMLConditions(ReferenceRule rule, org.w3c.dom.Element element,
                                           co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
         List<RuleCondition> conditions = rule.getConditions();
@@ -641,10 +625,7 @@ public class RRNBuilderService {
 
         return result;
     }
-    
-    /**
-     * Evaluate a single condition against an XML element
-     */
+
     private boolean evaluateXMLCondition(RuleCondition condition, org.w3c.dom.Element element,
                                          co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
         if (condition == null) {
@@ -680,8 +661,8 @@ public class RRNBuilderService {
         return switch (operator) {
             case CONTAINS -> actualValue.contains(expectedValue);
             case NOT_CONTAINS -> !actualValue.contains(expectedValue);
-            case EQUALS -> actualValue.equals(expectedValue);
-            case NOT_EQUALS -> !actualValue.equals(expectedValue);
+            case EQUALS -> numericAwareEquals(actualValue, expectedValue, caseSensitive);
+            case NOT_EQUALS -> !numericAwareEquals(actualValue, expectedValue, caseSensitive);
             case MATCHES -> {
                 try {
                     Pattern pattern = Pattern.compile(compareValue);
@@ -732,10 +713,7 @@ public class RRNBuilderService {
             }
         };
     }
-    
-    /**
-     * Apply rule to extract value from XML element
-     */
+
     private String applyXMLRule(ReferenceRule rule, org.w3c.dom.Element element,
                                 co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
         RuleType ruleType = rule.getType();
@@ -774,10 +752,7 @@ public class RRNBuilderService {
         String value = extractValueFromXMLPath(element, xmlPath, xmlReader);
         return org.springframework.util.StringUtils.hasText(value) ? value.trim() : null;
     }
-    
-    /**
-     * Apply REGEX rule to extract value from XML
-     */
+
     private String applyXMLRegexRule(ReferenceRule rule, org.w3c.dom.Element element,
                                      co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
         String xmlPath = rule.getXmlPath();
@@ -821,12 +796,8 @@ public class RRNBuilderService {
         
         return null;
     }
-    
-    /**
-     * Apply SUBSTRING rule to extract value from XML
-     */
-    private String applyXMLSubstringRule(ReferenceRule rule, org.w3c.dom.Element element,
-                                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+
+    private String applyXMLSubstringRule(ReferenceRule rule, org.w3c.dom.Element element, XMLFileReader xmlReader) {
         String xmlPath = rule.getXmlPath();
         if (xmlPath == null || xmlPath.trim().isEmpty()) {
             log.warn("No XML path specified for SubstringRule '{}'", rule.getName());
@@ -870,8 +841,7 @@ public class RRNBuilderService {
     /**
      * Apply COMBINE rule to extract and combine values from multiple XML paths
      */
-    private String applyXMLCombineRule(ReferenceRule rule, org.w3c.dom.Element element,
-                                       co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+    private String applyXMLCombineRule(ReferenceRule rule, org.w3c.dom.Element element, XMLFileReader xmlReader) {
         List<String> xmlPaths = rule.getXmlPaths();
         if (xmlPaths == null || xmlPaths.isEmpty()) {
             log.warn("No XML paths specified for CombineRule '{}'", rule.getName());
@@ -908,8 +878,7 @@ public class RRNBuilderService {
     /**
      * Extract value from XML element using path
      */
-    private String extractValueFromXMLPath(org.w3c.dom.Element element, String xmlPath,
-                                           co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+    private String extractValueFromXMLPath(org.w3c.dom.Element element, String xmlPath, XMLFileReader xmlReader) {
         try {
             // Check if path contains @ for attribute extraction
             if (xmlPath.contains("@")) {
