@@ -356,6 +356,32 @@ public enum NotificationType {
             return "Data retrieval for \"" + nameOf(entity) + "\" completed successfully on " + timeOf(entity)
                     + ". Go to Data Retrieval > History to view the retrieved records or download the file.";
         }
+    },
+
+    BRANCH_VARIANCE_ALERT {
+        @Override
+        public String getSubject() {
+            return "Family Bank Recon Master - Outstanding Variance Alert";
+        }
+
+        @Override
+        public String buildContent(Map<String, String> vars) {
+            return wrap(
+                    "Outstanding Variance Detected",
+                    paragraph(
+                            "An outstanding variance has been recorded for this branch during Cash Balances reconciliation. "
+                                    + "Please review the details below and take the necessary action."
+                    ),
+                    branchVarianceBlock(vars),
+                    supportFooter(false)
+            );
+        }
+
+        @Override
+        public String buildUiMessage(NotificationEntity entity) {
+            return "An outstanding variance was detected for your branch on " + timeOf(entity)
+                    + ". Please review the reconciliation results and resolve the variance.";
+        }
     },;
 
 
@@ -634,6 +660,39 @@ public enum NotificationType {
 
                         "</div>";
     }
+    private static String branchVarianceBlock(Map<String, String> vars) {
+        return
+                "<div style=\"" +
+                        "margin:0 0 20px 0;" +
+                        "padding:15px;" +
+                        "background-color:#FEF2F2;" +
+                        "border-left:4px solid #EF4444;" +
+                        "border-radius:4px;\">" +
+
+                        "<p style=\"" + LABEL + "\">Branch</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; font-weight:bold;\">" + safe(vars.get("branch")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Currency</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("currency")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">GL Number</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("glNumber")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Core Closing Balance</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("sourceClosing")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Vault Closing Balance</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px;\">" + safe(vars.get("destinationClosing")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Net Variance</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:10px; color:#B91C1C; font-weight:bold;\">" + safe(vars.get("netVariance")) + "</p>" +
+
+                        "<p style=\"" + LABEL + "\">Recon Date</p>" +
+                        "<p style=\"" + BODY + "margin-bottom:0;\">" + safe(vars.get("reconDate")) + "</p>" +
+
+                        "</div>";
+    }
+
     private static String safe(String value) {
         return value == null ? "" : value
                 .replace("&", "&amp;")
