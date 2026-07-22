@@ -685,12 +685,16 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long currentSessionId, Long moduleId) {
         LocalDate previousLocalDate = toLocalDate(previousDate);
         LocalDate targetLocalDate = toLocalDate(targetDate);
-        var maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
-                .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
-        log.warn("max session id is {}",maxModuleSession);
+
+
+
+        Integer maxModuleSession=null;
 
         ModuleSession currentModuleSession=null;
         if (currentSessionId != null) {
+             maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
+                    .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
+            log.warn("max session id is {}",maxModuleSession);
             currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
             log.warn("current module session {}",currentModuleSession);
         }
@@ -708,6 +712,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                 if (transaction.getStatus().equals("Match")) {
                     transaction.setMatchedOnSessionId(null);
                 }
+
                 assert currentModuleSession != null;
                 handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
             } else {
