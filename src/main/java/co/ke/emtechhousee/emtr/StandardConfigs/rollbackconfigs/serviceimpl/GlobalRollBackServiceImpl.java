@@ -138,9 +138,13 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
     @Transactional
     public GlobalRollbackRequest verifyReconcilialitionRollBackRequest(VerifyRollbackRequestDto verifyRollbackRequestDto) {
+
+
         GlobalRollbackRequest request = globalRollbackRequestRepository.findById(verifyRollbackRequestDto.getEntityId()).orElseThrow(() ->
                 new ResourceNotFoundException("Roll back not found"));
-
+//if(request.getToDate()!=null){
+//    List<LocalDate> listReconDate=request.getToDate().datesUntil(request.getReconDate().plusDays(1)).toList();
+//}
 
         var moduleType = request.getModuleType();
 
@@ -315,6 +319,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
             }
             request.setReconDate(dto.getReconDate());
+            request.setToDate(dto.getToDate());
             request.setReason(dto.getReason());
 
             request.setRequestStatus(RequestStatus.PENDING_APPROVAL);
