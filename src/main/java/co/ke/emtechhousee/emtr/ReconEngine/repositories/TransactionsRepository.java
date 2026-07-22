@@ -704,30 +704,43 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
       AND EXISTS (
             SELECT 1
             FROM t.outstandingTrackers ot
-            WHERE ot.firstSeenDate <= :reconDate
-              AND ot.lastSeenDate >= :reconDate
-              AND (
+            WHERE
+                (
+                    ot.firstSeenDate < :reconDate
+                    OR (
+                        ot.firstSeenDate = :reconDate
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.firstSeenSessionId <= :sessionId
+                        )
+                    )
+                )
+                AND
+                (
+                    ot.lastSeenDate > :reconDate
+                    OR (
+                        ot.lastSeenDate = :reconDate
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.lastSeenSessionId >= :sessionId
+                        )
+                    )
+                )
+                AND (
                     :status IS NULL
                     OR UPPER(:status) = 'ALL'
                     OR :status = '*'
                     OR UPPER(ot.status) = UPPER(:status)
-              )
-              AND (
-                    :sessionId IS NULL
-                    OR (
-                        ot.firstSeenSessionId <= :sessionId
-                        AND ot.lastSeenSessionId >= :sessionId
-                    )
-              )
+                )
       )
-""")
-    Double sumTranAmountByOutstandingStatusAtReconDateAndSession(
-            @Param("status") String status,
-            @Param("glMaintenance") GlMaintenance glMaintenance,
-            @Param("reconDate") Date reconDate,
-            @Param("sourceType") SourceType sourceType,
-            @Param("sessionId") Long sessionId
-    );
+    """)
+        Double sumTranAmountByOutstandingStatusAtReconDateAndSession(
+                @Param("status") String status,
+                @Param("glMaintenance") GlMaintenance glMaintenance,
+                @Param("reconDate") Date reconDate,
+                @Param("sourceType") SourceType sourceType,
+                @Param("sessionId") Long sessionId
+        );
 
     @Query("""
     SELECT DISTINCT t
@@ -755,30 +768,43 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     @Query("""
-    SELECT DISTINCT t
-    FROM Transactions t
-    WHERE t.glMaintenance = :glMaintenance
-      AND t.source = :sourceType
-      AND EXISTS (
-            SELECT 1
-            FROM t.outstandingTrackers ot
-            WHERE ot.firstSeenDate <= :reconDate
-              AND ot.lastSeenDate >= :reconDate
-              AND (
-                    :status IS NULL
-                    OR UPPER(:status) = 'ALL'
-                    OR :status = '*'
-                    OR UPPER(ot.status) = UPPER(:status)
-              )
-              AND (
-                    :sessionId IS NULL
-                    OR (
-                        ot.firstSeenSessionId <= :sessionId
-                        AND ot.lastSeenSessionId >= :sessionId
+SELECT DISTINCT t
+FROM Transactions t
+WHERE t.glMaintenance = :glMaintenance
+  AND t.source = :sourceType
+  AND EXISTS (
+        SELECT 1
+        FROM t.outstandingTrackers ot
+        WHERE
+            (
+                ot.firstSeenDate < :reconDate
+                OR (
+                    ot.firstSeenDate = :reconDate
+                    AND (
+                        :sessionId IS NULL
+                        OR ot.firstSeenSessionId <= :sessionId
                     )
-              )
-      )
-    """)
+                )
+            )
+            AND
+            (
+                ot.lastSeenDate > :reconDate
+                OR (
+                    ot.lastSeenDate = :reconDate
+                    AND (
+                        :sessionId IS NULL
+                        OR ot.lastSeenSessionId >= :sessionId
+                    )
+                )
+            )
+            AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR :status = '*'
+                OR UPPER(ot.status) = UPPER(:status)
+            )
+  )
+""")
     List<Transactions> findByOutstandingStatusAtReconDateAndSourceAndSession(
             @Param("status") String status,
             @Param("glMaintenance") GlMaintenance glMaintenance,
@@ -786,7 +812,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sourceType") SourceType sourceType,
             @Param("sessionId") Long sessionId
     );
-
 
 
     @Modifying
