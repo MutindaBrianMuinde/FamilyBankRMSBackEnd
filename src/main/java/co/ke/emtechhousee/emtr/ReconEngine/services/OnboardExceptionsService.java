@@ -229,7 +229,7 @@ public class OnboardExceptionsService {
                 }
 
                 // ── GATE 2: Date — fall back to the file's first valid date rather than skipping ──
-                Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
+                /*Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
                 if (reconDate == null) {
                     if (fallbackReconDate == null) {
                         skippedRows.add(new SkippedRow(
@@ -243,6 +243,18 @@ public class OnboardExceptionsService {
                     reconDate = fallbackReconDate;
                     log.warn("Row {} has no valid date — defaulted to first record's date '{}'. raw_date='{}' narration='{}' ref='{}'",
                             currentRowNum, fallbackReconDate, rawDate, rawNarr, rawRef);
+                }*/
+
+                // ── GATE 2: Date — row MUST have its own parseable date, no fallback ──
+                Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
+                if (reconDate == null) {
+                    skippedRows.add(new SkippedRow(
+                            currentRowNum, SkipReason.NULL_DATE,
+                            rawDate, rawAmount, rawNarr, rawRef,
+                            "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() + " present but no date could be parsed for this row"));
+                    log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}'",
+                            currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
+                    continue;
                 }
 
                 Date   valueDate         = valueDateIdx    != null ? getDate(row.getCell(valueDateIdx))                    : null;
