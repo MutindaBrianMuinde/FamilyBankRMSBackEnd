@@ -825,6 +825,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     interface StatusCount {
         String getStatus();
         Long getCount();
+        BigDecimal getAmount();
     }
 
     // t.status is mutable — it reflects a record's CURRENT state, not its state as of a given
@@ -862,7 +863,33 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.glMaintenance.id = :glId
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
+    """)
+    BigDecimal sumMatchAmountForGlAndMatchDate(
+            @Param("matchDate")  Date matchDate,
+            @Param("glId")       Long glId
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.glMaintenance.id = :glId
+          AND t.session.id = :sessionId
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
+    """)
+    BigDecimal sumMatchAmountForGlAndMatchDateAndSession(
+            @Param("matchDate")  Date matchDate,
+            @Param("glId")       Long glId,
+            @Param("sessionId")  Long sessionId
+    );
+
+    @Query("""
+        SELECT ot.status AS status, COUNT(DISTINCT t) AS count, COALESCE(SUM(t.tranAmount), 0) AS amount
         FROM Transactions t
         JOIN t.outstandingTrackers ot
         WHERE t.glMaintenance.id = :glId
@@ -877,7 +904,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
+        SELECT ot.status AS status, COUNT(DISTINCT t) AS count, COALESCE(SUM(t.tranAmount), 0) AS amount
         FROM Transactions t
         JOIN t.outstandingTrackers ot
         WHERE t.glMaintenance.id = :glId
