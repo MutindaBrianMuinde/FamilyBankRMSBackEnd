@@ -32,7 +32,7 @@ public class CurrencyService {
     public void createCurrency(CurrencyRequest request) throws DuplicateKeyException {
         log.info("Creating currency: {}", request.getCurrencyName());
 
-        if (currencyRepository.existsByCurrencyName(request.getCurrencyName())) {
+        if (currencyRepository.existsByCurrencyName(request.getCurrencyName()) || currencyRepository.existsByCurrencyCode(request.getCurrencyCode())) {
             audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, String.format("Failed to create currency: Name '%s' already exists", request.getCurrencyName()));
             throw new DuplicateKeyException( "Currency already exists");
         }
@@ -52,6 +52,7 @@ public class CurrencyService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND"));
 
         String oldName = currency.getCurrencyName();
+        String oldCode = currency.getCurrencyCode();
 
         if (!currency.getCurrencyName().equals(request.getCurrencyName()) &&
                 currencyRepository.existsByCurrencyName(request.getCurrencyName())) {

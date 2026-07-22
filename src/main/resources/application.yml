@@ -1,6 +1,10 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/brian-muinde/Downloads/FamilyBankProject/fam-recon-master-backend/
 
 production: false
+
+visa:
+  decryption:
+    passphrase: visa2014
 
 server:
   port: 3324
@@ -85,22 +89,6 @@ spring:
             required: true
 
 
-logging:
-  level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
-    org:
-      hibernate:
-        SQL: error
-        type:
-          descriptor:
-            sql:
-              BasicBinder: TRACE
 
 #jwt configs
 jwt:

@@ -18,6 +18,7 @@ import co.ke.emtechhousee.emtr.Utils.Analytics.DynamicAnalyticsService;
 import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +66,7 @@ public class ManualExecutionService {
     private final DynamicAnalyticsService dynamicAnalyticsService;
     private final DynamicAnalyticsRepository analyticsRepository;
     private final ReconStatusRepo reconStatusRepo;
+    private final ReconMgtService reconMgtService;
 
 
     public EntityResponse<?> getTransactionsForManualMatching(
@@ -408,6 +410,7 @@ public class ManualExecutionService {
 
         LocalDateTime now = LocalDateTime.now();
         Set<Long> processed = new HashSet<>();
+        Set<GlAnalyticsScope> touchedScopes = new HashSet<>();
 
         for (Long transactionId : request.getTransactionIds()) {
 
@@ -438,10 +441,12 @@ public class ManualExecutionService {
                     if (tx.getSession() != null) {
                         tx.setMatchedOnSessionId(tx.getSession().getId());
                     }
+                    touchedScopes.add(scopeOf(tx));
                 } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
                     tx.setStatus(CONSTANTS.EXCEPTION);
                     tx.setMatchDate(null);
                     tx.setMatchedOnSessionId(null);
+                    touchedScopes.add(scopeOf(tx));
                 }
                 transactionsRepository.save(tx);
                 continue;
@@ -477,6 +482,8 @@ public class ManualExecutionService {
                 if (counterpart.getSession() != null) {
                     counterpart.setMatchedOnSessionId(counterpart.getSession().getId());
                 }
+                touchedScopes.add(scopeOf(tx));
+                touchedScopes.add(scopeOf(counterpart));
             }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
 
                 tx.setStatus(CONSTANTS.EXCEPTION);
@@ -485,6 +492,8 @@ public class ManualExecutionService {
                 counterpart.setStatus(CONSTANTS.EXCEPTION);
                 counterpart.setMatchDate(null);
                 counterpart.setMatchedOnSessionId(null);
+                touchedScopes.add(scopeOf(tx));
+                touchedScopes.add(scopeOf(counterpart));
 
             }
 
@@ -496,7 +505,23 @@ public class ManualExecutionService {
             transactionsRepository.save(tx);
             transactionsRepository.save(counterpart);
         }
+
+        for (GlAnalyticsScope scope : touchedScopes) {
+            reconMgtService.recomputeGlAnalytics(
+                    scope.moduleTypeId(), scope.glId(), scope.reconDate(), scope.sessionId());
+        }
     }
+
+    private GlAnalyticsScope scopeOf(Transactions tx) {
+        return new GlAnalyticsScope(
+                tx.getModuleTypeId(),
+                tx.getGlMaintenance() != null ? tx.getGlMaintenance().getId() : null,
+                tx.getReconDate(),
+                tx.getSession() != null ? tx.getSession().getId() : null
+        );
+    }
+
+    private record GlAnalyticsScope(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {}
 
     private boolean isManualManyToManyEnabled(Transactions tx) {
         if (tx == null) {
