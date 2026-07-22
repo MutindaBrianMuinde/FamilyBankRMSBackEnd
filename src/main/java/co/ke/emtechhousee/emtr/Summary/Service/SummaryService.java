@@ -1,5 +1,8 @@
 package co.ke.emtechhousee.emtr.Summary.Service;
 
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
@@ -16,6 +19,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,9 +56,6 @@ import net.objecthunter.exp4j.ExpressionBuilder;
 public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
-    /** Rows kept in memory per sheet before SXSSF flushes them to the temp file. Must stay
-     * comfortably above the largest per-GL calculation-tree render, whose temp-sheet rows
-     * are read back before the sheet is discarded. */
     private static final int SUMMARY_STREAMING_ROW_WINDOW = 1000;
     private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
     private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
@@ -81,8 +82,10 @@ public class SummaryService {
     private final TransactionsRepository transactionsRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepository;
     private final ReconBranchesRepository reconBranchesRepository;
+    private final AuditTrailProvider audit;
     private final ThreadLocal<Map<TemplateSourceCacheKey, TemplateSourceCacheEntry>> templateSourceCache = ThreadLocal.withInitial(HashMap::new);
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
+    
 
     /** Export-scoped cache for status transaction fetches — branch-split rendering re-requests
      * the identical (status, GL, source) result set once per branch and filters it in memory,
@@ -98,6 +101,10 @@ public class SummaryService {
             boolean includePending,
             String creditDebit
     ) {}
+
+    /** One configured calculation row for the lightweight summary preview — label plus its
+     * resolved value per GL (keyed by GL number), skipping section sub-tables entirely. */
+    public record SummaryPreviewRow(String label, Map<String, Double> valuesByGl) {}
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         SXSSFWorkbook workbook = null;
@@ -257,7 +264,15 @@ public class SummaryService {
         workbook.write(out);
         workbook.close();
 
+        audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
+                Map.of("moduleId", moduleId, "moduleName", moduleName, "reconDate", reconDate, "layout", "accumulated"),
+                "Generated accumulated summary report for module: " + moduleName);
         return out.toByteArray();
+        } catch (Exception e) {
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
+                    Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "reconDate", String.valueOf(reconDate), "layout", "accumulated", "reason", String.valueOf(e.getMessage())),
+                    "Failed to generate accumulated summary report for module: " + moduleName);
+            throw e;
         } finally {
             if (workbook != null) {
                 workbook.dispose();
@@ -284,9 +299,105 @@ public class SummaryService {
                 .filter(gl -> glMaintenanceId != null && glMaintenanceId.equals(gl.getId()))
                 .toList();
 
-        if (activeGls.isEmpty()) {
-            throw new IllegalStateException("No active reconciliation GLs found for this module and GL");
+            if (activeGls.isEmpty()) {
+                throw new IllegalStateException("No active reconciliation GLs found for this module and GL");
+            }
+
+            workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+            // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
+            // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
+            workbook.setZip64Mode(Zip64Mode.AsNeeded);
+            workbook.setForceFormulaRecalculation(true);
+            SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
+
+            renderGlSummarySheet(workbook, styles, activeGls.getFirst(), moduleId, moduleName, reconDate, sessionId, branchCode, null);
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            workbook.close();
+
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
+                    Map.of("moduleId", moduleId, "moduleName", moduleName, "glMaintenanceId", glMaintenanceId, "reconDate", reconDate),
+                    "Generated per-GL summary report for module: " + moduleName);
+            return out.toByteArray();
+        } catch (Exception e) {
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
+                    Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "glMaintenanceId", String.valueOf(glMaintenanceId), "reconDate", String.valueOf(reconDate), "reason", String.valueOf(e.getMessage())),
+                    "Failed to generate per-GL summary report for module: " + moduleName);
+            throw e;
+        } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
+            clearTemplateSourceCache();
+            clearStatusTransactionsCache();
+            clearRequestedBranchFilter();
         }
+    }
+
+    /**
+     * Module-level "per GL" summary: one workbook, one sheet per active GL, each sheet rendered
+     * exactly like generateSummaryExcelForGl would for that GL alone — as opposed to
+     * generateSummaryExcel's "accumulated" layout (every GL as a column in one shared sheet).
+     */
+    public byte[] generateSummaryExcelPerGlSheets(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+        SXSSFWorkbook workbook = null;
+        try {
+            setRequestedBranchFilter(moduleId, branchCode);
+            List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
+            if (activeGls.isEmpty()) {
+                throw new IllegalStateException("No active reconciliation GLs found for this module");
+            }
+
+            workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
+            workbook.setZip64Mode(Zip64Mode.AsNeeded);
+            workbook.setForceFormulaRecalculation(true);
+            SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
+
+            Set<String> usedSheetNames = new HashSet<>();
+            long totalRenderedRecords = 0L;
+            for (GlMaintenance gl : activeGls) {
+                totalRenderedRecords += renderGlSummarySheet(workbook, styles, gl, moduleId, moduleName, reconDate, sessionId, branchCode, usedSheetNames);
+            }
+
+            log.info("Summary export (per-GL sheets) rendered total records: {} (moduleId={}, reconDate={}, gls={})",
+                    totalRenderedRecords, moduleId, reconDate, activeGls.size());
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            workbook.close();
+
+            return out.toByteArray();
+        } finally {
+            if (workbook != null) {
+                workbook.dispose();
+            }
+            clearTemplateSourceCache();
+            clearStatusTransactionsCache();
+            clearRequestedBranchFilter();
+        }
+    }
+
+    /**
+     * Renders one GL's summary (config resolution + full worksheet rendering) into a new sheet
+     * on the given shared workbook. Shared by generateSummaryExcelForGl (usedSheetNames=null —
+     * single sheet, plain name, behavior unchanged from before this method was extracted) and
+     * generateSummaryExcelPerGlSheets (usedSheetNames non-null — sheet names get GL-qualified
+     * and deduped since every GL's sheet lands in the same workbook). Returns records rendered.
+     */
+    private long renderGlSummarySheet(
+            SXSSFWorkbook workbook,
+            SummaryExcelStyles styles,
+            GlMaintenance gl,
+            Long moduleId,
+            String moduleName,
+            Date reconDate,
+            Long sessionId,
+            String branchCode,
+            Set<String> usedSheetNames
+    ) throws Exception {
+        List<GlMaintenance> activeGls = List.of(gl);
+        Long glMaintenanceId = gl.getId();
 
         String requestedBranchMode = resolveRequestedBranchMode(branchCode);
         Optional<SummaryConfig> configOpt = findPerGlSummaryConfig(moduleId, glMaintenanceId, requestedBranchMode)
@@ -316,16 +427,18 @@ public class SummaryService {
         String headerConfigJson = configOpt.map(SummaryConfig::getHeaderConfig).orElse(null);
         String headerOrientation = configOpt.map(SummaryConfig::getHeaderOrientation).orElse("HORIZONTAL");
 
-        workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
-        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
-        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
-        workbook.setZip64Mode(Zip64Mode.AsNeeded);
-        workbook.setForceFormulaRecalculation(true);
-        SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
         Map<String, Object> tree = computationTreeJson != null
                 ? objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {})
                 : null;
-        Sheet sheet = workbook.createSheet(resolvePrimaryWorksheetSheetName(tree, moduleName));
+
+        String sheetName = resolvePrimaryWorksheetSheetName(tree, moduleName);
+        if (usedSheetNames != null) {
+            String glLabel = gl.getGlNumber() != null && !gl.getGlNumber().isBlank() ? gl.getGlNumber() : String.valueOf(gl.getId());
+            String qualified = sanitizeWorksheetName(sheetName + "_" + glLabel);
+            sheetName = buildUniqueSheetName(qualified != null && !qualified.isBlank() ? qualified : sanitizeWorksheetName("GL_" + gl.getId()), usedSheetNames);
+            usedSheetNames.add(sheetName);
+        }
+        Sheet sheet = workbook.createSheet(sheetName);
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
@@ -440,15 +553,81 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        workbook.write(out);
-        workbook.close();
+        return totalRenderedRecords[0];
+    }
 
-        return out.toByteArray();
-        } finally {
-            if (workbook != null) {
-                workbook.dispose();
+    /**
+     * Lightweight preview of just the configured calculation rows — label + resolved value per
+     * GL — skipping section sub-tables (status breakdowns) entirely and never touching POI/the
+     * workbook, so it's cheap enough to call before committing to a full download. Only
+     * supported for summary configs using the newer worksheet-ordered layout; configs still on
+     * the legacy matrix layout throw, since that renderer has no equivalent flat item list.
+     */
+    public List<SummaryPreviewRow> getSummaryPreviewValues(Date reconDate, Long moduleId, Long glMaintenanceId, Long sessionId, String branchCode) throws Exception {
+        try {
+            setRequestedBranchFilter(moduleId, branchCode);
+            String requestedBranchMode = resolveRequestedBranchMode(branchCode);
+
+            List<GlMaintenance> activeGls = glMaintenanceRepo.findActiveReconciliationGlsManagedUnderModuleType(moduleId);
+            if (glMaintenanceId != null) {
+                activeGls = activeGls.stream().filter(gl -> glMaintenanceId.equals(gl.getId())).toList();
             }
+            if (activeGls.isEmpty()) {
+                throw new IllegalStateException("No active reconciliation GLs found for this module" + (glMaintenanceId != null ? " and GL" : ""));
+            }
+
+            Optional<SummaryConfig> configOpt = glMaintenanceId != null
+                    ? findPerGlSummaryConfig(moduleId, glMaintenanceId, requestedBranchMode)
+                        .or(() -> "PER_BRANCH".equals(requestedBranchMode) ? findPerGlSummaryConfig(moduleId, glMaintenanceId, "ACCUMULATED") : Optional.empty())
+                        .or(() -> findSummaryConfigByScope(moduleId, "GENERAL", requestedBranchMode))
+                        .or(() -> "PER_BRANCH".equals(requestedBranchMode) ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED") : Optional.empty())
+                        .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId))
+                    : findSummaryConfigByScope(moduleId, "GENERAL", requestedBranchMode)
+                        .or(() -> "PER_BRANCH".equals(requestedBranchMode) ? findSummaryConfigByScope(moduleId, "GENERAL", "ACCUMULATED") : Optional.empty())
+                        .or(() -> summaryConfigRepository.findByModuleTypeId(moduleId));
+
+            String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
+            String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
+            String statusesJson = configOpt.map(SummaryConfig::getStatuses).orElse(null);
+
+            Map<String, Object> tree = computationTreeJson != null
+                    ? objectMapper.readValue(computationTreeJson, new TypeReference<LinkedHashMap<String, Object>>() {})
+                    : null;
+
+            if (!hasWorksheetLayout(tree)) {
+                throw new IllegalStateException(
+                        "Preview isn't available for this module's summary config (legacy matrix layout) — download the report instead.");
+            }
+
+            List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
+            List<WorksheetOrderedItem> orderedItems = extractWorksheetOrderedItems(tree).stream()
+                    .filter(item -> !"section".equalsIgnoreCase(item.kind))
+                    .filter(item -> item.sheetName == null || item.sheetName.isBlank())
+                    .toList();
+            Map<String, Map<String, Object>> calculationMap = extractCalculationMap(tree);
+            Map<Long, Map<String, Double>> computedValuesByGl = new HashMap<>();
+
+            List<SummaryPreviewRow> rows = new ArrayList<>();
+            for (WorksheetOrderedItem item : orderedItems) {
+                String label = resolveWorksheetLabel(item, activeGls, reconDate, sessionId);
+                if (label == null || label.isBlank()) {
+                    continue;
+                }
+                Map<String, Double> valuesByGl = new LinkedHashMap<>();
+                for (GlMaintenance gl : activeGls) {
+                    Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), k -> new HashMap<>());
+                    double value = isCalculatedWorksheetKind(item.kind)
+                            ? evaluateWorksheetCalculationValue(item, calculationMap, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections)
+                            : resolveValue(item.source, gl, reconDate, customBalances, sessionId, configuredStatusSections);
+                    if (item.outputName != null && !item.outputName.isBlank()) {
+                        registerOutputValue(computedValues, item.outputName, value);
+                    }
+                    valuesByGl.put(gl.getGlNumber(), value);
+                }
+                rows.add(new SummaryPreviewRow(label, valuesByGl));
+            }
+            return rows;
+        } finally {
             clearTemplateSourceCache();
             clearStatusTransactionsCache();
             clearRequestedBranchFilter();

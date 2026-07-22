@@ -209,6 +209,7 @@ public class ReconciliationEngine {
 
             allCoreRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
             allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+            reconProgressTracker.update(moduleTypeId, "Normalizing records", 48);
 
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
@@ -270,6 +271,7 @@ public class ReconciliationEngine {
 
                 log.info("Controlled GL mode enabled: Credits={}, Debits={}", allCoreRecords.size(), allThirdPartyRecords.size());
             }
+            reconProgressTracker.update(moduleTypeId, "Filtering charge transactions", 51);
 
             log.info(".........................................................................");
 
@@ -404,6 +406,7 @@ public class ReconciliationEngine {
                             }
                         });
             }
+            reconProgressTracker.update(moduleTypeId, "Deduplicating core records", 55);
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -464,6 +467,7 @@ public class ReconciliationEngine {
                             }
                         });
             }
+            reconProgressTracker.update(moduleTypeId, "Deduplicating third-party records", 59);
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
@@ -523,14 +527,15 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            Map<Long, Map<String, Long>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
+            Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
             reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
             varianceTracking.cleanUp();
         }
     }
 
-    private Map<Long, Map<String, Long>> computeGlStatusCounts(List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords) {
-        Map<Long, Map<String, Long>> countsByGlId = new HashMap<>();
+    private Map<Long, Map<String, ReconMgtService.StatusAggregate>> computeGlStatusCounts(List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords) {
+        Map<Long, Map<String, long[]>> countsByGlId = new HashMap<>();
+        Map<Long, Map<String, BigDecimal>> amountsByGlId = new HashMap<>();
         for (List<Transactions> records : List.of(allCoreRecords, allThirdPartyRecords)) {
             if (records == null) continue;
             for (Transactions tx : records) {
@@ -538,10 +543,22 @@ public class ReconciliationEngine {
                 Long glId = tx.getGlMaintenance().getId();
                 String statusName = tx.getStatus() != null ? tx.getStatus() : "Unknown";
                 countsByGlId.computeIfAbsent(glId, k -> new LinkedHashMap<>())
-                        .merge(statusName, 1L, Long::sum);
+                        .computeIfAbsent(statusName, k -> new long[1])[0]++;
+                BigDecimal amount = tx.getTranAmount() != null ? tx.getTranAmount() : BigDecimal.ZERO;
+                amountsByGlId.computeIfAbsent(glId, k -> new LinkedHashMap<>())
+                        .merge(statusName, amount, BigDecimal::add);
             }
         }
-        return countsByGlId;
+
+        Map<Long, Map<String, ReconMgtService.StatusAggregate>> result = new HashMap<>();
+        countsByGlId.forEach((glId, statusCounts) -> {
+            Map<String, ReconMgtService.StatusAggregate> perStatus = new LinkedHashMap<>();
+            Map<String, BigDecimal> statusAmounts = amountsByGlId.getOrDefault(glId, Collections.emptyMap());
+            statusCounts.forEach((statusName, count) -> perStatus.put(statusName,
+                    new ReconMgtService.StatusAggregate(count[0], statusAmounts.getOrDefault(statusName, BigDecimal.ZERO))));
+            result.put(glId, perStatus);
+        });
+        return result;
     }
 
     public ValidationOutcome checkEngineConfigs(MatchingConfig matchingConfig) throws InvalidConfigException {
@@ -822,6 +839,16 @@ public class ReconciliationEngine {
 
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
+        // Matching has no other natural checkpoint between 60% ("Matching and classifying
+        // transactions" fires just before this method is called) and 75% ("Saving reconciled
+        // transactions", fired inside persistResults once matching is fully done) — this is
+        // usually the single longest-running, most silent stretch of a run. Sample progress off
+        // this per-core-transaction loop instead, throttled to one push per percentage point
+        // (not per transaction) so it stays cheap even for very large transaction counts.
+        int totalCoreTxns = uniqueCoreTxns.size();
+        int processedCoreTxns = 0;
+        int lastReportedMatchPercent = 60;
+
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
@@ -839,6 +866,16 @@ public class ReconciliationEngine {
                 processWithSinglePairer(coreTxn, coreKey, availableThirdParty, tpis, rules,
                         glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
                         perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId);
+            }
+
+            processedCoreTxns++;
+            if (totalCoreTxns > 0) {
+                int percent = Math.min(60 + (int) Math.round((processedCoreTxns / (double) totalCoreTxns) * 15), 75);
+                if (percent > lastReportedMatchPercent) {
+                    lastReportedMatchPercent = percent;
+                    reconProgressTracker.update(coreTxn.getGlMaintenance().getModuleType().getId(),
+                            "Matching and classifying transactions", percent);
+                }
             }
         }
 
