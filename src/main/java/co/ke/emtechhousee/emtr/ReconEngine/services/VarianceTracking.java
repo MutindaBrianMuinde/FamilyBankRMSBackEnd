@@ -8,7 +8,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +27,7 @@ public class VarianceTracking {
 
     private final MatchVarianceTrackerRepository matchVarianceTrackerRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
+    private final VarianceEmailNotifier varianceEmailNotifier;
 
     private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> matchedVarianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
 
@@ -145,14 +145,14 @@ public class VarianceTracking {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void persistAutoBalanceVariances(List<GlMaintenance> gls, Date reconDate, Map<String, Map<String, Transactions>> coreRrnGroups, Map<String, Map<String, Transactions>> thirdPartyRrnGroups) {
+    public void persistAutoBalanceVariances(Date reconDate, Map<String, Map<String, Transactions>> coreRrnGroups, Map<String, Map<String, Transactions>> thirdPartyRrnGroups) {
 
-        List<OutstandingVarianceTracker> trackers = new ArrayList<>();
+        record TrackerKey(Long glId, String branch, String currency) {}
 
+        Map<TrackerKey, OutstandingVarianceTracker> trackerMap = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, Transactions>> coreEntry : coreRrnGroups.entrySet()) {
             String groupKey = coreEntry.getKey();
             Map<String, Transactions> coreDupKeyMap = coreEntry.getValue();
-
             if (coreDupKeyMap == null || coreDupKeyMap.isEmpty()) continue;
 
             Map<String, Transactions> tpDupKeyMap = thirdPartyRrnGroups.get(groupKey);
@@ -163,9 +163,24 @@ public class VarianceTracking {
 
             BigDecimal rawCoreClosing = firstCore.getClosingBalance();
             BigDecimal rawTpClosing = tpEntry.getClosingBalance();
-
             if (rawCoreClosing == null || rawTpClosing == null) {
-                log.warn("AutoBalanceVariance: skipping group={} — missing closing balance. core={} tp={}", groupKey, rawCoreClosing, rawTpClosing);
+                log.warn("AutoBalanceVariance: skipping group={} — missing closing balance. core={} tp={}",
+                        groupKey, rawCoreClosing, rawTpClosing);
+                continue;
+            }
+
+            GlMaintenance gl = firstCore.getGlMaintenance();
+            String branch = firstCore.getBranch();
+            String currency = firstCore.getTransactionCurrency();
+            TrackerKey key = new TrackerKey(gl.getId(), branch, currency);
+
+            if (trackerMap.containsKey(key)) {
+                OutstandingVarianceTracker existing = trackerMap.get(key);
+                BigDecimal existingCoreClosing = existing.getSourceClosingBalance();
+                if (existingCoreClosing.compareTo(rawCoreClosing.abs()) != 0) {
+                    log.warn("AutoBalanceVariance: conflicting closing balances for gl={} branch={} currency={} — existing={} new={}",
+                            gl.getId(), branch, currency, existingCoreClosing, rawCoreClosing.abs());
+                }
                 continue;
             }
 
@@ -173,12 +188,7 @@ public class VarianceTracking {
             BigDecimal tpClosing = rawTpClosing.abs();
             BigDecimal netVariance = coreClosing.subtract(tpClosing);
 
-            GlMaintenance gl = firstCore.getGlMaintenance();
-            String branch = firstCore.getBranch();
-            String currency = firstCore.getTransactionCurrency();
-
-
-            trackers.add(OutstandingVarianceTracker.builder()
+            trackerMap.put(key, OutstandingVarianceTracker.builder()
                     .glMaintenance(gl)
                     .branch(branch)
                     .currency(currency)
@@ -189,11 +199,25 @@ public class VarianceTracking {
                     .build());
         }
 
-        for (OutstandingVarianceTracker tracker : trackers) {
+        List<OutstandingVarianceTracker> savedTrackers = new ArrayList<>();
+        for (OutstandingVarianceTracker tracker : trackerMap.values()) {
             outstandingVarianceTrackerRepository.deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(tracker.getReconDate(), tracker.getGlMaintenance(), tracker.getBranch(), tracker.getCurrency());
             outstandingVarianceTrackerRepository.flush();
-            outstandingVarianceTrackerRepository.save(tracker);
+            OutstandingVarianceTracker saved = outstandingVarianceTrackerRepository.save(tracker);
+            if (saved.getNetVariance() != null && saved.getNetVariance().compareTo(BigDecimal.ZERO) != 0) {
+                BigDecimal tolerance = BigDecimal.ZERO;
+                if (saved.getGlMaintenance() != null && saved.getGlMaintenance().getTolerance() != null
+                        && saved.getGlMaintenance().getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                    tolerance = saved.getGlMaintenance().getTolerance();
+                }
+                if (saved.getNetVariance().abs().compareTo(tolerance) > 0) {
+                    savedTrackers.add(saved);
+                }
+            }
+        }
 
+        if (!savedTrackers.isEmpty()) {
+            varianceEmailNotifier.sendVarianceAlerts(savedTrackers);
         }
     }
 

@@ -41,12 +41,12 @@ public class ReconTypeConfigProcessor {
     public ReconTypeFileInfo globalFileProcessor(Long glMaintenanceId, SourceType sourceType, String mgtType, String action, GFRProductConfigRequest request) {
         try {
 
-            // 1. Load config from JSON file
-//        ProductsConfig config = ProductsConfig.loadFromFile(fileConfigPath);
             ProductsConfig config;
 
             //TODO update with glMaintenanceId
             if (action.equalsIgnoreCase("Process")) {
+                log.info("GL MAINTENANCE {}", glMaintenanceId);
+                log.info("FILE CONFIG ID {}", request.getFileConfigId());
                 config = configurationLoader.loadFromDatabase(glMaintenanceId, mgtType, request.getFileConfigId());
             } else if (action.equalsIgnoreCase("Preview")) {
                 config = configurationLoader.mapPreviewToProductsConfig(request);
@@ -57,7 +57,6 @@ public class ReconTypeConfigProcessor {
             // 2. Find fileType config dynamically
             ProductsConfig.RecontypeConfig recontypeConfig = config.getProducts().get(glMaintenanceId).get(glMaintenanceId);
             ProductsConfig.FileTypeConfig matchedFileTypeConfig = recontypeConfig.getFileTypes().stream()
-//                    .filter(ft -> ft.getType().equalsIgnoreCase(fileType))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("file config not found. Please check your configuration file and ensure the key exists for GL " + glMaintenanceId));
 
@@ -252,10 +251,6 @@ public class ReconTypeConfigProcessor {
         }
     }
 
-    /**
-     * Build ColumnConfig map from ProductsConfig.Column map
-     * Supports both index-based and position-based configurations
-     */
     private Map<String, ColumnConfig> buildColumnConfigs(Map<String, ProductsConfig.Column> columns) {
         Map<String, ColumnConfig> columnConfigs = new HashMap<>();
 
@@ -290,11 +285,6 @@ public class ReconTypeConfigProcessor {
         return columnConfigs;
     }
 
-    /**
-     * Validates that no column mapping index exceeds the declared total number of columns.
-     * Column indexes are 0-based, so the max valid index is (totalColumns - 1).
-     * Throws FileReaderException with a clear message listing all offending columns.
-     */
     private void validateColumnIndexBounds(Map<String, ColumnConfig> columnConfigs, int totalColumns) {
         List<String> violations = new ArrayList<>();
 
@@ -318,10 +308,6 @@ public class ReconTypeConfigProcessor {
         }
     }
 
-    /**
-     * Convert ProductsConfig.ReferencePipeline to entity ReferencePipeline
-     * This creates a transient entity instance (not persisted) for use in RRN extraction
-     */
     private ReferencePipeline convertToEntityPipeline(
             ProductsConfig.ReferencePipeline configPipeline) {
 
@@ -416,6 +402,11 @@ public class ReconTypeConfigProcessor {
         BalanceConfig entityBalanceConfig = BalanceConfig.builder()
                 .enabled(configBalanceConfig.getEnabled())
                 .balanceSheetIndex(configBalanceConfig.getBalanceSheetIndex())
+                .multiBalanceMode(configBalanceConfig.getMultiBalanceMode() != null ? configBalanceConfig.getMultiBalanceMode() : false)
+                .multiBalanceIdentifierCol(configBalanceConfig.getMultiBalanceIdentifierCol())
+                .multiBalanceOpeningCol(configBalanceConfig.getMultiBalanceOpeningCol())
+                .multiBalanceClosingCol(configBalanceConfig.getMultiBalanceClosingCol())
+                .multiBalanceSkipHeaderRows(configBalanceConfig.getMultiBalanceSkipHeaderRows() != null ? configBalanceConfig.getMultiBalanceSkipHeaderRows() : 0)
                 .build();
 
         // Convert opening balance rule

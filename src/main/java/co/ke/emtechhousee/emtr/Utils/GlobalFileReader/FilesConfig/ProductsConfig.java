@@ -236,6 +236,16 @@ public class ProductsConfig {
         private Boolean enabled;
         /** Sheet index for balance extraction when balances are on a separate sheet (Excel only). */
         private Integer balanceSheetIndex;
+        /** When true, extracts a list of balances from a tabular sheet. */
+        private Boolean multiBalanceMode;
+        /** Column index (0-based) for the identifier/code column in multi-balance mode. */
+        private Integer multiBalanceIdentifierCol;
+        /** Column index (0-based) for the opening balance column in multi-balance mode. */
+        private Integer multiBalanceOpeningCol;
+        /** Column index (0-based) for the closing balance column in multi-balance mode. */
+        private Integer multiBalanceClosingCol;
+        /** Number of header rows to skip in multi-balance mode. */
+        private Integer multiBalanceSkipHeaderRows;
         private BalanceRule openingBalanceRule;
         private BalanceRule closingBalanceRule;
     }

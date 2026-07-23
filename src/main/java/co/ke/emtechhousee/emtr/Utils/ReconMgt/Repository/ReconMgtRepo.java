@@ -136,4 +136,6 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     List<ReconMgt> findTop2ByModuleType_IdAndStatusOrderByReconDateDesc(Long moduleTypeId, ReconMgtStatus status);
 
     List<ReconMgt> findTop2ByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(Long moduleTypeId, ReconMgtStatus status);
+
+    List<ReconMgt> findAllByStatus(ReconMgtStatus status);
 }

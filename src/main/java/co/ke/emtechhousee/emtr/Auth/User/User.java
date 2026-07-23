@@ -46,7 +46,8 @@ public class User implements Serializable {
 
     @Column(name = "last_name")
     private String lastName;
-private String maker;
+
+    private String maker;
     @JsonIgnore
     @Column(name = "passwords")
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)

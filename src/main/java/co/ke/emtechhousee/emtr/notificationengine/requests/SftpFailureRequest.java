@@ -8,7 +8,6 @@ import lombok.*;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class SftpFailureRequest extends BusinessNotificationRequest {
-    private String resourceName;
     private String reason;
     private String time;
 }

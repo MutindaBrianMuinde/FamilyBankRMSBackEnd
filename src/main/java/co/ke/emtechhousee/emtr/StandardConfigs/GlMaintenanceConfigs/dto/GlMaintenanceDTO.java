@@ -44,6 +44,8 @@ public class GlMaintenanceDTO {
 
     private Boolean allowFileMiss;
 
+    private Boolean flagVarianceAsCharge;
+
     private String reason;
 
     private ApprovalStatus ApprovalStatus;

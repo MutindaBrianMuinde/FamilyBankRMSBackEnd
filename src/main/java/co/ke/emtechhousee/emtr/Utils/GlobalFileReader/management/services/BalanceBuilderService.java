@@ -404,6 +404,99 @@ public class BalanceBuilderService {
     }
 
     /**
+     * Extract multiple balances from a tabular balance sheet (multi-balance mode).
+     * Each row in the sheet contains an identifier and corresponding opening/closing balance values.
+     * Returns a list of Balances objects, one per row.
+     *
+     * @param balanceConfig The balance configuration (must have multiBalanceMode = true)
+     * @param rawFileLines  Raw file lines (from balance sheet or transaction sheet)
+     * @param delimiter     Column delimiter
+     * @return List of Balances, one per data row in the sheet
+     */
+    public List<Balances> extractMultipleBalances(BalanceConfig balanceConfig,
+                                                  List<String> rawFileLines,
+                                                  String delimiter) {
+        List<Balances> result = new ArrayList<>();
+
+        if (balanceConfig == null || !Boolean.TRUE.equals(balanceConfig.getMultiBalanceMode())) {
+            log.debug("Multi-balance mode is not enabled");
+            return result;
+        }
+
+        Integer identifierCol = balanceConfig.getMultiBalanceIdentifierCol();
+        Integer openingCol = balanceConfig.getMultiBalanceOpeningCol();
+        Integer closingCol = balanceConfig.getMultiBalanceClosingCol();
+        int skipRows = balanceConfig.getMultiBalanceSkipHeaderRows() != null
+                ? balanceConfig.getMultiBalanceSkipHeaderRows() : 0;
+
+        if (identifierCol == null) {
+            log.warn("Multi-balance mode: identifier column index is not configured");
+            return result;
+        }
+
+        if (openingCol == null && closingCol == null) {
+            log.warn("Multi-balance mode: neither opening nor closing balance column is configured");
+            return result;
+        }
+
+        if (rawFileLines == null || rawFileLines.isEmpty()) {
+            log.warn("Multi-balance mode: no raw file lines available");
+            return result;
+        }
+
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+
+        for (int i = skipRows; i < rawFileLines.size(); i++) {
+            String line = rawFileLines.get(i);
+            if (line == null || line.trim().isEmpty()) {
+                continue;
+            }
+
+            String[] columns = line.split(java.util.regex.Pattern.quote(delim));
+
+            // Extract identifier
+            if (identifierCol >= columns.length) {
+                continue;
+            }
+            String identifier = columns[identifierCol] != null ? columns[identifierCol].trim() : "";
+            if (identifier.isEmpty()) {
+                continue;
+            }
+
+            // Extract opening balance (nullable)
+            Double openingBalance = null;
+            if (openingCol != null && openingCol < columns.length) {
+                openingBalance = parseNumericValue(columns[openingCol]);
+            }
+
+            // Extract closing balance (nullable)
+            Double closingBalance = null;
+            if (closingCol != null && closingCol < columns.length) {
+                closingBalance = parseNumericValue(columns[closingCol]);
+            }
+
+            // Skip row if we couldn't parse any balance value
+            if (openingBalance == null && closingBalance == null) {
+                log.trace("Multi-balance mode: skipping row {} — no parseable balance values", i);
+                continue;
+            }
+
+            Balances balances = Balances.builder()
+                    .account(identifier)
+                    .openingBalance(openingBalance != null ? openingBalance : 0.0)
+                    .closingBalance(closingBalance != null ? closingBalance : 0.0)
+                    .openingExtractionSucceeded(openingBalance != null)
+                    .closingExtractionSucceeded(closingBalance != null)
+                    .build();
+
+            result.add(balances);
+        }
+
+        log.info("Multi-balance mode: extracted {} balance entries", result.size());
+        return result;
+    }
+
+    /**
      * Extract a single balance value (either opening or closing)
      *
      * @param rule The balance extraction rule

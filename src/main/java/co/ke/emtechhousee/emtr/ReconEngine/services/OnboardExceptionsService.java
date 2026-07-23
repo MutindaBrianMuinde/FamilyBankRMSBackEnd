@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +56,7 @@ public class OnboardExceptionsService {
     private final ModuleSessionRepository moduleSessionRepository;
     private static final int BATCH_SIZE = 1000;
     private final ReconHelperMethods helperMethods;
+    private final ReconMgtService reconMgtService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -95,6 +97,9 @@ public class OnboardExceptionsService {
         int totalCount = 0;
 
         List<SkippedRow> skippedRows = new ArrayList<>();
+        // Every distinct reconDate a row landed on — onboarded exceptions carry no session, so
+        // (glMaintenanceId, date) is the whole scope needed to refresh GLReconMgt.analytics.
+        Set<Date> touchedReconDates = new HashSet<>();
 
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found: " + glMaintenanceId));
@@ -224,7 +229,7 @@ public class OnboardExceptionsService {
                 }
 
                 // ── GATE 2: Date — fall back to the file's first valid date rather than skipping ──
-                Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
+                /*Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
                 if (reconDate == null) {
                     if (fallbackReconDate == null) {
                         skippedRows.add(new SkippedRow(
@@ -238,6 +243,18 @@ public class OnboardExceptionsService {
                     reconDate = fallbackReconDate;
                     log.warn("Row {} has no valid date — defaulted to first record's date '{}'. raw_date='{}' narration='{}' ref='{}'",
                             currentRowNum, fallbackReconDate, rawDate, rawNarr, rawRef);
+                }*/
+
+                // ── GATE 2: Date — row MUST have its own parseable date, no fallback ──
+                Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
+                if (reconDate == null) {
+                    skippedRows.add(new SkippedRow(
+                            currentRowNum, SkipReason.NULL_DATE,
+                            rawDate, rawAmount, rawNarr, rawRef,
+                            "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() + " present but no date could be parsed for this row"));
+                    log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}'",
+                            currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
+                    continue;
                 }
 
                 Date   valueDate         = valueDateIdx    != null ? getDate(row.getCell(valueDateIdx))                    : null;
@@ -281,6 +298,9 @@ public class OnboardExceptionsService {
 
                 batch.add(tx);
                 totalCount++;
+                if (saveToDb) {
+                    touchedReconDates.add(reconDate);
+                }
 
                 // ── BATCH FLUSH — evicts session cache, keeps heap flat across 300k rows ──
                 if (saveToDb && batch.size() >= BATCH_SIZE) {
@@ -312,6 +332,7 @@ public class OnboardExceptionsService {
                 entityManager.flush();
                 entityManager.clear();
             }
+
 
         } catch (Exception e) {
             log.error("Error processing transaction file", e);

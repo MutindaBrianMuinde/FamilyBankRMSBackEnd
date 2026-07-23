@@ -117,7 +117,8 @@ public class UserService extends BaseConfig {
         User user = userRepository.findByEmail(email.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
         // Check account status
-        if (!Objects.equals(user.getStatus(), "Active")) {
+
+        if (!Objects.equals(user.getStatus(), "Active") &&!Objects.equals(user.getStatus(), "PASWORD_RESET")) {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
                     "Login attempt on inactive account for user: ", email);
             throw new IllegalArgumentException("Account is inactive. Please contact your system admin.");
@@ -131,11 +132,22 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("Maximum login retries have been reached. Your account has been locked. Contact your system admin.");
         }
 
-        // Check concurrent session
         Calendar lastLogin = Calendar.getInstance();
         lastLogin.setTime(user.getLastLogin());
         lastLogin.add(Calendar.MINUTE, 10);
         var userDeviceIdsList = user.getDeviceId().stream().map(DeviceIdList::deviceId).toList();
+
+
+        List<UserPassword> storedPass = user.getPasswords();
+        if (storedPass == null || storedPass.isEmpty()) {
+            throw new ResourceNotFoundException("No password found. Please reset your password first.");
+        }
+
+        if (!passwordUtil.matches(password.trim(), storedPass.getLast().getPassword())) {
+            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
+                    "Invalid credentials provided for user: ", email);
+            throw new ResourceNotFoundException("Incorrect username or password");
+        }
 
         logoutOtherDevices(email);
 
@@ -149,22 +161,12 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
         }
 
-        List<UserPassword> storedPass = user.getPasswords();
-        if (storedPass == null || storedPass.isEmpty()) {
-            throw new ResourceNotFoundException("No password found. Please reset your password first.");
-        }
 
-        // Validate password
-        if (!passwordUtil.matches(password.trim(), storedPass.getLast().getPassword())) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
-                    "Invalid credentials provided for user: ", email);
-            throw new ResourceNotFoundException("Incorrect username or password");
-        }
 
-        // Check deactivated no-reply account
-        if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
-            throw new IllegalArgumentException("Account is deactivated.");
-        }
+//        // Check deactivated no-reply account
+//        if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
+//            throw new IllegalArgumentException("Account is deactivated.");
+//        }
 
         UserData userData = getUserDetails(user.getEmail()).getUser();
 
@@ -292,7 +294,7 @@ public class UserService extends BaseConfig {
         req.setInitiatedBy(draft.getMaker());
 
         req.setMakerName(draft.getMaker());
-        req.setActionType(ActionTypes.APPROVE_USER.toString());
+        req.setActionType(ActionTypes.APPROVE_USER_UPDATE.toString());
         req.setEntityName(user.getEmail());
         req.setDescription("User Update approval for " + user.getFirstName() + " " + user.getLastName());
         req.setSubmittedAt(LocalDateTime.now().toString());
@@ -692,7 +694,16 @@ public class UserService extends BaseConfig {
 
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
                 AuditEventStatus.SUCCESS, null, "User logged in successfully");
-
+        if(user.getStatus().equals("PASWORD_RESET")){
+            generateAndSendPassword(user);
+            return LoginResponse.builder()
+                    .status(HttpStatus.OK.value())
+                    .message("New password sent Email to assist with reset")
+                    .user(authResponse)
+                    .iat(jwtResponse.iat())
+                    .expat(jwtResponse.expat())
+                    .build();
+        }
         return LoginResponse.builder()
                 .status(HttpStatus.OK.value())
                 .message("Login successful")
@@ -798,21 +809,7 @@ public class UserService extends BaseConfig {
 
     public void logOut(String emailUser, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) {
         String cookieToken = jwtUtils.getValueFromCookie(httpServletRequest, "accessToken");
-//      var accTokenNormalized =  accessTokenParam
-//                .replace("\"", "")
-//                .replace("Bearer ", "")
-//                .replace("}", "").substring(13)
-//                .trim();
-//        var accessToken =cookieToken;
-//        log.warn(accessToken);
-//        String email=null;
-//        if(accessToken!=null) {
-//
-//
-//             email = jwtUtils.getUserNameFromJwtToken(accessToken);
-//        }else {
-//           email=emailUser;
-//        }
+
         Optional<User> userOpt = userRepository.findByEmail(emailUser);
         String userEmail = "";
 
@@ -949,6 +946,36 @@ public class UserService extends BaseConfig {
         );
     }
 
+
+    private void generateAndSendPassword(User user){
+        String password = passwordGenerator.generatePassword();
+        UserPassword userPassword = new UserPassword();
+        userPassword.setPassword(passwordUtil.encode(password));
+        List<UserPassword> userPasswords = new ArrayList<>();
+        userPasswords.add(userPassword);
+
+        user.setPasswords(userPasswords);
+
+        try {
+//                    if (production)
+//                            CompletableFuture.runAsync(()->);
+            mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
+                    NotificationType.PASSWORD.buildContent(Map.of(
+                            "password",password,"username",user.getEmail(),"appLink",applicationLink
+                    ))
+                    , true);
+
+            user = userRepository.save(user);
+
+//                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
+//                res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
+        } catch (MailServiceException e) {
+            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + user.getEmail());
+            throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
+        } catch (MessagingException e) {
+            throw new RuntimeException(e);
+        }
+    }
     public void logoutOtherDevices(String userEmail) {
         User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new UserNotFoundException("User not found"));
         user.setTokenRevokedAt(LocalDateTime.now());

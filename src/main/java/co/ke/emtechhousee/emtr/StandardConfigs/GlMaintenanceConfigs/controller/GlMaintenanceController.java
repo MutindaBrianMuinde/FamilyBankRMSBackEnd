@@ -96,7 +96,7 @@ public class GlMaintenanceController {
     @GetMapping("/search")
     public ResponseEntity<ApiResponse<PagedResponse<GlMaintenanceDTO>>> searchGlMaintenance(
             @RequestParam String searchValue,
-            @RequestParam(required = false, defaultValue = "false") Boolean activeOnly,
+            @RequestParam(required = false, defaultValue = "true") Boolean activeOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -128,6 +128,8 @@ public class GlMaintenanceController {
 
         return ResponseEntity.ok(response);
     }
+
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteGlMaintenance(@PathVariable Long id) {
         service.deleteGlMaintenance(id);
@@ -170,6 +172,11 @@ public class GlMaintenanceController {
     public ResponseEntity<List<GlMaintenanceDTO>> getActiveGlMaintenanceByModuleTypeId(@PathVariable Long moduleTypeId) {
         List<GlMaintenanceDTO> list = service.getActiveGlMaintenanceByModuleTypeId(moduleTypeId);
         return ResponseEntity.ok(list);
+    }
+
+    @GetMapping("/module-type/{moduleTypeId}/has-variance-charge-flag")
+    public ResponseEntity<Boolean> hasActiveGlWithFlagVarianceAsCharge(@PathVariable Long moduleTypeId) {
+        return ResponseEntity.ok(service.hasActiveGlWithFlagVarianceAsCharge(moduleTypeId));
     }
 
 

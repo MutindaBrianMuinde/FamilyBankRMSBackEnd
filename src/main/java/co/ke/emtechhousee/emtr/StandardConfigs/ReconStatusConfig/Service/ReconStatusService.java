@@ -178,9 +178,9 @@ public class ReconStatusService {
 
         ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
-            throw new MakerCheckerFailException();
-        }
+//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+//            throw new MakerCheckerFailException();
+//        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();
@@ -584,7 +584,7 @@ public class ReconStatusService {
 
     private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatuses(transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 

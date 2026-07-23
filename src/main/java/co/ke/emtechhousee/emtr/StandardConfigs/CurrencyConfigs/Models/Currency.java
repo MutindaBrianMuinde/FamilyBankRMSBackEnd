@@ -20,6 +20,7 @@ public class Currency {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String currencyName;
+    private String currencyCode;
     private Boolean status = true;
 
     @CreationTimestamp

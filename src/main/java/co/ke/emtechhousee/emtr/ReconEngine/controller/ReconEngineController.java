@@ -7,6 +7,8 @@ import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.*;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
@@ -52,9 +54,9 @@ public class ReconEngineController {
     private final PreprocessingConfigs preprocessingConfigs;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final RangeHandler rangeHandler;
+    private final ReconProgressTracker reconProgressTracker;
+    private final ReconMgtService reconMgtService;
 
-
-    //    @HasContextualPolicy(permission = "Initialize Reconciliation", category = PERMISSION_CATEGORY.MODULE,moduleField = "moduleTypeId")
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
         try {
@@ -85,6 +87,23 @@ public class ReconEngineController {
 
             return ResponseEntity.badRequest().body(errorResponse);
         }
+    }
+
+    /**
+     * Coarse, stage-based progress for an in-flight (or most recently finished) /init run
+     * for this module — poll while /init is running to show a percentage instead of a blank
+     * spinner. Not a precise record-count computation; percentages are fixed weights per
+     * known stage (file loading, matching, persisting, ...).
+     */
+    @GetMapping("/init/progress")
+    public ResponseEntity<?> getReconciliationProgress(@RequestParam Long moduleTypeId) {
+        ReconProgressTracker.ReconProgress progress = reconProgressTracker.getProgress(moduleTypeId);
+        if (progress == null) {
+            progress = new ReconProgressTracker.ReconProgress(
+                    "Not started", 0, "",
+                    ReconProgressTracker.Status.COMPLETED, null);
+        }
+        return ResponseEntity.ok(progress);
     }
 
     @PostMapping("/create-pre-engine-configs")
@@ -152,6 +171,21 @@ public class ReconEngineController {
                         .reconDate(reconDate)
                         .build()
         );
+    }
+
+    /**
+     * Latest recon_mgt status (IN_PROGRESS / COMPLETED / FAILED, or null if never run) for a
+     * module/date/session — used when switching dates to detect a run already in flight
+     * (possibly started from a different tab/session) and resume progress tracking for it.
+     */
+    @GetMapping("/status")
+    public ResponseEntity<?> getReconMgtStatus(
+            @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
+            @RequestParam("moduleTypeId") Long moduleTypeId
+    ) {
+        ReconMgtStatus status = reconMgtService.getReconMgtStatus(moduleTypeId, reconDate, sessionId);
+        return ResponseEntity.ok(Map.of("status", status != null ? status.name() : ""));
     }
 
 
