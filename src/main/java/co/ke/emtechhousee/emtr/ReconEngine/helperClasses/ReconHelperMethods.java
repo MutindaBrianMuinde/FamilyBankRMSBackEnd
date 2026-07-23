@@ -301,7 +301,7 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(branchBalances);
                     allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
                 } else if (cachedFirst.getBalanceData() != null && cachedFirst.getBalanceData().getSourceBalances() != null) {
-                    allGlBalances.addAll(balancesMapper(cachedFirst.getBalanceData().getSourceBalances(), processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
+                    allGlBalances.addAll(balancesMapper(cachedFirst.getBalanceData().getSourceBalances(), processingDate, SourceType.SOURCE, moduleType, refGl, session, glNumberLookupMap, statementAccountLookupMap));
                     cachedFirst.getBalanceData().setSourceBalances(null);
                 }
 
@@ -313,7 +313,7 @@ public class ReconHelperMethods {
                     allGlBalances.addAll(branchBalances);
                     allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session));
                 } else {
-                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, validatedGls.getFirst(), session));
+                    allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, refGl, session, glNumberLookupMap, statementAccountLookupMap));
                 }
                 if (proceedOnFileMiss) {
                     allGlBalances.addAll(resolveMissingFileBalances(validatedGls.getFirst(), SourceType.SOURCE, processingDate, moduleType, session, allGlBalances, reconDateStr));
@@ -468,7 +468,7 @@ public class ReconHelperMethods {
                 }
 
                 if (cached.getBalanceData() != null && cached.getBalanceData().getDestBalances() != null) {
-                    allGlBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                    allGlBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, ref, session, glNumberLookupMap, statementAccountLookupMap));
                     cached.getBalanceData().setDestBalances(null);
                 }
 
@@ -480,7 +480,7 @@ public class ReconHelperMethods {
                         allGlBalances.addAll(branchBalances);
                         allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, validatedGls.getFirst(), SourceType.DESTINATION, processingDate, moduleType, session));
                     } else {
-                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, validatedGls.getFirst(), session));
+                        allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.DESTINATION, moduleType, ref, session, glNumberLookupMap, statementAccountLookupMap));
                     }
 
                     if (proceedOnFileMiss) {
@@ -644,6 +644,52 @@ public class ReconHelperMethods {
         throw new ResourceValidationException("Can you configure atleast one valid file configuration for this combined logic path");
     }
 
+    private GlMaintenance findGlForBalances(Balances balances, SourceType sourceType, FileConfig matched, Map<String, GlMaintenance> glNumberLookUpMap, Map<String, GlMaintenance> statementAccountLookupMap, GlMaintenance gl) {
+        if (matched == null || !Boolean.TRUE.equals(matched.getMultipleBalances())) {
+            return gl;
+        }
+
+        if (balances == null || balances.getAccount() == null || balances.getAccount().isBlank()) {
+            throw new ResourceValidationException("Unable to route balance to a GL — account is missing on a balance");
+        }
+
+        String account = balances.getAccount().trim().toUpperCase();
+        boolean isCoreSide = SourceType.SOURCE.equals(sourceType);
+        Map<String, GlMaintenance> lookupMap = isCoreSide ? glNumberLookUpMap : statementAccountLookupMap;
+        GlMaintenance glm = lookupMap.get(account);
+        if (gl == null) {
+            throw new ResourceValidationException(
+                    "Unable to route balance to a GL — no GL configured with such credentials");
+        }
+        return glm;
+    }
+
+    private List<GLBalance> balancesMapperFromResult(FileProcessingResult result, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session, Map<String, GlMaintenance> glNumberLookupMap, Map<String, GlMaintenance> statementAccountLookupMap) {
+
+        if (result == null) return Collections.emptyList();
+
+        List<TransactionRecord> rawTransactions = result.getTransactions();
+        List<FileConfig> configs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceType(glMaintenance.getId(), sourceType);
+
+        List<Balances> balancesList = result.getBalancesList();
+        if (balancesList != null && !balancesList.isEmpty()) {
+            return balancesList.stream()
+                    .filter(Objects::nonNull)
+                    .flatMap(balance -> {
+                        FileConfig matched = matchFileConfig(configs, balance);
+                        GlMaintenance resolvedGl = findGlForBalances(balance, sourceType, matched, glNumberLookupMap, statementAccountLookupMap, glMaintenance);
+                        boolean isCoreFile = hasCoreFileConfiguration(resolvedGl.getId(), sourceType);
+                        return balancesMapper(balance, reconDate, sourceType, moduleType,
+                                resolvedGl, session, isCoreFile, rawTransactions, matched).stream();
+                    })
+                    .collect(Collectors.toList());
+        }
+
+        FileConfig matched = matchFileConfig(configs, result.getBalances());
+        GlMaintenance resolvedGl = findGlForBalances(result.getBalances(), sourceType, matched, glNumberLookupMap, statementAccountLookupMap, glMaintenance);
+        boolean isCoreFile = hasCoreFileConfiguration(resolvedGl.getId(), sourceType);
+        return balancesMapper(result.getBalances(), reconDate, sourceType, moduleType, resolvedGl, session, isCoreFile, rawTransactions, matched);
+    }
 
     private Map<String, Transactions> buildBridgeTranIdToRrnMap(List<Transactions> bridgeRecords, Map<String, List<Transactions>> bridgeCompositeMap) {
 
@@ -1112,6 +1158,13 @@ public class ReconHelperMethods {
 
         FileConfig matched = matchFileConfig(configs, result.getBalances());
         return balancesMapper(result.getBalances(), reconDate, sourceType, moduleType, glMaintenance, session, isCoreFile, rawTransactions, matched);
+    }
+
+    private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session, Map<String, GlMaintenance> glNumberLookupMap, Map<String, GlMaintenance> statementAccountLookupMap) {
+
+        FileConfig matched = resolveFileConfig(glMaintenance.getId(), sourceType, balances);
+        GlMaintenance resolvedGl = findGlForBalances(balances, sourceType, matched, glNumberLookupMap, statementAccountLookupMap, glMaintenance);
+        return balancesMapper(balances, reconDate, sourceType, moduleType, resolvedGl, session, false, null, matched);
     }
 
     private List<GLBalance> balancesMapper(Balances balances, Date reconDate, SourceType sourceType, ModuleType moduleType, GlMaintenance glMaintenance, ModuleSession session, boolean isCoreFile, List<TransactionRecord> tr, FileConfig fileConfig) {
