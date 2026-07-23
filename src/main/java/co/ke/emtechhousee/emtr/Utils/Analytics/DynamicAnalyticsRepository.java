@@ -32,29 +32,42 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
       AND EXISTS (
             SELECT 1
             FROM t.outstandingTrackers ot
-            WHERE ot.firstSeenDate <= :date
-              AND ot.lastSeenDate >= :date
-              AND (
+            WHERE
+                (
+                    ot.firstSeenDate < :date
+                    OR (
+                        ot.firstSeenDate = :date
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.firstSeenSessionId <= :sessionId
+                        )
+                    )
+                )
+                AND
+                (
+                    ot.lastSeenDate > :date
+                    OR (
+                        ot.lastSeenDate = :date
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.lastSeenSessionId >= :sessionId
+                        )
+                    )
+                )
+                AND (
                     :status IS NULL
                     OR UPPER(:status) = 'ALL'
                     OR UPPER(ot.status) = UPPER(:status)
-              )
-              AND (
-                    :sessionId IS NULL
-                    OR (
-                        ot.firstSeenSessionId <= :sessionId
-                        AND ot.lastSeenSessionId >= :sessionId
-                    )
-              )
+                )
       )
     GROUP BY t.branch
-""")
-    List<BranchRecordCount> countRecordsByBranch(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("status") String status,
-            @Param("sessionId") Long sessionId
-    );
+    """)
+        List<BranchRecordCount> countRecordsByBranch(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("sessionId") Long sessionId
+        );
 
 
     /** Count of tracker entries by date + status, scoped to given GL IDs and optional session. */
@@ -63,27 +76,38 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     FROM Transactions t
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
-    """)
-    long countTrackerByStatusAndDateAndGlIds(
-            @Param("date") Date date,
-            @Param("status") String status,
-            @Param("glIds") List<Long> glIds,
-            @Param("sessionId") Long sessionId
-    );
+          )
+        """)
+        long countTrackerByStatusAndDateAndGlIds(
+                @Param("date") Date date,
+                @Param("status") String status,
+                @Param("glIds") List<Long> glIds,
+                @Param("sessionId") Long sessionId
+        );
 
 
 
@@ -93,27 +117,38 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     FROM Transactions t
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
-""")
-    BigDecimal sumTrackerAmountByStatusAndDateAndGlIds(
-            @Param("date") Date date,
-            @Param("status") String status,
-            @Param("glIds") List<Long> glIds,
-            @Param("sessionId") Long sessionId
-    );
+          )
+    """)
+        BigDecimal sumTrackerAmountByStatusAndDateAndGlIds(
+                @Param("date") Date date,
+                @Param("status") String status,
+                @Param("glIds") List<Long> glIds,
+                @Param("sessionId") Long sessionId
+        );
 
     /**
      * Paginated – transactions by historical status on :date,
@@ -126,30 +161,41 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN FETCH gm.moduleType mt
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
+          )
     ORDER BY t.tranDate DESC
-""")
-    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSession(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("status") String status,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
+    """)
+        Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSession(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
 
     /**
      * Paginated – transactions by historical status AND source on :date.
@@ -161,33 +207,43 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN FETCH gm.moduleType mt
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
+          )
       AND (:source IS NULL OR t.source = :source)
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
     ORDER BY t.tranAmount DESC
     """)
-    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("status") String status,
-            @Param("source") SourceType source,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
-
+        Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
 
     /**
      * Full list for Excel – tracker entries with a specific status on :date.
@@ -199,21 +255,32 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN FETCH gm.moduleType mt
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
+          )
     ORDER BY t.refNum DESC
     """)
         List<Transactions> findByTrackerDateAndGlIdsAndStatusForExcel(
@@ -222,6 +289,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 @Param("status") String status,
                 @Param("sessionId") Long sessionId
         );
+
 
     /**
      * Search with keyword – uses historical tracker status on :date.
@@ -233,14 +301,32 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN FETCH gm.moduleType mt
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
+          )
       AND (:source IS NULL OR t.source = :source)
       AND (
             :search IS NULL
@@ -248,16 +334,9 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
             OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
             OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
+          )
     ORDER BY t.tranDate DESC
-""")
+    """)
     Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
             @Param("date") Date date,
             @Param("glIds") List<Long> glIds,
@@ -379,30 +458,49 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     // ─── Combined ALL queries (matches + tracker-based non-match records) ─────
 
     /** Paginated ALL records: matched on :date OR still-outstanding on :date. */
-        @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE t.glMaintenance.id IN :glIds
-          AND (
-            (t.matchDate = :date
-             AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE t.glMaintenance.id IN :glIds
+      AND (
+            (
+                t.matchDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR t.matchedOnSessionId = :sessionId
+                )
+            )
     
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                      )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
             )
           )
-        ORDER BY t.tranDate DESC
+    ORDER BY t.tranDate DESC
     """)
         Page<Transactions> findAllByDateAndGlIdsAndSession(
                 @Param("date") Date date,
@@ -413,30 +511,49 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
 
     /** Paginated ALL records with source filter. */
     @Query("""
-    SELECT t FROM Transactions t
-    JOIN FETCH t.glMaintenance gm
-    JOIN FETCH gm.moduleType mt
-    WHERE t.glMaintenance.id IN :glIds
-      AND (:source IS NULL OR t.source = :source)
-      AND (
-        (t.matchDate = :date
-         AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+SELECT t
+FROM Transactions t
+JOIN FETCH t.glMaintenance gm
+JOIN FETCH gm.moduleType mt
+WHERE t.glMaintenance.id IN :glIds
+  AND (:source IS NULL OR t.source = :source)
+  AND (
+        (
+            t.matchDate = :date
+            AND (
+                :sessionId IS NULL
+                OR t.matchedOnSessionId = :sessionId
+            )
+        )
 
         OR EXISTS (
             SELECT 1
             FROM t.outstandingTrackers ot
-            WHERE ot.firstSeenDate <= :date
-              AND ot.lastSeenDate >= :date
-              AND (
-                    :sessionId IS NULL
+            WHERE
+                (
+                    ot.firstSeenDate < :date
                     OR (
-                        ot.firstSeenSessionId <= :sessionId
-                        AND ot.lastSeenSessionId >= :sessionId
+                        ot.firstSeenDate = :date
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.firstSeenSessionId <= :sessionId
+                        )
                     )
-                  )
+                )
+                AND
+                (
+                    ot.lastSeenDate > :date
+                    OR (
+                        ot.lastSeenDate = :date
+                        AND (
+                            :sessionId IS NULL
+                            OR ot.lastSeenSessionId >= :sessionId
+                        )
+                    )
+                )
         )
       )
-    ORDER BY t.tranDate DESC
+ORDER BY t.tranDate DESC
 """)
     Page<Transactions> findAllByDateAndGlIdsAndSourceAndSession(
             @Param("date") Date date,
@@ -445,6 +562,7 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId") Long sessionId,
             Pageable pageable
     );
+
 
     /** List of ALL records on :date (for Excel). */
     @Query("""
@@ -464,57 +582,90 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                  )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
             )
       )
     ORDER BY t.refNum DESC
-""")
-    List<Transactions> findAllByDateAndGlIdsAndSessionForExcel(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("sessionId") Long sessionId
-    );
+    """)
+        List<Transactions> findAllByDateAndGlIdsAndSessionForExcel(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("sessionId") Long sessionId
+        );
 
     /** Search ALL records on :date with keyword and optional source filter. */
-        @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE t.glMaintenance.id IN :glIds
-          AND (:source IS NULL OR t.source = :source)
-          AND (
-            (t.matchDate = :date
-             AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId))
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE t.glMaintenance.id IN :glIds
+      AND (:source IS NULL OR t.source = :source)
+      AND (
+            (
+                t.matchDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR t.matchedOnSessionId = :sessionId
+                )
+            )
     
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                      )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
             )
           )
-          AND (
-               :search IS NULL OR :search = ''
-               OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+      AND (
+            :search IS NULL
+            OR :search = ''
+            OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
           )
-        ORDER BY t.tranDate DESC
+    ORDER BY t.tranDate DESC
     """)
         Page<Transactions> searchAllByDateAndGlIdsAndSourceAndSession(
                 @Param("date") Date date,
@@ -526,158 +677,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         );
     // ─── Session-aware queries (kept for matched/current-status use-cases) ────
 
-    /** Paginated transactions filtered by GL IDs, status, and optionally session. */
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glIds
-          AND t.status IS NOT NULL
-          AND (:status = 'ALL' OR :status = '*' OR t.status = :status)
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
-        ORDER BY t.tranDate DESC
-    """)
-    Page<Transactions> findByReconDateAndGlIdsAndStatusAndSession(
-            @Param("reconDate")  String reconDate,
-            @Param("glIds")      List<Long> glIds,
-            @Param("status")     String status,
-            @Param("sessionId")  Long sessionId,
-            Pageable pageable
-    );
-
-    /** Paginated transactions filtered by GL IDs, status, source, and optionally session. */
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glIds
-          AND (:status = 'ALL' OR :status = '*' OR t.status = :status)
-          AND (:source IS NULL OR t.source = :source)
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
-        ORDER BY t.tranAmount DESC
-    """)
-    Page<Transactions> findByReconDateAndGlIdsAndStatusAndSourceAndSession(
-            @Param("reconDate")  String reconDate,
-            @Param("glIds")      List<Long> glIds,
-            @Param("status")     String status,
-            @Param("source")     SourceType source,
-            @Param("sessionId")  Long sessionId,
-            Pageable pageable
-    );
-
-    /** Full list (for Excel) – all statuses, optionally filtered by session. */
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
-        ORDER BY t.refNum DESC
-    """)
-    List<Transactions> findByReconDateAndGlIdsAndSession(
-            @Param("reconDate")  String reconDate,
-            @Param("glIds")      List<Long> glIds,
-            @Param("sessionId")  Long sessionId
-    );
-
-    /** Full list (for Excel) – specific status, optionally filtered by session. */
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glIds
-          AND t.status = :status
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
-        ORDER BY t.refNum DESC
-    """)
-    List<Transactions> findByReconDateAndGlIdsAndStatusForExcel(
-            @Param("reconDate")  String reconDate,
-            @Param("glIds")      List<Long> glIds,
-            @Param("status")     String status,
-            @Param("sessionId")  Long sessionId
-    );
-
-    /** Search with keyword, status, source, and optional session filter. */
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glIds
-          AND (:status = 'ALL' OR :status = '*' OR t.status = :status)
-          AND (:source IS NULL OR t.source = :source)
-          AND (
-               :search IS NULL OR :search = ''
-               OR LOWER(t.rrn)               LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.solId)              LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.customerAccount)    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranId)             LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.branch)             LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.agentCode)          LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.refNum)             LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranRemarks)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranParticular)     LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranParticular2)    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranType)           LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.refCurrency)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.accountCurrency)    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.transactionCurrency) LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.channel)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.invoiceId)          LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.consumerId)         LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranEventCode)      LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.paymentTrackingId)  LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranStatus)         LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.statementAccount)   LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.glAccount)          LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.phoneNumber)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.cardNumber)         LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.serialNumber)       LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.status)             LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.description)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.exceptionReason)    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnF)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnG)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnH)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnI)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnJ)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnK)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnL)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnM)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnN)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnW)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnX)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnY)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.columnZ)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.postedFlag)                    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.verifiedForPosting)            LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.postedComent)                  LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.VerifiedBy)                    LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.markedBy)                      LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.manualMatchReason)              LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.manualMatchRequestedBy)         LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.manualMatchReviewedBy)          LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.uniqueRef)                     LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.correspondingRef)              LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.createdBy)                     LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.updatedBy)                     LIKE LOWER(CONCAT('%', :search, '%'))
-              )
-          AND (:sessionId IS NULL OR t.session.id = :sessionId)
-        ORDER BY t.tranDate DESC
-    """)
-    Page<Transactions> searchByReconDateAndGlIdsAndStatusAndSourceAndSession(
-            @Param("reconDate")  String reconDate,
-            @Param("glIds")      List<Long> glIds,
-            @Param("status")     String status,
-            @Param("source")     SourceType source,
-            @Param("search")     String search,
-            @Param("sessionId")  Long sessionId,
-            Pageable pageable
-    );
 
     // ─── Legacy queries kept for backward-compatibility ───────────────────────
 
@@ -699,94 +698,8 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             Pageable pageable
     );
 
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glMaintenanceIds
-          AND (:status = 'ALL' OR :status = '*' OR t.status = :status)
-          AND (:source IS NULL OR :source = 'ALL' OR :source = '*' OR t.source = :source)
-        ORDER BY t.tranAmount DESC
-    """)
-    Page<Transactions> findByReconDateAndModuleIdAndStatusAndSource(
-            @Param("reconDate")       String reconDate,
-            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-            @Param("status")          String status,
-            @Param("source")          SourceType source,
-            Pageable pageable
-    );
 
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glMaintenanceIds
-          AND (:status = 'ALL' OR :status = '*' OR t.status = :status)
-          AND (:source IS NULL OR :source = 'ALL' OR :source = '*' OR t.source = :source)
-          AND (
-               :search IS NULL OR :search = ''
-               OR LOWER(t.tranId)        LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.rrn)           LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
-              )
-        ORDER BY t.tranDate DESC
-    """)
-    Page<Transactions> searchByReconDateAndModuleIdAndStatusAndSource(
-            @Param("reconDate")       String reconDate,
-            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-            @Param("status")          String status,
-            @Param("source")          SourceType source,
-            @Param("search")          String search,
-            Pageable pageable
-    );
 
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glMaintenanceIds
-          AND t.status = :status
-        ORDER BY t.refNum DESC
-    """)
-    List<Transactions> findByReconDateAndModuleIdAndStatus(
-            @Param("reconDate")       String reconDate,
-            @Param("glMaintenanceIds") List<Long> glMaintenanceIds,
-            @Param("status")          String status
-    );
-
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE CAST(t.reconDate AS DATE) = CAST(:reconDate AS DATE)
-          AND t.glMaintenance.id IN :glMaintenanceIds
-        ORDER BY t.refNum DESC
-    """)
-    List<Transactions> findByReconDateAndModuleId(
-            @Param("reconDate")       String reconDate,
-            @Param("glMaintenanceIds") List<Long> glMaintenanceIds
-    );
-
-    @Query(
-        nativeQuery = true,
-        value = """
-            SELECT COUNT(*) AS totalRecords,
-                   SUM(CASE WHEN UPPER(status) = 'Match'     THEN 1 ELSE 0 END) AS totalMatches,
-                   SUM(CASE WHEN UPPER(status) <> 'Match'    THEN 1 ELSE 0 END) AS totalNonMatched,
-                   SUM(CASE WHEN UPPER(status) = 'Exception' THEN 1 ELSE 0 END) AS totalExceptions
-            FROM transactions
-            WHERE recon_date = :date
-              AND module_type_id = :moduleTypeId
-              AND status IS NOT NULL
-            """
-    )
-    GeneralAnalytics getAnalyticsByReconDateAndModuleTypeId(
-            @Param("date")        Date date,
-            @Param("moduleTypeId") Long moduleTypeId
-    );
 
     @Query(
         nativeQuery = true,
@@ -825,15 +738,10 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     interface StatusCount {
         String getStatus();
         Long getCount();
+        BigDecimal getAmount();
     }
 
-    // t.status is mutable — it reflects a record's CURRENT state, not its state as of a given
-    // recon date, so a plain "WHERE reconDate = :date GROUP BY status" drifts wrong for any
-    // record that was carried forward or re-matched after its original recon run. Match records
-    // stop being tracked as outstanding once matched, so they're counted separately via
-    // matchDate; every other status is read from outstandingTrackers' firstSeenDate/lastSeenDate,
-    // which is the actual historical-status-as-of-a-date record (same pattern already used by
-    // countTrackerByStatusAndDateAndGlIds / findByTrackerDateAndGlIdsAndStatusAndSession above).
+
 
     @Query("""
         SELECT COUNT(t)
@@ -862,7 +770,33 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.glMaintenance.id = :glId
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
+    """)
+    BigDecimal sumMatchAmountForGlAndMatchDate(
+            @Param("matchDate")  Date matchDate,
+            @Param("glId")       Long glId
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.glMaintenance.id = :glId
+          AND t.session.id = :sessionId
+          AND t.matchDate = :matchDate
+          AND t.status = 'Match'
+    """)
+    BigDecimal sumMatchAmountForGlAndMatchDateAndSession(
+            @Param("matchDate")  Date matchDate,
+            @Param("glId")       Long glId,
+            @Param("sessionId")  Long sessionId
+    );
+
+    @Query("""
+        SELECT ot.status AS status, COUNT(DISTINCT t) AS count, COALESCE(SUM(t.tranAmount), 0) AS amount
         FROM Transactions t
         JOIN t.outstandingTrackers ot
         WHERE t.glMaintenance.id = :glId
@@ -877,22 +811,34 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-        SELECT ot.status AS status, COUNT(DISTINCT t) AS count
-        FROM Transactions t
-        JOIN t.outstandingTrackers ot
-        WHERE t.glMaintenance.id = :glId
-          AND ot.status <> 'Match'
-          AND ot.firstSeenDate <= :date
-          AND ot.lastSeenDate >= :date
-          AND ot.firstSeenSessionId <= :sessionId
-          AND ot.lastSeenSessionId >= :sessionId
-        GROUP BY ot.status
+    SELECT ot.status AS status,
+           COUNT(DISTINCT t) AS count,
+           COALESCE(SUM(t.tranAmount), 0) AS amount
+    FROM Transactions t
+    JOIN t.outstandingTrackers ot
+    WHERE t.glMaintenance.id = :glId
+      AND ot.status <> 'Match'
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND ot.firstSeenSessionId <= :sessionId
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND ot.lastSeenSessionId >= :sessionId
+            )
+          )
+    GROUP BY ot.status
     """)
-    List<StatusCount> countByTrackerStatusForGlAndDateAndSession(
-            @Param("date")       Date date,
-            @Param("glId")       Long glId,
-            @Param("sessionId")  Long sessionId
-    );
+        List<StatusCount> countByTrackerStatusForGlAndDateAndSession(
+                @Param("date") Date date,
+                @Param("glId") Long glId,
+                @Param("sessionId") Long sessionId
+        );
 
     @Query("""
     SELECT t FROM Transactions t
@@ -937,21 +883,32 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
 
 
     @Query("""
-    SELECT COUNT(t)
-    FROM Transactions t
-    JOIN t.outstandingTrackers ot
-    WHERE t.glMaintenance.id IN :glIds
-      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.status = :status
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
+SELECT COUNT(t)
+FROM Transactions t
+JOIN t.outstandingTrackers ot
+WHERE t.glMaintenance.id IN :glIds
+  AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+  AND ot.status = :status
+  AND (
+        ot.firstSeenDate < :date
+        OR (
+            ot.firstSeenDate = :date
+            AND (
+                :sessionId IS NULL
+                OR ot.firstSeenSessionId <= :sessionId
             )
-          )
+        )
+      )
+  AND (
+        ot.lastSeenDate > :date
+        OR (
+            ot.lastSeenDate = :date
+            AND (
+                :sessionId IS NULL
+                OR ot.lastSeenSessionId >= :sessionId
+            )
+        )
+      )
 """)
     long countTrackerByStatusAndDateAndGlIdsAndBranchCode(
             @Param("date") Date date,
@@ -962,25 +919,36 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     );
 
     @Query("""
-    SELECT COALESCE(SUM(t.tranAmount), 0)
-    FROM Transactions t
-    JOIN t.outstandingTrackers ot
-    WHERE t.glMaintenance.id IN :glIds
-      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
-      AND (
-            :status IS NULL
-            OR UPPER(:status) = 'ALL'
-            OR :status = '*'
-            OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
+SELECT COALESCE(SUM(t.tranAmount), 0)
+FROM Transactions t
+JOIN t.outstandingTrackers ot
+WHERE t.glMaintenance.id IN :glIds
+  AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+  AND (
+        ot.firstSeenDate < :date
+        OR (
+            ot.firstSeenDate = :date
+            AND (
+                :sessionId IS NULL
+                OR ot.firstSeenSessionId <= :sessionId
             )
+        )
+      )
+  AND (
+        ot.lastSeenDate > :date
+        OR (
+            ot.lastSeenDate = :date
+            AND (
+                :sessionId IS NULL
+                OR ot.lastSeenSessionId >= :sessionId
+            )
+        )
+      )
+  AND (
+        :status IS NULL
+        OR UPPER(:status) = 'ALL'
+        OR :status = '*'
+        OR UPPER(ot.status) = UPPER(:status)
       )
 """)
     BigDecimal sumTrackerAmountByStatusAndDateAndGlIdsAndBranchCode(
@@ -990,6 +958,8 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("branchCode") String branchCode,
             @Param("sessionId") Long sessionId
     );
+
+
     @Query("""
         SELECT COUNT(t)
         FROM Transactions t
@@ -1020,6 +990,52 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId") Long sessionId
     );
 
+        @Query("""
+        SELECT DISTINCT t
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (
+                ot.firstSeenDate < :date
+                OR (
+                    ot.firstSeenDate = :date
+                    AND (
+                        :sessionId IS NULL
+                        OR ot.firstSeenSessionId <= :sessionId
+                    )
+                )
+              )
+          AND (
+                ot.lastSeenDate > :date
+                OR (
+                    ot.lastSeenDate = :date
+                    AND (
+                        :sessionId IS NULL
+                        OR ot.lastSeenSessionId >= :sessionId
+                    )
+                )
+              )
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR :status = '*'
+                OR UPPER(ot.status) = UPPER(:status)
+              )
+        ORDER BY t.tranDate DESC
+        """)
+            Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode(
+                    @Param("date") Date date,
+                    @Param("glIds") List<Long> glIds,
+                    @Param("status") String status,
+                    @Param("branchCode") String branchCode,
+                    @Param("sessionId") Long sessionId,
+                    Pageable pageable
+            );
+
+
     @Query("""
     SELECT DISTINCT t
     FROM Transactions t
@@ -1028,67 +1044,45 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
       AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
-    ORDER BY t.tranDate DESC
+          )
+      AND (:source IS NULL OR t.source = :source)
+    ORDER BY t.tranAmount DESC
     """)
-        Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode(
+        Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
                 @Param("date") Date date,
                 @Param("glIds") List<Long> glIds,
                 @Param("status") String status,
+                @Param("source") SourceType source,
                 @Param("branchCode") String branchCode,
                 @Param("sessionId") Long sessionId,
                 Pageable pageable
         );
 
-    @Query("""
-    SELECT DISTINCT t
-    FROM Transactions t
-    JOIN FETCH t.glMaintenance gm
-    JOIN FETCH gm.moduleType mt
-    JOIN t.outstandingTrackers ot
-    WHERE t.glMaintenance.id IN :glIds
-      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
-      AND (
-            :status IS NULL
-            OR UPPER(:status) = 'ALL'
-            OR :status = '*'
-            OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (:source IS NULL OR t.source = :source)
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
-    ORDER BY t.tranAmount DESC
-""")
-    Page<Transactions> findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("status") String status,
-            @Param("source") SourceType source,
-            @Param("branchCode") String branchCode,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
 
     @Query("""
     SELECT DISTINCT t
@@ -1098,41 +1092,52 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
       AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
+          )
       AND (:source IS NULL OR t.source = :source)
       AND (
             :search IS NULL
             OR :search = ''
-            OR LOWER(t.tranId)         LIKE LOWER(CONCAT('%', :search, '%'))
-            OR LOWER(t.rrn)            LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
             OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
+          )
     ORDER BY t.tranDate DESC
-""")
-    Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("status") String status,
-            @Param("source") SourceType source,
-            @Param("search") String search,
-            @Param("branchCode") String branchCode,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
+    """)
+        Page<Transactions> searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                @Param("search") String search,
+                @Param("branchCode") String branchCode,
+                @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
 
     @Query("""
         SELECT t FROM Transactions t
@@ -1217,67 +1222,39 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                  )
-            )
-      )
-        ORDER BY t.tranDate DESC
-    """)
-    Page<Transactions> findAllByDateAndGlIdsAndSessionAndBranchCode(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("branchCode") String branchCode,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
-
-    @Query("""
-    SELECT DISTINCT t
-    FROM Transactions t
-    JOIN FETCH t.glMaintenance gm
-    JOIN FETCH gm.moduleType mt
-    WHERE t.glMaintenance.id IN :glIds
-      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND (:source IS NULL OR t.source = :source)
-      AND (
-            (
-                t.matchDate = :date
-                AND (
-                    :sessionId IS NULL
-                    OR t.matchedOnSessionId = :sessionId
-                )
-            )
-            OR EXISTS (
-                SELECT 1
-                FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
                         )
-                  )
+                    )
             )
-      )
+          )
     ORDER BY t.tranDate DESC
     """)
-    Page<Transactions> findAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
-            @Param("date") Date date,
-            @Param("glIds") List<Long> glIds,
-            @Param("source") SourceType source,
-            @Param("branchCode") String branchCode,
-            @Param("sessionId") Long sessionId,
-            Pageable pageable
-    );
+        Page<Transactions> findAllByDateAndGlIdsAndSessionAndBranchCode(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("branchCode") String branchCode,
+                @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
 
     @Query("""
     SELECT DISTINCT t
@@ -1298,26 +1275,94 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                  )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
             )
-      )
+          )
+    ORDER BY t.tranDate DESC
+    """)
+        Page<Transactions> findAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("source") SourceType source,
+                @Param("branchCode") String branchCode,
+                @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
+
+
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE t.glMaintenance.id IN :glIds
+      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+      AND (:source IS NULL OR t.source = :source)
+      AND (
+            (
+                t.matchDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR t.matchedOnSessionId = :sessionId
+                )
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM t.outstandingTrackers ot
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
+                        OR (
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
+                        )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
+            )
+          )
       AND (
             :search IS NULL
             OR :search = ''
             OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
             OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
             OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
-      )
+          )
     ORDER BY t.tranDate DESC
-""")
+    """)
     Page<Transactions> searchAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
             @Param("date") Date date,
             @Param("glIds") List<Long> glIds,
@@ -1337,21 +1382,32 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
     JOIN t.outstandingTrackers ot
     WHERE t.glMaintenance.id IN :glIds
       AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
-      AND ot.firstSeenDate <= :date
-      AND ot.lastSeenDate >= :date
+      AND (
+            ot.firstSeenDate < :date
+            OR (
+                ot.firstSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.firstSeenSessionId <= :sessionId
+                )
+            )
+          )
+      AND (
+            ot.lastSeenDate > :date
+            OR (
+                ot.lastSeenDate = :date
+                AND (
+                    :sessionId IS NULL
+                    OR ot.lastSeenSessionId >= :sessionId
+                )
+            )
+          )
       AND (
             :status IS NULL
             OR UPPER(:status) = 'ALL'
             OR :status = '*'
             OR UPPER(ot.status) = UPPER(:status)
-      )
-      AND (
-            :sessionId IS NULL
-            OR (
-                ot.firstSeenSessionId <= :sessionId
-                AND ot.lastSeenSessionId >= :sessionId
-            )
-      )
+          )
     ORDER BY t.refNum DESC
     """)
     List<Transactions> findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
@@ -1397,17 +1453,30 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             OR EXISTS (
                 SELECT 1
                 FROM t.outstandingTrackers ot
-                WHERE ot.firstSeenDate <= :date
-                  AND ot.lastSeenDate >= :date
-                  AND (
-                        :sessionId IS NULL
+                WHERE
+                    (
+                        ot.firstSeenDate < :date
                         OR (
-                            ot.firstSeenSessionId <= :sessionId
-                            AND ot.lastSeenSessionId >= :sessionId
+                            ot.firstSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.firstSeenSessionId <= :sessionId
+                            )
                         )
-                  )
+                    )
+                    AND
+                    (
+                        ot.lastSeenDate > :date
+                        OR (
+                            ot.lastSeenDate = :date
+                            AND (
+                                :sessionId IS NULL
+                                OR ot.lastSeenSessionId >= :sessionId
+                            )
+                        )
+                    )
             )
-      )
+          )
     ORDER BY t.refNum DESC
     """)
     List<Transactions> findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(
@@ -1416,4 +1485,5 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId") Long sessionId,
             @Param("branchCode") String branchCode
     );
+
 }

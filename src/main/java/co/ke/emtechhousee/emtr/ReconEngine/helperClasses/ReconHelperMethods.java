@@ -12,6 +12,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.services.ReconProgressTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.DataProcessor;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
@@ -115,6 +116,7 @@ public class ReconHelperMethods {
     }
 
     private final NostroFileReader nostroFileReader;
+    private final ReconProgressTracker reconProgressTracker;
 
 
     public static long buildLockKey(Long moduleTypeId) {
@@ -209,6 +211,15 @@ public class ReconHelperMethods {
         return BigDecimal.ZERO;
     }
 
+
+    /** Scales a completed/total ratio into a [bandStart, bandEnd] percentage band and reports it
+     * under the "Loading files" stage — used to give per-GL feedback instead of a single silent
+     * jump across the whole file-loading phase. */
+    private void reportGlLoadProgress(Long moduleTypeId, int completedGls, int totalGls, int bandStart, int bandEnd) {
+        if (totalGls <= 0) return;
+        int percentage = bandStart + (int) Math.round((completedGls / (double) totalGls) * (bandEnd - bandStart));
+        reconProgressTracker.update(moduleTypeId, "Loading files", Math.min(percentage, bandEnd));
+    }
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
 
@@ -324,6 +335,7 @@ public class ReconHelperMethods {
             }
 
         } else {
+            int coreGlIndex = 0;
             for (GlMaintenance gl : validatedGls) {
                 ReconData cachedGl = cachedReconData.get(gl.getId());
                 if (cachedGl != null && cachedGl.getTransactionData() != null) {
@@ -385,6 +397,8 @@ public class ReconHelperMethods {
                         }
                     }
                 }
+                coreGlIndex++;
+                reportGlLoadProgress(moduleTypeId, coreGlIndex, validatedGls.size(), 15, 30);
             }
         }
 
@@ -494,6 +508,7 @@ public class ReconHelperMethods {
 
         } else {
             if (!isControlledGl) {
+                int tpGlIndex = 0;
                 for (GlMaintenance gl : validatedGls) {
                     ReconData cached = cachedReconData.get(gl.getId());
                     if (cached != null && cached.getTransactionData() != null) {
@@ -508,6 +523,8 @@ public class ReconHelperMethods {
                             allGlBalances.addAll(balancesMapper(cached.getBalanceData().getDestBalances(), processingDate, SourceType.DESTINATION, moduleType, gl, session));
                             cached.getBalanceData().setDestBalances(null);
                         }
+                        tpGlIndex++;
+                        reportGlLoadProgress(moduleTypeId, tpGlIndex, validatedGls.size(), 30, 42);
                         continue;
                     }
 
@@ -538,6 +555,8 @@ public class ReconHelperMethods {
                         if (fp.getBalancesList() != null) {
                             fp.getBalancesList().clear();
                         }
+                        tpGlIndex++;
+                        reportGlLoadProgress(moduleTypeId, tpGlIndex, validatedGls.size(), 30, 42);
                 }
             }
         }
@@ -548,6 +567,7 @@ public class ReconHelperMethods {
             List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 
+            int bridgeGlIndex = 0;
             for (GlMaintenance gl : validatedGls) {
                 FileProcessingResult fp = getPreloadedFile(preloadedFiles, SourceType.BRIDGE, gl.getId(), reconDateStr, sessionId, moduleType, gl, false);
 
@@ -576,6 +596,8 @@ public class ReconHelperMethods {
                 if (fp.getBalancesList() != null) {
                     fp.getBalancesList().clear();
                 }
+                bridgeGlIndex++;
+                reportGlLoadProgress(moduleTypeId, bridgeGlIndex, validatedGls.size(), 42, 45);
             }
 
             if (!bridgeRecords.isEmpty()) {

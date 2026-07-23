@@ -39,6 +39,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -64,6 +65,12 @@ public class ReconMgtService {
     private final ObjectMapper objectMapper;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
+    /** Count + amount for one status, for one GL, as of one recon date/session. */
+    public record StatusAggregate(long count, BigDecimal amount) {
+        public static final StatusAggregate EMPTY = new StatusAggregate(0L, BigDecimal.ZERO);
+    }
+
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
        return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
     }
@@ -108,7 +115,7 @@ public class ReconMgtService {
     public void saveReconMgtDetails(ModuleType moduleType, List<GlMaintenance> validatedGls,
                                     Date reconDate, Instant startTime, Instant endTime, ModuleType.ProcessType processType,
                                     ReconMgtStatus status, ModuleSession session,
-                                    Map<Long, Map<String, Long>> glStatusCounts) {
+                                    Map<Long, Map<String, StatusAggregate>> glStatusCounts) {
 
         ReconMgt reconMgt = session != null
                 ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(
@@ -185,8 +192,13 @@ public class ReconMgtService {
 
         glReconMgtRepo.saveAll(glReconMgtList);
     }
+    /**
+     * Writes {statusName: {count, amount}, ..., "All": {count, amount}} into each GLReconMgt's
+     * analytics JSON — the shape DynamicAnalyticsService reads back to serve /analytics/summary
+     * without re-querying transactions.
+     */
     private void updateGlAnalytics(Long moduleId, List<GLReconMgt> glReconMgtList,
-                                    Map<Long, Map<String, Long>> glStatusCounts) {
+                                    Map<Long, Map<String, StatusAggregate>> glStatusCounts) {
         List<String> reconStatuses = new ArrayList<>(reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId));
         if (!reconStatuses.contains(CONSTANTS.MATCH)) {
             reconStatuses.add(CONSTANTS.MATCH);
@@ -198,26 +210,29 @@ public class ReconMgtService {
                 continue;
             }
             Long glId = glReconMgt.getGlMaintenance().getId();
-            Map<String, Long> actualCounts = glStatusCounts != null
+            Map<String, StatusAggregate> actualCounts = glStatusCounts != null
                     ? glStatusCounts.getOrDefault(glId, Collections.emptyMap())
                     : Collections.emptyMap();
 
             Map<String, Object> analyticsMap = new LinkedHashMap<>();
-            long total = 0L;
+            long totalCount = 0L;
+            BigDecimal totalAmount = BigDecimal.ZERO;
             for (String statusName : reconStatuses) {
-                long count = actualCounts.getOrDefault(statusName, 0L);
-                analyticsMap.put(statusName, count);
-                total += count;
+                StatusAggregate agg = actualCounts.getOrDefault(statusName, StatusAggregate.EMPTY);
+                analyticsMap.put(statusName, Map.of("count", agg.count(), "amount", agg.amount()));
+                totalCount += agg.count();
+                totalAmount = totalAmount.add(agg.amount());
             }
             // Include statuses present in the data but not in the configured list, rather
             // than silently dropping their counts from the total.
-            for (Map.Entry<String, Long> entry : actualCounts.entrySet()) {
+            for (Map.Entry<String, StatusAggregate> entry : actualCounts.entrySet()) {
                 if (!analyticsMap.containsKey(entry.getKey())) {
-                    analyticsMap.put(entry.getKey(), entry.getValue());
-                    total += entry.getValue();
+                    analyticsMap.put(entry.getKey(), Map.of("count", entry.getValue().count(), "amount", entry.getValue().amount()));
+                    totalCount += entry.getValue().count();
+                    totalAmount = totalAmount.add(entry.getValue().amount());
                 }
             }
-            analyticsMap.put("All", total);
+            analyticsMap.put("All", Map.of("count", totalCount, "amount", totalAmount));
 
             try {
                 glReconMgt.setAnalytics(objectMapper.writeValueAsString(analyticsMap));
@@ -265,19 +280,44 @@ public class ReconMgtService {
         long matchCount = sessionId != null
                 ? dynamicAnalyticsRepository.countMatchForGlAndMatchDateAndSession(reconDate, glId, sessionId)
                 : dynamicAnalyticsRepository.countMatchForGlAndMatchDate(reconDate, glId);
+        BigDecimal matchAmount = sessionId != null
+                ? dynamicAnalyticsRepository.sumMatchAmountForGlAndMatchDateAndSession(reconDate, glId, sessionId)
+                : dynamicAnalyticsRepository.sumMatchAmountForGlAndMatchDate(reconDate, glId);
+        if (matchAmount == null) matchAmount = BigDecimal.ZERO;
 
         List<DynamicAnalyticsRepository.StatusCount> trackerRows = sessionId != null
                 ? dynamicAnalyticsRepository.countByTrackerStatusForGlAndDateAndSession(reconDate, glId, sessionId)
                 : dynamicAnalyticsRepository.countByTrackerStatusForGlAndDate(reconDate, glId);
 
-        Map<String, Long> countsForGl = new LinkedHashMap<>();
-        countsForGl.put(CONSTANTS.MATCH, matchCount);
+        Map<String, StatusAggregate> countsForGl = new LinkedHashMap<>();
+        countsForGl.put(CONSTANTS.MATCH, new StatusAggregate(matchCount, matchAmount));
         for (DynamicAnalyticsRepository.StatusCount row : trackerRows) {
-            countsForGl.put(row.getStatus() != null ? row.getStatus() : "Unknown", row.getCount());
+            BigDecimal amount = row.getAmount() != null ? row.getAmount() : BigDecimal.ZERO;
+            countsForGl.put(row.getStatus() != null ? row.getStatus() : "Unknown", new StatusAggregate(row.getCount(), amount));
         }
 
         updateGlAnalytics(moduleTypeId, List.of(glReconMgt), Map.of(glId, countsForGl));
         glReconMgtRepo.save(glReconMgt);
+    }
+
+    /**
+     * Raw GLReconMgt.analytics JSON for a single GL/date/session, or null if no ReconMgt/
+     * GLReconMgt row exists yet for that scope — callers (DynamicAnalyticsService) should fall
+     * back to a live query in that case, e.g. for a historical date recon was never run for.
+     */
+    public String getCachedGlAnalyticsJson(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
+        ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
+
+        ReconMgt reconMgt = session != null
+                ? reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(moduleTypeId, reconDate, session)
+                : reconMgtRepo.findTopByModuleTypeIdAndReconDateAndSessionIsNullOrderByCreatedAtDesc(moduleTypeId, reconDate);
+        if (reconMgt == null) {
+            return null;
+        }
+
+        return glReconMgtRepo.findByReconMgt_IdAndGlMaintenance_Id(reconMgt.getId(), glId)
+                .map(GLReconMgt::getAnalytics)
+                .orElse(null);
     }
 
 
