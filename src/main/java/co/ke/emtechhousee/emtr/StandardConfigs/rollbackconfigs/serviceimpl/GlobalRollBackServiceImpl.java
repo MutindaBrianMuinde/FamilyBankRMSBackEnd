@@ -452,54 +452,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             actualizeRollBack(request,request.getReconDate(),lastRollBackDate,logBuilder);
         }
 
-
-//            Date targetDate = Date.from(request.getReconDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
-//            for (Long glMaintenanceId : request.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).toList()) {
-//                GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance Record not found."));
-//
-//
-//                // --- Start Processing ---
-//                request.setProcessingStatus(ProcessingStatus.IN_PROGRESS);
-//                request.setProcessedAt(LocalDateTime.now());
-//                globalRollbackRequestRepository.save(request);
-//                log.info("Rollback request {} is now IN_PROGRESS.", request.getId());
-//
-//                if (request.getSessionId() != null) {
-//                    performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder, request.getModuleType().getId());
-//                    performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
-//                    outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
-//
-//                } else {
-//                    performTransactionDeletion(glInfo, targetDate, logBuilder, request.getModuleType().getId());
-//                    performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
-//                    if (request.getModuleType().getHasVarianceCheck()) {
-//                        performVarianceCalcutionDeletion(glInfo, request.getReconDate());
-//                    }
-//                    outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
-//                    if (glInfo.getModuleType().getReconType() == ReconType.UTILITIES) {
-//                        kraService.deleteKra(targetDate, glMaintenanceId);
-//                    }
-//                }
-//
-//                updateBridgeLastFlagged(getBridgeFlaggedToday(toLocalDate(targetDate)));
-//
-//                if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
-//                    performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
-//                    performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
-//                }
-//            }
-//            if (request.getSessionId() != null) {
-//                performReconMgtDeletion(
-//                        request.getModuleType(),
-//                        targetDate,
-//                        request.getSessionId(),
-//                        logBuilder);
-//            } else {
-//                performReconMgtDeletion(
-//                        request.getModuleType(),
-//                        targetDate,
-//                        logBuilder);
-//            }
             // --- Finalize ---
             request.setProcessingStatus(ProcessingStatus.COMPLETED);
 //            request.setProcessingLog(logBuilder.toString());

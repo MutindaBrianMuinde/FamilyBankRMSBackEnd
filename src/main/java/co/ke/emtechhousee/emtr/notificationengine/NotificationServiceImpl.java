@@ -378,9 +378,9 @@ public class NotificationServiceImpl implements NotificationService {
         }
     }
 
-    private void pushToWebSocket(String userId, NotificationEntity entity) {
-        log.info("Publishing to topic: /topic/notifications/{} and entity {}", userId,entity.toString());
-        messagingTemplate.convertAndSend("/topic/notifications/" + userId, entity);
+    private void pushToWebSocket(String email, NotificationEntity entity) {
+        log.info("Publishing to topic: /topic/notifications/{} and entity {}", email,entity.toString());
+        messagingTemplate.convertAndSend("/topic/notifications/" + email, entity);
     }
 
     private void pushToRoleWebSocket(Set<PoliciesConfig> policiesConfigs, NotificationEntity entity) {
