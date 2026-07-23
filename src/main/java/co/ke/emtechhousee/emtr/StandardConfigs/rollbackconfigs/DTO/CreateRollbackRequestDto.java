@@ -9,7 +9,7 @@ public class CreateRollbackRequestDto {
 //    private List<Long> glMaintenanceId;
     private LocalDate reconDate;
 
-    private LocalDate toDate;
+    private LocalDate startDate;
     private String reason;
     private Long sessionId;
 }
