@@ -679,8 +679,7 @@ public class ReconHelperMethods {
                         FileConfig matched = matchFileConfig(configs, balance);
                         GlMaintenance resolvedGl = findGlForBalances(balance, sourceType, matched, glNumberLookupMap, statementAccountLookupMap, glMaintenance);
                         boolean isCoreFile = hasCoreFileConfiguration(resolvedGl.getId(), sourceType);
-                        return balancesMapper(balance, reconDate, sourceType, moduleType,
-                                resolvedGl, session, isCoreFile, rawTransactions, matched).stream();
+                        return balancesMapper(balance, reconDate, sourceType, moduleType, resolvedGl, session, isCoreFile, rawTransactions, matched).stream();
                     })
                     .collect(Collectors.toList());
         }
