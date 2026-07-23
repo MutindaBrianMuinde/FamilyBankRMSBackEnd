@@ -62,6 +62,15 @@ public class BalanceConfig implements Serializable {
     @Builder.Default
     private Integer multiBalanceSkipHeaderRows = 0;
 
+    /**
+     * When true, balance extraction uses the full transaction line filters (from Step 2)
+     * instead of only preprocessing filters (skip_header/skip_footer).
+     * This allows extracting balances from the same filtered dataset as transactions.
+     * Default: false (backward compatible — only preprocessing filters applied to balance lines)
+     */
+    @Column(name = "use_transaction_filters", columnDefinition = "boolean default false")
+    private Boolean useTransactionFilters = false;
+
     @OneToOne(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "opening_balance_rule_id", foreignKey = @ForeignKey(name = "fk_balance_config_opening_rule"))
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
