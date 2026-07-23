@@ -407,6 +407,7 @@ public class ReconTypeConfigProcessor {
                 .multiBalanceOpeningCol(configBalanceConfig.getMultiBalanceOpeningCol())
                 .multiBalanceClosingCol(configBalanceConfig.getMultiBalanceClosingCol())
                 .multiBalanceSkipHeaderRows(configBalanceConfig.getMultiBalanceSkipHeaderRows() != null ? configBalanceConfig.getMultiBalanceSkipHeaderRows() : 0)
+                .useTransactionFilters(configBalanceConfig.getUseTransactionFilters() != null ? configBalanceConfig.getUseTransactionFilters() : false)
                 .build();
 
         // Convert opening balance rule

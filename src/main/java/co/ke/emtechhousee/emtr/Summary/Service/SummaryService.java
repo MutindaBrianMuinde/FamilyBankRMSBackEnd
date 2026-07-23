@@ -367,7 +367,15 @@ public class SummaryService {
             workbook.write(out);
             workbook.close();
 
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
+                    Map.of("moduleId", moduleId, "moduleName", moduleName, "reconDate", reconDate, "layout", "per-gl-sheets", "glCount", activeGls.size()),
+                    "Generated per-GL-sheets summary report for module: " + moduleName);
             return out.toByteArray();
+        } catch (Exception e) {
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
+                    Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "reconDate", String.valueOf(reconDate), "layout", "per-gl-sheets", "reason", String.valueOf(e.getMessage())),
+                    "Failed to generate per-GL-sheets summary report for module: " + moduleName);
+            throw e;
         } finally {
             if (workbook != null) {
                 workbook.dispose();
@@ -626,7 +634,15 @@ public class SummaryService {
                 }
                 rows.add(new SummaryPreviewRow(label, valuesByGl));
             }
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.PREVIEW, AuditEventStatus.SUCCESS,
+                    Map.of("moduleId", moduleId, "glMaintenanceId", String.valueOf(glMaintenanceId), "reconDate", reconDate),
+                    "Previewed summary values for module id: " + moduleId);
             return rows;
+        } catch (Exception e) {
+            audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.PREVIEW, AuditEventStatus.FAILED,
+                    Map.of("moduleId", String.valueOf(moduleId), "glMaintenanceId", String.valueOf(glMaintenanceId), "reconDate", String.valueOf(reconDate), "reason", String.valueOf(e.getMessage())),
+                    "Failed to preview summary values for module id: " + moduleId);
+            throw e;
         } finally {
             clearTemplateSourceCache();
             clearStatusTransactionsCache();
