@@ -90,6 +90,22 @@ spring:
             required: true
 
 
+logging:
+  level:
+    co:
+      ke:
+        emtechhousee:
+          emtr:
+            Utils:
+              GlobalFileReader:
+                XMLFileReader: DEBUG
+    org:
+      hibernate:
+        SQL: error
+        type:
+          descriptor:
+            sql:
+              BasicBinder: TRACE
 
 #jwt configs
 jwt:

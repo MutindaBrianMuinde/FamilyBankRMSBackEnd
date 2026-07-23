@@ -15,6 +15,10 @@ public class CurrencyRequest {
     @Size(max = 100, message = "Currency name must not exceed 100 characters")
     private String currencyName;
 
+    @NotBlank(message = "Currency code is required")
+    @Size(max = 3, message = "Currency name must not exceed 3 characters")
+    private String currencyCode;
+
     private Boolean status = true;
 }
 

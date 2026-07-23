@@ -22,4 +22,6 @@ public interface CurrencyRepository extends JpaRepository<Currency, Long> {
 
     @Query("SELECT c FROM Currency c WHERE LOWER(c.currencyName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(c.updatedBy) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     Page<Currency> searchCurrenciesBy(String keyword, Pageable pageable);
+
+    boolean existsByCurrencyCode(String currencyCode);
 }

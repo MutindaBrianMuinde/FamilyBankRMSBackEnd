@@ -298,7 +298,7 @@ public abstract class ReconEngineBaseTests {
                 .lastCheckedDate(new Date())
                 .uniqueRef(UUID.randomUUID().toString())
                 .glMaintenance(gl)
-                .outstandingTracker(new ArrayList<>())
+                .outstandingTrackers(new ArrayList<>())
                 .build();
     }
 

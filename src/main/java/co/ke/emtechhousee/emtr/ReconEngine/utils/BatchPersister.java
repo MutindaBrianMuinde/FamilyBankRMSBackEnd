@@ -45,7 +45,7 @@ public class BatchPersister {
         int total = (transactions.size() + batchSize - 1) / batchSize;
         log.info("Saving {} transactions in {} batches of {}", transactions.size(), total, batchSize);
 
-        Session session = entityManager.unwrap(org.hibernate.Session.class);
+        Session session = entityManager.unwrap(Session.class);
 
         for (int i = 0; i < transactions.size(); i += batchSize) {
             int end = Math.min(i + batchSize, transactions.size());
