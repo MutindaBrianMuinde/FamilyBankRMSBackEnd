@@ -455,6 +455,7 @@ public class GFRService {
                 .multiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol())
                 .multiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol())
                 .multiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0)
+                .useTransactionFilters(balanceConfigReq.getUseTransactionFilters() != null ? balanceConfigReq.getUseTransactionFilters() : false)
                 .filetypeConfig(filetypeConfig)
                 .build();
 
@@ -983,6 +984,7 @@ public class GFRService {
                 existingBalanceConfig.setMultiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol());
                 existingBalanceConfig.setMultiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol());
                 existingBalanceConfig.setMultiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0);
+                existingBalanceConfig.setUseTransactionFilters(balanceConfigReq.getUseTransactionFilters() != null ? balanceConfigReq.getUseTransactionFilters() : false);
 
                 // Update opening balance rule
                 if (balanceConfigReq.getOpeningBalanceRule() != null) {
@@ -1513,11 +1515,19 @@ public class GFRService {
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
                     balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
         } else {
-            // Use dedicated balance sheet lines when available; otherwise fall back to transaction lines.
-            // Transaction line filters (skip_header etc.) are still passed in both cases —
-            // BalanceBuilderService.applyLineFilters only applies preprocessing filters (skip_header/skip_footer)
-            // so column-specific transaction filters are never applied to balance data.
-            List<String> linesForExtraction = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
+            // Determine which lines to use for balance extraction:
+            // - When useTransactionFilters=true: ALWAYS use rawFileLines (transaction data) because 
+            //   the line filters are designed for transaction data columns, not balance sheet columns.
+            // - When useTransactionFilters=false (default): prefer dedicated balance sheet if available,
+            //   otherwise fall back to transaction raw lines with only preprocessing filters applied.
+            boolean useFullFilters = Boolean.TRUE.equals(balanceConfig.getUseTransactionFilters());
+            List<String> linesForExtraction;
+            if (useFullFilters) {
+                linesForExtraction = rawFileLines;
+                log.info("[Balance] useTransactionFilters=true — using transaction raw lines ({} lines) for balance extraction", rawFileLines.size());
+            } else {
+                linesForExtraction = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
+            }
             extractedBalances = balanceBuilderService.extractBalances(
                     balanceConfig, fileTransactions, linesForExtraction, account, delimiter, lineFilters,
                     parsedReconDate, glAccountForQuery);

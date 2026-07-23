@@ -310,9 +310,18 @@ public class GlobalFileReader {
                 log.info("Line filters count: {}", lineFilters.size());
                 boolean usingDedicatedBalanceSheet = fileInfo.getBalanceSheetRawLines() != null
                         && !fileInfo.getBalanceSheetRawLines().isEmpty();
-                List<String> linesForBalance = usingDedicatedBalanceSheet
-                        ? fileInfo.getBalanceSheetRawLines()
-                        : rawFileLines;
+                // When useTransactionFilters=true, use transaction raw lines (filters match transaction columns)
+                boolean useFullFilters = fileInfo.getBalanceConfig() != null
+                        && Boolean.TRUE.equals(fileInfo.getBalanceConfig().getUseTransactionFilters());
+                List<String> linesForBalance;
+                if (useFullFilters) {
+                    linesForBalance = rawFileLines;
+                    log.info("[Balance] useTransactionFilters=true — using transaction raw lines for balance extraction");
+                } else {
+                    linesForBalance = usingDedicatedBalanceSheet
+                            ? fileInfo.getBalanceSheetRawLines()
+                            : rawFileLines;
+                }
 
                 List<LineFilterRuleInfo> balanceLineFilters = lineFilters;
                 log.info("Balance extraction: using {} ({} lines, balanceSheetIndex={}), filters count: {}",
