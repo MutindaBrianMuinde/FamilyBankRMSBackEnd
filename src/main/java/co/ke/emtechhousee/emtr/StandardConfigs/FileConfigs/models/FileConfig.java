@@ -50,6 +50,9 @@ public class FileConfig {
     
     @Column(name = "file_extension", length = 10, nullable = false)
     private String fileExtension;
+
+    @Column(name = "multiple_balances", nullable = false, columnDefinition = "boolean default false")
+    private Boolean multipleBalances;
     
     @Column(nullable = false)
     private Boolean status = true;
