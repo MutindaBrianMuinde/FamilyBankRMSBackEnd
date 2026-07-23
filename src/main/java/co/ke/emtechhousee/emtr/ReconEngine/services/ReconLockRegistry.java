@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -82,7 +83,7 @@ public class ReconLockRegistry {
     public void monitorStuckThreads() {
         Instant now = Instant.now();
         lockMetadata.forEach((key, metadata) -> {
-            long idleMinutes = java.time.Duration.between(metadata.getLastActivityTime(), now).toMinutes();
+            long idleMinutes = Duration.between(metadata.getLastActivityTime(), now).toMinutes();
             if (idleMinutes >= timeoutMinutes) {
                 log.error("DETECTED STUCK RECON THREAD: key={}, thread={}, idleMinutes={}, timeoutMinutes={}. Attempting to interrupt...",
                         key, metadata.getHoldingThread().getName(), idleMinutes, timeoutMinutes);

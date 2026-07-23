@@ -193,10 +193,8 @@ public class SettlementService {
         }
     }
 
-
     @Transactional(readOnly = true)
     public Page<SettlementTransactionsDTO> searchSettlements(SettlementProcessRequest request, String search, Pageable pageable) {
-
         try {
             ModuleType moduleType = moduleTypeRepository.findById(request.getModuleTypeId()).orElse(null);
 
@@ -291,8 +289,7 @@ public class SettlementService {
            }
         }
 
-        PostingFileGenerator generator = postingGenerators.get(
-                moduleType.getModuleName().toUpperCase());
+        PostingFileGenerator generator = postingGenerators.get(moduleType.getModuleName().toUpperCase());
         if (generator == null) {
             throw new RuntimeException("No posting generator for module: " + moduleType.getModuleName());
         }

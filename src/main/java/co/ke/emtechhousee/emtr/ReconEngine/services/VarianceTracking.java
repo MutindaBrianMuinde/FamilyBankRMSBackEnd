@@ -8,7 +8,6 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
-import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +27,7 @@ public class VarianceTracking {
 
     private final MatchVarianceTrackerRepository matchVarianceTrackerRepository;
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
+    private final VarianceEmailNotifier varianceEmailNotifier;
 
     private static final ThreadLocal<ConcurrentHashMap<Long, GlVarianceAccumulator>> matchedVarianceAccumulators = ThreadLocal.withInitial(ConcurrentHashMap::new);
 
@@ -199,10 +199,25 @@ public class VarianceTracking {
                     .build());
         }
 
+        List<OutstandingVarianceTracker> savedTrackers = new ArrayList<>();
         for (OutstandingVarianceTracker tracker : trackerMap.values()) {
             outstandingVarianceTrackerRepository.deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(tracker.getReconDate(), tracker.getGlMaintenance(), tracker.getBranch(), tracker.getCurrency());
             outstandingVarianceTrackerRepository.flush();
-            outstandingVarianceTrackerRepository.save(tracker);
+            OutstandingVarianceTracker saved = outstandingVarianceTrackerRepository.save(tracker);
+            if (saved.getNetVariance() != null && saved.getNetVariance().compareTo(BigDecimal.ZERO) != 0) {
+                BigDecimal tolerance = BigDecimal.ZERO;
+                if (saved.getGlMaintenance() != null && saved.getGlMaintenance().getTolerance() != null
+                        && saved.getGlMaintenance().getTolerance().compareTo(BigDecimal.ZERO) > 0) {
+                    tolerance = saved.getGlMaintenance().getTolerance();
+                }
+                if (saved.getNetVariance().abs().compareTo(tolerance) > 0) {
+                    savedTrackers.add(saved);
+                }
+            }
+        }
+
+        if (!savedTrackers.isEmpty()) {
+            varianceEmailNotifier.sendVarianceAlerts(savedTrackers);
         }
     }
 

@@ -15,5 +15,4 @@ public enum ReconType {
     BRANCH,
     FINANCE,
     HR
-
 }
