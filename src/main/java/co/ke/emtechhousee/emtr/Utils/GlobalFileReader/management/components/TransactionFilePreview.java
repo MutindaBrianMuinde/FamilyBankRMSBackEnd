@@ -129,16 +129,6 @@ public class TransactionFilePreview {
         return transactionRecords;
     }
 
-    /**
-     * Process reconciliation file and extract both transactions and balances.
-     * This method loads configurations from the database (including balance configs) 
-     * and processes files with balance extraction enabled.
-     * 
-     * @param sourceType Source type (SWITCH, CBS, etc.)
-     * @param glMaintenanceId GL maintenance ID
-     * @param reconDate Reconciliation date
-     * @return FileProcessingResult containing transactions and extracted balances
-     */
     public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType) throws FilerException, FileNotFoundException {
         return processReconciliationFileWithBalances(sourceType, glMaintenanceId, reconDate, sessionId, moduleType, false);
     }
