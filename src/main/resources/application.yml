@@ -65,7 +65,7 @@ spring:
     url:  jdbc:postgresql://localhost:5432/fam_recon_db
 
     username: recon_user
-    password: admin
+    password: StrongPassword123
 
 
 
