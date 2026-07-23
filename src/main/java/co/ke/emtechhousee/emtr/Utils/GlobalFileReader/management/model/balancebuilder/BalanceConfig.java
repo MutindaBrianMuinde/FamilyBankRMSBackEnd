@@ -35,6 +35,33 @@ public class BalanceConfig implements Serializable {
     @Column(name = "balance_sheet_index", nullable = true, columnDefinition = "INTEGER DEFAULT 0")
     private Integer balanceSheetIndex;
 
+    /**
+     * When true, extracts a list of balances from a tabular sheet (each row = one balance entry
+     * with an identifier, opening balance, and closing balance columns).
+     * Mutually exclusive with single-balance extraction (openingBalanceRule/closingBalanceRule).
+     * Default: false (backward compatible — uses single-balance mode).
+     */
+    @Column(name = "multi_balance_mode", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    @Builder.Default
+    private Boolean multiBalanceMode = false;
+
+    /** Column index (0-based) containing the identifier/code for each balance row. */
+    @Column(name = "multi_balance_identifier_col")
+    private Integer multiBalanceIdentifierCol;
+
+    /** Column index (0-based) containing the opening balance value. Nullable if only closing is needed. */
+    @Column(name = "multi_balance_opening_col")
+    private Integer multiBalanceOpeningCol;
+
+    /** Column index (0-based) containing the closing balance value. Nullable if only opening is needed. */
+    @Column(name = "multi_balance_closing_col")
+    private Integer multiBalanceClosingCol;
+
+    /** Number of header rows to skip (default 0). */
+    @Column(name = "multi_balance_skip_header_rows", columnDefinition = "INTEGER DEFAULT 0")
+    @Builder.Default
+    private Integer multiBalanceSkipHeaderRows = 0;
+
     @OneToOne(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "opening_balance_rule_id", foreignKey = @ForeignKey(name = "fk_balance_config_opening_rule"))
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)

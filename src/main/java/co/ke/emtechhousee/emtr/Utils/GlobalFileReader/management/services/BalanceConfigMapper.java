@@ -41,6 +41,13 @@ public class BalanceConfigMapper {
         BalanceConfig entity = BalanceConfig.builder()
                 .id(request.getId())
                 .enabled(request.getEnabled())
+                .balanceSheetIndex(request.getBalanceSheetIndex())
+                // Multi-balance mode fields
+                .multiBalanceMode(request.getMultiBalanceMode() != null ? request.getMultiBalanceMode() : false)
+                .multiBalanceIdentifierCol(request.getMultiBalanceIdentifierCol())
+                .multiBalanceOpeningCol(request.getMultiBalanceOpeningCol())
+                .multiBalanceClosingCol(request.getMultiBalanceClosingCol())
+                .multiBalanceSkipHeaderRows(request.getMultiBalanceSkipHeaderRows() != null ? request.getMultiBalanceSkipHeaderRows() : 0)
                 .build();
 
         if (request.getOpeningBalanceRule() != null) {

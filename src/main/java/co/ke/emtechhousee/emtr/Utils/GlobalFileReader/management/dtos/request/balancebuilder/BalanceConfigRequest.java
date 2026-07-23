@@ -27,6 +27,30 @@ public class BalanceConfigRequest {
     @JsonProperty("balanceSheetIndex")
     private Integer balanceSheetIndex;
 
+    /**
+     * When true, extracts a list of balances from a tabular sheet.
+     * Each row provides an identifier + opening/closing balance.
+     * Mutually exclusive with openingBalanceRule/closingBalanceRule.
+     */
+    @JsonProperty("multiBalanceMode")
+    private Boolean multiBalanceMode;
+
+    /** Column index (0-based) for the identifier/code column in multi-balance mode. */
+    @JsonProperty("multiBalanceIdentifierCol")
+    private Integer multiBalanceIdentifierCol;
+
+    /** Column index (0-based) for the opening balance column in multi-balance mode. */
+    @JsonProperty("multiBalanceOpeningCol")
+    private Integer multiBalanceOpeningCol;
+
+    /** Column index (0-based) for the closing balance column in multi-balance mode. */
+    @JsonProperty("multiBalanceClosingCol")
+    private Integer multiBalanceClosingCol;
+
+    /** Number of header rows to skip in multi-balance mode (default 0). */
+    @JsonProperty("multiBalanceSkipHeaderRows")
+    private Integer multiBalanceSkipHeaderRows;
+
     @Valid
     @JsonProperty("openingBalanceRule")
     private BalanceRuleRequest openingBalanceRule;

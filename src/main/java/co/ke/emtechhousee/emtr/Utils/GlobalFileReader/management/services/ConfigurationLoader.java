@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.ba
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.ReferenceRuleRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.rrnbuilder.RuleConditionRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.*;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -224,6 +225,11 @@ public class ConfigurationLoader {
             ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
             balanceConfig.setEnabled(fileType.getBalanceConfig().getEnabled());
             balanceConfig.setBalanceSheetIndex(fileType.getBalanceConfig().getBalanceSheetIndex());
+            balanceConfig.setMultiBalanceMode(fileType.getBalanceConfig().getMultiBalanceMode());
+            balanceConfig.setMultiBalanceIdentifierCol(fileType.getBalanceConfig().getMultiBalanceIdentifierCol());
+            balanceConfig.setMultiBalanceOpeningCol(fileType.getBalanceConfig().getMultiBalanceOpeningCol());
+            balanceConfig.setMultiBalanceClosingCol(fileType.getBalanceConfig().getMultiBalanceClosingCol());
+            balanceConfig.setMultiBalanceSkipHeaderRows(fileType.getBalanceConfig().getMultiBalanceSkipHeaderRows());
 
             if (!ObjectUtils.isEmpty(fileType.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapEntityBalanceRuleToProductConfigBalanceRule(
@@ -338,6 +344,11 @@ public class ConfigurationLoader {
             ProductsConfig.BalanceConfig balanceConfig = new ProductsConfig.BalanceConfig();
             balanceConfig.setEnabled(request.getBalanceConfig().getEnabled());
             balanceConfig.setBalanceSheetIndex(request.getBalanceConfig().getBalanceSheetIndex());
+            balanceConfig.setMultiBalanceMode(request.getBalanceConfig().getMultiBalanceMode());
+            balanceConfig.setMultiBalanceIdentifierCol(request.getBalanceConfig().getMultiBalanceIdentifierCol());
+            balanceConfig.setMultiBalanceOpeningCol(request.getBalanceConfig().getMultiBalanceOpeningCol());
+            balanceConfig.setMultiBalanceClosingCol(request.getBalanceConfig().getMultiBalanceClosingCol());
+            balanceConfig.setMultiBalanceSkipHeaderRows(request.getBalanceConfig().getMultiBalanceSkipHeaderRows());
 
             if (!ObjectUtils.isEmpty(request.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapBalanceRules(request.getBalanceConfig().getOpeningBalanceRule()));
@@ -689,8 +700,7 @@ public class ConfigurationLoader {
         return balanceRule;
     }
 
-    private ProductsConfig.BalanceCondition mapEntityBalanceConditionToProductConfig(
-            co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceCondition entityCondition) {
+    private ProductsConfig.BalanceCondition mapEntityBalanceConditionToProductConfig( BalanceCondition entityCondition) {
         ProductsConfig.BalanceCondition condition = new ProductsConfig.BalanceCondition();
         condition.setColumnIndex(entityCondition.getColumnIndex());
         condition.setMatchType(ProductsConfig.ConditionMatchType.valueOf(entityCondition.getMatchType().name()));
