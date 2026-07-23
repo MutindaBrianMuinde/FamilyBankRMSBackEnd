@@ -294,7 +294,7 @@ public class UserService extends BaseConfig {
         req.setInitiatedBy(draft.getMaker());
 
         req.setMakerName(draft.getMaker());
-        req.setActionType(ActionTypes.APPROVE_USER.toString());
+        req.setActionType(ActionTypes.APPROVE_USER_UPDATE.toString());
         req.setEntityName(user.getEmail());
         req.setDescription("User Update approval for " + user.getFirstName() + " " + user.getLastName());
         req.setSubmittedAt(LocalDateTime.now().toString());

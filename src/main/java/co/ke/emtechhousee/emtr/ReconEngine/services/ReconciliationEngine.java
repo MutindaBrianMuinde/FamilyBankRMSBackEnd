@@ -74,6 +74,7 @@ import java.util.stream.Stream;
 public class ReconciliationEngine {
 
     private final ReconLockRegistry lockRegistry;
+    private final ReconProgressTracker reconProgressTracker;
     private final ReconHelperMethods helperMethods;
     private final MatchingConfigRepository matchingConfigRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
@@ -125,13 +126,20 @@ public class ReconciliationEngine {
         List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
+        // Hoisted so the finally block can pass this run's records to ReconMgt for
+        // per-GL status-count analytics without re-querying the DB.
+        List<Transactions> allCoreRecords = new ArrayList<>();
+        List<Transactions> allThirdPartyRecords = new ArrayList<>();
 
         try (var ignored = lockRegistry.acquire(lockKey)) {
+            reconProgressTracker.start(moduleTypeId);
+            reconMgtService.saveReconMgtDetails(moduleType, moduleType.getGlMaintenances(), reconDate, executionStartTime, executionStartTime, ModuleType.ProcessType.RECONCILIATION, ReconMgtStatus.IN_PROGRESS, session);
             EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(reconDate, moduleType, session, PreConditionAction.RECON);
             if (preConditionCheck != null) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
                         Map.of("module", moduleType.getModuleName(), "date", processingDateStr, "reason", preConditionCheck.getMessage()),
                         "Reconciliation pre-condition check failed: " + preConditionCheck.getMessage());
+                reconProgressTracker.fail(moduleTypeId, preConditionCheck.getMessage());
                 return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
             }
 
@@ -177,16 +185,16 @@ public class ReconciliationEngine {
                 validatedGls.add(validatedGl);
             }
 
-            List<Transactions> allCoreRecords = new ArrayList<>();
-            List<Transactions> allThirdPartyRecords = new ArrayList<>();
             List<Transactions> bridgedRecords = new ArrayList<>();
             List<GLBalance> allGlBalances = new ArrayList<>();
 
             boolean isCoreCombined = Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles());
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
+            reconProgressTracker.update(moduleTypeId, "Loading files", 15);
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
             lockRegistry.updateActivity(lockKey);
+            reconProgressTracker.update(moduleTypeId, "Preparing records", 45);
 
             if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
                 if (!allThirdPartyRecords.isEmpty()) {
@@ -201,6 +209,7 @@ public class ReconciliationEngine {
 
             allCoreRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
             allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+            reconProgressTracker.update(moduleTypeId, "Normalizing records", 48);
 
             if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
@@ -216,6 +225,7 @@ public class ReconciliationEngine {
                         .reconStatus(true)
                         .build();
                 success = true;
+                reconProgressTracker.complete(moduleTypeId, zeroRecordsMessage);
                 return ResponseEntity.ok(zeroRecordsResponse);
             }
             List<Transactions> chargesCore = new ArrayList<>();
@@ -261,6 +271,7 @@ public class ReconciliationEngine {
 
                 log.info("Controlled GL mode enabled: Credits={}, Debits={}", allCoreRecords.size(), allThirdPartyRecords.size());
             }
+            reconProgressTracker.update(moduleTypeId, "Filtering charge transactions", 51);
 
             log.info(".........................................................................");
 
@@ -395,6 +406,7 @@ public class ReconciliationEngine {
                             }
                         });
             }
+            reconProgressTracker.update(moduleTypeId, "Deduplicating core records", 55);
 
             Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
             if (tpKeyFn != null) {
@@ -455,6 +467,7 @@ public class ReconciliationEngine {
                             }
                         });
             }
+            reconProgressTracker.update(moduleTypeId, "Deduplicating third-party records", 59);
 
             log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
             log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
@@ -466,7 +479,9 @@ public class ReconciliationEngine {
                         "No valid records found for Reconciliation after duplicate separation");
                 throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
             }
+                reconProgressTracker.update(moduleTypeId, "Matching and classifying transactions", 60);
                 reconcile(moduleType, gls, uniqueCore, uniqueThirdParty, coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate, coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session, allGlBalances);
+                reconProgressTracker.update(moduleTypeId, "Finalizing", 90);
 
             String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
             String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
@@ -491,10 +506,12 @@ public class ReconciliationEngine {
                     .reconStatus(true)
                     .build();
             success = true;
+            reconProgressTracker.complete(moduleTypeId, successMessage);
             return ResponseEntity.ok(successResponse);
 
         } catch (Exception e) {
             log.error("Reconciliation failed for module={}, date={}", moduleTypeId, processingDateStr, e);
+            reconProgressTracker.fail(moduleTypeId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.FAILED,
                     Map.of(
                             "module", moduleType.getModuleName(),
@@ -510,9 +527,38 @@ public class ReconciliationEngine {
                         moduleType.getId(), session.getId(), processingDateStr,
                         "Reconciliation failed");
             }
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session);
+            Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
+            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
             varianceTracking.cleanUp();
         }
+    }
+
+    private Map<Long, Map<String, ReconMgtService.StatusAggregate>> computeGlStatusCounts(List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords) {
+        Map<Long, Map<String, long[]>> countsByGlId = new HashMap<>();
+        Map<Long, Map<String, BigDecimal>> amountsByGlId = new HashMap<>();
+        for (List<Transactions> records : List.of(allCoreRecords, allThirdPartyRecords)) {
+            if (records == null) continue;
+            for (Transactions tx : records) {
+                if (tx.getGlMaintenance() == null) continue;
+                Long glId = tx.getGlMaintenance().getId();
+                String statusName = tx.getStatus() != null ? tx.getStatus() : "Unknown";
+                countsByGlId.computeIfAbsent(glId, k -> new LinkedHashMap<>())
+                        .computeIfAbsent(statusName, k -> new long[1])[0]++;
+                BigDecimal amount = tx.getTranAmount() != null ? tx.getTranAmount() : BigDecimal.ZERO;
+                amountsByGlId.computeIfAbsent(glId, k -> new LinkedHashMap<>())
+                        .merge(statusName, amount, BigDecimal::add);
+            }
+        }
+
+        Map<Long, Map<String, ReconMgtService.StatusAggregate>> result = new HashMap<>();
+        countsByGlId.forEach((glId, statusCounts) -> {
+            Map<String, ReconMgtService.StatusAggregate> perStatus = new LinkedHashMap<>();
+            Map<String, BigDecimal> statusAmounts = amountsByGlId.getOrDefault(glId, Collections.emptyMap());
+            statusCounts.forEach((statusName, count) -> perStatus.put(statusName,
+                    new ReconMgtService.StatusAggregate(count[0], statusAmounts.getOrDefault(statusName, BigDecimal.ZERO))));
+            result.put(glId, perStatus);
+        });
+        return result;
     }
 
     public ValidationOutcome checkEngineConfigs(MatchingConfig matchingConfig) throws InvalidConfigException {
@@ -793,6 +839,16 @@ public class ReconciliationEngine {
 
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
+        // Matching has no other natural checkpoint between 60% ("Matching and classifying
+        // transactions" fires just before this method is called) and 75% ("Saving reconciled
+        // transactions", fired inside persistResults once matching is fully done) — this is
+        // usually the single longest-running, most silent stretch of a run. Sample progress off
+        // this per-core-transaction loop instead, throttled to one push per percentage point
+        // (not per transaction) so it stays cheap even for very large transaction counts.
+        int totalCoreTxns = uniqueCoreTxns.size();
+        int processedCoreTxns = 0;
+        int lastReportedMatchPercent = 60;
+
         for (Map.Entry<String, Transactions> entry : uniqueCoreTxns.entrySet()) {
             String coreKey = entry.getKey();
             Transactions coreTxn = entry.getValue();
@@ -810,6 +866,16 @@ public class ReconciliationEngine {
                 processWithSinglePairer(coreTxn, coreKey, availableThirdParty, tpis, rules,
                         glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
                         perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId);
+            }
+
+            processedCoreTxns++;
+            if (totalCoreTxns > 0) {
+                int percent = Math.min(60 + (int) Math.round((processedCoreTxns / (double) totalCoreTxns) * 15), 75);
+                if (percent > lastReportedMatchPercent) {
+                    lastReportedMatchPercent = percent;
+                    reconProgressTracker.update(coreTxn.getGlMaintenance().getModuleType().getId(),
+                            "Matching and classifying transactions", percent);
+                }
             }
         }
 
@@ -1797,7 +1863,8 @@ public class ReconciliationEngine {
         allTransactions.addAll(bridgeTransactions);
 
         log.info("Total transactions to persist: {}", allTransactions.size());
-        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE);
+        reconProgressTracker.update(moduleType.getId(), "Saving reconciled transactions", 75);
+        batchPersister.saveAllInBatches(allTransactions, BATCH_SIZE, moduleType.getId());
         long persistenceEndTime = System.currentTimeMillis();
         long duration = persistenceEndTime - persistenceStartTime;
         log.info("Results persisted in {} ms (~{} records/sec)",

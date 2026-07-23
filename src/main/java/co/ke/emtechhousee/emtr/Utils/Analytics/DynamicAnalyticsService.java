@@ -10,8 +10,12 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrack
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -50,6 +54,9 @@ public class DynamicAnalyticsService {
     private final OutstandingVarianceTrackerRepository outstandingVarianceTrackerRepository;
     private final SummaryService summaryService;
     private final ReconHelperMethods reconHelperMethods;
+    private final ReconStatusRepo reconStatusRepo;
+    private final ReconMgtService reconMgtService;
+    private final ObjectMapper objectMapper;
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -128,11 +135,11 @@ public class DynamicAnalyticsService {
         return response;
     }
 
-    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId) {
+    public EntityResponse getBranchRecordCounts(Date date, Long moduleId, Long glMaintenanceId, Long sessionId, String status) {
         EntityResponse response = new EntityResponse();
         try {
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
-            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, sessionId)
+            Map<String, Long> countsByBranch = analyticsRepository.countRecordsByBranch(date, glIds, status, sessionId)
                     .stream()
                     .filter(row -> row.getBranchCode() != null && !row.getBranchCode().isBlank())
                     .collect(Collectors.toMap(
@@ -181,7 +188,7 @@ public class DynamicAnalyticsService {
     }
 
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
-                                              Long glMaintenanceId, Long sessionId, String branchCode, String currencyCode) {
+                                              Long glMaintenanceId, Long sessionId) {
         EntityResponse response = new EntityResponse();
         try {
             String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
@@ -283,15 +290,8 @@ public class DynamicAnalyticsService {
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
         List<Long> glIds = List.of(glMaintenanceId);
-        List<String> distinctStatuses = null;
-        if(branchCode != null){
-            distinctStatuses = analyticsRepository
-                    .findDistinctTrackerStatusesByDateAndGlIdsAndBranchCode(date, glIds, branchCode, sessionId);
+        List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
-        }else {
-            distinctStatuses = analyticsRepository
-                    .findDistinctTrackerStatusesByDateAndGlIds(date, glIds, sessionId);
-        }
 
         long totalCount = 0;
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -406,38 +406,18 @@ public class DynamicAnalyticsService {
         List<Long> glIds = List.of(glMaintenanceId);
 
         // Get the distinct statuses recorded in the tracker on this date for this GL
-        List<String> distinctStatuses = analyticsRepository
-                .findDistinctTrackerStatusesByDateAndGlIds(date, glIds, sessionId);
+        List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
-        long totalCount = 0;
-        BigDecimal totalAmount = BigDecimal.ZERO;
-        Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
-
-        for (String status : distinctStatuses) {
-            long count = analyticsRepository
-                    .countTrackerByStatusAndDateAndGlIds(date, status, glIds, sessionId);
-            BigDecimal amount = analyticsRepository
-                    .sumTrackerAmountByStatusAndDateAndGlIds(date, status, glIds, sessionId);
-            if (amount == null) amount = BigDecimal.ZERO;
-            totalCount  += count;
-            totalAmount  = totalAmount.add(amount);
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("count",  count);
-            d.put("amount", amount);
-            statusDetails.put(status, d);
+        Map<String, Map<String, Object>> statusDetails = readCachedStatusDetails(moduleId, glMaintenanceId, date, sessionId);
+        if (statusDetails == null) {
+            statusDetails = computeLiveStatusDetails(date, glIds, sessionId, distinctStatuses);
         }
 
-        // Add Match count — matched transactions use match_date not the tracker
-        long matchCount = analyticsRepository.countMatchesByDateAndGlIds(date, glIds, sessionId);
-        if (matchCount > 0) {
-            BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateAndGlIds(date, glIds, sessionId);
-            if (matchAmount == null) matchAmount = BigDecimal.ZERO;
-            totalCount  += matchCount;
-            totalAmount  = totalAmount.add(matchAmount);
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("count",  matchCount);
-            d.put("amount", matchAmount);
-            statusDetails.put("Match", d);
+        long totalCount = 0L;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (Map<String, Object> d : statusDetails.values()) {
+            totalCount += (Long) d.get("count");
+            totalAmount = totalAmount.add((BigDecimal) d.get("amount"));
         }
 
         final long finalTotal = totalCount;
@@ -498,6 +478,80 @@ public class DynamicAnalyticsService {
 
 
         return summary;
+    }
+
+    /**
+     * Reads {status: {count, amount}} straight off GLReconMgt.analytics (via ReconMgtService),
+     * skipping the "All" total entry. Returns null (never an empty map) if no cached row exists
+     * for this scope yet or the JSON fails to parse, so the caller falls back to a live query
+     * instead of silently reporting a zeroed-out summary.
+     */
+    private Map<String, Map<String, Object>> readCachedStatusDetails(Long moduleId, Long glMaintenanceId, Date date, Long sessionId) {
+        String json = reconMgtService.getCachedGlAnalyticsJson(moduleId, glMaintenanceId, date, sessionId);
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            Map<String, Map<String, Object>> raw = objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, Map<String, Object>>>() {});
+            Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
+            for (Map.Entry<String, Map<String, Object>> entry : raw.entrySet()) {
+                String status = entry.getKey();
+                if ("All".equals(status)) continue;
+                long count = toLong(entry.getValue().get("count"));
+                // Match parity with the live-query path below, which only surfaces "Match" when
+                // there's at least one — the cached JSON always pre-seeds it at 0.
+                if (CONSTANTS.MATCH.equals(status) && count == 0) continue;
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("count", count);
+                d.put("amount", toBigDecimal(entry.getValue().get("amount")));
+                statusDetails.put(status, d);
+            }
+            return statusDetails;
+        } catch (Exception e) {
+            log.warn("Failed to parse cached GL analytics for glId={}, reconDate={}: {} — falling back to live query",
+                    glMaintenanceId, date, e.getMessage());
+            return null;
+        }
+    }
+
+    /** Original per-status live query path — used whenever no cached analytics are available. */
+    private Map<String, Map<String, Object>> computeLiveStatusDetails(Date date, List<Long> glIds, Long sessionId, List<String> distinctStatuses) {
+        Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
+
+        for (String status : distinctStatuses) {
+            long count = analyticsRepository
+                    .countTrackerByStatusAndDateAndGlIds(date, status, glIds, sessionId);
+            BigDecimal amount = analyticsRepository
+                    .sumTrackerAmountByStatusAndDateAndGlIds(date, status, glIds, sessionId);
+            if (amount == null) amount = BigDecimal.ZERO;
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  count);
+            d.put("amount", amount);
+            statusDetails.put(status, d);
+        }
+
+        long matchCount = analyticsRepository.countMatchesByDateAndGlIds(date, glIds, sessionId);
+        if (matchCount > 0) {
+            BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateAndGlIds(date, glIds, sessionId);
+            if (matchAmount == null) matchAmount = BigDecimal.ZERO;
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  matchCount);
+            d.put("amount", matchAmount);
+            statusDetails.put("Match", d);
+        }
+
+        return statusDetails;
+    }
+
+    private long toLong(Object value) {
+        return value instanceof Number n ? n.longValue() : 0L;
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value == null) return BigDecimal.ZERO;
+        if (value instanceof BigDecimal bd) return bd;
+        if (value instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+        return new BigDecimal(value.toString());
     }
 
     // ─────────────────────────────────────────────────────────────────────────

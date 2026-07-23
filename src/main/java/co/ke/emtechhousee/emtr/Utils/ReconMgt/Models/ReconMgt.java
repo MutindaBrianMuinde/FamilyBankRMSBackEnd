@@ -65,6 +65,7 @@ public class ReconMgt {
 
 
 
+
     private static String initUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null) {

@@ -15,6 +15,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +56,7 @@ public class OnboardExceptionsService {
     private final ModuleSessionRepository moduleSessionRepository;
     private static final int BATCH_SIZE = 1000;
     private final ReconHelperMethods helperMethods;
+    private final ReconMgtService reconMgtService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -95,6 +97,9 @@ public class OnboardExceptionsService {
         int totalCount = 0;
 
         List<SkippedRow> skippedRows = new ArrayList<>();
+        // Every distinct reconDate a row landed on — onboarded exceptions carry no session, so
+        // (glMaintenanceId, date) is the whole scope needed to refresh GLReconMgt.analytics.
+        Set<Date> touchedReconDates = new HashSet<>();
 
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found: " + glMaintenanceId));
@@ -293,6 +298,9 @@ public class OnboardExceptionsService {
 
                 batch.add(tx);
                 totalCount++;
+                if (saveToDb) {
+                    touchedReconDates.add(reconDate);
+                }
 
                 // ── BATCH FLUSH — evicts session cache, keeps heap flat across 300k rows ──
                 if (saveToDb && batch.size() >= BATCH_SIZE) {
@@ -324,6 +332,7 @@ public class OnboardExceptionsService {
                 entityManager.flush();
                 entityManager.clear();
             }
+
 
         } catch (Exception e) {
             log.error("Error processing transaction file", e);

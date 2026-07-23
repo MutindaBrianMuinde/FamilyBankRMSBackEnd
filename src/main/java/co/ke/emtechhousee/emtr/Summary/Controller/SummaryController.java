@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -39,7 +40,11 @@ public class SummaryController {
             @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
             @RequestParam(value = "glMaintenanceId", required = false) Long glMaintenanceId,
             @RequestParam(value = "sessionId", required = false) Long sessionId,
-            @RequestParam(value = "branchCode", required = false) String branchCode) {
+            @RequestParam(value = "branchCode", required = false) String branchCode,
+            // Only meaningful when glMaintenanceId is absent (module-level, multi-GL download):
+            // "accumulated" (default) — every GL as a column in one shared sheet.
+            // "per_gl" — one sheet per GL, each formatted like the single-GL export.
+            @RequestParam(value = "layout", defaultValue = "accumulated") String layout) {
         try {
 
             Long resolvedModuleTypeId = moduleTypeId;
@@ -56,24 +61,33 @@ public class SummaryController {
             if (resolvedModuleTypeId != null) {
                 moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
             }
-            byte[] excelData = glMaintenanceId != null
-                    ? summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode)
-                    : summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
+            boolean perGlSheets = glMaintenanceId == null && "per_gl".equalsIgnoreCase(layout);
+            byte[] excelData;
+            if (glMaintenanceId != null) {
+                excelData = summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode);
+            } else if (perGlSheets) {
+                excelData = summaryService.generateSummaryExcelPerGlSheets(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
+            } else {
+                excelData = summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
+            }
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
             String fileName;
             log.info("BRANCH {}",branchCode);
 
+            String namePrefix = perGlSheets ? "Summary_PerGL" : "Summary";
             if (branchCode != null && !branchCode.trim().isEmpty()) {
                 fileName = String.format(
-                        "branch_%s_Summary_%tF_Module_%s.xlsx",
+                        "branch_%s_%s_%tF_Module_%s.xlsx",
                         branchCode,
+                        namePrefix,
                         reconDate,
                         moduleName
                 );
             } else {
                 fileName = String.format(
-                        "Summary_%tF_Module_%s.xlsx",
+                        "%s_%tF_Module_%s.xlsx",
+                        namePrefix,
                         reconDate,
                         moduleName
                 );
@@ -87,6 +101,46 @@ public class SummaryController {
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(null);
+        }
+    }
+
+    /**
+     * Lightweight JSON preview of the configured calculation values (label + value per GL),
+     * skipping section sub-tables — lets the frontend show a "does this look right" preview
+     * before generating/downloading the full report. Only supported for summary configs on the
+     * newer worksheet-ordered layout; returns 422 for configs still on the legacy matrix layout.
+     */
+    @GetMapping("/preview-values")
+    public ResponseEntity<?> getSummaryPreviewValues(
+            @RequestParam("reconDate")
+            @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
+            @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
+            @RequestParam(value = "glMaintenanceId", required = false) Long glMaintenanceId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId,
+            @RequestParam(value = "branchCode", required = false) String branchCode) {
+        try {
+            Long resolvedModuleTypeId = moduleTypeId;
+
+            if (resolvedModuleTypeId == null && glMaintenanceId != null) {
+                GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId).orElse(null);
+                if (gl != null && gl.getModuleType() != null) {
+                    resolvedModuleTypeId = gl.getModuleType().getId();
+                }
+            }
+
+            List<SummaryService.SummaryPreviewRow> rows = summaryService.getSummaryPreviewValues(
+                    reconDate, resolvedModuleTypeId, glMaintenanceId, sessionId, branchCode);
+
+            return ResponseEntity.ok(rows);
+        } catch (IllegalStateException e) {
+            return ResponseEntity
+                    .status(HttpStatus.UNPROCESSABLE_ENTITY)
+                    .body(e.getMessage());
+        } catch (Exception e) {
+            log.error("Error generating summary preview: {}", e.getMessage(), e);
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(e.getMessage());
         }
     }
 
