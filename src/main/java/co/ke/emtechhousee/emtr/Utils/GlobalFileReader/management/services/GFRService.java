@@ -1439,18 +1439,27 @@ public class GFRService {
         String account = configRequest.getReconType(); // Use recon type as account identifier
         String delimiter = configRequest.getDelimiter() != null ? configRequest.getDelimiter() : ";";
         
-        // Map line filters from request to LineFilterRuleInfo
+        // Map line filters from request to LineFilterRuleInfo (ALL fields for full filter support)
         List<LineFilterRuleInfo> lineFilters = new ArrayList<>();
         if (configRequest.getLineFilters() != null) {
             for (var filterReq : configRequest.getLineFilters()) {
-                 LineFilterRuleInfo filterInfo =
-                        new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo();
-                filterInfo.setType(filterReq.getType());
-                filterInfo.setValue(filterReq.getValue());
-                filterInfo.setEnabled(filterReq.getEnabled());
-                filterInfo.setPriority(filterReq.getPriority());
-                filterInfo.setRegexFlags(filterReq.getRegexFlags());
-                filterInfo.setCaptureGroup(filterReq.getCaptureGroup());
+                LineFilterRuleInfo filterInfo = LineFilterRuleInfo.builder()
+                        .type(filterReq.getType())
+                        .value(filterReq.getValue())
+                        .enabled(filterReq.getEnabled() != null ? filterReq.getEnabled() : true)
+                        .priority(filterReq.getPriority() != null ? filterReq.getPriority() : 0)
+                        .regexFlags(filterReq.getRegexFlags())
+                        .captureGroup(filterReq.getCaptureGroup() != null ? filterReq.getCaptureGroup() : 0)
+                        .applyTo(filterReq.getApplyTo() != null ? filterReq.getApplyTo() : "entire_line")
+                        .columnIndex(filterReq.getColumnIndex())
+                        .negate(filterReq.getNegate() != null ? filterReq.getNegate() : false)
+                        .logicOperator(filterReq.getLogicOperator() != null ? filterReq.getLogicOperator() : "AND")
+                        .groupId(filterReq.getGroupId())
+                        .groupLogic(filterReq.getGroupLogic())
+                        .action(filterReq.getAction() != null ? filterReq.getAction() : "INCLUDE")
+                        .caseSensitive(filterReq.getCaseSensitive() != null ? filterReq.getCaseSensitive() : true)
+                        .description(filterReq.getDescription())
+                        .build();
                 lineFilters.add(filterInfo);
             }
         }
