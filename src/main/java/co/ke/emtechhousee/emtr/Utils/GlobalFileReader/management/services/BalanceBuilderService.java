@@ -88,18 +88,48 @@ public class BalanceBuilderService {
                     .build();
         }
 
-        if (Boolean.TRUE.equals(balanceConfig.getUseTransactionFilters()) && transactions != null && !transactions.isEmpty()) {
-            log.info("[Balance] useTransactionFilters=true — extracting balances from {} already-filtered transaction records", transactions.size());
 
+        if (Boolean.TRUE.equals(balanceConfig.getUseTransactionFilters())) {
+            // Apply FULL line filters to raw file lines, then extract running balance from filtered result.
+            // This works correctly for both Preview (where transactions may already be filtered)
+            // and Process (where transactions is the full unfiltered set from the entire file).
+            List<String> fullyFilteredLines = applyFullLineFilters(rawFileLines, lineFilters, delimiter);
+            log.info("[Balance] useTransactionFilters=true — applied full filters: {} lines remain from {} raw",
+                    fullyFilteredLines.size(), rawFileLines.size());
+            
+            // Extract first/last running balance from the filtered lines using the balance column index
             BigDecimal firstRunningBal = null;
             BigDecimal lastRunningBal = null;
             
-            for (TransactionRecord txn : transactions) {
-                if (txn.getRunningBal() != null) {
-                    if (firstRunningBal == null) {
-                        firstRunningBal = txn.getRunningBal();
+            Integer balColIdx = (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getBalanceColumnIndex() != null) 
+                    ? balanceConfig.getClosingBalanceRule().getBalanceColumnIndex()
+                    : (balanceConfig.getOpeningBalanceRule() != null ? balanceConfig.getOpeningBalanceRule().getBalanceColumnIndex() : null);
+            
+            if (balColIdx != null && !fullyFilteredLines.isEmpty()) {
+                String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+                for (String line : fullyFilteredLines) {
+                    String[] cols = line.split(java.util.regex.Pattern.quote(delim), -1);
+                    if (balColIdx < cols.length) {
+                        Double val = parseNumericValue(cols[balColIdx]);
+                        if (val != null) {
+                            if (firstRunningBal == null) {
+                                firstRunningBal = BigDecimal.valueOf(val);
+                            }
+                            lastRunningBal = BigDecimal.valueOf(val);
+                        }
                     }
-                    lastRunningBal = txn.getRunningBal();
+                }
+                log.info("[Balance] From filtered lines — Opening (first): {}, Closing (last): {}", firstRunningBal, lastRunningBal);
+            } else {
+                // Fallback: use transaction records' runningBal (works when transactions are pre-filtered in preview)
+                log.info("[Balance] No balance column index or no filtered lines, falling back to transaction runningBal");
+                for (TransactionRecord txn : transactions) {
+                    if (txn.getRunningBal() != null) {
+                        if (firstRunningBal == null) {
+                            firstRunningBal = txn.getRunningBal();
+                        }
+                        lastRunningBal = txn.getRunningBal();
+                    }
                 }
             }
             
@@ -283,6 +313,26 @@ public class BalanceBuilderService {
                 .closingExtractionSucceeded(closingExtractionSucceeded)
                 .closingUsedFallback(closingUsedFallback)
                 .build();
+    }
+
+    /**
+     * Apply FULL line filters (including column-based filters) for balance extraction.
+     * Used when useTransactionFilters=true — gives balance extraction the same filtered
+     * dataset that transaction processing uses.
+     */
+    private List<String> applyFullLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
+        if (rawLines == null || rawLines.isEmpty()) {
+            return new ArrayList<>();
+        }
+        if (lineFilters == null || lineFilters.isEmpty()) {
+            return rawLines;
+        }
+        try {
+            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters, delimiter);
+        } catch (Exception e) {
+            log.error("Error applying full line filters for balance: {}", e.getMessage(), e);
+            return rawLines;
+        }
     }
 
     private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
