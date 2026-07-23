@@ -450,6 +450,11 @@ public class GFRService {
         BalanceConfig balanceConfig = BalanceConfig.builder()
                 .enabled(balanceConfigReq.getEnabled())
                 .balanceSheetIndex(balanceConfigReq.getBalanceSheetIndex())
+                .multiBalanceMode(balanceConfigReq.getMultiBalanceMode() != null ? balanceConfigReq.getMultiBalanceMode() : false)
+                .multiBalanceIdentifierCol(balanceConfigReq.getMultiBalanceIdentifierCol())
+                .multiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol())
+                .multiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol())
+                .multiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0)
                 .filetypeConfig(filetypeConfig)
                 .build();
 
@@ -973,6 +978,11 @@ public class GFRService {
                 // Update existing balance config
                 existingBalanceConfig.setEnabled(balanceConfigReq.getEnabled());
                 existingBalanceConfig.setBalanceSheetIndex(balanceConfigReq.getBalanceSheetIndex());
+                existingBalanceConfig.setMultiBalanceMode(balanceConfigReq.getMultiBalanceMode() != null ? balanceConfigReq.getMultiBalanceMode() : false);
+                existingBalanceConfig.setMultiBalanceIdentifierCol(balanceConfigReq.getMultiBalanceIdentifierCol());
+                existingBalanceConfig.setMultiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol());
+                existingBalanceConfig.setMultiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol());
+                existingBalanceConfig.setMultiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0);
 
                 // Update opening balance rule
                 if (balanceConfigReq.getOpeningBalanceRule() != null) {
@@ -1460,6 +1470,42 @@ public class GFRService {
             }
         }
 
+        // ========== MULTI-BALANCE MODE ==========
+        // If multi-balance mode is enabled, use the multi-balance extractor and return early
+        if (Boolean.TRUE.equals(balanceConfig.getMultiBalanceMode())) {
+            List<String> linesForMultiBalance = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
+            log.info("Multi-balance mode: extracting from {} lines (dedicated sheet: {})",
+                    linesForMultiBalance.size(), usingDedicatedBalanceSheet);
+
+            List<Balances> multiBalances = balanceBuilderService.extractMultipleBalances(
+                    balanceConfig, linesForMultiBalance, delimiter);
+
+            BalanceExtractionResult multiResult = new BalanceExtractionResult();
+            multiResult.setMultiBalanceMode(true);
+
+            if (multiBalances == null || multiBalances.isEmpty()) {
+                multiResult.setStatus(BalanceExtractionResult.ExtractionStatus.FAILED);
+                multiResult.setErrors(List.of("No balance entries extracted. Check sheet index, column indexes, and skip header rows configuration."));
+                multiResult.setBalancesList(new ArrayList<>());
+            } else {
+                List<BalanceExtractionResult.MultiBalanceEntry> entries = multiBalances.stream()
+                        .map(b -> BalanceExtractionResult.MultiBalanceEntry.builder()
+                                .identifier(b.getAccount())
+                                .openingBalance(b.getOpeningBalance())
+                                .closingBalance(b.getClosingBalance())
+                                .build())
+                        .collect(Collectors.toList());
+                multiResult.setBalancesList(entries);
+                multiResult.setStatus(BalanceExtractionResult.ExtractionStatus.SUCCESS);
+            }
+
+            log.info("Multi-balance extraction completed: {} entries, status: {}",
+                    multiResult.getBalancesList() != null ? multiResult.getBalancesList().size() : 0,
+                    multiResult.getStatus());
+            return multiResult;
+        }
+
+        // ========== SINGLE-BALANCE MODE (existing logic) ==========
         // Choose extraction method based on file type
         Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {

@@ -180,7 +180,6 @@ public class GlobalFileReader {
             }
         }
 
-        // Store raw data in fileInfo for preview/process operations
         if (shouldExtractBalances) {
             if (!allRawLines.isEmpty()) {
                 fileInfo.setRawFileLines(allRawLines);
@@ -215,12 +214,39 @@ public class GlobalFileReader {
         }
 
         // Extract balances if balance config is present and enabled
-        Balances balances = extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glAccount);
+        List<Balances> multiBalances = extractMultiBalancesIfConfigured(fileInfo);
+        Balances balances = multiBalances != null ? null
+                : extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glAccount);
 
         return FileProcessingResult.builder()
                 .transactions(transactionRecordList)
                 .balances(balances)
-                 .build();
+                .balancesList(multiBalances != null ? multiBalances : new java.util.ArrayList<>())
+                .build();
+    }
+
+    private List<Balances> extractMultiBalancesIfConfigured(ReconTypeFileInfo fileInfo) {
+        if (fileInfo.getBalanceConfig() == null
+                || !Boolean.TRUE.equals(fileInfo.getBalanceConfig().getEnabled())
+                || !Boolean.TRUE.equals(fileInfo.getBalanceConfig().getMultiBalanceMode())) {
+            return null;
+        }
+
+        // Determine which lines to use for extraction
+        boolean usingDedicatedBalanceSheet = fileInfo.getBalanceSheetRawLines() != null
+                && !fileInfo.getBalanceSheetRawLines().isEmpty();
+        List<String> linesForBalance = usingDedicatedBalanceSheet
+                ? fileInfo.getBalanceSheetRawLines()
+                : (fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new java.util.ArrayList<>());
+
+        String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : ";";
+
+        log.info("Multi-balance extraction: using {} ({} lines)",
+                usingDedicatedBalanceSheet ? "dedicated balance sheet" : "transaction raw lines",
+                linesForBalance.size());
+
+        return balanceBuilderService.extractMultipleBalances(
+                fileInfo.getBalanceConfig(), linesForBalance, delimiter);
     }
 
     private Balances extractBalancesIfConfigured(
