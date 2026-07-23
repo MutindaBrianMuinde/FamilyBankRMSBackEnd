@@ -514,6 +514,13 @@ public class GFRService {
                 .queryParameters(ruleReq.getQueryParameters())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
+                // Balance Verification fields
+                .verifyClosingBalance(ruleReq.getVerifyClosingBalance() != null ? ruleReq.getVerifyClosingBalance() : false)
+                .verificationWindowSize(ruleReq.getVerificationWindowSize() != null ? ruleReq.getVerificationWindowSize() : 10)
+                .verificationDebitColIndex(ruleReq.getVerificationDebitColIndex())
+                .verificationCreditColIndex(ruleReq.getVerificationCreditColIndex())
+                .verificationTranTypeColIndex(ruleReq.getVerificationTranTypeColIndex())
+                .verificationAmountColIndex(ruleReq.getVerificationAmountColIndex())
                 .build();
 
         // Map conditions
