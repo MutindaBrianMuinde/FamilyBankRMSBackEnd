@@ -299,8 +299,8 @@ public class NotificationServiceImpl implements NotificationService {
                 if (request instanceof BusinessNotificationRequest business) {
                     log.info("YES - BusinessNotificationRequest");
                     NotificationEntity saved = persist(type, business);
-                    Set<PoliciesConfig> policies = findByModuleIdAndPermissionName(moduleId, permissionName);
-                    pushToRoleWebSocket(policies, saved);
+                    pushToWebSocket(business.getInitiatedBy(), saved);
+                    pushToCache(business.getInitiatedBy(), saved);
                 }
             }
         });
@@ -333,9 +333,11 @@ public class NotificationServiceImpl implements NotificationService {
                 if (request instanceof BusinessNotificationRequest business) {
                     log.info("YES - BusinessNotificationRequest");
 
+
                     NotificationEntity saved = persist(type, business);
-                    pushToWebSocket(business.getInitiatedBy(), saved);
-                    pushToCache(business.getInitiatedBy(), saved);
+                    Set<PoliciesConfig> policies = findByModuleIdAndPermissionName(moduleId, permissionName);
+                    pushToRoleWebSocket(policies, saved);
+
                 }
             }
         });
@@ -380,7 +382,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     private void pushToWebSocket(String email, NotificationEntity entity) {
         log.info("Publishing to topic: /topic/notifications/{} and entity {}", email,entity.toString());
-        messagingTemplate.convertAndSend("/topic/notifications/" + email, entity);
+        messagingTemplate.convertAndSend("/topic/notifications/" + email, NotificationSearchResponseDto.fromEntityToDTO(entity));
     }
 
     private void pushToRoleWebSocket(Set<PoliciesConfig> policiesConfigs, NotificationEntity entity) {
@@ -389,7 +391,10 @@ public class NotificationServiceImpl implements NotificationService {
         policyRoles.stream()
                 .map(pr -> pr.getRoleConfig().getName())
                 .distinct()
-                .forEach(roleName -> messagingTemplate.convertAndSend("/topic/notifications/role/" + roleName, entity));
+                .forEach(roleName -> {
+                messagingTemplate.convertAndSend("/topic/notifications/role/" + roleName, NotificationSearchResponseDto.fromEntityToDTO(entity));
+                log.warn("/topic/notifications/role/" + roleName, entity);
+                });
     }
 
     private void pushToCache(String userId, NotificationEntity entity) {

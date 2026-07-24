@@ -245,13 +245,22 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
 
             var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId(), dto.getSessionId());
+
 //            log.warn("Last successful reconcilition status was {}", rmgtLastSuccessful.getSession().getSessionOrder());
             Date requestDate = java.sql.Date.valueOf(dto.getReconDate());
+
             if (dto.getSessionId() != null) {
                 reconMgtService.findReconMgtByDateAndModuleTypeAndSessionId(requestDate, moduleType, dto.getSessionId());
-
+                if(dto.getStartDate()!=null){
+                    Date startDate = java.sql.Date.valueOf(dto.getStartDate());
+                    reconMgtService.findReconMgtByDateAndModuleTypeAndSessionId(startDate, moduleType, dto.getSessionId());
+                }
             } else {
                 reconMgtService.findReconMgtByDateAndModuleType(requestDate, moduleType, ReconMgtStatus.COMPLETED);
+                if(dto.getStartDate()!=null){
+                    Date startDate = java.sql.Date.valueOf(dto.getStartDate());
+                    reconMgtService.findReconMgtByDateAndModuleType(startDate, moduleType, ReconMgtStatus.COMPLETED);
+                }
             }
             if (dto.getSessionId() != null) {
                 globalRollbackRequestRepository.findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(moduleType, dto.getReconDate(), ProcessingStatus.PENDING, dto.getSessionId())
