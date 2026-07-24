@@ -87,7 +87,7 @@ public class GlobalFileReader {
 
         // Only extract single-balance if NOT in multi-balance mode
         // (multi-balance extraction already happened inside processTransactionsFilesWithBalances)
-        if (fileInfo.getBalanceConfig() == null 
+        if (fileInfo.getBalanceConfig() == null
                 || !Boolean.TRUE.equals(fileInfo.getBalanceConfig().getMultiBalanceMode())) {
             List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
             List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
@@ -257,13 +257,8 @@ public class GlobalFileReader {
                 fileInfo.getBalanceConfig(), linesForBalance, delimiter);
     }
 
-    private Balances extractBalancesIfConfigured(
-            ReconTypeFileInfo fileInfo,
-            List<TransactionRecord> transactions,
-            List<String> rawFileLines,
-            List<org.w3c.dom.Element> xmlElements,
-            LocalDate reconDate,
-            String glAccount) {
+    private Balances extractBalancesIfConfigured(ReconTypeFileInfo fileInfo, List<TransactionRecord> transactions,
+            List<String> rawFileLines, List<org.w3c.dom.Element> xmlElements, LocalDate reconDate, String glAccount) {
 
         // Check if balance config exists and is enabled
         if (fileInfo.getBalanceConfig() == null) {

@@ -648,18 +648,25 @@ public class ReconHelperMethods {
         if (matched == null || !Boolean.TRUE.equals(matched.getMultipleBalances())) {
             return gl;
         }
+        log.info("Account: {}, Opening Balance: {}, Closing Balance: {}", balances.getAccount(), balances.getOpeningBalance(), balances.getClosingBalance());
 
         if (balances == null || balances.getAccount() == null || balances.getAccount().isBlank()) {
-            throw new ResourceValidationException("Unable to route balance to a GL — account is missing on a balance");
+            throw new ResourceValidationException(
+                    "Unable to route balance to a GL — account is missing on a balance with tag='" +
+                            (balances != null ? balances.getTag() : null) + "', but fileConfig='" + matched.getFileName() +
+                            "' is marked multipleBalances=true.");
         }
 
         String account = balances.getAccount().trim().toUpperCase();
         boolean isCoreSide = SourceType.SOURCE.equals(sourceType);
         Map<String, GlMaintenance> lookupMap = isCoreSide ? glNumberLookUpMap : statementAccountLookupMap;
+        String keyType = isCoreSide ? "glNumber" : "statementAccountNumber";
+
         GlMaintenance glm = lookupMap.get(account);
-        if (gl == null) {
+        if (glm == null) {
             throw new ResourceValidationException(
-                    "Unable to route balance to a GL — no GL configured with such credentials");
+                    "Unable to route balance to a GL — no GL configured with " + keyType + "='" + account +
+                            "' (tag='" + balances.getTag() + "').");
         }
         return glm;
     }

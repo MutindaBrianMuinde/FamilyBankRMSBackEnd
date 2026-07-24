@@ -224,6 +224,10 @@ public class ReconTypeConfigProcessor {
                     // Reference pipeline for RRN extraction
                     .referencePipeline(referencePipeline)
 
+                    // Amount computation adjustments
+                    .amountComputationEnabled(matchedFileTypeConfig.getAmountComputationEnabled() != null ? matchedFileTypeConfig.getAmountComputationEnabled() : false)
+                    .amountAdjustments(matchedFileTypeConfig.getAmountAdjustments())
+
                     // Balance configuration for balance extraction
                     .balanceConfig(balanceConfig)
 
@@ -478,6 +482,13 @@ public class ReconTypeConfigProcessor {
                         co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionLogic.valueOf(configRule.getConditionLogic().name()) : null)
                 // Common
                 .fallbackValue(configRule.getFallbackValue())
+                // Balance Verification fields
+                .verifyClosingBalance(configRule.getVerifyClosingBalance() != null ? configRule.getVerifyClosingBalance() : false)
+                .verificationWindowSize(configRule.getVerificationWindowSize() != null ? configRule.getVerificationWindowSize() : 10)
+                .verificationDebitColIndex(configRule.getVerificationDebitColIndex())
+                .verificationCreditColIndex(configRule.getVerificationCreditColIndex())
+                .verificationTranTypeColIndex(configRule.getVerificationTranTypeColIndex())
+                .verificationAmountColIndex(configRule.getVerificationAmountColIndex())
                 .build();
 
         // Convert conditions

@@ -517,8 +517,8 @@ public enum NotificationType {
         return
                 "<p style=\"" + FINE + "\">" +
                         "If you did not expect this email, contact us immediately at " +
-                        "<a href=\"mailto:servicedesk@familybank.com\" style=\"" + LINK + "\">" +
-                        "servicedesk@familybank.com</a>." +
+                        "<a href=\"mailto:applicationsupport@familybank.co.ke\" style=\"" + LINK + "\">" +
+                        "applicationsupport@familybank.co.ke</a>." +
                         "</p>" +
 
                         (otp
@@ -533,9 +533,9 @@ public enum NotificationType {
         return
                 "<p style=\"" + FINE + "\">" +
                         "If you did not initiate this request, contact us immediately at " +
-                        "<a href=\"mailto:servicedesk@familybank.com\" style=\"" + LINK + "\">" +
-                        "servicedesk@familybank.com</a> " +
-                        "or call +254 709 876 000." +
+                        "<a href=\"mailto:applicationsupport@familybank.co.ke\" style=\"" + LINK + "\">" +
+                        "applicationsupport@familybank.co.ke</a> " +
+                        "or Contact EXT. 0625 or 0458 or 0479 or 0641." +
                         "</p>" +
 
                         "<p style=\"" + FINE + "\">" +

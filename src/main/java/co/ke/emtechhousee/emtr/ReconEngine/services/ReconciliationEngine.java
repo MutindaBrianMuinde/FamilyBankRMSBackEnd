@@ -703,17 +703,27 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
-        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) && !moduleType.getReconType().equals(ReconType.BRANCH)) {
-            for (Transactions txn : unmatchedCore) {
-                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
-            }
-            for (Transactions txn : unmatchedThirdParty) {
-                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
-            }
-        }
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
         }
+
+        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) && !moduleType.getReconType().equals(ReconType.BRANCH)) {
+            boolean isNostro = ReconType.NOSTROS.equals(moduleType.getReconType());
+
+            Map<String, Boolean> carriedForwardByStatus = isNostro ? null : reconStatusService.getStatusCarry(moduleType.getId());
+
+            for (Transactions txn : unmatchedCore) {
+                if (isNostro || isCarriedForward(txn, carriedForwardByStatus)) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
+                }
+            }
+            for (Transactions txn : unmatchedThirdParty) {
+                if (isNostro || isCarriedForward(txn, carriedForwardByStatus)) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
+                }
+            }
+        }
+
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
@@ -758,7 +768,7 @@ public class ReconciliationEngine {
                             .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    BigDecimal netVariance = varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+                    BigDecimal netVariance = ReconType.NOSTROS.equals(moduleType.getReconType()) ? varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType) : computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
 
                     sourceClosingByGl.put(gl.getId(), sourceClosing);
                     destClosingByGl.put(gl.getId(), destClosing);
@@ -772,6 +782,11 @@ public class ReconciliationEngine {
             }
         }
 
+    }
+
+    private boolean isCarriedForward(Transactions txn, Map<String, Boolean> carriedForwardByStatus) {
+        Boolean flag = carriedForwardByStatus.get(txn.getStatus());
+        return flag == null || flag;
     }
 
 
@@ -838,13 +853,6 @@ public class ReconciliationEngine {
         }
 
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
-
-        // Matching has no other natural checkpoint between 60% ("Matching and classifying
-        // transactions" fires just before this method is called) and 75% ("Saving reconciled
-        // transactions", fired inside persistResults once matching is fully done) — this is
-        // usually the single longest-running, most silent stretch of a run. Sample progress off
-        // this per-core-transaction loop instead, throttled to one push per percentage point
-        // (not per transaction) so it stays cheap even for very large transaction counts.
         int totalCoreTxns = uniqueCoreTxns.size();
         int processedCoreTxns = 0;
         int lastReportedMatchPercent = 60;
@@ -2297,6 +2305,14 @@ public class ReconciliationEngine {
             }
         }
         return groupMap;
+    }
+
+    private BigDecimal computeNetVariance(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance, ModuleType moduleType) {
+        BigDecimal projectedBalance = sourceClosingBalance.add(sourceCredits).subtract(sourceDebits);
+        projectedBalance = projectedBalance.add(destDebits).subtract(destCredits);
+        BigDecimal netVariance = destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+
+        return netVariance;
     }
 
 
