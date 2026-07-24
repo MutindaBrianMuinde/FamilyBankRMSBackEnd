@@ -45,6 +45,10 @@ public class ProductsConfig {
         private BalanceConfig balanceConfig;
         /** File-level value bindings: extract once from specific file row/col, stamp on every transaction. */
         private List<FileValueBinding> fileValueBindings;
+
+        // Amount Computation
+        private Boolean amountComputationEnabled;
+        private List<AmountAdjustmentConfig> amountAdjustments;
         // XML configuration
         private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
         private String namespace;
@@ -323,6 +327,18 @@ public class ProductsConfig {
         private String value;
         private String regexPattern;
         private String regexFlags;
+    }
+
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AmountAdjustmentConfig {
+        private Long id;
+        private Integer columnIndex;
+        private String operation; // ADD or SUBTRACT
+        private String label;
+        private Boolean enabled;
+        private Integer priority;
     }
 
     @Getter

@@ -224,6 +224,10 @@ public class ReconTypeConfigProcessor {
                     // Reference pipeline for RRN extraction
                     .referencePipeline(referencePipeline)
 
+                    // Amount computation adjustments
+                    .amountComputationEnabled(matchedFileTypeConfig.getAmountComputationEnabled() != null ? matchedFileTypeConfig.getAmountComputationEnabled() : false)
+                    .amountAdjustments(matchedFileTypeConfig.getAmountAdjustments())
+
                     // Balance configuration for balance extraction
                     .balanceConfig(balanceConfig)
 

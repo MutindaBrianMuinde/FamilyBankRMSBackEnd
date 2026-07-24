@@ -43,6 +43,8 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilde
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.AmountAdjustment;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.AmountAdjustmentRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
@@ -642,6 +644,7 @@ public class GFRService {
                 createReferencePipeline(req, existingFiletype);
                 updateBalanceConfig(existingFiletype, req.getBalanceConfig());
                 updateFileValueBindings(existingFiletype, req.getFileValueBindings());
+                updateAmountAdjustments(existingFiletype, req);
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -737,6 +740,28 @@ public class GFRService {
 
         filetypeConfig.getColumns().clear();
         filetypeConfig.getColumns().addAll(updatedColumns);
+    }
+
+    private void updateAmountAdjustments(GFRFiletypeConfig filetypeConfig, GFRProductConfigRequest request) {
+        // Set the enabled flag
+        filetypeConfig.setAmountComputationEnabled(
+                request.getAmountComputationEnabled() != null ? request.getAmountComputationEnabled() : false);
+
+        // Clear and rebuild adjustments
+        filetypeConfig.getAmountAdjustments().clear();
+        if (request.getAmountAdjustments() != null && !request.getAmountAdjustments().isEmpty()) {
+            List<AmountAdjustment> adjustments = request.getAmountAdjustments().stream()
+                    .map(adj -> AmountAdjustment.builder()
+                            .columnIndex(adj.getColumnIndex())
+                            .operation(adj.getOperation() != null ? adj.getOperation() : "ADD")
+                            .label(adj.getLabel())
+                            .enabled(adj.getEnabled() != null ? adj.getEnabled() : true)
+                            .priority(adj.getPriority() != null ? adj.getPriority() : 0)
+                            .filetypeConfig(filetypeConfig)
+                            .build())
+                    .collect(java.util.stream.Collectors.toList());
+            filetypeConfig.getAmountAdjustments().addAll(adjustments);
+        }
     }
 
     private void updateFileValueBindings(GFRFiletypeConfig filetypeConfig, List<FileValueBindingRequest> bindingRequests) {
