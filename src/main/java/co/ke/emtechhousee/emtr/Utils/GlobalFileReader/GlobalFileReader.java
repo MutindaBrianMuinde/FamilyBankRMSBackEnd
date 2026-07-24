@@ -85,13 +85,17 @@ public class GlobalFileReader {
                 .orElseThrow(() -> new FileReaderException(
                         "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
-        List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
-        List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
-        Balances balancesWithParams = extractBalancesIfConfigured(
-                fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
-        if (balancesWithParams != null) {
-            balancesWithParams.setAccount(glAccount);
-            result.setBalances(balancesWithParams);
+        boolean hasMultiBalances = result.getBalancesList() != null && !result.getBalancesList().isEmpty();
+
+        if (!hasMultiBalances) {
+            List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
+            List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
+            Balances balancesWithParams = extractBalancesIfConfigured(
+                    fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
+            if (balancesWithParams != null) {
+                balancesWithParams.setAccount(glAccount);
+                result.setBalances(balancesWithParams);
+            }
         }
 
         return result;

@@ -304,7 +304,19 @@ public class TransactionFilePreview {
             log.info("Total transactions set [{}]", result.getTransactions().size());
             combinedResult.getTransactions().addAll(result.getTransactions());
 
-            if (result.getBalances() != null) {
+            boolean hasMultiBalances = result.getBalancesList() != null && !result.getBalancesList().isEmpty();
+
+            if (hasMultiBalances) {
+                String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
+                for (Balances b : result.getBalancesList()) {
+                    b.setFileType(reconFileConfig.getFileType().name());
+                    b.setTag(balanceTag);
+                }
+                combinedResult.getBalancesList().addAll(result.getBalancesList());
+                log.info("Extracted {} multi-balance entries for {} (fileType={}, tag={})",
+                        result.getBalancesList().size(), sourceType, reconFileConfig.getFileType(), balanceTag);
+
+            } else if (result.getBalances() != null) {
                 String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
                 result.getBalances().setTag(balanceTag);

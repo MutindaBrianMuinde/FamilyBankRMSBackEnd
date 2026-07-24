@@ -175,6 +175,16 @@ public class ReconStatusService {
         return response;
     }
 
+    public Map<String, Boolean> getStatusCarry(Long moduleType) {
+        return reconStatusRepo.findActiveReconStatuses(moduleType).stream()
+                .collect(Collectors.toMap(
+                        ReconStatus::getStatusName,
+                        res -> Boolean.TRUE.equals(res.getIsCarriedForward()),
+                        (x, y) -> x
+                ));
+    }
+
+
     public EntityResponse<?> reviewReconStatus(ReviewRequestDTO reviewRequestDTO) {
         EntityResponse<?> response = new EntityResponse<>();
 
