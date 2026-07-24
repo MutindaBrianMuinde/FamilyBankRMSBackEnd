@@ -257,13 +257,8 @@ public class GlobalFileReader {
                 fileInfo.getBalanceConfig(), linesForBalance, delimiter);
     }
 
-    private Balances extractBalancesIfConfigured(
-            ReconTypeFileInfo fileInfo,
-            List<TransactionRecord> transactions,
-            List<String> rawFileLines,
-            List<org.w3c.dom.Element> xmlElements,
-            LocalDate reconDate,
-            String glAccount) {
+    private Balances extractBalancesIfConfigured(ReconTypeFileInfo fileInfo, List<TransactionRecord> transactions,
+            List<String> rawFileLines, List<org.w3c.dom.Element> xmlElements, LocalDate reconDate, String glAccount) {
 
         // Check if balance config exists and is enabled
         if (fileInfo.getBalanceConfig() == null) {
