@@ -51,6 +51,9 @@ public class BalanceConfigRequest {
     @JsonProperty("multiBalanceSkipHeaderRows")
     private Integer multiBalanceSkipHeaderRows;
 
+    @JsonProperty("useTransactionFilters")
+    private Boolean useTransactionFilters;
+
     @Valid
     @JsonProperty("openingBalanceRule")
     private BalanceRuleRequest openingBalanceRule;

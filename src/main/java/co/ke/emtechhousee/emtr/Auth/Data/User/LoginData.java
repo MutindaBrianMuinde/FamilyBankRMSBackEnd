@@ -31,10 +31,10 @@ public class LoginData implements Serializable {
 
     @Builder.Default
     private UserRoleData roles = null;
-
-    @Builder.Default
-    private String token = null;
-
-    @Builder.Default
-    private String refreshToken = null;
+//
+//    @Builder.Default
+//    private String token = null;
+//
+//    @Builder.Default
+//    private String refreshToken = null;
 }

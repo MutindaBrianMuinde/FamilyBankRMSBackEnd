@@ -34,6 +34,8 @@ public class GlobalRollbackRequest {
     @Column(nullable = false)
     private LocalDate reconDate;
 
+    private LocalDate startDate;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String reason;
 

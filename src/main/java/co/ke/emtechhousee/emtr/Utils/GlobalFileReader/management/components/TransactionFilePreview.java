@@ -129,16 +129,6 @@ public class TransactionFilePreview {
         return transactionRecords;
     }
 
-    /**
-     * Process reconciliation file and extract both transactions and balances.
-     * This method loads configurations from the database (including balance configs) 
-     * and processes files with balance extraction enabled.
-     * 
-     * @param sourceType Source type (SWITCH, CBS, etc.)
-     * @param glMaintenanceId GL maintenance ID
-     * @param reconDate Reconciliation date
-     * @return FileProcessingResult containing transactions and extracted balances
-     */
     public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType) throws FilerException, FileNotFoundException {
         return processReconciliationFileWithBalances(sourceType, glMaintenanceId, reconDate, sessionId, moduleType, false);
     }
@@ -304,19 +294,20 @@ public class TransactionFilePreview {
             log.info("Total transactions set [{}]", result.getTransactions().size());
             combinedResult.getTransactions().addAll(result.getTransactions());
 
-            boolean hasMultiBalances = result.getBalancesList() != null && !result.getBalancesList().isEmpty();
-
-            if (hasMultiBalances) {
+            // Handle multi-balance mode: propagate the list of balances from the file result
+            if (result.getBalancesList() != null && !result.getBalancesList().isEmpty()) {
                 String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
-                for (Balances b : result.getBalancesList()) {
-                    b.setFileType(reconFileConfig.getFileType().name());
-                    b.setTag(balanceTag);
+                for (Balances multiEntry : result.getBalancesList()) {
+                    multiEntry.setFileType(reconFileConfig.getFileType().name());
+                    multiEntry.setTag(balanceTag);
                 }
                 combinedResult.getBalancesList().addAll(result.getBalancesList());
-                log.info("Extracted {} multi-balance entries for {} (fileType={}, tag={})",
-                        result.getBalancesList().size(), sourceType, reconFileConfig.getFileType(), balanceTag);
+                log.info("Multi-balance extraction: {} entries added from file config {}",
+                        result.getBalancesList().size(), reconFileConfig.getId());
+            }
 
-            } else if (result.getBalances() != null) {
+            // Handle single-balance mode
+            if (result.getBalances() != null) {
                 String balanceTag = !reconFiles.isEmpty() ? reconFiles.get(0).getName() : resolveFileName(reconFileConfig.getFileName(), reconDate, sessionName);
                 result.getBalances().setFileType(reconFileConfig.getFileType().name());
                 result.getBalances().setTag(balanceTag);

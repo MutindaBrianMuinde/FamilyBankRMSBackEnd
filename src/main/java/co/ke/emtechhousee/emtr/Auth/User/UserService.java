@@ -681,8 +681,8 @@ public class UserService extends BaseConfig {
         userRepository.save(user);
 
         LoginData authResponse = LoginData.builder()
-                .token(accessToken)
-                .refreshToken(refreshToken)
+//                .token(accessToken)
+//                .refreshToken(refreshToken)
                 .id(userData.getId())
                 .firstName(userData.getFirstName())
                 .lastName(userData.getLastName())

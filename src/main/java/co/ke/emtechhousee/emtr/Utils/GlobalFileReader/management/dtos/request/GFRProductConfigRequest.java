@@ -60,4 +60,8 @@ public class GFRProductConfigRequest {
     private ReferencePipelineRequest referencePipeline;
     private BalanceConfigRequest balanceConfig;
     private List<FileValueBindingRequest> fileValueBindings;
+
+    // Amount Computation
+    private Boolean amountComputationEnabled;
+    private List<AmountAdjustmentRequest> amountAdjustments;
 }

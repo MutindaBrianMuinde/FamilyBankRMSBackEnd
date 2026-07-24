@@ -40,10 +40,10 @@ public abstract class BaseEmailTemplate {
                         %s
                     </div>
                     <div class="footer">
-                        <p>Support: <a href="mailto:servicedesk@familybank.com">servicedesk@famank.com</a> | Phone: +254 709 876 000</p>
-                        <p><a href="https://www.familybank.co.ke/terms">Terms of Use</a> | <a href="https://www.familybank.co.ke/privacy">Privacy Policy</a></p>
-                        <p>Family Bank,Family Bank Towers Corp, Nairobi</p>
-                        <p>Follow us: <a href="https://www.linkedin.com/company/family-bank">LinkedIn</a></p>
+                        <p>Support: <a href="mailto:applicationsupport@familybank.co.ke">applicationsupport@familybank.co.ke</a> | EXT. 0625 or 0458 or 0479 or 0641</p>
+                        <p><a href="https://familybank.co.ke/family-bank/wp-content/uploads/2019/10/Terms-and-Conditions.pdf">Terms of Use</a> | <a href="https://familybank.co.ke/family-bank/wp-content/uploads/2025/11/PRIVACY_STATEMENT_UPDATED_2025.pdf">Privacy Policy</a></p>
+                        <p>Family Bank, Family Bank Towers, Nairobi</p>
+                        <p>Follow us: <a href="https://www.linkedin.com/company/family-bank-ltd/posts/?feedView=all">LinkedIn</a></p>
 
                     </div>
                 </div>
