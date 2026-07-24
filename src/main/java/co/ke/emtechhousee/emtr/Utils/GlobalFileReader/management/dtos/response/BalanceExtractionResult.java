@@ -11,7 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * DTO for balance extraction preview results
+ * DTO for balance extraction preview results.
+ * Supports both single-balance mode (openingBalance/closingBalance) and
+ * multi-balance mode (balancesList with one entry per identifier row).
  */
 @Data
 @NoArgsConstructor
@@ -20,6 +22,7 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class BalanceExtractionResult {
 
+    // --- Single-balance mode fields ---
     @JsonProperty("openingBalance")
     private Double openingBalance;
 
@@ -32,6 +35,14 @@ public class BalanceExtractionResult {
     @JsonProperty("closingSource")
     private String closingSource;
 
+    // --- Multi-balance mode fields ---
+    @JsonProperty("multiBalanceMode")
+    private Boolean multiBalanceMode;
+
+    @JsonProperty("balancesList")
+    private List<MultiBalanceEntry> balancesList;
+
+    // --- Common fields ---
     @JsonProperty("status")
     private ExtractionStatus status;
 
@@ -43,6 +54,19 @@ public class BalanceExtractionResult {
         SUCCESS,   // Both opening and closing extracted (if enabled)
         PARTIAL,   // Only one extracted successfully
         FAILED     // None extracted successfully
+    }
+
+    /**
+     * A single row entry from multi-balance extraction.
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class MultiBalanceEntry {
+        private String identifier;
+        private Double openingBalance;
+        private Double closingBalance;
     }
 
     /**

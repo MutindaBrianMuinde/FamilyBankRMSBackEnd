@@ -408,10 +408,6 @@ public class DynamicAnalyticsService {
         // Get the distinct statuses recorded in the tracker on this date for this GL
         List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
-        // GLReconMgt.analytics is kept fresh by every mutation path (bulk recon run, manual
-        // match, exception onboarding, GL rollback) — try it first and only fall back to the
-        // live per-status queries below if no cached row exists yet (e.g. recon never run for
-        // this date/GL) or the cached JSON fails to parse.
         Map<String, Map<String, Object>> statusDetails = readCachedStatusDetails(moduleId, glMaintenanceId, date, sessionId);
         if (statusDetails == null) {
             statusDetails = computeLiveStatusDetails(date, glIds, sessionId, distinctStatuses);
@@ -534,7 +530,6 @@ public class DynamicAnalyticsService {
             statusDetails.put(status, d);
         }
 
-        // Add Match count — matched transactions use match_date not the tracker
         long matchCount = analyticsRepository.countMatchesByDateAndGlIds(date, glIds, sessionId);
         if (matchCount > 0) {
             BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateAndGlIds(date, glIds, sessionId);

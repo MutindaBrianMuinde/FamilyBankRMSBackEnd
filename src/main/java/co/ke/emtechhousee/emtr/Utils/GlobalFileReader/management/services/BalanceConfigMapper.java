@@ -41,6 +41,14 @@ public class BalanceConfigMapper {
         BalanceConfig entity = BalanceConfig.builder()
                 .id(request.getId())
                 .enabled(request.getEnabled())
+                .balanceSheetIndex(request.getBalanceSheetIndex())
+                // Multi-balance mode fields
+                .multiBalanceMode(request.getMultiBalanceMode() != null ? request.getMultiBalanceMode() : false)
+                .multiBalanceIdentifierCol(request.getMultiBalanceIdentifierCol())
+                .multiBalanceOpeningCol(request.getMultiBalanceOpeningCol())
+                .multiBalanceClosingCol(request.getMultiBalanceClosingCol())
+                .multiBalanceSkipHeaderRows(request.getMultiBalanceSkipHeaderRows() != null ? request.getMultiBalanceSkipHeaderRows() : 0)
+                .useTransactionFilters(request.getUseTransactionFilters() != null ? request.getUseTransactionFilters() : false)
                 .build();
 
         if (request.getOpeningBalanceRule() != null) {
@@ -105,6 +113,13 @@ public class BalanceConfigMapper {
                 // Common
                 .fallbackValue(request.getFallbackValue())
                 .description(request.getDescription())
+                // Balance Verification
+                .verifyClosingBalance(request.getVerifyClosingBalance() != null ? request.getVerifyClosingBalance() : false)
+                .verificationWindowSize(request.getVerificationWindowSize() != null ? request.getVerificationWindowSize() : 10)
+                .verificationDebitColIndex(request.getVerificationDebitColIndex())
+                .verificationCreditColIndex(request.getVerificationCreditColIndex())
+                .verificationTranTypeColIndex(request.getVerificationTranTypeColIndex())
+                .verificationAmountColIndex(request.getVerificationAmountColIndex())
                 .build();
 
         // Map conditions

@@ -33,6 +33,8 @@ public class FileConfigDTO {
     private String fileDateFormat;
 
     private Boolean fileHasDate;
+
+    private Boolean multipleBalances;
     
     private Boolean status;
 
