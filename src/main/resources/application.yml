@@ -64,8 +64,8 @@ spring:
 
     url:  jdbc:postgresql://localhost:5432/fam_recon_db
 
-    username: dev
-    password: portmore
+    username: recon_user
+    password: admin
 
 
     driverClassName: org.postgresql.Driver

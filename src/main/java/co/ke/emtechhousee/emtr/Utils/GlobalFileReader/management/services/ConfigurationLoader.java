@@ -208,6 +208,25 @@ public class ConfigurationLoader {
             fileTypeConfig.setFileValueBindings(bindings);
         }
 
+        // Map amount adjustments from database entity
+        if (fileType.getAmountComputationEnabled() != null && fileType.getAmountComputationEnabled()) {
+            fileTypeConfig.setAmountComputationEnabled(true);
+            if (fileType.getAmountAdjustments() != null && !fileType.getAmountAdjustments().isEmpty()) {
+                List<ProductsConfig.AmountAdjustmentConfig> adjustments = fileType.getAmountAdjustments().stream()
+                        .map(adj -> {
+                            ProductsConfig.AmountAdjustmentConfig adjConfig = new ProductsConfig.AmountAdjustmentConfig();
+                            adjConfig.setId(adj.getId());
+                            adjConfig.setColumnIndex(adj.getColumnIndex());
+                            adjConfig.setOperation(adj.getOperation());
+                            adjConfig.setLabel(adj.getLabel());
+                            adjConfig.setEnabled(adj.getEnabled() != null ? adj.getEnabled() : true);
+                            adjConfig.setPriority(adj.getPriority() != null ? adj.getPriority() : 0);
+                            return adjConfig;
+                        }).collect(java.util.stream.Collectors.toList());
+                fileTypeConfig.setAmountAdjustments(adjustments);
+            }
+        }
+
         // Map RRN Reference Pipeline from database entity
         if (!ObjectUtils.isEmpty(fileType.getReferencePipeline())) {
             ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
@@ -332,6 +351,25 @@ public class ConfigurationLoader {
 
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);
+
+        // Map amount adjustments from request
+        if (request.getAmountComputationEnabled() != null && request.getAmountComputationEnabled()) {
+            fileTypeConfig.setAmountComputationEnabled(true);
+            if (request.getAmountAdjustments() != null && !request.getAmountAdjustments().isEmpty()) {
+                List<ProductsConfig.AmountAdjustmentConfig> adjustments = request.getAmountAdjustments().stream()
+                        .map(adj -> {
+                            ProductsConfig.AmountAdjustmentConfig adjConfig = new ProductsConfig.AmountAdjustmentConfig();
+                            adjConfig.setId(adj.getId());
+                            adjConfig.setColumnIndex(adj.getColumnIndex());
+                            adjConfig.setOperation(adj.getOperation());
+                            adjConfig.setLabel(adj.getLabel());
+                            adjConfig.setEnabled(adj.getEnabled() != null ? adj.getEnabled() : true);
+                            adjConfig.setPriority(adj.getPriority() != null ? adj.getPriority() : 0);
+                            return adjConfig;
+                        }).collect(java.util.stream.Collectors.toList());
+                fileTypeConfig.setAmountAdjustments(adjustments);
+            }
+        }
 
         // Setup RRN reference pipeline configuration
         ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
