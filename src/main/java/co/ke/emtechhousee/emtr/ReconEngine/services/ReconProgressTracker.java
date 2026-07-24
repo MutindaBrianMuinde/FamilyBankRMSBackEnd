@@ -8,14 +8,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Tracks coarse-grained, stage-based progress for in-flight reconciliation runs. Every state
- * change is both cached (so a late subscriber can fetch the current snapshot instead of
- * waiting for the next event) and broadcast over STOMP to /topic/recon-progress/{moduleTypeId}
- * for live updates. Percentages are fixed weights per known stage (file loading, matching,
- * persisting, ...), not a precise record-count computation — the true total amount of work
- * isn't known until files have been read.
- */
 @Component
 @RequiredArgsConstructor
 public class ReconProgressTracker {
