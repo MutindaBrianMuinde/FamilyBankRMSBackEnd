@@ -592,6 +592,7 @@ public class BalanceBuilderService {
                     .openingExtractionSucceeded(openingBalance != null)
                     .closingExtractionSucceeded(closingBalance != null)
                     .build();
+            log.info("Account: {}, Opening Balance: {}, Closing Balance: {}", balances.getAccount(), balances.getOpeningBalance(), balances.getClosingBalance());
 
             result.add(balances);
         }
