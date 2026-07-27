@@ -92,7 +92,7 @@ public class KraPdfGenerator {
     private void addPostingTable(Document doc, List<Kra> data, String type, Font headerFont,
                                  Font normalFont, BaseColor headerBg, Font boldFont) throws DocumentException {
 
-        float[] columnWidths = {5f, 12f, 35f, 18f, 30f};
+        float[] columnWidths = {5f, 12f, 35f,0f, 30f};
         PdfPTable table = new PdfPTable(columnWidths);
         table.setWidthPercentage(100);
 

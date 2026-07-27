@@ -79,9 +79,9 @@ public class KraService {
             Map<String, String> taxCodeToAccount = new HashMap<>();
             for (CbkAccount cbk : cbkAccountsList) {
 
-//                if ("ITAX".equals(cbk.getSystem())) {
+                if ("ITAX".equals(cbk.getSystem())) {
                     taxCodeToAccount.put(cbk.getTaxCode(), cbk.getCbkAccountNumber());
-//                }
+                }
             }
 
             List<RevenueCollection> revenueCollectionlist = transactionFilePreview.processReconciliationFile(SourceType
