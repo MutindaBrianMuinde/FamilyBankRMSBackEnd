@@ -96,6 +96,7 @@ public class ReconciliationEngine {
     private final BalanceMatcher balanceMatcher;
     @PersistenceContext
     private EntityManager entityManager;
+    private final CreditService creditService;
 
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         Instant executionStartTime = Instant.now();
@@ -114,11 +115,10 @@ public class ReconciliationEngine {
             // ── FLOAT recon has its own pipeline — no transaction table involved ──
         // Files are read from disk using the same TransactionFilePreview mechanism.
         // Delegate entirely to FloatReconService and return immediately.
-        if (moduleType.getReconType() == ReconType.FLOAT) {
-            Date floatDate = helperMethods.parseReconDate(processingDateStr);
-            return floatReconService.executeFloatRecon(moduleType, processingDateStr, floatDate, sessionId);
-        }
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
+        if (moduleType.getReconType() == ReconType.FLOAT) {
+            return floatReconService.executeFloatRecon(moduleType, processingDateStr, reconDate, sessionId);
+        }
 
         ModuleSession session = helperMethods.resolveAndValidateSession(moduleType, sessionId, moduleSessionRepository);
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
@@ -610,6 +610,7 @@ public class ReconciliationEngine {
         boolean isMultiPairerResolution = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(moduleType.getId());
         boolean applyVarianceCheck = Boolean.TRUE.equals(moduleType.getPostVarianceCheck());
         boolean autoBalanceMatching = Boolean.TRUE.equals(moduleType.getAutoBalanceMatching());
+        boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled());
 
         MatchResult matchResult;
         List<Transactions> unmatchedCore = new ArrayList<>();
@@ -669,12 +670,14 @@ public class ReconciliationEngine {
             if (bypassNormalMatching) {
                 matchResult = reconcileMany(finalAllCoreTransactionsByDupKey, finalAllThirdPartyTransactionsByDupKey,
                         tpis, rules, coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount,
-                        processingDate, sessionId);
-            } else {
+                        processingDate, sessionId, creditAmortizationEnabled);
+            }
+            else {
                 matchResult = processManyToMany(allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, tpis, rules,
                         coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
-                        isStreamEnabled, isMultiPairerResolution, sessionId);
+                        isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
             }
+
 
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
@@ -687,7 +690,7 @@ public class ReconciliationEngine {
         } else {
             matchResult = matchRecordsOneToOne(uniqueCoreTransactions, uniqueThirdPartyTransactions,
                     tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
-                    isStreamEnabled, isMultiPairerResolution, sessionId);
+                    isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
 
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
 
@@ -775,7 +778,7 @@ public class ReconciliationEngine {
     }
 
 
-    private MatchResult processManyToMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId) {
+    private MatchResult processManyToMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId, boolean creditAmortizationEnabled) {
 
         Map<String, Transactions> uniqueCoreTxns = new HashMap<>();
         Map<String, Transactions> uniqueThirdPartyTxns = new HashMap<>();
@@ -794,7 +797,7 @@ public class ReconciliationEngine {
 
         MatchResult oneToOneResult = matchRecordsOneToOne(uniqueCoreTxns, uniqueThirdPartyTxns,
                 tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
-                isStreamEnabled, isMultiPairerResolution, sessionId);
+                isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
 
         Set<String> matchedCoreKeys = oneToOneResult.coreToThirdParty.keySet();
         Set<String> matchedThirdPartyKeys = new HashSet<>(oneToOneResult.coreToThirdParty.values());
@@ -805,10 +808,11 @@ public class ReconciliationEngine {
 
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
-        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId);
+        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId, creditAmortizationEnabled);
 
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
+
 
     private BigDecimal resolveTolerance(List<MatchingRuleConfig> rules, Map<String, Transactions> coreMap) {
         BigDecimal tolerance = BigDecimal.ZERO;
@@ -827,8 +831,7 @@ public class ReconciliationEngine {
     }
 
 
-    private MatchResult matchRecordsOneToOne(Map<String, Transactions> uniqueCoreTxns, Map<String, Transactions> uniqueThirdPartyTxns, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId) {
-
+    private MatchResult matchRecordsOneToOne(Map<String, Transactions> uniqueCoreTxns, Map<String, Transactions> uniqueThirdPartyTxns, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId, boolean creditAmortizationEnabled) {
         MatchResult result = new MatchResult();
         Map<String, Transactions> availableThirdParty = new ConcurrentHashMap<>(uniqueThirdPartyTxns);
 
@@ -839,12 +842,6 @@ public class ReconciliationEngine {
 
         Map<String, Map<String, List<Transactions>>> perTpiIndex = buildPerTpiIndex(availableThirdParty, tpis);
 
-        // Matching has no other natural checkpoint between 60% ("Matching and classifying
-        // transactions" fires just before this method is called) and 75% ("Saving reconciled
-        // transactions", fired inside persistResults once matching is fully done) — this is
-        // usually the single longest-running, most silent stretch of a run. Sample progress off
-        // this per-core-transaction loop instead, throttled to one push per percentage point
-        // (not per transaction) so it stays cheap even for very large transaction counts.
         int totalCoreTxns = uniqueCoreTxns.size();
         int processedCoreTxns = 0;
         int lastReportedMatchPercent = 60;
@@ -860,12 +857,12 @@ public class ReconciliationEngine {
                 //Document 9
                 processWithMultiPairerResolution(coreTxn, coreKey, availableThirdParty, tpis, rules,
                         glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
-                        perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId);
+                        perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId, creditAmortizationEnabled);
             } else {
                 //Document 10
                 processWithSinglePairer(coreTxn, coreKey, availableThirdParty, tpis, rules,
                         glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
-                        perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId);
+                        perTpiIndex, thirdToKey, isStreamEnabled, result, sessionId, creditAmortizationEnabled);
             }
 
             processedCoreTxns++;
@@ -883,7 +880,7 @@ public class ReconciliationEngine {
     }
 
 
-    private void processWithMultiPairerResolution(Transactions coreTxn, String coreKey, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled, MatchResult result, Long sessionId) {
+    private void processWithMultiPairerResolution(Transactions coreTxn, String coreKey, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled, MatchResult result, Long sessionId, boolean creditAmortizationEnabled) {
 
         List<Transactions> candidates = findPairers(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
 
@@ -951,13 +948,14 @@ public class ReconciliationEngine {
         }
 
         applyMatchOutcome(coreTxn, coreKey, matchedPairer, failureReason, failureDescription,
-                availableThirdParty, tpis, tpKeyFn, processingDate, result, sessionId);
+                availableThirdParty, tpis, tpKeyFn, processingDate, result, sessionId, creditAmortizationEnabled);
     }
 
 
-    private void processWithSinglePairer(Transactions coreTxn, String coreKey, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled, MatchResult result, Long sessionId) {
+    private void processWithSinglePairer(Transactions coreTxn, String coreKey, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled, MatchResult result, Long sessionId, boolean creditAmortizationEnabled) {
 
         Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
+
 
         if (matchedThirdParty.isPresent()) {
             Transactions thirdPartyTxn = matchedThirdParty.get();
@@ -998,7 +996,7 @@ public class ReconciliationEngine {
 
 
             applyMatchOutcome(coreTxn, coreKey, thirdPartyTxn, null, null,
-                    availableThirdParty, tpis, tpKeyFn, processingDate, result, sessionId);
+                    availableThirdParty, tpis, tpKeyFn, processingDate, result, sessionId, creditAmortizationEnabled);
         } else {
             markAsPending(coreTxn, "Pairing failed on: " + tpis.stream()
                     .map(TransactionPairIdentifier::getSourceColumn)
@@ -1007,18 +1005,24 @@ public class ReconciliationEngine {
     }
 
 
-    private void applyMatchOutcome(Transactions coreTxn, String coreKey, Transactions matchedPairer, String failureReason, String failureDescription, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, Function<Transactions, String> tpKeyFn, Date processingDate, MatchResult result, Long sessionId) {
+    private void applyMatchOutcome(Transactions coreTxn, String coreKey, Transactions correspondingRecord, String failureReason, String failureDescription, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, Function<Transactions, String> tpKeyFn, Date processingDate, MatchResult result, Long sessionId, boolean creditAmortizationEnabled) {
 
-        if (matchedPairer != null) {
-            String thirdKey = tpKeyFn.apply(matchedPairer);
-            GlMaintenance coreGl = coreTxn.getGlMaintenance();
-            GlMaintenance thirdPartyGl = matchedPairer.getGlMaintenance();
+        if (correspondingRecord != null) {
+            String thirdKey = tpKeyFn.apply(correspondingRecord);
             availableThirdParty.remove(thirdKey);
-            result.coreToThirdParty.put(coreKey, thirdKey);
-            result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, matchedPairer));
-            buildMatchedTransactionOneToOne(coreTxn, matchedPairer, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate, sessionId);
-            buildMatchedTransactionOneToOne(matchedPairer, coreTxn, getMatchingRuleName(tpis, coreTxn, matchedPairer), processingDate, sessionId);
-            trackVarianceForMatch(coreTxn, matchedPairer, coreGl, thirdPartyGl);
+
+            if (creditAmortizationEnabled) {
+                creditService.processCreditAmortizationGroup(Map.of(coreKey, coreTxn), Map.of(thirdKey, correspondingRecord),
+                        result, coreKey, processingDate, sessionId);
+            } else {
+                GlMaintenance coreGl = coreTxn.getGlMaintenance();
+                GlMaintenance thirdPartyGl = correspondingRecord.getGlMaintenance();
+                result.coreToThirdParty.put(coreKey, thirdKey);
+                result.matchedByRule.put(coreKey, getMatchingRuleName(tpis, coreTxn, correspondingRecord));
+                buildMatchedTransactionOneToOne(coreTxn, correspondingRecord, getMatchingRuleName(tpis, coreTxn, correspondingRecord), processingDate, sessionId);
+                buildMatchedTransactionOneToOne(correspondingRecord, coreTxn, getMatchingRuleName(tpis, coreTxn, correspondingRecord), processingDate, sessionId);
+                trackVarianceForMatch(coreTxn, correspondingRecord, coreGl, thirdPartyGl);
+            }
         } else {
             if (failureReason != null) {
                 markAsPending(coreTxn, failureReason, failureDescription);
@@ -1626,7 +1630,7 @@ public class ReconciliationEngine {
         return rrnGroupMap;
     }
 
-    private MatchResult reconcileMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Long sessionId){
+    private MatchResult reconcileMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Long sessionId, boolean creditAmortizationEnabled){
         TransactionPairIdentifier primaryTpi = tpis.getFirst();
 
         Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, Collections.emptySet(), coreDuplicates, primaryTpi.getSourceColumn());
@@ -1634,20 +1638,21 @@ public class ReconciliationEngine {
 
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
-        return findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId);
+        return findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId, creditAmortizationEnabled);
     }
 
-    private MatchResult findManyToManyMatches(Map<String, Map<String, Transactions>> coreCombinedMap, Map<String, Map<String, Transactions>> thirdPartyCombinedMap, Date processingDate, BigDecimal tolerance, Long sessionId) {
+    private MatchResult findManyToManyMatches(Map<String, Map<String, Transactions>> coreCombinedMap, Map<String, Map<String, Transactions>> thirdPartyCombinedMap, Date processingDate, BigDecimal tolerance, Long sessionId, boolean creditAmortizationEnabled) {
 
         MatchResult matchResult = new MatchResult();
 
         for (String groupKey : coreCombinedMap.keySet()) {
             Map<String, Transactions> thirdPartyGroup = thirdPartyCombinedMap.get(groupKey);
             if (thirdPartyGroup == null) continue;
-
             Map<String, Transactions> coreGroup = coreCombinedMap.get(groupKey);
 
-            if (groupAmountsMatch(coreGroup.values(), thirdPartyGroup.values(), tolerance)) {
+            if (creditAmortizationEnabled) {
+                creditService.processCreditAmortizationGroup(coreGroup, thirdPartyGroup, matchResult, groupKey, processingDate, sessionId);
+            } else if (groupAmountsMatch(coreGroup.values(), thirdPartyGroup.values(), tolerance)) {
                 markGroupAsMatched(coreGroup, thirdPartyGroup, matchResult, groupKey, processingDate, sessionId);
             } else {
                 markGroupAsPartialMatch(coreGroup.values(), thirdPartyGroup.values());
@@ -1906,6 +1911,7 @@ public class ReconciliationEngine {
                                                  String matchingRule, Date processingDate, Long sessionId) {
         setMatchedTransactionFields(original, processingDate, matchingRule, corresponding, sessionId);
     }
+
 
 
     private void setMatchedTransactionFields(Transactions original, Date processingDate,

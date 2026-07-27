@@ -26,6 +26,7 @@ public class RangeHandler {
 
     private final ReconciliationEngine reconciliationEngine;
     private final ModuleTypeRepo moduleTypeRepo;
+    private final ReconProgressTracker reconProgressTracker;
 
     public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
@@ -36,28 +37,35 @@ public class RangeHandler {
         Long sessionId           = reconRequest.getSessionId();
         boolean proceedOnFileMiss = Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss());
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleTypeId));
-        if (!ReconType.HR.equals(moduleType.getReconType())) {
-            throw new ResourceValidationException("Range reconciliation feature currently only supports HR modules, coming soon for other modules");
+        if (!(ReconType.HR.equals(moduleType.getReconType()) || Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()))) {
+            throw new ResourceValidationException(
+                    "Range reconciliation feature currently only supports HR and Credit-amortization modules. Support for other modules is coming soon."
+            );
         }
-
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
 
-        ResponseEntity<?> lastResponse = null;
-        for (String date : dates) {
-            try {
-                lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, date, sessionId, proceedOnFileMiss);
+        reconProgressTracker.beginRange(moduleTypeId, dates.size());
+        try {
+            ResponseEntity<?> lastResponse = null;
+            for (int i = 0; i < dates.size(); i++) {
+                reconProgressTracker.advanceRangeDate(moduleTypeId, i);
+                try {
+                    lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, dates.get(i), sessionId, proceedOnFileMiss);
 
-            } catch (FileMissChoiceException fmce) {
-                return buildFileMissResponse(fmce);
+                } catch (FileMissChoiceException fmce) {
+                    return buildFileMissResponse(fmce);
+                }
             }
-        }
 
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("status", "RANGE_RECON_COMPLETED");
-        summary.put("processedDates", dates);
-        summary.put("totalDates", dates.size());
-        summary.put("message", "Date-range reconciliation completed successfully for all " + dates.size() + " date(s).");
-        return ResponseEntity.ok(summary);
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("status", "RANGE_RECON_COMPLETED");
+            summary.put("processedDates", dates);
+            summary.put("totalDates", dates.size());
+            summary.put("message", "Date-range reconciliation completed successfully for all " + dates.size() + " date(s).");
+            return ResponseEntity.ok(summary);
+        } finally {
+            reconProgressTracker.endRange(moduleTypeId);
+        }
     }
 
     private List<String> stageDates(String start, String end) {

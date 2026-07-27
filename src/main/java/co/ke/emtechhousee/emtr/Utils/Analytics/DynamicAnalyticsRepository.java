@@ -429,6 +429,25 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId") Long sessionId
     );
 
+
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.reconDate = :date
+          AND t.status = :status
+          AND t.glMaintenance.id IN :glIds
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findRecordsByDateAndStatusAndGlIdsForExcel(
+            @Param("date")      Date date,
+            @Param("status") String status,
+            @Param("glIds")     List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+
     /** Search matched transactions on :date with keyword and optional source filter. */
     @Query("""
         SELECT t FROM Transactions t
@@ -1429,6 +1448,22 @@ WHERE t.glMaintenance.id IN :glIds
         ORDER BY t.refNum DESC
     """)
     List<Transactions> findMatchesByDateAndGlIdsForExcelAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId,
+            @Param("branchCode") String branchCode
+    );
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate = :date
+          AND t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
+        ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findRecordsByDateAndGlIdsForExcelAndBranchCode(
             @Param("date") Date date,
             @Param("glIds") List<Long> glIds,
             @Param("sessionId") Long sessionId,
