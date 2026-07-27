@@ -98,7 +98,7 @@ public class SourceLocation {
     @Column(name = "deleted_by", length = 255)
     private String deletedBy;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recon_file_config_id", nullable = false)
     private FileConfig reconFileConfig;
 
