@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfig
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.Balances;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -42,6 +43,8 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilde
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferenceRule;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.RuleCondition;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.ConditionLogic;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.AmountAdjustment;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.AmountAdjustmentRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFileColumnConfigRepo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.repos.GFRFiletypeConfigRepo;
@@ -455,6 +458,7 @@ public class GFRService {
                 .multiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol())
                 .multiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol())
                 .multiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0)
+                .useTransactionFilters(balanceConfigReq.getUseTransactionFilters() != null ? balanceConfigReq.getUseTransactionFilters() : false)
                 .filetypeConfig(filetypeConfig)
                 .build();
 
@@ -512,6 +516,13 @@ public class GFRService {
                 .queryParameters(ruleReq.getQueryParameters())
                 .fallbackValue(ruleReq.getFallbackValue())
                 .description(ruleReq.getDescription())
+                // Balance Verification fields
+                .verifyClosingBalance(ruleReq.getVerifyClosingBalance() != null ? ruleReq.getVerifyClosingBalance() : false)
+                .verificationWindowSize(ruleReq.getVerificationWindowSize() != null ? ruleReq.getVerificationWindowSize() : 10)
+                .verificationDebitColIndex(ruleReq.getVerificationDebitColIndex())
+                .verificationCreditColIndex(ruleReq.getVerificationCreditColIndex())
+                .verificationTranTypeColIndex(ruleReq.getVerificationTranTypeColIndex())
+                .verificationAmountColIndex(ruleReq.getVerificationAmountColIndex())
                 .build();
 
         // Map conditions
@@ -633,6 +644,7 @@ public class GFRService {
                 createReferencePipeline(req, existingFiletype);
                 updateBalanceConfig(existingFiletype, req.getBalanceConfig());
                 updateFileValueBindings(existingFiletype, req.getFileValueBindings());
+                updateAmountAdjustments(existingFiletype, req);
             } else {
                 GFRFiletypeConfig newFiletype = createFileTypeConfig(req);
                 existingReconType.setFileTypes(List.of(newFiletype));
@@ -728,6 +740,28 @@ public class GFRService {
 
         filetypeConfig.getColumns().clear();
         filetypeConfig.getColumns().addAll(updatedColumns);
+    }
+
+    private void updateAmountAdjustments(GFRFiletypeConfig filetypeConfig, GFRProductConfigRequest request) {
+        // Set the enabled flag
+        filetypeConfig.setAmountComputationEnabled(
+                request.getAmountComputationEnabled() != null ? request.getAmountComputationEnabled() : false);
+
+        // Clear and rebuild adjustments
+        filetypeConfig.getAmountAdjustments().clear();
+        if (request.getAmountAdjustments() != null && !request.getAmountAdjustments().isEmpty()) {
+            List<AmountAdjustment> adjustments = request.getAmountAdjustments().stream()
+                    .map(adj -> AmountAdjustment.builder()
+                            .columnIndex(adj.getColumnIndex())
+                            .operation(adj.getOperation() != null ? adj.getOperation() : "ADD")
+                            .label(adj.getLabel())
+                            .enabled(adj.getEnabled() != null ? adj.getEnabled() : true)
+                            .priority(adj.getPriority() != null ? adj.getPriority() : 0)
+                            .filetypeConfig(filetypeConfig)
+                            .build())
+                    .collect(java.util.stream.Collectors.toList());
+            filetypeConfig.getAmountAdjustments().addAll(adjustments);
+        }
     }
 
     private void updateFileValueBindings(GFRFiletypeConfig filetypeConfig, List<FileValueBindingRequest> bindingRequests) {
@@ -983,6 +1017,7 @@ public class GFRService {
                 existingBalanceConfig.setMultiBalanceOpeningCol(balanceConfigReq.getMultiBalanceOpeningCol());
                 existingBalanceConfig.setMultiBalanceClosingCol(balanceConfigReq.getMultiBalanceClosingCol());
                 existingBalanceConfig.setMultiBalanceSkipHeaderRows(balanceConfigReq.getMultiBalanceSkipHeaderRows() != null ? balanceConfigReq.getMultiBalanceSkipHeaderRows() : 0);
+                existingBalanceConfig.setUseTransactionFilters(balanceConfigReq.getUseTransactionFilters() != null ? balanceConfigReq.getUseTransactionFilters() : false);
 
                 // Update opening balance rule
                 if (balanceConfigReq.getOpeningBalanceRule() != null) {
@@ -1359,15 +1394,6 @@ public class GFRService {
         return dto;
     }
 
-    /**
-     * Preview balance extraction using configured balance rules.
-     * Extracts a SINGLE Balances object (one opening + one closing balance) for the file.
-     *
-     * @param configRequest Configuration including balance rules
-     * @param reconDate     Reconciliation date
-     * @param previewId     Existing preview ID to update
-     * @return Balance extraction results with opening/closing balances
-     */
     public BalanceExtractionResult previewGFRBalance(GFRProductConfigRequest configRequest, String reconDate, String previewId)
             throws FileNotFoundException, FilerException {
 
@@ -1438,18 +1464,27 @@ public class GFRService {
         String account = configRequest.getReconType(); // Use recon type as account identifier
         String delimiter = configRequest.getDelimiter() != null ? configRequest.getDelimiter() : ";";
         
-        // Map line filters from request to LineFilterRuleInfo
-        List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo> lineFilters = new ArrayList<>();
+        // Map line filters from request to LineFilterRuleInfo (ALL fields for full filter support)
+        List<LineFilterRuleInfo> lineFilters = new ArrayList<>();
         if (configRequest.getLineFilters() != null) {
             for (var filterReq : configRequest.getLineFilters()) {
-                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo filterInfo = 
-                        new co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.LineFilterRuleInfo();
-                filterInfo.setType(filterReq.getType());
-                filterInfo.setValue(filterReq.getValue());
-                filterInfo.setEnabled(filterReq.getEnabled());
-                filterInfo.setPriority(filterReq.getPriority());
-                filterInfo.setRegexFlags(filterReq.getRegexFlags());
-                filterInfo.setCaptureGroup(filterReq.getCaptureGroup());
+                LineFilterRuleInfo filterInfo = LineFilterRuleInfo.builder()
+                        .type(filterReq.getType())
+                        .value(filterReq.getValue())
+                        .enabled(filterReq.getEnabled() != null ? filterReq.getEnabled() : true)
+                        .priority(filterReq.getPriority() != null ? filterReq.getPriority() : 0)
+                        .regexFlags(filterReq.getRegexFlags())
+                        .captureGroup(filterReq.getCaptureGroup() != null ? filterReq.getCaptureGroup() : 0)
+                        .applyTo(filterReq.getApplyTo() != null ? filterReq.getApplyTo() : "entire_line")
+                        .columnIndex(filterReq.getColumnIndex())
+                        .negate(filterReq.getNegate() != null ? filterReq.getNegate() : false)
+                        .logicOperator(filterReq.getLogicOperator() != null ? filterReq.getLogicOperator() : "AND")
+                        .groupId(filterReq.getGroupId())
+                        .groupLogic(filterReq.getGroupLogic())
+                        .action(filterReq.getAction() != null ? filterReq.getAction() : "INCLUDE")
+                        .caseSensitive(filterReq.getCaseSensitive() != null ? filterReq.getCaseSensitive() : true)
+                        .description(filterReq.getDescription())
+                        .build();
                 lineFilters.add(filterInfo);
             }
         }
@@ -1470,8 +1505,6 @@ public class GFRService {
             }
         }
 
-        // ========== MULTI-BALANCE MODE ==========
-        // If multi-balance mode is enabled, use the multi-balance extractor and return early
         if (Boolean.TRUE.equals(balanceConfig.getMultiBalanceMode())) {
             List<String> linesForMultiBalance = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
             log.info("Multi-balance mode: extracting from {} lines (dedicated sheet: {})",
@@ -1488,6 +1521,11 @@ public class GFRService {
                 multiResult.setErrors(List.of("No balance entries extracted. Check sheet index, column indexes, and skip header rows configuration."));
                 multiResult.setBalancesList(new ArrayList<>());
             } else {
+
+
+                log.info("Balances multi");
+                log.info(multiBalances.toString());
+
                 List<BalanceExtractionResult.MultiBalanceEntry> entries = multiBalances.stream()
                         .map(b -> BalanceExtractionResult.MultiBalanceEntry.builder()
                                 .identifier(b.getAccount())
@@ -1505,19 +1543,19 @@ public class GFRService {
             return multiResult;
         }
 
-        // ========== SINGLE-BALANCE MODE (existing logic) ==========
-        // Choose extraction method based on file type
         Balances extractedBalances;
         if (xmlElements != null && !xmlElements.isEmpty() && fileInfo.isXmlParsing()) {
-            // XML balance extraction
             extractedBalances = balanceBuilderService.extractBalancesFromXML(
                     balanceConfig, fileTransactions, xmlElements, xmlFileReader, account);
         } else {
-            // Use dedicated balance sheet lines when available; otherwise fall back to transaction lines.
-            // Transaction line filters (skip_header etc.) are still passed in both cases —
-            // BalanceBuilderService.applyLineFilters only applies preprocessing filters (skip_header/skip_footer)
-            // so column-specific transaction filters are never applied to balance data.
-            List<String> linesForExtraction = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
+            boolean useFullFilters = Boolean.TRUE.equals(balanceConfig.getUseTransactionFilters());
+            List<String> linesForExtraction;
+            if (useFullFilters) {
+                linesForExtraction = rawFileLines;
+                log.info("[Balance] useTransactionFilters=true — using transaction raw lines ({} lines) for balance extraction", rawFileLines.size());
+            } else {
+                linesForExtraction = usingDedicatedBalanceSheet ? balanceSheetLines : rawFileLines;
+            }
             extractedBalances = balanceBuilderService.extractBalances(
                     balanceConfig, fileTransactions, linesForExtraction, account, delimiter, lineFilters,
                     parsedReconDate, glAccountForQuery);
@@ -1555,8 +1593,6 @@ public class GFRService {
 
         result.setErrors(errors);
 
-        // Determine status based on whether balance was successfully extracted or fallback was used
-        // A balance is considered "present" if extraction succeeded OR fallback was used OR rule is not configured
         boolean hasOpening = balanceConfig.getOpeningBalanceRule() == null
                              || !balanceConfig.getOpeningBalanceRule().getEnabled()
                              || extractedBalances.isOpeningExtractionSucceeded()

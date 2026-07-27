@@ -68,8 +68,12 @@ public class GFRFiletypeConfig {
     @JsonManagedReference("filetypeConfig-balanceConfig")
     private BalanceConfig balanceConfig;
 
+    // Amount Computation: when enabled, adjusts the final transaction amount by adding/subtracting other columns
+    @Column(name = "amount_computation_enabled", columnDefinition = "boolean default false")
+    private Boolean amountComputationEnabled = false;
 
-
-
+    @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JsonManagedReference("filetypeConfig-amountAdjustments")
+    private List<AmountAdjustment> amountAdjustments = new ArrayList<>();
 }
 

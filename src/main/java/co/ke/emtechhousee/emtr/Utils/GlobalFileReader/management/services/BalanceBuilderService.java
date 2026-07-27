@@ -39,19 +39,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Service responsible for extracting opening and closing balances from file data.
- * <p>
- * The balance extraction returns a SINGLE Balances object containing one opening 
- * and one closing balance for the entire file/account.
- * <p>
- * Supported extraction methods:
- * - RUNNING_BALANCE: First/last transaction in the processed transaction list
- * - STATIC_VALUE: Specific row & column position in raw file data
- * - ROW_IDENTIFIER: Search for a row containing specific text in raw file data
- * - REGEX_EXTRACTION: Extract using regex pattern from raw file data
- * - CALCULATION: Calculate from multiple columns in raw file data
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,22 +48,6 @@ public class BalanceBuilderService {
     private final DatabaseQueryService databaseQueryService;
     private final TransactionFilterService transactionFilterService;
 
-    /**
-     * Extract balances (opening and closing) from transaction data.
-     * Returns a single Balances object for the entire file.
-     *
-     * @param balanceConfig The balance extraction configuration
-     * @param transactions List of processed transactions
-     * @param rawFileLines Raw file lines (for non-RUNNING_BALANCE methods)
-     * @param account Account identifier
-     * @return Balances object with opening and closing balances
-     */
-    public Balances extractBalances(BalanceConfig balanceConfig,
-                                    List<TransactionRecord> transactions,
-                                    List<String> rawFileLines,
-                                    String account) {
-        return extractBalances(balanceConfig, transactions, rawFileLines, account, ";", new ArrayList<>(), null, null);
-    }
 
     public Balances extractBalances(BalanceConfig balanceConfig,
                                     List<TransactionRecord> transactions,
@@ -87,26 +58,6 @@ public class BalanceBuilderService {
                                     LocalDate reconDate,
                                     String glAccount) {
         return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, reconDate, glAccount, true);
-    }
-
-    /**
-     * Extract balances with custom delimiter and line filters.
-     *
-     * @param balanceConfig The balance extraction configuration
-     * @param transactions List of processed transactions
-     * @param rawFileLines Raw file lines
-     * @param account Account identifier
-     * @param delimiter Column delimiter for parsing raw lines
-     * @param lineFilters Line filters to apply (skip_header, skip_footer, etc.)
-     * @return Balances object with opening and closing balances
-     */
-    public Balances extractBalances(BalanceConfig balanceConfig,
-                                    List<TransactionRecord> transactions,
-                                    List<String> rawFileLines,
-                                    String account,
-                                    String delimiter,
-                                    List<LineFilterRuleInfo> lineFilters) {
-        return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, null, null);
     }
 
     /**
@@ -137,8 +88,158 @@ public class BalanceBuilderService {
                     .build();
         }
 
-        // Apply line filters to raw file lines before extraction with delimiter support
+
+        if (Boolean.TRUE.equals(balanceConfig.getUseTransactionFilters())) {
+            // Apply FULL line filters to raw file lines, then extract running balance from filtered result.
+            // This works correctly for both Preview (where transactions may already be filtered)
+            // and Process (where transactions is the full unfiltered set from the entire file).
+            List<String> fullyFilteredLines = applyFullLineFilters(rawFileLines, lineFilters, delimiter);
+            log.info("[Balance] useTransactionFilters=true — applied full filters: {} lines remain from {} raw",
+                    fullyFilteredLines.size(), rawFileLines.size());
+            
+            // Extract first/last running balance from the filtered lines using the balance column index
+            BigDecimal firstRunningBal = null;
+            BigDecimal lastRunningBal = null;
+            
+            Integer balColIdx = (balanceConfig.getClosingBalanceRule() != null && balanceConfig.getClosingBalanceRule().getBalanceColumnIndex() != null) 
+                    ? balanceConfig.getClosingBalanceRule().getBalanceColumnIndex()
+                    : (balanceConfig.getOpeningBalanceRule() != null ? balanceConfig.getOpeningBalanceRule().getBalanceColumnIndex() : null);
+            
+            if (balColIdx != null && !fullyFilteredLines.isEmpty()) {
+                String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+                for (String line : fullyFilteredLines) {
+                    String[] cols = line.split(java.util.regex.Pattern.quote(delim), -1);
+                    if (balColIdx < cols.length) {
+                        Double val = parseNumericValue(cols[balColIdx]);
+                        if (val != null) {
+                            if (firstRunningBal == null) {
+                                firstRunningBal = BigDecimal.valueOf(val);
+                            }
+                            lastRunningBal = BigDecimal.valueOf(val);
+                        }
+                    }
+                }
+                log.info("[Balance] From filtered lines — Opening (first): {}, Closing (last): {}", firstRunningBal, lastRunningBal);
+            } else {
+                // Fallback: use transaction records' runningBal (works when transactions are pre-filtered in preview)
+                log.info("[Balance] No balance column index or no filtered lines, falling back to transaction runningBal");
+                for (TransactionRecord txn : transactions) {
+                    if (txn.getRunningBal() != null) {
+                        if (firstRunningBal == null) {
+                            firstRunningBal = txn.getRunningBal();
+                        }
+                        lastRunningBal = txn.getRunningBal();
+                    }
+                }
+            }
+            
+            double openingBal = firstRunningBal != null ? firstRunningBal.doubleValue() : 0.0;
+            double closingBal = lastRunningBal != null ? lastRunningBal.doubleValue() : 0.0;
+            
+            log.info("[Balance] From transactions — Opening (first runningBal): {}, Closing (last runningBal): {}", openingBal, closingBal);
+
+            if (balanceConfig.getClosingBalanceRule() != null
+                    && Boolean.TRUE.equals(balanceConfig.getClosingBalanceRule().getVerifyClosingBalance())) {
+                
+                int windowSize = balanceConfig.getClosingBalanceRule().getVerificationWindowSize() != null
+                        ? balanceConfig.getClosingBalanceRule().getVerificationWindowSize() : 10;
+                int totalTxns = transactions.size();
+                windowSize = Math.min(windowSize, totalTxns);
+                
+                if (windowSize >= 2) {
+                    int anchorIndex = totalTxns - windowSize - 1;
+                    if (anchorIndex < 0) anchorIndex = 0;
+
+                    for (int i = totalTxns - windowSize; i > 0; i--) {
+                        TransactionRecord current = transactions.get(i);
+                        TransactionRecord previous = transactions.get(i - 1);
+                        
+                        if (current.getRunningBal() == null || previous.getRunningBal() == null) continue;
+                        
+                        BigDecimal txnAmount = getSignedAmountFromTransaction(current);
+                        if (txnAmount == null) continue;
+                        
+                        BigDecimal expected = previous.getRunningBal().add(txnAmount);
+                        if (expected.subtract(current.getRunningBal()).abs().compareTo(new BigDecimal("0.01")) <= 0) {
+                            anchorIndex = i;
+                            break;
+                        }
+                    }
+                    
+                    BigDecimal currentBalance = transactions.get(anchorIndex).getRunningBal();
+                    if (currentBalance == null) {
+                        log.warn("[BalanceVerification] Anchor at index {} has null runningBal, skipping verification", anchorIndex);
+                    } else {
+                        log.info("[BalanceVerification] Anchor found at index {}: balance={}", anchorIndex, currentBalance);
+
+                        List<TransactionRecord> unresolved = new ArrayList<>(
+                                transactions.subList(anchorIndex + 1, totalTxns));
+                        
+                        log.info("[BalanceVerification] {} unresolved transactions to chain-order", unresolved.size());
+                        
+                        // Step 3: Iteratively find the next transaction in the chain
+                        BigDecimal tolerance = new BigDecimal("0.01");
+                        int resolvedCount = 0;
+                        
+                        while (!unresolved.isEmpty()) {
+                            boolean foundNext = false;
+                            
+                            for (int i = 0; i < unresolved.size(); i++) {
+                                TransactionRecord candidate = unresolved.get(i);
+                                if (candidate.getRunningBal() == null) continue;
+                                
+                                BigDecimal txnAmount = getSignedAmountFromTransaction(candidate);
+                                if (txnAmount == null) continue;
+                                
+                                BigDecimal expectedBalance = currentBalance.add(txnAmount);
+                                
+                                if (expectedBalance.subtract(candidate.getRunningBal()).abs().compareTo(tolerance) <= 0) {
+                                    currentBalance = candidate.getRunningBal();
+                                    unresolved.remove(i);
+                                    resolvedCount++;
+                                    foundNext = true;
+                                    log.debug("[BalanceVerification] Resolved txn: {} ± {} = {} (matched). {} remaining",
+                                            currentBalance, txnAmount, candidate.getRunningBal(), unresolved.size());
+                                    break;
+                                }
+                            }
+                            
+                            if (!foundNext) {
+                                log.warn("[BalanceVerification] Cannot resolve further. {} transactions remain unchained. " +
+                                        "Current balance: {}", unresolved.size(), currentBalance);
+                                break;
+                            }
+                        }
+
+                        log.info("[BalanceVerification] Resolution complete: resolved {} transactions. " +
+                                "True closing balance: {} (original was: {})", resolvedCount, currentBalance, closingBal);
+                        closingBal = currentBalance.doubleValue();
+                    }
+                }
+            }
+            
+            boolean openingOk = balanceConfig.getOpeningBalanceRule() == null 
+                    || !balanceConfig.getOpeningBalanceRule().getEnabled() 
+                    || firstRunningBal != null;
+            boolean closingOk = balanceConfig.getClosingBalanceRule() == null 
+                    || !balanceConfig.getClosingBalanceRule().getEnabled() 
+                    || lastRunningBal != null;
+            
+            return Balances.builder()
+                    .account(account)
+                    .openingBalance(openingBal)
+                    .closingBalance(closingBal)
+                    .openingExtractionSucceeded(openingOk)
+                    .closingExtractionSucceeded(closingOk)
+                    .build();
+        }
+
         List<String> filteredLines = applyLineFilters(rawFileLines, lineFilters, delimiter);
+        log.info("[Balance] After preprocessing filters: {} lines (useTransactionFilters=false)", filteredLines.size());
+        if (!filteredLines.isEmpty()) {
+            log.info("[Balance] First line: '{}'", filteredLines.get(0).length() > 120 ? filteredLines.get(0).substring(0, 120) + "..." : filteredLines.get(0));
+            log.info("[Balance] Last line: '{}'", filteredLines.get(filteredLines.size() - 1).length() > 120 ? filteredLines.get(filteredLines.size() - 1).substring(0, 120) + "..." : filteredLines.get(filteredLines.size() - 1));
+        }
 
         double openingBalance = 0.0;
         double closingBalance = 0.0;
@@ -166,7 +267,7 @@ public class BalanceBuilderService {
                 openingUsedFallback = true;
             } else {
                 openingBalance = 0.0;
-                // Both flags remain false = total failure
+
             }
         }
 
@@ -193,6 +294,16 @@ public class BalanceBuilderService {
             }
         }
 
+        if (closingExtractionSucceeded && balanceConfig.getClosingBalanceRule() != null
+                && Boolean.TRUE.equals(balanceConfig.getClosingBalanceRule().getVerifyClosingBalance())
+                && balanceConfig.getClosingBalanceRule().getExtractionMethod() == BalanceExtractionMethod.RUNNING_BALANCE) {
+            Double verifiedBalance = verifyAndRecomputeClosingBalance(
+                    closingBalance, balanceConfig.getClosingBalanceRule(), filteredLines, delimiter);
+            if (verifiedBalance != null) {
+                closingBalance = verifiedBalance;
+            }
+        }
+
         return Balances.builder()
                 .account(account)
                 .openingBalance(openingBalance)
@@ -205,9 +316,25 @@ public class BalanceBuilderService {
     }
 
     /**
-     * Apply ONLY preprocessing filters (skip_header/skip_footer) for balance extraction.
-     * Column-based data filters should NOT affect balance extraction - they're for transaction processing.
+     * Apply FULL line filters (including column-based filters) for balance extraction.
+     * Used when useTransactionFilters=true — gives balance extraction the same filtered
+     * dataset that transaction processing uses.
      */
+    private List<String> applyFullLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
+        if (rawLines == null || rawLines.isEmpty()) {
+            return new ArrayList<>();
+        }
+        if (lineFilters == null || lineFilters.isEmpty()) {
+            return rawLines;
+        }
+        try {
+            return lineFiltersHelper.applyMultipleFilters(rawLines, lineFilters, delimiter);
+        } catch (Exception e) {
+            log.error("Error applying full line filters for balance: {}", e.getMessage(), e);
+            return rawLines;
+        }
+    }
+
     private List<String> applyLineFilters(List<String> rawLines, List<LineFilterRuleInfo> lineFilters, String delimiter) {
         if (rawLines == null || rawLines.isEmpty()) {
             return new ArrayList<>();
@@ -219,26 +346,13 @@ public class BalanceBuilderService {
         }
 
         try {
-            // Only apply preprocessing filters (skip_header/skip_footer) for balance extraction
-            // Column-based filters like is_empty, contains, etc. are for transaction data, not balances
-            log.debug("Applying preprocessing-only filters for balance extraction");
             return lineFiltersHelper.applyPreProcessingFiltersOnly(rawLines, lineFilters);
         } catch (Exception e) {
             log.error("Error applying line filters: {}", e.getMessage(), e);
             return rawLines; // Return unfiltered lines on error
         }
     }
-    
-    /**
-     * Extract balances from XML elements.
-     * 
-     * @param balanceConfig The balance extraction configuration
-     * @param transactions List of processed transactions
-     * @param xmlElements Raw XML elements
-     * @param xmlReader XMLFileReader for path extraction
-     * @param account Account identifier
-     * @return Balances object with opening and closing balances
-     */
+
     public Balances extractBalancesFromXML(BalanceConfig balanceConfig,
                                            List<TransactionRecord> transactions,
                                            List<Element> xmlElements,
@@ -403,16 +517,6 @@ public class BalanceBuilderService {
         }
     }
 
-    /**
-     * Extract multiple balances from a tabular balance sheet (multi-balance mode).
-     * Each row in the sheet contains an identifier and corresponding opening/closing balance values.
-     * Returns a list of Balances objects, one per row.
-     *
-     * @param balanceConfig The balance configuration (must have multiBalanceMode = true)
-     * @param rawFileLines  Raw file lines (from balance sheet or transaction sheet)
-     * @param delimiter     Column delimiter
-     * @return List of Balances, one per data row in the sheet
-     */
     public List<Balances> extractMultipleBalances(BalanceConfig balanceConfig,
                                                   List<String> rawFileLines,
                                                   String delimiter) {
@@ -1236,6 +1340,243 @@ public class BalanceBuilderService {
         log.info("Extracted {} balance from row {} column {} - Raw: '{}' -> Parsed: {}", 
                 rule.getBalanceType(), rowIndex, colIndex, rawValue, value);
         return value;
+    }
+
+    /**
+     * Verify and recompute a closing balance extracted via RUNNING_BALANCE method.
+     *
+     * Problem: Some files have out-of-order transactions at the end due to system commit timing.
+     * The "last row balance" may not be the true closing balance.
+     *
+     * Algorithm:
+     * 1. Start from the last row and walk backward within a configurable window
+     * 2. For each row, verify: previous_balance ± transaction_amount == current_balance
+     * 3. If the chain breaks, the row BEFORE the break is the last verified anchor
+     * 4. Recompute from anchor forward: anchor_balance + sum(remaining credits) - sum(remaining debits)
+     *
+     * If all rows in window are consistent → original balance is correct, return as-is.
+     *
+     * @param extractedBalance The balance originally extracted from the last row
+     * @param rule The balance rule with verification config
+     * @param rawLines The raw file lines (after skip_header/footer filtering)
+     * @param delimiter Column delimiter
+     * @return Verified/recomputed balance, or the original if verification passes
+     */
+    public Double verifyAndRecomputeClosingBalance(Double extractedBalance, BalanceRule rule,
+                                                    List<String> rawLines, String delimiter) {
+        if (extractedBalance == null || rawLines == null || rawLines.isEmpty()) {
+            return extractedBalance;
+        }
+
+        // Guard: only runs when verification is enabled
+        if (rule.getVerifyClosingBalance() == null || !rule.getVerifyClosingBalance()) {
+            return extractedBalance;
+        }
+
+        Integer balanceColIdx = rule.getBalanceColumnIndex();
+        if (balanceColIdx == null) {
+            log.warn("[BalanceVerification] Balance column index not set, skipping verification");
+            return extractedBalance;
+        }
+
+        int windowSize = rule.getVerificationWindowSize() != null ? rule.getVerificationWindowSize() : 10;
+        windowSize = Math.min(windowSize, rawLines.size());
+
+        if (windowSize < 2) {
+            log.debug("[BalanceVerification] Window too small ({}), skipping verification", windowSize);
+            return extractedBalance;
+        }
+
+        String delim = (delimiter != null && !delimiter.isEmpty()) ? delimiter : ";";
+        int totalRows = rawLines.size();
+        int windowStart = totalRows - windowSize;
+
+        log.info("[BalanceVerification] Starting verification: windowSize={}, totalRows={}, windowStart={}",
+                windowSize, totalRows, windowStart);
+
+        // Step 1: Walk backward and verify chain consistency
+        int verifiedAnchorIndex = totalRows - 1; // Assume last row is correct initially
+        boolean chainBroken = false;
+
+        for (int i = totalRows - 1; i > windowStart; i--) {
+            String currentLine = rawLines.get(i);
+            String previousLine = rawLines.get(i - 1);
+
+            String[] currentCols = currentLine.split(java.util.regex.Pattern.quote(delim), -1);
+            String[] previousCols = previousLine.split(java.util.regex.Pattern.quote(delim), -1);
+
+            Double currentBalance = safeParseColumn(currentCols, balanceColIdx);
+            Double previousBalance = safeParseColumn(previousCols, balanceColIdx);
+
+            if (currentBalance == null || previousBalance == null) {
+                log.debug("[BalanceVerification] Null balance at row {} or {}, stopping chain check", i, i - 1);
+                verifiedAnchorIndex = i;
+                chainBroken = true;
+                break;
+            }
+
+            Double transactionAmount = getSignedTransactionAmount(currentCols, rule);
+            if (transactionAmount == null) {
+                log.debug("[BalanceVerification] Cannot determine transaction amount at row {}, stopping", i);
+                verifiedAnchorIndex = i;
+                chainBroken = true;
+                break;
+            }
+
+            double expectedBalance = previousBalance + transactionAmount;
+            double tolerance = 0.01;
+
+            if (Math.abs(expectedBalance - currentBalance) <= tolerance) {
+                // Chain is consistent — keep walking back
+                log.trace("[BalanceVerification] Row {} verified: prev={} + txn={} = expected={} vs actual={}",
+                        i, previousBalance, transactionAmount, expectedBalance, currentBalance);
+            } else {
+                // Chain broken! Row i's balance is inconsistent with row i-1
+                log.info("[BalanceVerification] Chain BREAK at row {}: prev={} + txn={} = expected={} but actual={}",
+                        i, previousBalance, transactionAmount, expectedBalance, currentBalance);
+                verifiedAnchorIndex = i - 1;
+                chainBroken = true;
+                break;
+            }
+        }
+
+        // Step 2: If chain is fully consistent within window, balance is correct
+        if (!chainBroken) {
+            log.info("[BalanceVerification] All {} rows in window verified — original balance {} is correct",
+                    windowSize, extractedBalance);
+            return extractedBalance;
+        }
+
+        // Step 3: Recompute from verified anchor forward
+        String anchorLine = rawLines.get(verifiedAnchorIndex);
+        String[] anchorCols = anchorLine.split(java.util.regex.Pattern.quote(delim), -1);
+        Double anchorBalance = safeParseColumn(anchorCols, balanceColIdx);
+
+        if (anchorBalance == null) {
+            log.warn("[BalanceVerification] Anchor balance at row {} is null, falling back to extracted balance",
+                    verifiedAnchorIndex);
+            return extractedBalance;
+        }
+
+        log.info("[BalanceVerification] Anchor found at row {}: balance={}. Recomputing from row {} to {}",
+                verifiedAnchorIndex, anchorBalance, verifiedAnchorIndex + 1, totalRows - 1);
+
+        double recomputedBalance = anchorBalance;
+        for (int i = verifiedAnchorIndex + 1; i < totalRows; i++) {
+            String line = rawLines.get(i);
+            String[] cols = line.split(java.util.regex.Pattern.quote(delim), -1);
+
+            Double txnAmount = getSignedTransactionAmount(cols, rule);
+            if (txnAmount != null) {
+                recomputedBalance += txnAmount;
+                log.trace("[BalanceVerification] Row {}: txn={}, running={}", i, txnAmount, recomputedBalance);
+            } else {
+                log.warn("[BalanceVerification] Could not parse transaction amount at row {}, skipping", i);
+            }
+        }
+
+        log.info("[BalanceVerification] Recomputed closing balance: {} (original was: {}, anchor was: {})",
+                recomputedBalance, extractedBalance, anchorBalance);
+        return recomputedBalance;
+    }
+
+    /**
+     * Get signed amount from a TransactionRecord for balance verification.
+     * Uses the transaction's own fields (tranAmount, debitAmount, creditAmount, tranType).
+     * Credit adds to balance, debit subtracts.
+     */
+    /**
+     * Get signed amount from a TransactionRecord for balance verification.
+     * Uses tranAmount + tranType to determine sign.
+     * Credit (C) = positive (adds to balance), Debit (D) = negative (subtracts from balance).
+     */
+    private BigDecimal getSignedAmountFromTransaction(TransactionRecord txn) {
+        if (txn == null) return null;
+        
+        BigDecimal amount = txn.getTranAmount();
+        if (amount == null) return null;
+        
+        String tranType = txn.getTranType();
+        if (tranType != null && !tranType.isEmpty()) {
+            String type = tranType.trim().toUpperCase();
+            if (type.equals("D") || type.equals("DR") || type.contains("DEBIT") || type.contains("WITHDRAWAL")) {
+                // Debit subtracts from balance
+                return amount.abs().negate();
+            }
+            if (type.equals("C") || type.equals("CR") || type.contains("CREDIT") || type.contains("DEPOSIT")) {
+                // Credit adds to balance
+                return amount.abs();
+            }
+        }
+        
+        // If no type info, assume the amount is already signed (positive = credit, negative = debit)
+        return amount;
+    }
+
+    /**
+     * Get the signed transaction amount for verification purposes.
+     * Uses the verification-specific column configuration on the BalanceRule.
+     * 
+     * Logic:
+     * - If debitColIndex AND creditColIndex are set → split columns mode (debit is negative)
+     * - If amountColIndex AND tranTypeColIndex are set → single amount + type indicator mode
+     * - If only amountColIndex is set → signed amount mode (already signed)
+     */
+    private Double getSignedTransactionAmount(String[] columns, BalanceRule rule) {
+        Integer debitCol = rule.getVerificationDebitColIndex();
+        Integer creditCol = rule.getVerificationCreditColIndex();
+        Integer amountCol = rule.getVerificationAmountColIndex();
+        Integer tranTypeCol = rule.getVerificationTranTypeColIndex();
+
+        // Mode 1: Split debit/credit columns
+        if (debitCol != null && creditCol != null) {
+            Double debit = safeParseColumn(columns, debitCol);
+            Double credit = safeParseColumn(columns, creditCol);
+            
+            double debitVal = (debit != null && debit != 0.0) ? debit : 0.0;
+            double creditVal = (credit != null && credit != 0.0) ? credit : 0.0;
+            
+            // Credit adds to balance, debit subtracts
+            return creditVal - debitVal;
+        }
+
+        // Mode 2: Single amount + transaction type column
+        if (amountCol != null && tranTypeCol != null) {
+            Double amount = safeParseColumn(columns, amountCol);
+            if (amount == null) return null;
+            
+            String tranType = safeGetColumn(columns, tranTypeCol);
+            if (tranType == null || tranType.trim().isEmpty()) return null;
+            
+            String type = tranType.trim().toUpperCase();
+            boolean isDebit = type.equals("D") || type.equals("DR") || type.contains("DEBIT");
+            
+            return isDebit ? -Math.abs(amount) : Math.abs(amount);
+        }
+
+        // Mode 3: Already-signed amount column
+        if (amountCol != null) {
+            return safeParseColumn(columns, amountCol);
+        }
+
+        log.debug("[BalanceVerification] No valid amount column configuration found");
+        return null;
+    }
+
+    /**
+     * Safely parse a numeric value from a column array.
+     */
+    private Double safeParseColumn(String[] columns, int colIndex) {
+        if (colIndex < 0 || colIndex >= columns.length) return null;
+        return parseNumericValue(columns[colIndex]);
+    }
+
+    /**
+     * Safely get a string value from a column array.
+     */
+    private String safeGetColumn(String[] columns, int colIndex) {
+        if (colIndex < 0 || colIndex >= columns.length) return null;
+        return columns[colIndex];
     }
 
     /**

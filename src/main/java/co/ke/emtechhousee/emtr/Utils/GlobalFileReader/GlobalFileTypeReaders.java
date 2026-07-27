@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ProductsConfig;
 
 @Slf4j
 @Service
@@ -326,6 +327,13 @@ public class GlobalFileTypeReaders {
 
         TransactionRecord record = dynamicRecordBuilder.buildFromColumnConfigs(line, values, fileInfo);
         BigDecimal rawAmount = extractRawAmountWithColumnConfig(line, values, fileInfo, fileInfo.getColumnConfigs());
+        
+        // Amount Computation: apply adjustments from additional columns (Step 5 config)
+        if (Boolean.TRUE.equals(fileInfo.getAmountComputationEnabled())
+                && fileInfo.getAmountAdjustments() != null && !fileInfo.getAmountAdjustments().isEmpty()) {
+            rawAmount = applyAmountAdjustments(rawAmount, values, fileInfo.getAmountAdjustments(), fileInfo);
+        }
+        
         String baseTranType = extractBaseTranType(line, values, fileInfo, fileInfo.getColumnConfigs());
 
         String finalTranType = applyNegativeAmountHandling(baseTranType, rawAmount, fileInfo);
@@ -420,6 +428,56 @@ public class GlobalFileTypeReaders {
         } catch (Exception e) {
             return value.trim();
         }
+    }
+
+    /**
+     * Apply amount adjustments (ADD/SUBTRACT additional columns) to the base raw amount.
+     * Only called when amountComputationEnabled=true.
+     * Each adjustment reads a numeric value from the specified column index and adds/subtracts it.
+     */
+    private BigDecimal applyAmountAdjustments(BigDecimal baseAmount, String[] values,
+                                              List<ProductsConfig.AmountAdjustmentConfig> adjustments,
+                                              ReconTypeFileInfo fileInfo) {
+        if (baseAmount == null) baseAmount = BigDecimal.ZERO;
+        
+        BigDecimal result = baseAmount;
+        
+        for (ProductsConfig.AmountAdjustmentConfig adj : adjustments) {
+            if (adj.getEnabled() != null && !adj.getEnabled()) continue;
+            if (adj.getColumnIndex() == null) continue;
+            
+            int colIdx = adj.getColumnIndex();
+            if (colIdx < 0 || colIdx >= values.length) {
+                log.debug("[AmountComputation] Column index {} out of bounds (values.length={}), skipping", colIdx, values.length);
+                continue;
+            }
+            
+            String rawValue = values[colIdx];
+            if (rawValue == null || rawValue.trim().isEmpty()) continue;
+            
+            BigDecimal adjValue;
+            try {
+                String cleaned = rawValue.trim().replaceAll("[^0-9.\\-]", "");
+                if (cleaned.isEmpty()) continue;
+                adjValue = new BigDecimal(cleaned);
+            } catch (NumberFormatException e) {
+                log.debug("[AmountComputation] Could not parse '{}' at column {}", rawValue, colIdx);
+                continue;
+            }
+            
+            // Always use absolute value of the adjustment column
+            adjValue = adjValue.abs();
+            
+            if ("SUBTRACT".equalsIgnoreCase(adj.getOperation())) {
+                result = result.subtract(adjValue);
+            } else {
+                // Default: ADD
+                result = result.add(adjValue);
+            }
+        }
+        
+        log.trace("[AmountComputation] Base: {} → Computed: {} ({} adjustments applied)", baseAmount, result, adjustments.size());
+        return result;
     }
 
     private BigDecimal extractRawAmountWithColumnConfig(String line, String[] values, ReconTypeFileInfo fileInfo, Map<String, ColumnConfig> columnConfigs) {

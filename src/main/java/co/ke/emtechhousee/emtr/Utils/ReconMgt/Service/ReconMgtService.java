@@ -72,7 +72,7 @@ public class ReconMgtService {
     }
 
     public ReconMgt findReconMgtByDateAndModuleType(Date date, ModuleType moduleType,ReconMgtStatus reconMgtStatus) {
-       return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for that date not found"));
+       return reconMgtRepo.findByModuleTypeAndReconDateAndStatus(moduleType,date,reconMgtStatus).orElseThrow(()->new ResourceNotFoundException("Reconciliation for  date "+date+" not found"));
     }
 
     public ReconMgtStatus getReconMgtStatus(Long moduleTypeId, Date reconDate, Long sessionId) {
@@ -543,7 +543,7 @@ log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getRecon
     }
 
     public ReconMgt findReconMgtByDateAndModuleTypeAndSessionId(Date reconDate, ModuleType moduleType, Long sessionId) {
-       ModuleSession moduleSession= moduleSessionRepository.findById(sessionId).orElseThrow(() -> new ResourceNotFoundException("Unable to find session"));
-       return reconMgtRepo.findByModuleTypeAndStatusAndReconDateAndSession(moduleType,ReconMgtStatus.COMPLETED,reconDate,moduleSession).orElseThrow(()->new ResourceNotFoundException("Unable to find recon management record"));
+       ModuleSession moduleSession= moduleSessionRepository.findById(sessionId).orElseThrow(() -> new ResourceNotFoundException("Unable to find session "+sessionId));
+       return reconMgtRepo.findByModuleTypeAndStatusAndReconDateAndSession(moduleType,ReconMgtStatus.COMPLETED,reconDate,moduleSession).orElseThrow(()->new ResourceNotFoundException("Unable to find recon management record for date "+reconDate+" and session id "+sessionId));
     }
 }

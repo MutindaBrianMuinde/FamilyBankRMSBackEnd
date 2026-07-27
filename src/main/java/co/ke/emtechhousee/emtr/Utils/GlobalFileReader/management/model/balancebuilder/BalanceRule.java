@@ -203,6 +203,29 @@ public class BalanceRule implements Serializable {
     @JsonManagedReference("balanceRule-conditions")
     private List<BalanceCondition> conditions = new ArrayList<>();
 
+    // ============== BALANCE VERIFICATION FIELDS ==============
+    // When enabled, verifies the closing balance by walking backward from the last row
+    // and recomputing from the last verified consistent point.
+    // Solves out-of-order transaction commit issues in running balance files.
+
+    @Column(name = "verify_closing_balance", columnDefinition = "boolean default false")
+    private Boolean verifyClosingBalance = false;
+
+    @Column(name = "verification_window_size", columnDefinition = "integer default 10")
+    private Integer verificationWindowSize = 10;
+
+    @Column(name = "verification_debit_col_index")
+    private Integer verificationDebitColIndex;
+
+    @Column(name = "verification_credit_col_index")
+    private Integer verificationCreditColIndex;
+
+    @Column(name = "verification_tran_type_col_index")
+    private Integer verificationTranTypeColIndex;
+
+    @Column(name = "verification_amount_col_index")
+    private Integer verificationAmountColIndex;
+
     @Version
     private Long version;
 }

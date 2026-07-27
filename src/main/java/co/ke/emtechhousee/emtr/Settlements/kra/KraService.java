@@ -78,9 +78,10 @@ public class KraService {
 
             Map<String, String> taxCodeToAccount = new HashMap<>();
             for (CbkAccount cbk : cbkAccountsList) {
-                if ("ITAX".equals(cbk.getSystem())) {
+
+//                if ("ITAX".equals(cbk.getSystem())) {
                     taxCodeToAccount.put(cbk.getTaxCode(), cbk.getCbkAccountNumber());
-                }
+//                }
             }
 
             List<RevenueCollection> revenueCollectionlist = transactionFilePreview.processReconciliationFile(SourceType
@@ -90,13 +91,22 @@ public class KraService {
                     .peek(rc -> rc.setCbkAccount(taxCodeToAccount.get(rc.getTaxCode())))
                     .toList();
 
-            var sweepingSummaryList = transactionFilePreview.processReconciliationFile(SourceType
-                            .SWEEPING_SUMMARY, glMaintenanceId, reconDate, null)
-                    .stream().map(kraMapper::toSweepingSUmmary).toList();
-
-            var customsFilteredRecords = sweepingSummaryList.stream()
-                    .filter(swp -> customsTaxCodes.contains(swp.getTaxCode()))
+            List<RevenueCollection> customReport=new ArrayList<>();
+            customReport = transactionFilePreview.processReconciliationFile(SourceType
+                            .CUSTOM_REPORT, glMaintenanceId, reconDate, null)
+                    .stream()
+                    .map(kraMapper::revenueCollection)
+                    .peek(rc -> rc.setCbkAccount(taxCodeToAccount.get(rc.getTaxCode())))
                     .toList();
+
+
+//            var sweepingSummaryList = transactionFilePreview.processReconciliationFile(SourceType
+//                            .SWEEPING_SUMMARY, glMaintenanceId, reconDate, null)
+//                    .stream().map(kraMapper::toSweepingSUmmary).toList();
+//
+//            var customsFilteredRecords = sweepingSummaryList.stream()
+//                    .filter(swp -> customsTaxCodes.contains(swp.getTaxCode()))
+//                    .toList();
 
             var prnBreakDown = transactionFilePreview.processReconciliationFile(SourceType.PRN_BREAKDOWN,
                     glMaintenanceId, reconDate, null).stream().map(kraMapper::toPrnBreakDown).collect(Collectors.toList());
@@ -105,18 +115,21 @@ public class KraService {
                     .map(RevenueCollection::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
             log.warn("total Itax {}", totalItax);
 
-            BigDecimal totalSweepingSummary = sweepingSummaryList.stream()
-                    .map(SweepingSummary::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total sweeping summary {}", totalSweepingSummary);
-            for (SweepingSummary s : sweepingSummaryList) {
-                log.warn("sweeping summary ::: taxCode={} | amount={}", s.getTaxCode(), s.getAmount());
-            }
-            BigDecimal totalCustoms = customsFilteredRecords.stream()
-                    .map(SweepingSummary::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total total Customs {}", totalCustoms);
+//            BigDecimal totalSweepingSummary = sweepingSummaryList.stream()
+//                    .map(SweepingSummary::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+//            log.warn("total sweeping summary {}", totalSweepingSummary);
+//            for (SweepingSummary s : sweepingSummaryList) {
+//                log.warn("sweeping summary ::: taxCode={} | amount={}", s.getTaxCode(), s.getAmount());
+//            }
+            BigDecimal totalCustoms = customReport.stream()
+                    .map(RevenueCollection::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            log.warn("total Customs {}", totalCustoms);
 
-            return new KraResponse(revenueCollectionlist, sweepingSummaryList, customsFilteredRecords, cbkAccountsList,
-                    prnBreakDown, totalCustoms, totalItax, totalSweepingSummary);
+            return new KraResponse(revenueCollectionlist, customReport,
+//                    sweepingSummaryList, customsFilteredRecords,
+                    cbkAccountsList,
+                    prnBreakDown,
+                    totalCustoms, totalItax, BigDecimal.ZERO);
 
         } catch (FilerException e) {
             throw new RuntimeException(e);
@@ -147,14 +160,20 @@ public class KraService {
 //        var glBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(
 //                glMaintenanceId, targetDate, SourceType.SOURCE);
 
-        var exceptionsDestination = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndDateAndSource("Match", glMaintenance, reconDate, SourceType.DESTINATION);
+
+
+//        var exceptionsDestination = transactionsRepository
+//                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
+
+        var exceptionsSource = transactionsRepository
+                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.SOURCE);
 
         var matchedSources = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
         log.warn("Custom balance BEFORE.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
 
-        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate, glMaintenanceId);
+//        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate, glMaintenanceId);
+        applyCoreExceptionsdditions(kraList,kraResponse,exceptionsSource,reconDate,glMaintenanceId);
         applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
 
         log.warn("Custom balance AFTER.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
@@ -192,18 +211,23 @@ public class KraService {
     }
 
     private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
-        List<Kra> kraList = new ArrayList<>(kraResponse.revenueCollectionList().stream()
-                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId))
+        List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
+                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.INCOME))
+                .toList());
+        List<Kra> customList = new ArrayList<>(kraResponse.customReports().stream()
+                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.CUSTOMS))
                 .toList());
 
-        kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
-                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
-                .toList());
+        kraList.addAll(customList);
 
-        log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
-                kraList.size(),
-                kraResponse.revenueCollectionList().size(),
-                kraResponse.customsTransactionsSummaryList().size());
+//        kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
+//                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
+//                .toList());
+//
+//        log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
+//                kraList.size(),
+//                kraResponse.iTaxReports().size(),
+//                kraResponse.customsTransactionsSummaryList().size());
 
         kraList.forEach(kra ->
                 log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
@@ -283,6 +307,82 @@ public class KraService {
                                     prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
                                     newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
                         }}
+                );
+            }
+        }
+    }
+
+    private void applyCoreExceptionsdditions(List<Kra> kraList, KraResponse kraResponse,
+                                             List<Transactions> exceptionCore, Date reconDate, Long glId) {
+
+        if (exceptionCore.isEmpty()) return;
+
+        Map<String, CbkAccount> cbkByTaxCode = kraResponse.cbkAccounts().stream()
+                .collect(Collectors.toMap(CbkAccount::getTaxCode, cbk -> cbk, (a, b) -> a));
+
+        for (var exception : exceptionCore) {
+            if (exception.getManualMatchAction() == ManualMatchAction.MATCH) continue;
+            log.warn("exceptions is {}", exception);
+
+            var matchingPrns = kraResponse.prnBreakDowns().stream()
+                    .filter(pb -> pb.prn() != null)
+                    .filter(pb -> exception.getRrn().equals(pb.prn()))
+                    .collect(Collectors.toList());
+
+            log.warn("matchiing prns ... {}", matchingPrns);
+
+            for (var prn : matchingPrns) {
+                Optional<Kra> existing = kraList.stream()
+                        .filter(kra -> kra.getKraType() == KraType.CUSTOMS)
+                        .filter(kra -> kra.getTaxCode().equals(prn.taxCode()))
+                        .findFirst();
+
+                existing.ifPresentOrElse(
+                        kra -> {
+
+                            String currentDescription = kra.getDescription();
+                            String amount = prn.amount().toPlainString();
+
+                            BigDecimal before = kra.getAmount();
+                            kra.setAmount(kra.getAmount().add(prn.amount()));
+                            if (currentDescription == null || currentDescription.isBlank()) {
+                                kra.setDescription("Manual Match Amounts added: " + amount);
+                            } else {
+                                kra.setDescription(currentDescription + ", " + amount);
+                            }
+
+
+                            log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
+                                    prn.taxCode(), prn.prn(), exception.getRrn(),
+                                    before, prn.amount(), kra.getAmount());
+                        },
+                        () -> {
+                            CbkAccount cbk = cbkByTaxCode.get(prn.taxCode());
+                            if (cbk != null && !"ITAX".equals(cbk.getSystem())) {
+                                Kra newKra = new Kra();
+
+
+                                newKra.setTaxCode(prn.taxCode());
+                                newKra.setAmount(prn.amount());
+
+                                boolean isItax = "ITAX".equals(cbk.getSystem());
+
+                                newKra.setKraType(isItax ? KraType.INCOME : KraType.CUSTOMS);
+                                newKra.setCbkAccount(cbk.getCbkAccountNumber());
+                                newKra.setTaxObligation(cbk.getObligationName());
+                                newKra.setPostingDate(normalizeToMidnight(reconDate));
+                                newKra.setDescription("New TaxCode. Manual Match Amounts added: " + prn.amount().toPlainString());
+                                newKra.setGlId(glId);
+//                            } else {
+//                                log.warn("[KRA MANUAL MATCH] No CbkAccount found for taxCode={} — type/account/obligation left unset",
+//                                        prn.taxCode());
+//                            }
+
+                                kraList.add(newKra);
+                                log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
+                                        prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
+                                        newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
+                            }}
                 );
             }
         }

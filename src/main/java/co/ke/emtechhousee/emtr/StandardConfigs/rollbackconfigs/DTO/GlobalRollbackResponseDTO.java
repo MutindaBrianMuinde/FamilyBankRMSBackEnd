@@ -19,6 +19,7 @@ public record GlobalRollbackResponseDTO(
 
 
         List<String> glMaintenanceName,
+        LocalDate startDate,
 
         LocalDate reconDate,
 
@@ -58,7 +59,7 @@ globalRollbackRequest.getModuleType().getId(),
 globalRollbackRequest.getModuleType().getModuleName(),
 globalRollbackRequest.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).toList(),
 //                globalRollbackRequest.getGlMaintenanceId(),
-                glMaintenanceName,globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
+                glMaintenanceName,globalRollbackRequest.getStartDate(),globalRollbackRequest.getReconDate(),globalRollbackRequest.getReason(),
                 globalRollbackRequest.getRequestedBy(),globalRollbackRequest.getCreatedAt(),globalRollbackRequest.getRequestStatus(),
                 globalRollbackRequest.getVerifiedBy(),globalRollbackRequest.getVerifiedAt(),globalRollbackRequest.getVerifierRemarks(),
                 globalRollbackRequest.getProcessingStatus(),globalRollbackRequest.getProcessedBy(),globalRollbackRequest.getProcessedAt(),

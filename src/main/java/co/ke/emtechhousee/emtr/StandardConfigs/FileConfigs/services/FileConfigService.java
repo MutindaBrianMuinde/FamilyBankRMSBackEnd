@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.services;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto.FileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
@@ -55,6 +56,8 @@ public class FileConfigService {
         ModuleType moduleType = glMaintenance.getModuleType();
         ModuleSession session = null;
 
+        validateMultipleBalances(dto, moduleType);
+
         // Handle session logic only when module requires sessions
         if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
 
@@ -108,6 +111,7 @@ public class FileConfigService {
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileHasDate(dto.getFileHasDate());
         fileConfig.setFileExtension(dto.getFileExtension());
+        fileConfig.setMultipleBalances(dto.getMultipleBalances() != null ? dto.getMultipleBalances() : false);
         fileConfig.setStatus(dto.getStatus() != null ? dto.getStatus() : true);
         fileConfig.setCreatedBy(userService.getFullNameOrEmail());
 
@@ -187,6 +191,7 @@ public class FileConfigService {
 
         ModuleType moduleType = fileConfig.getGlMaintenance().getModuleType();
         ModuleSession session = null;
+        validateMultipleBalances(dto, moduleType);
 
         // Session handling
         if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
@@ -242,6 +247,7 @@ public class FileConfigService {
         fileConfig.setFileDateFormat(dto.getFileDateFormat());
         fileConfig.setFileHasDate(dto.getFileHasDate());
         fileConfig.setFileExtension(dto.getFileExtension());
+        fileConfig.setMultipleBalances(dto.getMultipleBalances() != null ? dto.getMultipleBalances() : false);
         fileConfig.setStatus(dto.getStatus());
         fileConfig.setUpdatedBy(userService.getFullNameOrEmail());
 
@@ -281,11 +287,35 @@ public class FileConfigService {
         dto.setFileDateFormat(fileConfig.getFileDateFormat());
         dto.setFileHasDate(fileConfig.getFileHasDate());
         dto.setFileExtension(fileConfig.getFileExtension());
+        dto.setMultipleBalances(fileConfig.getMultipleBalances());
         dto.setStatus(fileConfig.getStatus());
         if (fileConfig.getSession() != null) {
             dto.setSessionId(fileConfig.getSession().getId());
             dto.setSessionName(fileConfig.getSession().getSessionName());
         }
         return dto;
+    }
+
+    private void validateMultipleBalances(FileConfigDTO dto, ModuleType moduleType) {
+        boolean multipleBalances = Boolean.TRUE.equals(dto.getMultipleBalances());
+        if (!multipleBalances) {
+            return;
+        }
+
+        if (dto.getSourceType() == SourceType.SOURCE) {
+            if (!Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles())) {
+                throw new ResourceValidationException("Unapplicable!!!");
+            }
+            return;
+        }
+
+        if (dto.getSourceType() == SourceType.DESTINATION) {
+            if (!Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles())) {
+                throw new ResourceValidationException("Unapplicable!!!");
+            }
+            return;
+        }
+
+        throw new ResourceValidationException("Unapplicable");
     }
 }

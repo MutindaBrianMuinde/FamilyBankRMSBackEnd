@@ -164,4 +164,23 @@ public class BalanceRuleRequest {
     @Valid
     @JsonProperty("conditions")
     private List<BalanceConditionRequest> conditions;
+
+    // Balance Verification fields
+    @JsonProperty("verifyClosingBalance")
+    private Boolean verifyClosingBalance;
+
+    @JsonProperty("verificationWindowSize")
+    private Integer verificationWindowSize;
+
+    @JsonProperty("verificationDebitColIndex")
+    private Integer verificationDebitColIndex;
+
+    @JsonProperty("verificationCreditColIndex")
+    private Integer verificationCreditColIndex;
+
+    @JsonProperty("verificationTranTypeColIndex")
+    private Integer verificationTranTypeColIndex;
+
+    @JsonProperty("verificationAmountColIndex")
+    private Integer verificationAmountColIndex;
 }

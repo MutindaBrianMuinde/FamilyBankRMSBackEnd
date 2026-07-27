@@ -48,7 +48,7 @@ public class DynamicExportSchedulerService {
     private final ReentrantLock refreshLock = new ReentrantLock();
     private volatile boolean initialRefreshDone = false;
 
-//    @EventListener(ContextRefreshedEvent.class)
+    @EventListener(ContextRefreshedEvent.class)
     public void initializeSchedules() {
         refreshAllSchedules();
         initialRefreshDone = true;
@@ -165,10 +165,10 @@ public class DynamicExportSchedulerService {
     /**
      * Resolves the date to use for this export run: LocalDate.now() minus the
      * source's configured dateOffsetDays (defaults to 0, i.e. today, when unset/null).
-     */
+     */    
     private LocalDate resolveTargetDate(SourceLocation source) {
         Integer offset = source.getDateOffsetDays();
-        int offsetDays = (offset != null) ? offset : 0;
+        int offsetDays = (offset != null) ? Math.abs(offset) : 0;
         return LocalDate.now().minusDays(offsetDays);
     }
 

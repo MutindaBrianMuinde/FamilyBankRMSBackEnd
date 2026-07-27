@@ -208,6 +208,25 @@ public class ConfigurationLoader {
             fileTypeConfig.setFileValueBindings(bindings);
         }
 
+        // Map amount adjustments from database entity
+        if (fileType.getAmountComputationEnabled() != null && fileType.getAmountComputationEnabled()) {
+            fileTypeConfig.setAmountComputationEnabled(true);
+            if (fileType.getAmountAdjustments() != null && !fileType.getAmountAdjustments().isEmpty()) {
+                List<ProductsConfig.AmountAdjustmentConfig> adjustments = fileType.getAmountAdjustments().stream()
+                        .map(adj -> {
+                            ProductsConfig.AmountAdjustmentConfig adjConfig = new ProductsConfig.AmountAdjustmentConfig();
+                            adjConfig.setId(adj.getId());
+                            adjConfig.setColumnIndex(adj.getColumnIndex());
+                            adjConfig.setOperation(adj.getOperation());
+                            adjConfig.setLabel(adj.getLabel());
+                            adjConfig.setEnabled(adj.getEnabled() != null ? adj.getEnabled() : true);
+                            adjConfig.setPriority(adj.getPriority() != null ? adj.getPriority() : 0);
+                            return adjConfig;
+                        }).collect(java.util.stream.Collectors.toList());
+                fileTypeConfig.setAmountAdjustments(adjustments);
+            }
+        }
+
         // Map RRN Reference Pipeline from database entity
         if (!ObjectUtils.isEmpty(fileType.getReferencePipeline())) {
             ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
@@ -230,6 +249,7 @@ public class ConfigurationLoader {
             balanceConfig.setMultiBalanceOpeningCol(fileType.getBalanceConfig().getMultiBalanceOpeningCol());
             balanceConfig.setMultiBalanceClosingCol(fileType.getBalanceConfig().getMultiBalanceClosingCol());
             balanceConfig.setMultiBalanceSkipHeaderRows(fileType.getBalanceConfig().getMultiBalanceSkipHeaderRows());
+            balanceConfig.setUseTransactionFilters(fileType.getBalanceConfig().getUseTransactionFilters() != null ? fileType.getBalanceConfig().getUseTransactionFilters() : false);
 
             if (!ObjectUtils.isEmpty(fileType.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapEntityBalanceRuleToProductConfigBalanceRule(
@@ -332,6 +352,25 @@ public class ConfigurationLoader {
         fileTypeConfig.setLineFilter(lineFilter);
         fileTypeConfig.setTrantypeFilter(trantypeFilter);
 
+        // Map amount adjustments from request
+        if (request.getAmountComputationEnabled() != null && request.getAmountComputationEnabled()) {
+            fileTypeConfig.setAmountComputationEnabled(true);
+            if (request.getAmountAdjustments() != null && !request.getAmountAdjustments().isEmpty()) {
+                List<ProductsConfig.AmountAdjustmentConfig> adjustments = request.getAmountAdjustments().stream()
+                        .map(adj -> {
+                            ProductsConfig.AmountAdjustmentConfig adjConfig = new ProductsConfig.AmountAdjustmentConfig();
+                            adjConfig.setId(adj.getId());
+                            adjConfig.setColumnIndex(adj.getColumnIndex());
+                            adjConfig.setOperation(adj.getOperation());
+                            adjConfig.setLabel(adj.getLabel());
+                            adjConfig.setEnabled(adj.getEnabled() != null ? adj.getEnabled() : true);
+                            adjConfig.setPriority(adj.getPriority() != null ? adj.getPriority() : 0);
+                            return adjConfig;
+                        }).collect(java.util.stream.Collectors.toList());
+                fileTypeConfig.setAmountAdjustments(adjustments);
+            }
+        }
+
         // Setup RRN reference pipeline configuration
         ProductsConfig.ReferencePipeline referencePipeline = new ProductsConfig.ReferencePipeline();
         if (!ObjectUtils.isEmpty(request.getReferencePipeline()) && !ObjectUtils.isEmpty(request.getReferencePipeline().getRules())) {
@@ -349,6 +388,7 @@ public class ConfigurationLoader {
             balanceConfig.setMultiBalanceOpeningCol(request.getBalanceConfig().getMultiBalanceOpeningCol());
             balanceConfig.setMultiBalanceClosingCol(request.getBalanceConfig().getMultiBalanceClosingCol());
             balanceConfig.setMultiBalanceSkipHeaderRows(request.getBalanceConfig().getMultiBalanceSkipHeaderRows());
+            balanceConfig.setUseTransactionFilters(request.getBalanceConfig().getUseTransactionFilters() != null ? request.getBalanceConfig().getUseTransactionFilters() : false);
 
             if (!ObjectUtils.isEmpty(request.getBalanceConfig().getOpeningBalanceRule())) {
                 balanceConfig.setOpeningBalanceRule(mapBalanceRules(request.getBalanceConfig().getOpeningBalanceRule()));
@@ -521,6 +561,13 @@ public class ConfigurationLoader {
         }
         //common fields
         balanceRule.setFallbackValue(request.getFallbackValue());
+        // Balance Verification fields
+        balanceRule.setVerifyClosingBalance(request.getVerifyClosingBalance() != null ? request.getVerifyClosingBalance() : false);
+        balanceRule.setVerificationWindowSize(request.getVerificationWindowSize() != null ? request.getVerificationWindowSize() : 10);
+        balanceRule.setVerificationDebitColIndex(request.getVerificationDebitColIndex());
+        balanceRule.setVerificationCreditColIndex(request.getVerificationCreditColIndex());
+        balanceRule.setVerificationTranTypeColIndex(request.getVerificationTranTypeColIndex());
+        balanceRule.setVerificationAmountColIndex(request.getVerificationAmountColIndex());
 
         // NEW: Multi-source balance extraction fields
         if (request.getSourceType() != null) {
@@ -692,6 +739,13 @@ public class ConfigurationLoader {
 
         // Common fields
         balanceRule.setFallbackValue(entityRule.getFallbackValue());
+        // Balance Verification fields
+        balanceRule.setVerifyClosingBalance(entityRule.getVerifyClosingBalance() != null ? entityRule.getVerifyClosingBalance() : false);
+        balanceRule.setVerificationWindowSize(entityRule.getVerificationWindowSize() != null ? entityRule.getVerificationWindowSize() : 10);
+        balanceRule.setVerificationDebitColIndex(entityRule.getVerificationDebitColIndex());
+        balanceRule.setVerificationCreditColIndex(entityRule.getVerificationCreditColIndex());
+        balanceRule.setVerificationTranTypeColIndex(entityRule.getVerificationTranTypeColIndex());
+        balanceRule.setVerificationAmountColIndex(entityRule.getVerificationAmountColIndex());
 
         // CALCULATED source: pass through embedded calculation config + transaction filters
         balanceRule.setCalculationConfig(entityRule.getCalculationConfig());
