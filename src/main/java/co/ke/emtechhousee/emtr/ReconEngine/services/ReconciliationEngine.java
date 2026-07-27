@@ -768,7 +768,20 @@ public class ReconciliationEngine {
                             .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    BigDecimal netVariance = ReconType.NOSTROS.equals(moduleType.getReconType()) ? varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType) : computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+                    BigDecimal netVariance = switch (moduleType.getReconType()) {
+                        case NOSTROS -> varianceCalculationService.computeNetVariance(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing, moduleType);
+                        case MOBILE -> computeNetVariance2(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                        case CARDS -> computeNetVariance3(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                        default -> computeNetVariance(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                    };
 
                     sourceClosingByGl.put(gl.getId(), sourceClosing);
                     destClosingByGl.put(gl.getId(), destClosing);
@@ -2307,13 +2320,30 @@ public class ReconciliationEngine {
         return groupMap;
     }
 
-    private BigDecimal computeNetVariance(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance, ModuleType moduleType) {
+    private BigDecimal computeNetVariance(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
+        BigDecimal projectedBalance = sourceClosingBalance.subtract(sourceCredits).add(sourceDebits);
+        projectedBalance = projectedBalance.subtract(destDebits).add(destCredits);
+
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+    }
+
+
+    private BigDecimal computeNetVariance2(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
         BigDecimal projectedBalance = sourceClosingBalance.add(sourceCredits).subtract(sourceDebits);
         projectedBalance = projectedBalance.add(destDebits).subtract(destCredits);
-        BigDecimal netVariance = destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
 
-        return netVariance;
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
     }
+
+    private BigDecimal computeNetVariance3(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
+        BigDecimal projectedBalance = sourceClosingBalance.subtract(destCredits).add(destDebits);
+        projectedBalance = projectedBalance.add(sourceDebits).subtract(sourceCredits);
+
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+    }
+
+
+
 
 
 }
