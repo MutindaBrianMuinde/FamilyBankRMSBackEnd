@@ -131,11 +131,11 @@ public class DynamicExportSchedulerService {
                                     freshSource.getId(), targetDateStr);
 
                     case SFTP -> {
+                        String jobId = UUID.randomUUID().toString();
                         if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
-                            String jobId = UUID.randomUUID().toString();
                             sftpService.processSftpFolderAsync(freshSource, targetDateStr, jobId, true);
                         } else {
-                            sftpService.processSftpFiles(freshSource, targetDate, true);
+                            sftpService.processSftpFiles(freshSource, targetDate, true, jobId);
                         }
                     }
 
