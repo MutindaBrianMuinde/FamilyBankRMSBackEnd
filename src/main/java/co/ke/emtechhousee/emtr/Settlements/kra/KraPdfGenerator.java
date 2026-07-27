@@ -76,7 +76,7 @@ public class KraPdfGenerator {
         title.setAlignment(Element.ALIGN_CENTER);
         doc.add(title);
 
-        Paragraph sub = new Paragraph("Posting Date: " + date.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), subFont);
+        Paragraph sub = new Paragraph("Collection Date: " + date.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), subFont);
         sub.setAlignment(Element.ALIGN_CENTER);
         doc.add(sub);
         doc.add(new Paragraph("\n"));
