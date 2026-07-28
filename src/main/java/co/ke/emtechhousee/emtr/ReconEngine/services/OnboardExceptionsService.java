@@ -113,12 +113,13 @@ public class OnboardExceptionsService {
         // ── DEDUP + BATCH TRACKING (only for actual saves, not previews) ──
         Long batchId = null;
         if (saveToDb) {
-            String fileHash;
+            byte[] fileBytes;
             try {
-                fileHash = computeSha256(file.getBytes());
+                fileBytes = file.getBytes();
             } catch (IOException e) {
-                return emptyResult("Could not read file for hashing: " + e.getMessage());
+                return emptyResult("Could not read file: " + e.getMessage());
             }
+            String fileHash = computeSha256(fileBytes);
 
             boolean alreadyOnboarded = onboardingBatchRepository
                     .existsByFileHashAndModuleType_IdAndGlMaintenance_IdAndStatus(
@@ -130,7 +131,8 @@ public class OnboardExceptionsService {
 
             // Committed immediately in its own transaction — survives even if the import below
             // crashes, times out, or the session is lost, so a later login can see it as IN_PROGRESS.
-            batchId = onboardingBatchTracker.start(file.getOriginalFilename(), fileHash, moduleType, glMaintenance);
+            // batchId = onboardingBatchTracker.start(file.getOriginalFilename(), fileHash, moduleType, glMaintenance);
+            batchId = onboardingBatchTracker.start(file.getOriginalFilename(), fileHash, fileBytes, file.getContentType(), moduleType, glMaintenance);
         }
 
         try (Workbook workbook = StreamingReader.builder()

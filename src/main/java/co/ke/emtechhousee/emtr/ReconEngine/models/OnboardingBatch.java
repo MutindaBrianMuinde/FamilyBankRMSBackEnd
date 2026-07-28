@@ -33,6 +33,13 @@ public class OnboardingBatch {
     private Long id;
     private String fileName;
     private String fileHash;
+    @Lob
+    @Column(name = "file_content")
+    private byte[] fileContent;
+
+    @Column(name = "content_type")
+    private String contentType;
+    
     @ManyToOne private ModuleType moduleType;
     @ManyToOne private GlMaintenance glMaintenance;
     private int totalRecords;

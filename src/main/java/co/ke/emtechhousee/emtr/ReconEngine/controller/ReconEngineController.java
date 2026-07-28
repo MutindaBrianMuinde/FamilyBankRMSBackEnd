@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
+import co.ke.emtechhousee.emtr.ReconEngine.models.OnboardingBatch;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
@@ -34,6 +35,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import jakarta.servlet.http.HttpServletResponse;
+import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -301,6 +306,24 @@ public class ReconEngineController {
         ApiResponse<PagedResponse<OnboardingBatchResponse>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
 
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/download-onboarded/{id}")
+    public void downloadOnboarded(@PathVariable Long id, HttpServletResponse response) throws IOException {
+        OnboardingBatch batch = onboardingBatchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Onboarding batch not found: " + id));
+
+        if (batch.getFileContent() == null) {
+            throw new ResourceNotFoundException("Original file was not retained for this batch");
+        }
+
+        response.setContentType(batch.getContentType() != null
+                ? batch.getContentType()
+                : "application/octet-stream");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + batch.getFileName() + "\"");
+        response.setContentLength(batch.getFileContent().length);
+        response.getOutputStream().write(batch.getFileContent());
+        response.getOutputStream().flush();
     }
 
 
